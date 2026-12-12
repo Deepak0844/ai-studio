@@ -45,7 +45,7 @@ export const SPOKEN_TAMIL =
 /** The same for English: without it the AI writes essay sentences, which sound read out rather than told. */
 export const SPOKEN_ENGLISH =
   "Write English as a person tells it aloud to a friend, never as an essay. " +
-  "Write American English, the way an American talks: American words and spelling (truck, faucet, color) and US units (feet, miles, pounds), converted correctly from the sourced figure. No heavy slang. " +
+  "Write simple global English that a viewer in any country follows on the first listen: common words, neutral spelling, no slang, no idioms (not \"piece of cake\", \"hit the road\"), no US-only or UK-only references (states, sports, holidays, brands). Give sizes and distances in metric units (meters, kilometers, kilograms), converted correctly from the sourced figure; add the US unit only if the source is American and the number matters. Where US and UK words differ, pick the plainer word both know. " +
   "Use contractions (it's, don't, they'd) and short everyday words (so, not therefore; use, not utilize). " +
   "Write for anyone, including a child or a person who speaks English as a second language: plain words a 12-year-old knows, no jargon or textbook terms (if a real part name is needed, say it once with what it does, like \"a pump, it pushes the water up\"). " +
   "Keep sentences short and mix their lengths, with one idea in each. " +

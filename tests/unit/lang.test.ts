@@ -39,9 +39,9 @@ describe("lang", () => {
 });
 
 describe("spokenRule", () => {
-  it("asks for American English, and only for English", () => {
-    expect(SPOKEN_ENGLISH).toContain("American English");
-    expect(SPOKEN_ENGLISH).toContain("US units");
+  it("asks for simple global English, and only for English", () => {
+    expect(SPOKEN_ENGLISH).toContain("simple global English");
+    expect(SPOKEN_ENGLISH).toContain("metric units");
     expect(SPOKEN_TAMIL).not.toContain("American");
   });
   it("gives each film language its spoken-style rule and nothing for the others", () => {
