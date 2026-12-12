@@ -17,6 +17,9 @@ describe("validateScript", () => {
     const r = validateScript(good(words(100) + " subscribe for more"), "en", "short");
     expect(problems(r).join()).toMatch(/CTA/);
   });
+  it("ai_tell_is_rejected", () => {
+    expect(problems(validateScript(good(words(100) + " let's dive in"), "en", "short")).join()).toMatch(/stock AI phrase/);
+  });
   it.each(["en", "hi", "ta", "te", "ml", "kn"] as Lang[])("too_short_narration_is_rejected %s", (l) => {
     expect(problems(validateScript(good(words(wordRange(l).min - 1)), l, "short")).join()).toMatch(/spoken words/);
     expect(problems(validateScript(good(words(wordRange(l).max + 1)), l, "short")).join()).toMatch(/spoken words/);

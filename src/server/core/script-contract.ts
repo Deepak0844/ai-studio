@@ -10,6 +10,8 @@ const MAX_BEAT_MS = 20_000;
 /** A long script (narration, the same text as beats, visuals) in a 3-byte script can pass 256 KB. */
 const LONG_MAX_BYTES = 768 * 1024;
 const CTA = /(comment below|let me know in the comments|subscribe|follow (me|for)|like (and|&) |smash that|hit the (bell|like)|which one should i|what should i (do|break down) next)/i;
+/** Stock phrases that make a script sound written by an AI. Only the blatant ones, so a good script is not sent back for nothing. */
+const AI_TELLS = /(let'?s dive (in|into)|dive into|here'?s the catch|here'?s the thing|buckle up|in today'?s video|it'?s important to note|let'?s unpack|game[- ]changer|delve|a testament to|in the realm of)/i;
 const STRIPPED = new Set(["verified_by", "verified"]);
 
 const httpUrl = z.string().refine((s) => {
@@ -98,6 +100,8 @@ export function validateScript(
   const evidence = s.evidence;
   const cta = CTA.exec(s.narration);
   if (cta) problems.push(`engagement-CTA phrasing in the narration (${JSON.stringify(cta[0])}); end on the payoff instead`);
+  const tell = AI_TELLS.exec(s.narration);
+  if (tell) problems.push(`stock AI phrase in the narration (${JSON.stringify(tell[0])}); say it the way a person would`);
   if ((opts.requireEvidence ?? true) && evidence.length === 0) problems.push("evidence is empty but evidence is required");
   return problems.length ? { ok: false, problems } : { ok: true, script: { ...s, evidence } };
 }
