@@ -21,6 +21,8 @@ const lineSchema = z.object({
   say: z.string().trim().min(1).max(300).optional(),
   /** How speech-to-text is expected to write it. */
   asr: z.string().trim().min(1).max(300).optional(),
+  /** First line only: the words on screen from the first frame (see word-captions.ts). */
+  headline: z.string().trim().min(1).max(32).optional(),
 }).strict();
 export type FilmLine = z.infer<typeof lineSchema>;
 const linesSchema = z.array(lineSchema).min(1).max(60).refine((l) => new Set(l.map((x) => x.id)).size === l.length, "ids must be different");
@@ -40,7 +42,7 @@ export function parseLines(text: string): FilmLine[] {
 /** Why these lines are not the ones the owner approved, or null. The listening hint (asr) may differ: it is never spoken. */
 export function approvedProblem(lines: readonly FilmLine[], approved: readonly FilmLine[]): string | null {
   if (lines.length !== approved.length || lines.some((l, i) => l.id !== approved[i]!.id)) return "film/lines.json must keep the same lines in the same order as the owner approved.";
-  const changed = lines.find((l, i) => l.text !== approved[i]!.text || l.say !== approved[i]!.say);
+  const changed = lines.find((l, i) => l.text !== approved[i]!.text || l.say !== approved[i]!.say || l.headline !== approved[i]!.headline);
   return changed ? `Line ${changed.id} is not as the owner approved it. The approved text and spoken form cannot change; put them back.` : null;
 }
 

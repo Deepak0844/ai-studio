@@ -160,7 +160,7 @@ describe("kit 2: the brighter look", () => {
 describe("the app's captions", () => {
   it("hide the word box when no word is spoken", () => {
     const c = readFileSync(path.resolve("engine-kit/anything-3d/starter/captions.js"), "utf8");
-    expect(c).toMatch(/chip\.style\.display = hit \? "" : "none"/);
+    expect(c).toMatch(/chip\.style\.display = hit \? "inline-block" : "none"/);
   });
 });
 

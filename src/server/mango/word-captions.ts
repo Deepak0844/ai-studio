@@ -6,6 +6,8 @@ import { estimateTimings, mapToScript } from "../core/alignment";
 export interface WordCaption { id: string; text: string; t0: number; t1: number }
 
 const HOLD_S = 0.4;
+/** How long the headline stands in place of the word captions, from the first frame. */
+const HEADLINE_S = 2.5;
 const STEP_S = 0.05;
 const ENDS = /[.,?!:;]["'”’)\]]*$/;
 const letters = new Intl.Segmenter("ta", { granularity: "grapheme" });
@@ -55,4 +57,11 @@ export function wordCaptions(a: {
     t0: round(t0[i]!),
     t1: round(Math.min(t0[i + 1] ?? Infinity, Math.max(g.endS, t0[i]!) + HOLD_S)),
   }));
+}
+
+/** The headline from 0 s, so a viewer on mute has a question in the first frame. One caption at a time: the words under it go. */
+export function withHeadline(words: WordCaption[], headline?: string): WordCaption[] {
+  if (!headline) return words;
+  const after = words.filter((w) => w.t1 > HEADLINE_S).map((w) => ({ ...w, t0: Math.max(w.t0, HEADLINE_S) }));
+  return [{ id: "w-0000", text: headline, t0: 0, t1: HEADLINE_S }, ...after];
 }

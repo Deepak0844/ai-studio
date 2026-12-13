@@ -26,6 +26,7 @@ The owner should approve the narration the first time. Before you finish, check 
 - A problem line says plainly what physically happened ("the water slid back down the pipe"); a joke is added to that fact, never put in its place.
 - Every line is one natural sentence a person would say aloud, and the payoff brings in no new comparison or object the film has not shown.
 - No line only vouches for another ("That really happened").
+Give the first line of film/lines.json a "headline": the words shown large on the first frame, for a viewer with the sound off. 3 to 6 words, at most 32 characters, in the film's language, a question or surprise about this thing that line 1 does not already say word for word (\"Why doesn't it explode?\"), true to the film.
 Also write film/TURNS.json beside lines.json: {"turns":[{"line":"n02","problem":"...","fix":"..."}],"payoff":"..."}, the same turns in the same order as the narration, 5 to 8 of them, "line" the id in lines.json of the line where that turn's problem is first said (a different line for each turn, never the first line), and the payoff the name of the real thing.`;
 
 export const LADDER_PACKS: Record<LadderNiche, string> = {

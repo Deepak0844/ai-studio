@@ -23,7 +23,7 @@ function filmPlanOf(p: VideoPage, card: GateItem | undefined): Plan | null {
   if (!p.film || !p.script) return null;
   const b = asObj(p.script.body);
   const { rows, skipped } = factRows(typeof b.facts === "string" ? b.facts : "");
-  const lines = (Array.isArray(b.lines) ? b.lines.map(asObj) : []).map((l) => ({ id: String(l.id ?? ""), text: String(l.text ?? ""), ...(typeof l.say === "string" && { say: l.say }) }));
+  const lines = (Array.isArray(b.lines) ? b.lines.map(asObj) : []).map((l) => ({ id: String(l.id ?? ""), text: String(l.text ?? ""), ...(typeof l.say === "string" && { say: l.say }), ...(typeof l.headline === "string" && { headline: l.headline }) }));
   return { lines, facts: rows, skipped, treatment: String(b.treatment ?? "") };
 }
 
