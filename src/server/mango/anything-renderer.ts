@@ -12,7 +12,7 @@ import { mangoRenderer, type Drawn, type Helper } from "./renderer";
 import { spokenCaptions } from "./spoken-captions";
 
 // A free-form 3D film's drawer: the AI's own web page, drawn as every Mango film is, with the app's captions code and models
-// put beside it and its captions made from the line starts the page gives.
+// (for a free drawing, the hero) put beside it and its captions made from the line starts the page gives.
 // SECURITY CONTROL: app/ is written anew before every job, over whatever is there, and what the page says about itself
 // (events.json) is checked before anything uses it.
 
@@ -26,6 +26,7 @@ export const kitDirs = (version: KitVersion): { kit: string; guide: string } =>
 /** A film's kit version: a language version follows its main film; a film saved before versions existed is kit 1. */
 export const kitVersionOf = (state: { kit?: 2 | 3 }, main: { kit?: 2 | 3 } | null): KitVersion => (main ?? state).kit ?? 1;
 const LIBRARY = path.resolve("engine-kit/cartoon-world");
+const PEOPLE = ["hero", "worker", "farmer", "grandmother", "shopkeeper", "child"];
 const MAX_FILE = 512 * 1024;
 const pageSchema = z.object({ dur: z.number().finite().positive().max(600), ev: z.array(z.record(z.string(), z.unknown())).max(2000), labels: z.record(z.string(), z.unknown()).optional() });
 const LABEL_ID = /^[a-z0-9_-]{1,40}$/;
@@ -37,7 +38,12 @@ async function lay(filmDir: string, version: KitVersion): Promise<void> {
   const app = path.join(filmDir, "app");
   await rm(app, { recursive: true, force: true }); // a link in the way is removed, never written through
   await cp(path.join(STARTER, "captions.js"), path.join(app, "captions.js"));
-  if (version === 3) return;
+  if (version === 3) {
+    // The one thing a free drawing is given to draw with: the kit people, so no person is built from loose shapes.
+    await cp(path.join(OPEN, "starter-free", "hero.js"), path.join(app, "hero.js"));
+    for (const who of PEOPLE) await cp(path.join(LIBRARY, "models", `person-${who}.glb`), path.join(app, "models", `person-${who}.glb`));
+    return;
+  }
   await cp(path.join(KIT, "real.js"), path.join(app, "real.js"));
   await cp(path.join(KIT, "sets.js"), path.join(app, "sets.js"));
   if (version === 2) for (const f of ["parts.js", "action.js", "labels.js"]) await cp(path.join(KIT, f), path.join(app, f));

@@ -140,6 +140,18 @@ const DRAW_IN_PARTS = "Write the drawing code in two or three parts, not the who
 /** The first moment decides whether a Shorts viewer swipes away, so it is asked of every drawing run. */
 export const OPENING_SHOT = "The opening, whatever the treatment says: the first 1 to 2 seconds show the film's subject doing its most striking thing (what the first line teases), close up and already moving at 0 seconds (steam blasting out, a valve rattling, water bursting). No still title and no slow zoom or fade in. Then go on to the film's first shot.";
 
+/** What the owner had to ask for on a free-form 3D film: said up front, so no film needs telling again. */
+const RULES_3D = `- English captions sit about a fifth of the way down: keep faces and the thing being shown below them.
+- What a line says happens can be seen happening in that shot. Go close for a small thing; show a change (folding, joining, slipping) from before to after, the changing part in its own colour.
+- A thing looks like itself, sized to what it touches: a shoelace is a thin cord tied to a shoe, a motor has a finned body, a shaft and a base. Never a bare box or tube standing in for it.
+- Each person looks different: the hero only as the main person, the others from the rest of the kit; never one face twice.
+- The background is a real place with depth and detail for this topic, never a flat colour, and softer in tone than the subject.
+- Machine parts sit where they really sit and are held by something (a frame, a bracket, a shaft): never hanging in the air.
+- Nothing floats unexplained (no stray cones or pointers), and every label is large enough to read and sits by its part.
+- The thing the film is about looks real and detailed (metal, rubber and glass, its frame, rails and fixings); people stay cartoon and the rest can be simple.
+- The camera looks from an angle and keeps drifting round or toward the subject in every shot: never a still, flat side view.
+- People move like people: steps match the ground covered, a fall starts where the body loses its hold and ends on the floor under gravity, and hands and feet really touch what they hold or stand on (hero.js has reach for this).`;
+
 const pictureRules = (shape?: FilmBrief["shape"]): string => `Picture rules, for a viewer on a phone; where the style or the treatment would break one, the rule wins:
 - The subject of each shot fills at least one third of the frame height, large and near the middle, with no wide empty areas around it.
 - The subject stands out clearly from the background in tone, not only in colour: never pale on pale.
@@ -223,14 +235,15 @@ const OPEN_READ = {
   kit: "ref/style/STYLE.md, ref/kit/real.js, ref/kit/sets.js, ref/world/catalog.json, ref/world/sheets/places.jpg, ",
   free: "ref/style/STYLE.md, ref/style/demo/index.html (the page's contract only), ",
 };
-const firstOpen = (shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => `Read in full: ${kit === 3 ? OPEN_READ.free : OPEN_READ.kit}input/durations.json and input/words.json (the real voice: time the film to it). Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation.${kit === 3 ? " Write the whole scene yourself in Three.js, as STYLE.md says: there is no ready kit, set or model to use." : " ref/style/demo/index.html is an optional start: copy index.html with copy_from_ref if you want it."}
+const firstOpen = (shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => `Read in full: ${kit === 3 ? OPEN_READ.free : OPEN_READ.kit}input/durations.json and input/words.json (the real voice: time the film to it). Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation.${kit === 3 ? " Write the whole scene yourself in Three.js, as STYLE.md says: there is no ready kit or set. The one ready thing is the kit people: when the story needs a person, import { makePerson } from ./app/hero.js (its top lines say how) and never build one from shapes. A film that needs no person has none." : " ref/style/demo/index.html is an optional start: copy index.html with copy_from_ref if you want it."}
 ${SOUND_REFERENCE}
 The app writes mix.py and places the voice. You write film/bed.py only, not mix.py: def bed(dur) returns one mono float32 array at 48000 samples per second, the music and hits, with no narration in it.
 Start from something the viewer already knows. Show that simple version failing. Add one part at a time until the real machine works. Cut it open, or make the shell see-through, when the inside is the point. One colour nothing else uses. An arrow on the part that moves. ${kit === 3 ? "A full world around it." : "A simple place around it."} People stay small.
 ${OPENING_SHOT}
 ${TIMING_3D}
 ${DRAW_IN_PARTS}
-${pictureRules(shape)}`;
+${pictureRules(shape)}
+${RULES_3D}`;
 
 const lookOpen = (shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => `Your task now: prove the look (DIRECTOR.md section 5). Web search is over; your box has internet for files and tools.
 ${firstOpen(shape, kit)}
@@ -238,7 +251,8 @@ Choose 3 style frames, one of them the signature shot, fix what does not match S
 If input/notes.md exists, the owner sent the frames back: read it in full, change every point and show it with a fresh still. End with one or two plain sentences telling the owner what you changed.`;
 
 const buildOpen = (reviewed: boolean, shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot. Keep the approved look.
-${pictureRules(shape)}` : `Your task now: the whole film, picture and sound. There is no separate sample-frame step, and web search is over; your box has internet for files and tools.
+${pictureRules(shape)}
+${RULES_3D}` : `Your task now: the whole film, picture and sound. There is no separate sample-frame step, and web search is over; your box has internet for files and tools.
 ${firstOpen(shape, kit)}`}
 Then write film/bed.py (not mix.py), film/assets.json (if you brought any file in) and film/CREDITS. Look at contact sheets over the whole film and close strips of the key actions, and run events, readcheck and sound_check. Before you finish, one contact sheet over the whole film. ${BATCH}
 input/durations.json holds the voice's real line lengths.`;
