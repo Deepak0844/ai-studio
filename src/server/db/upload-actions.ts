@@ -56,7 +56,7 @@ export async function savePublishChoice(db: pg.Pool, videoId: string, c: Publish
   if (publishAt !== null) {
     const now = Number((await db.query<{ ms: string }>("select (extract(epoch from clock_timestamp()) * 1000)::bigint::text as ms")).rows[0]!.ms);
     const lead = publishLeadProblem(publishAt, now);
-    if (lead) return no("Pick a time at least 60 minutes from now.");
+    if (lead) return no("Pick a time in the future.");
   }
   const prev = await latestContent(db, videoId, "metadata");
   if (!prev || !isObj(prev.body) || typeof prev.body.title !== "string") return no("Save the upload details first (YouTube tab).");

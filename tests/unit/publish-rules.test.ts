@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { liveHash } from "@/server/core/approvals";
-import { MIN_PUBLISH_LEAD_MS, istToUtcIso, metadataProblem, publishAtProblem, publishLeadProblem, publishPolicyProblem, visibilityProblem } from "@/server/core/publish-rules";
+import { istToUtcIso, metadataProblem, publishAtProblem, publishLeadProblem, publishPolicyProblem, visibilityProblem } from "@/server/core/publish-rules";
 import { sha256Hex } from "@/server/core/content-hash";
 
 const NOW = Date.parse("2026-11-01T10:00:00Z");
@@ -26,13 +26,13 @@ describe("publish_at format", () => {
 });
 
 describe("publish_at lead time", () => {
-  it("needs at least 60 minutes ahead; null is fine", () => {
+  it("needs only a future time; null is fine", () => {
     expect(publishLeadProblem(null, NOW)).toBeNull();
-    expect(publishLeadProblem(new Date(NOW + MIN_PUBLISH_LEAD_MS).toISOString(), NOW)).toBeNull();
-    expect(publishLeadProblem(new Date(NOW + MIN_PUBLISH_LEAD_MS - 1).toISOString(), NOW)).not.toBeNull();
+    expect(publishLeadProblem(new Date(NOW + 1000).toISOString(), NOW)).toBeNull();
+    expect(publishLeadProblem(new Date(NOW).toISOString(), NOW)).not.toBeNull();
     expect(publishLeadProblem(new Date(NOW - 1000).toISOString(), NOW)).not.toBeNull();
   });
-  it("compares instants, not text, so an offset cannot fake the lead", () => {
+  it("compares instants across time zones", () => {
     expect(publishLeadProblem("2026-11-01T15:30:00+05:30", NOW)).not.toBeNull(); // 10:00Z = now
     expect(publishLeadProblem("2026-11-01T16:30:00+05:30", NOW)).toBeNull(); // 11:00Z
   });
@@ -71,11 +71,11 @@ describe("publishPolicyProblem", () => {
   it("the video itself must be approved first", () => {
     expect(publishPolicyProblem({ ...ok, videoApproved: false })).toMatch(/video/i);
   });
-  it("at upload time the lead is not re-applied, but a time already in the past is refused", () => {
+  it("at upload time a time that has passed meanwhile does not stop the upload", () => {
     const soon = new Date(NOW + 5 * 60_000).toISOString();
     expect(publishPolicyProblem({ ...ok, publishAt: soon, phase: "upload" })).toBeNull();
-    expect(publishPolicyProblem({ ...ok, publishAt: soon })).toMatch(/60 minutes/);
-    expect(publishPolicyProblem({ ...ok, publishAt: new Date(NOW - 1000).toISOString(), phase: "upload" })).toMatch(/passed/);
+    expect(publishPolicyProblem({ ...ok, publishAt: soon })).toBeNull();
+    expect(publishPolicyProblem({ ...ok, publishAt: new Date(NOW - 1000).toISOString(), phase: "upload" })).toBeNull();
     expect(publishPolicyProblem({ ...ok, visibility: "public", phase: "upload" })).toMatch(/public/i);
   });
   it("a scheduled time works with private or public, not unlisted", () => {
@@ -84,8 +84,8 @@ describe("publishPolicyProblem", () => {
     expect(publishPolicyProblem({ ...ok, visibility: "unlisted", publishAt: later })).toMatch(/unlisted/);
     expect(publishPolicyProblem({ ...ok, visibility: "public", publishAt: later, allowPublic: false })).toMatch(/switched off/);
   });
-  it("applies the lead time and the field checks", () => {
-    expect(publishPolicyProblem({ ...ok, publishAt: new Date(NOW + 30 * 60_000).toISOString() })).toMatch(/60 minutes/);
+  it("refuses a past time and bad fields", () => {
+    expect(publishPolicyProblem({ ...ok, publishAt: new Date(NOW - 60_000).toISOString() })).toMatch(/future/);
     expect(publishPolicyProblem({ ...ok, visibility: "everyone" })).not.toBeNull();
     expect(publishPolicyProblem({ ...ok, publishAt: "garbage" })).not.toBeNull();
   });

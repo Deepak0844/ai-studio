@@ -5,7 +5,6 @@ import { storedDetailsProblem } from "./upload-details";
 
 export const VISIBILITIES = ["private", "unlisted", "public"] as const;
 export type Visibility = (typeof VISIBILITIES)[number];
-export const MIN_PUBLISH_LEAD_MS = 60 * 60 * 1000;
 
 /** Upload limits until Phase 5 reads the real channel quota. 6 inserts x 1600 units stays under YouTube's 10 000 a day. */
 export const UPLOAD_CAPS = Object.freeze({ maxPerDay: 6, minSpacingMs: 0, dailyQuotaUnits: 10_000, costUnits: 1_600 });
@@ -36,12 +35,12 @@ export function publishAtProblem(v: unknown): string | null {
   return typeof v === "string" && parts(v) !== null ? null : BAD_DATE;
 }
 
-/** A scheduled time must be at least 60 minutes after `nowMs` (the DATABASE clock, passed in). Compares instants. */
+/** A scheduled time must be after `nowMs` (the DATABASE clock, passed in). Compares instants. */
 export function publishLeadProblem(publishAt: string | null, nowMs: number): string | null {
   if (publishAt === null) return null;
   const p = typeof publishAt === "string" ? parts(publishAt) : null;
   if (!p) return BAD_DATE;
-  return p.ms - nowMs >= MIN_PUBLISH_LEAD_MS ? null : "publish_at must be at least 60 minutes from now";
+  return p.ms > nowMs ? null : "publish_at must be in the future";
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -65,7 +64,7 @@ export interface PublishPolicyInput {
   /** Long videos must have their thumbnail approved; shorts never ask (absent = not required). */
   thumbnailRequired?: boolean;
   thumbnailApproved?: boolean;
-  /** "approve": the 60-minute lead applies. "upload": the job runs later, so only "not already in the past" applies. */
+  /** "approve": the time must be in the future. "upload": a time that has passed meanwhile is fine, YouTube publishes at once. */
   phase?: "approve" | "upload";
 }
 
@@ -81,7 +80,7 @@ export function publishPolicyProblem(i: PublishPolicyInput): string | null {
   if (i.requireEvidence !== false && !i.evidenceApproved) return "the evidence must be signed off before publishing";
   if (i.thumbnailRequired === true && i.thumbnailApproved !== true) return "approve the thumbnail first (YouTube tab): a long video is published with its approved thumbnail";
   const at2 = (i.publishAt ?? null) as string | null;
-  if (i.phase === "upload") return at2 !== null && parts(at2)!.ms <= i.nowMs ? "the scheduled publish time has already passed; approve again with a new time" : null;
+  if (i.phase === "upload") return null;
   return publishLeadProblem(at2, i.nowMs);
 }
 

@@ -20,7 +20,7 @@ const MIN_IN_BLOCK = 5;
 /** Videos younger than 3 days are still collecting views. */
 const AGE_DAYS = { min: 3, max: 90 } as const;
 const SUBS = { min: 50, max: 100_000 } as const;
-/** YouTube needs a scheduled time at least 60 minutes ahead; the extra is for the clicks in between. */
+/** A suggested time is at least this far ahead, to leave room for the clicks in between. */
 const LEAD_MS = 75 * 60_000;
 
 /** One channel counts this often in one block, so a channel with a fixed hour cannot decide it alone. */

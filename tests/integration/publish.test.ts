@@ -161,13 +161,13 @@ describe("approvePublish", () => {
     expect((await approve(s)).res).toMatchObject({ ok: false, reason: expect.stringMatching(/video/i) });
   });
 
-  it("publish_at_less_than_60_minutes_ahead_is_refused", async () => {
-    const soon = new Date(Date.now() + 30 * 60_000).toISOString();
-    const s = await seed({ publishAt: soon });
-    expect((await approve(s, { publishAt: soon })).res).toMatchObject({ ok: false, reason: expect.stringMatching(/60 minutes/) });
-    const later = FUTURE();
-    const s2 = await seed({ publishAt: later });
-    expect((await approve(s2, { publishAt: later })).res.ok).toBe(true);
+  it("publish_at_in_the_past_is_refused_and_any_future_time_is_accepted", async () => {
+    const past = new Date(Date.now() - 60_000).toISOString();
+    const s = await seed({ publishAt: past });
+    expect((await approve(s, { publishAt: past })).res).toMatchObject({ ok: false, reason: expect.stringMatching(/future/) });
+    const soon = new Date(Date.now() + 5 * 60_000).toISOString();
+    const s2 = await seed({ publishAt: soon });
+    expect((await approve(s2, { publishAt: soon })).res.ok).toBe(true);
   });
 
   it("the_visibility_channel_and_time_the_owner_saw_must_match_what_is_stored", async () => {
@@ -354,15 +354,15 @@ describe("handlePublishUpload", () => {
     await refusedWith(uploadId, "policy");
   });
 
-  it("a_scheduled_time_that_has_already_passed_is_refused_at_job_time", async () => {
+  it("a_scheduled_time_that_passed_before_the_job_still_uploads", async () => {
     const soon = new Date(Date.now() + 61 * 60_000).toISOString();
     const { s: seeded, uploadId } = await approved({ publishAt: soon }, { publishAt: soon });
-    // Move the stored time into the past, then re-point the approval at the new live hash so ONLY the policy can refuse
-    // (otherwise the hash change trips approval_changed first and the schedule rule is never reached).
+    // Move the stored time into the past, then re-point the approval at the new live hash so only the schedule rule could refuse
+    // (otherwise the hash change trips approval_changed first).
     await db.ownerPool.query("update video_content set body = jsonb_set(body, '{publish_at}', to_jsonb($1::text)) where kind = 'metadata' and video_id = $2", [new Date(Date.now() - 1000).toISOString(), seeded.videoId]);
     const live = (await liveGateHash(db.pool, seeded.videoId, "publish"))!;
     await db.ownerPool.query("update approvals set content_hash = $2 where video_id = $1 and gate = 'publish'", [seeded.videoId, live.hash]);
-    await refusedWith(uploadId, "policy");
+    expect(await readUploadTarget(db.pool, uploadId, { root })).toMatchObject({ ok: true });
   });
 
   describe("H1 races: the start transaction re-reads the live approval and policy", () => {
@@ -941,11 +941,11 @@ describe("savePublishChoice", () => {
     expect((await auditOf("publish.choice_saved")).at(-1)?.detail).toMatchObject({ visibility: "public", channelId: "UC-test" });
   });
 
-  it("a schedule is not unlisted and needs at least 60 minutes of lead; the choice voids an earlier approval", async () => {
+  it("a schedule is not unlisted and must be in the future; the choice voids an earlier approval", async () => {
     const { s, actor } = await choiceFor();
     const at = new Date(Date.now() + 3 * 3600_000).toISOString();
     expect(await savePublishChoice(db.pool, s.videoId, { ...base, visibility: "unlisted", publishAt: at }, actor)).toMatchObject({ ok: false, message: expect.stringMatching(/unlisted/) });
-    expect(await savePublishChoice(db.pool, s.videoId, { ...base, publishAt: new Date(Date.now() + 20 * 60_000).toISOString() }, actor)).toMatchObject({ ok: false, message: expect.stringMatching(/60 minutes/) });
+    expect(await savePublishChoice(db.pool, s.videoId, { ...base, publishAt: new Date(Date.now() - 60_000).toISOString() }, actor)).toMatchObject({ ok: false, message: expect.stringMatching(/future/) });
     const before = (await liveGateHash(db.pool, s.videoId, "publish"))!.hash;
     expect(await savePublishChoice(db.pool, s.videoId, { ...base, publishAt: at }, actor)).toMatchObject({ ok: true });
     expect((await liveGateHash(db.pool, s.videoId, "publish"))!.hash).not.toBe(before);
