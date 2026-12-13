@@ -12,7 +12,7 @@ const box = document.createElement("div");
 box.style.cssText = tamil
   ? "position:fixed;left:6%;right:6%;top:8%;text-align:center;pointer-events:none;z-index:10;" +
     "font:700 5.2vmin/1.25 system-ui,'Noto Sans Tamil',sans-serif;color:#fff;background:rgba(0,0,0,.72);border-radius:1.2vmin;padding:.45em .7em;"
-  : "position:fixed;left:0;right:0;top:18%;text-align:center;pointer-events:none;z-index:10;font:900 11vmin/1.05 system-ui,sans-serif;color:#fff;";
+  : "position:fixed;left:5%;right:5%;top:18%;text-align:center;pointer-events:none;z-index:10;font:900 11vmin/1.05 system-ui,sans-serif;color:#fff;";
 const chip = document.createElement("span");
 if (!tamil) chip.style.cssText = "display:inline-block;background:#111;color:#fff;border-radius:1.6vmin;padding:.08em .28em;";
 box.append(chip);
@@ -28,5 +28,5 @@ export function drawCaption(page) {
     ? cues.find((c) => t >= c.t0 && t < c.t1)
     : words.find((w) => t >= w.t0 && t < w.t1);
   chip.textContent = hit ? hit.text : "";
-  chip.style.display = hit ? "" : "none"; // an empty box would show as a dark dash
+  chip.style.display = hit ? "inline-block" : "none"; // an empty box would show as a dark dash
 }
