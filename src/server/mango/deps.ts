@@ -321,7 +321,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       return files;
     },
     /** Anything in 3D: the page's own text, read after the film's files are synced. Any trouble means "not checked". */
-    ...(open && {
+    ...(open && kitVersion !== 3 && {
       async kitBypass() {
         try {
           await restoreWork();

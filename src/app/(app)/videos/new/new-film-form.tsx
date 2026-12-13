@@ -54,9 +54,11 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const [state, run, pending] = useActionState<NewFilmState, FormData>(startFilmAction, {});
   const lock = series?.locked ?? null;
   const [style, setStyle] = useState<string>(lock?.style ?? FILM_STYLES[0].id);
+  // Anything in 3D stops at sample pictures unless the owner unticks it.
+  const [pickedCheck, setCheckPictures] = useState<boolean | null>(null);
+  const checkPictures = pickedCheck ?? style === "anything-3d";
   const [search, setSearch] = useState("");
   const three = is3d(style) || isOpen3d(style); // all tall only
-  const [checkPictures, setCheckPictures] = useState(false);
   const [pictureBudget, setPictureBudget] = useState<number>(PICTURE_BUDGET_INR.usual);
   const stopMotion = isAnimiStyle(style);
   const styleNote = threeDProblem !== null || three;

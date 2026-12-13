@@ -6,6 +6,7 @@ import type { StageContext } from "@/server/core/stage-handler";
 import { anythingRenderer, kitDirs, kitVersionOf } from "@/server/mango/anything-renderer";
 import { seedsFor } from "@/server/mango/seeds";
 import { newFilmState } from "@/server/mango/steps";
+import { PROMPTS } from "@/server/mango/prompts";
 
 const ID = "01890000-0000-7000-8000-000000000002";
 const ctx = { log: () => {} } as unknown as StageContext;
@@ -22,7 +23,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-const lay = (kitVersion: 1 | 2) =>
+const lay = (kitVersion: 1 | 2 | 3) =>
   anythingRenderer({
     root, helper: null, runner: {} as never, kitVersion,
     inner: {
@@ -35,14 +36,15 @@ const lay = (kitVersion: 1 | 2) =>
   }).run(ctx, { videoId: ID, size: "720x1280", job: { kind: "events" } });
 
 describe("each Anything in 3D film keeps the kit it started with", () => {
-  it("newFilmState sets kit 2 for anything-3d only", () => {
-    expect(newFilmState({ ...brief, style: "anything-3d" }).kit).toBe(2);
+  it("newFilmState sets the free drawing (3) for anything-3d only", () => {
+    expect(newFilmState({ ...brief, style: "anything-3d" }).kit).toBe(3);
     expect(newFilmState({ ...brief, style: "whiteboard" }).kit).toBeUndefined();
   });
 
   it("an old film (no kit) and a language version follow the main film", () => {
     expect(kitVersionOf({}, null)).toBe(1);
     expect(kitVersionOf({ kit: 2 }, null)).toBe(2);
+    expect(kitVersionOf({ kit: 3 }, null)).toBe(3);
     expect(kitVersionOf({ kit: 2 }, {})).toBe(1);
     expect(kitVersionOf({}, { kit: 2 })).toBe(2);
   });
@@ -53,6 +55,21 @@ describe("each Anything in 3D film keeps the kit it started with", () => {
     await lay(2);
     expect(readFileSync(path.join(film, "app", "real.js"))).toEqual(readFileSync(path.join(kitDirs(2).kit, "real.js")));
     expect(kitDirs(1).kit).not.toBe(kitDirs(2).kit);
+  });
+
+  it("the free drawing gets the captions code only: no kit, no ready world", async () => {
+    await lay(3);
+    expect(existsSync(path.join(film, "app", "captions.js"))).toBe(true);
+    expect(existsSync(path.join(film, "app", "real.js"))).toBe(false);
+    const seeds = await seedsFor("film", path.join(root, "s3"), "anything-3d", undefined, 3);
+    expect((seeds.refDirs ?? []).map((d) => d.to)).toEqual(["guides", "style", "core"]);
+    const style = seeds.refDirs!.find((d) => d.to === "style")!.from;
+    expect(readFileSync(path.join(style, "STYLE.md"))).toEqual(readFileSync(kitDirs(3).guide));
+    expect(readFileSync(path.join(style, "demo", "index.html"), "utf8")).not.toContain("real.js");
+    for (const p of [PROMPTS.look("anything-3d", undefined, 3), PROMPTS.build(false, "anything-3d", undefined, 3)]) {
+      expect(p).not.toContain("ref/kit");
+      expect(p).toContain("Write the whole scene yourself");
+    }
   });
 
   it("seeds give an old film the v1 guide and kit", async () => {
