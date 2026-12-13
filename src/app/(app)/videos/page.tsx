@@ -15,6 +15,7 @@ import { Cell, DataHead, DataRow, DataTable, HeadCell, RowLink } from "@/ui/stat
 import { formatUsd } from "@/ui/domain/spend-line";
 import { Button } from "@/ui/primitives/button";
 import { Pill } from "@/ui/primitives/pill";
+import { DeleteVideoButton } from "./delete-button";
 import { VideosToolbar } from "./filter-bar";
 
 export const metadata = { title: "Videos" };
@@ -95,6 +96,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/videos">["sea
               <HeadCell className="max-lg:hidden">Type</HeadCell>
               <HeadCell className="text-right">Cost</HeadCell>
               <HeadCell className="max-sm:hidden">Last activity</HeadCell>
+              <HeadCell className="text-right"><span className="sr-only">Actions</span></HeadCell>
             </DataHead>
             <tbody data-testid="library-list">
               {rows.map((v) => {
@@ -113,6 +115,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/videos">["sea
                     <Cell className="text-muted max-lg:hidden">{KIND_WORDS[v.kind]}</Cell>
                     <Cell className="text-right tabular-nums">{formatUsd(v.costMicroUsd, rate)}</Cell>
                     <Cell className="text-muted max-sm:hidden"><TimeAgo at={v.lastActivity} /></Cell>
+                    <Cell className="text-right"><DeleteVideoButton videoId={v.id} topic={v.topic} published={v.published} /></Cell>
                   </DataRow>
                 );
               })}

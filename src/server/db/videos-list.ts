@@ -14,12 +14,16 @@ export interface LibraryRow {
   lastActivity: Date;
   /** Settled spend so far, micro-USD (1 USD = 1_000_000). */
   costMicroUsd: number;
+  /** On YouTube or Instagram (or possibly so): cannot be deleted. Same rule as delete_video(). */
+  published: boolean;
 }
 
 // A short still has to go to Instagram when an account is connected and no post of it has gone out. `v` is the videos row.
 const IG_PENDING = "v.format = 'short' and exists (select 1 from instagram_accounts a where a.status = 'ok') and not exists (select 1 from instagram_posts p where p.video_id = v.id and p.state = 'posted')";
 // The pipeline leaves a finished video "waiting" so it stays editable; once it is on YouTube (and Instagram, where that applies) the Library calls it done.
 const SHOWN_STATUS = `case when v.status = 'waiting' and exists (select 1 from uploads u where u.video_id = v.id and u.status = 'uploaded') then (case when ${IG_PENDING} then 'ig_pending' else 'done' end) else v.status end`;
+
+const PUBLISHED = "exists (select 1 from uploads u where u.video_id = v.id and (u.status = 'uploaded' or u.youtube_id is not null)) or exists (select 1 from instagram_posts p where p.video_id = v.id and p.state in ('posted', 'check_instagram'))";
 
 export async function instagramPending(db: Pick<pg.Pool, "query">, videoId: string): Promise<boolean> {
   return (await db.query(`select 1 from videos v where v.id = $1 and ${IG_PENDING}`, [videoId])).rowCount === 1;
@@ -33,7 +37,7 @@ export async function listVideos(
 ): Promise<{ rows: LibraryRow[]; total: number; hasNext: boolean }> {
   const r = await db.query(
     `select v.id, v.topic, v.format, v.kind, v.language, ${SHOWN_STATUS} as status, v.created_at, count(*) over () as total,
-            greatest(v.updated_at, x.last) as last_activity, x.cost
+            greatest(v.updated_at, x.last) as last_activity, x.cost, (${PUBLISHED}) as published
        from videos v
        left join lateral (
          select max(sr.updated_at) as last, coalesce(sum(si.actual_micro_usd) filter (where si.status = 'done'), 0) as cost
@@ -49,7 +53,7 @@ export async function listVideos(
   );
   const total = r.rows.length ? Number(r.rows[0].total) : page.offset === 0 ? 0 : await countVideos(db, f);
   const rows = r.rows.map(
-    (x): LibraryRow => ({ id: x.id, topic: x.topic, format: x.format, kind: x.kind, language: x.language, status: x.status, createdAt: x.created_at, lastActivity: x.last_activity, costMicroUsd: Number(x.cost) }),
+    (x): LibraryRow => ({ id: x.id, topic: x.topic, format: x.format, kind: x.kind, language: x.language, status: x.status, createdAt: x.created_at, lastActivity: x.last_activity, costMicroUsd: Number(x.cost), published: x.published }),
   );
   return { rows, total, hasNext: page.offset + rows.length < total };
 }
