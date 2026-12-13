@@ -2,8 +2,8 @@
 import { redirectUriFor } from "./google-app";
 import { GRAPH_VERSION } from "./meta-app";
 
-export const FACEBOOK_SCOPES = ["instagram_basic", "instagram_content_publish", "pages_show_list", "pages_read_engagement", "business_management"] as const;
-export const INSTAGRAM_SCOPES = ["instagram_business_basic", "instagram_business_content_publish"] as const;
+export const FACEBOOK_SCOPES = ["instagram_basic", "instagram_content_publish", "instagram_manage_insights", "pages_show_list", "pages_read_engagement", "business_management"] as const;
+export const INSTAGRAM_SCOPES = ["instagram_business_basic", "instagram_business_content_publish", "instagram_business_manage_insights"] as const;
 export const META_CALLBACK = { facebook: "/api/oauth/meta/callback", instagram: "/api/oauth/instagram/callback" } as const;
 export type IgWay = keyof typeof META_CALLBACK;
 

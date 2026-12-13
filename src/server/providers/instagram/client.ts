@@ -2,6 +2,7 @@
 // tests use fakes. The token is sent in a header, never in a URL, and is scrubbed from every error message.
 import type { Readable } from "node:stream";
 import { GRAPH_VERSION, defaultMetaHttp, type MetaHttp } from "@/server/net/meta-http";
+import { REEL_METRICS, insightValue, parseReelStats, type ReelStats } from "@/server/core/instagram-insights";
 
 export { GRAPH_VERSION, defaultMetaHttp, type MetaHttp };
 const HOST = { facebook: "https://graph.facebook.com", instagram: "https://graph.instagram.com" } as const;
@@ -14,6 +15,8 @@ export interface AcctRef { igUserId: string; way: "facebook" | "instagram"; toke
 export interface ReelInput { caption: string; coverUrl?: string; thumbOffsetMs?: number }
 export type ContainerStatus = { status: "IN_PROGRESS" | "FINISHED" | "PUBLISHED" | "ERROR" | "EXPIRED"; message?: string };
 
+export interface AccountStats { followers: number | null; reach: number | null; views: number | null }
+
 export interface InstagramClient {
   publishLimitLeft(acct: AcctRef): Promise<number>;
   createContainer(acct: AcctRef, reel: ReelInput & ({ upload: "resumable" } | { videoUrl: string })): Promise<{ containerId: string; uploadUri?: string }>;
@@ -21,6 +24,9 @@ export interface InstagramClient {
   containerStatus(acct: AcctRef, containerId: string): Promise<ContainerStatus>;
   publish(acct: AcctRef, containerId: string): Promise<{ mediaId: string }>;
   permalink(acct: AcctRef, mediaId: string): Promise<string>;
+  reelStats(acct: AcctRef, mediaId: string): Promise<ReelStats>;
+  /** Followers now, plus reach and views between two Unix times (seconds). */
+  accountStats(acct: AcctRef, since: number, until: number): Promise<AccountStats>;
 }
 
 /** A refusal from Meta. code 190 (and 102) means the login is no longer valid: the account must be reconnected. */
@@ -39,6 +45,10 @@ export class InstagramApiError extends Error {
   }
   get isAuth(): boolean {
     return this.code === 190 || this.code === 102;
+  }
+  /** The login is fine but lacks a permission (10, or 200-299). */
+  get isPermission(): boolean {
+    return this.code === 10 || (this.code !== null && this.code >= 200 && this.code < 300);
   }
 }
 
@@ -111,6 +121,14 @@ export function createInstagramClient(http: MetaHttp = defaultMetaHttp): Instagr
     },
     async permalink(a, mediaId) {
       return (await get<{ permalink?: string }>(a, `${mediaId}?fields=permalink`)).permalink ?? "";
+    },
+    async reelStats(a, mediaId) {
+      return parseReelStats(await get(a, `${mediaId}/insights?metric=${REEL_METRICS.join(",")}`));
+    },
+    async accountStats(a, since, until) {
+      const me = await get<{ followers_count?: number }>(a, `${a.igUserId}?fields=followers_count`);
+      const r = await get(a, `${a.igUserId}/insights?metric=reach,views&period=day&metric_type=total_value&since=${since}&until=${until}`);
+      return { followers: typeof me.followers_count === "number" ? me.followers_count : null, reach: insightValue(r, "reach"), views: insightValue(r, "views") };
     },
   };
 }
