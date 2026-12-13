@@ -210,8 +210,3 @@ export function scriptSuggestion(result: unknown): { kind: string; name: string;
   const reason = r.suggestedReason.replace(/\s+/g, " ").trim().slice(0, 160);
   return reason ? { kind: r.suggestedKind, name: KIND_NAMES[r.suggestedKind]!, reason } : null;
 }
-
-/** What one drawn chapter has cost so far on the owner's Claude usage (real runs: about 19 minutes, about Rs 370 of API-price tokens). An estimate, said so. */
-export const CHAPTER_DRAW_MINUTES = 19;
-export const CHAPTER_DRAW_INR = 370;
-

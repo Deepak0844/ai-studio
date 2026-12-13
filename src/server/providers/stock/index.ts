@@ -40,7 +40,6 @@ export interface StockDeps {
 }
 
 // Hosts are fixed per provider. API host serves the search; CDN hosts are the only places a download may come from.
-export type StockHosts = { api: string; cdn: readonly string[] };
 
 export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;

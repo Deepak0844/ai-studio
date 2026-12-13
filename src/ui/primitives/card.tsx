@@ -18,7 +18,3 @@ export function CardHeader({ title, description, actions, className }: { title: 
     </div>
   );
 }
-
-export function CardBody({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("flex min-w-0 flex-col gap-gap", className)} {...props} />;
-}

@@ -78,9 +78,3 @@ export async function creditsForVideo(db: Db, videoId: string): Promise<string[]
   const { rows } = await db.query<{ credit: string }>("select distinct credit from video_assets where video_id = $1 and credit is not null and credit <> '' order by credit", [videoId]);
   return rows.map((r) => r.credit);
 }
-
-/** Removes the links the pictures stage made (brief_hash set) for these beats; hand-made links stay. */
-export async function unlinkStageBeats(db: Db, videoId: string, beatIds: readonly string[]): Promise<void> {
-  if (beatIds.length === 0) return;
-  await db.query("delete from video_assets where video_id = $1 and beat_id = any($2::text[]) and brief_hash is not null", [videoId, [...beatIds]]);
-}

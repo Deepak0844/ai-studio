@@ -33,14 +33,3 @@ export function ScriptBox({ head, notice, panes }: { head?: React.ReactNode; not
     </section>
   );
 }
-
-/** Script left, picture right. On a narrow screen a switch picks one of the two. */
-export function Split({ visualLabel, start, children }: { visualLabel: string; start: "script" | "visual"; children: React.ReactNode }) {
-  const [side, setSide] = useState<string>(start);
-  return (
-    <>
-      <Choices label="Show" className="lg:hidden" choices={[{ id: "script", label: "Script" }, { id: "visual", label: visualLabel }]} on={side} pick={setSide} />
-      <div data-side={side} className="vpage-cols">{children}</div>
-    </>
-  );
-}

@@ -23,7 +23,6 @@ import { admitStage, releaseProbe } from "@/server/db/breakers";
 import { getSetting } from "@/server/db/settings";
 import { cancelQueuedStage, requestCancel } from "@/server/db/stages";
 import { gateWaitInput, notifySafe, type NotifySend, type TransitionInput } from "@/server/db/notify";
-import { createVideoRow, type VideoInput, type VideoRow } from "@/server/db/videos";
 
 // Moves a video along its route exactly once. One transaction decides and inserts the stage_runs row (the video row is
 // locked, and a partial unique index is the backstop); the queue add happens strictly AFTER commit. A crash between
@@ -52,8 +51,6 @@ export const NO_DECISIONS: PipelineReaders = {
   approvedGates: async () => new Set<GateId>(),
   feedback: async () => null,
 };
-
-export const createVideo = (db: pg.Pool, input: VideoInput): Promise<VideoRow> => createVideoRow(db, input);
 
 export interface AdvanceResult {
   /** stage_runs ids created and handed to the queue */
@@ -256,9 +253,6 @@ export async function rerunStage(db: pg.Pool, queue: EnqueueOnly, videoId: strin
   });
   return { ...(await deliver(queue, decided.created)), action: null, ...(decided.held ? { held: decided.held } : {}) };
 }
-
-/** The saved local voice server address (read-only; the settings importer allow-list lets only this file read settings). */
-export const localVoiceUrl = async (db: pg.Pool | pg.PoolClient): Promise<string> => String(await getSetting(db, "voice.local_url"));
 
 /**
  * Owner-forced rerun of a FREE, LOCAL step that already succeeded (render, voice, sfx, qa). Bumps the step's nonce, which

@@ -63,7 +63,6 @@ export function isServiceAccountJson(v: string): boolean {
 const BY_ID = new Map<string, ProviderDef>(PROVIDERS.map((p) => [p.id, p]));
 
 export const isProviderId = (v: unknown): v is ProviderId => typeof v === "string" && BY_ID.has(v);
-export const providerDef = (id: ProviderId): ProviderDef => BY_ID.get(id)!;
 export const secretName = (id: ProviderId): string => `provider.${id}.api_key`;
 
 export type ShapeResult = { ok: true; value: string } | { ok: false; message: string };

@@ -12,7 +12,6 @@ export interface ToolCheck {
   fix: string | null;
 }
 
-export const TOOL_IDS: readonly ToolId[] = ["ffmpeg", "ffprobe", "docker", "render_image", "film_drawing"];
 export const TOOL_LABELS: Readonly<Record<ToolId, string>> = { ffmpeg: "ffmpeg", ffprobe: "ffprobe", docker: "Docker", render_image: "Render image", film_drawing: "Film drawing" };
 const FIX: Readonly<Record<ToolId, string>> = {
   ffmpeg: "Install ffmpeg (on a Mac: brew install ffmpeg), then check again.",

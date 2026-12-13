@@ -13,7 +13,6 @@ export const isTargetMetric = (v: unknown): v is TargetMetric => typeof v === "s
 
 /** Below this many shorts with data a target says "not enough data" (old app: min_sample 5). */
 export const TARGET_MIN_SAMPLE = 5;
-export const MAX_PAUSE_SHORTS = 50;
 
 export interface ShortNumbers {
   views: number | null;

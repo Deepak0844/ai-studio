@@ -28,12 +28,6 @@ const keyOf = (choice: VoiceChoice, lang: VideoLanguage, text: string): string =
   // voice and provider:model are part of the key, so a changed voice can never reuse the old voice's saved audio
   lineCacheKey({ text, voice: choice.voice, model: `${choice.providerId}:${choice.model ?? ""}`, lang, settings: choice.provider.cacheSettings?.({ model: choice.model }) ?? {} });
 
-/** The lines with no saved audio: the only ones that could cost money now. */
-export async function unsavedLines(deps: StageDeps, lang: VideoLanguage, choice: VoiceChoice, texts: string[]): Promise<string[]> {
-  const found = await Promise.all(texts.map((text) => cachedLine(deps, keyOf(choice, lang, text))));
-  return texts.filter((_text, i) => !found[i]);
-}
-
 /**
  * A paid call replays by (stage run, step) only. The mark records which voice route paid for this line; a retry under a different
  * route would store the old voice's audio under the new voice's cache key, so it refuses instead (the old audio stays put, never re-paid).

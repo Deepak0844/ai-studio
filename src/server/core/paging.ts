@@ -5,7 +5,6 @@ export const PAGE_SIZES = [25, 50, 100] as const;
 const DEFAULT_SIZE = 25;
 
 export type PageReq = { page: number; size: number; limit: number; offset: number };
-export type Paged<T> = { rows: T[]; total: number };
 
 const one = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 const make = (page: number, size: number): PageReq => ({ page, size, limit: size, offset: (page - 1) * size });

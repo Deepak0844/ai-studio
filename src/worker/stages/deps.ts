@@ -71,9 +71,6 @@ export interface StageDeps {
   mix?: MixDeps;
 }
 
-export const DEFAULTS = { imageProvider: "fake-image", imageModel: "fake", imageQuoteMicroUsd: 4000, maxImages: 3 } as const;
-
-export const SIZE = { width: 1080, height: 1920 } as const;
 /** A long video is 16:9. */
 export const LANDSCAPE_SIZE = { width: 1920, height: 1080 } as const;
 
@@ -117,10 +114,6 @@ export async function scopeHeadroom(db: pg.Pool, scopes: readonly string[]): Pro
   }
   if (!min) throw new KnownFailure("budget caps are not set up");
   return min;
-}
-
-export function plainScope(scope: string): string {
-  return scope.startsWith("video:") ? "this video's cap" : scope.startsWith("day:") ? "today's cap" : scope.startsWith("month:") ? "this month's cap" : "a spending cap";
 }
 
 export async function contentBody<T = Record<string, unknown>>(db: pg.Pool, videoId: string, kind: ContentKind): Promise<T> {
