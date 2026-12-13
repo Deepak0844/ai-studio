@@ -6,5 +6,4 @@ export const VIDEO_MODEL_IDS: Readonly<Record<string, readonly string[]>> = {
   veo_video: ["veo-3.1-generate-001", "veo-3.1-fast-generate-001", "veo-3.1-lite-generate-001"],
 };
 
-export const isVideoProvider = (id: string): boolean => Object.hasOwn(VIDEO_MODEL_IDS, id);
 export const isVideoModel = (provider: string, model: string): boolean => Object.hasOwn(VIDEO_MODEL_IDS, provider) && VIDEO_MODEL_IDS[provider]!.includes(model);

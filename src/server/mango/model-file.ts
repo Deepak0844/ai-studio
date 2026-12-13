@@ -31,7 +31,6 @@ export const objectInfoSchema = z
     swing: z.object({ axis: z.enum(["x", "y", "z"]), closed: degrees, open: degrees, hinge: z.tuple([place, place, place]) }).strict().nullable(),
   })
   .strict();
-export type ObjectInfo = z.infer<typeof objectInfoSchema>;
 
 class Refused extends Error {}
 function need(ok: unknown, why: string): asserts ok {

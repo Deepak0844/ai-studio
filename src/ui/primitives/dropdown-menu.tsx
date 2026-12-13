@@ -25,19 +25,3 @@ export const DropdownMenuLabel = ({ className, ...p }: React.ComponentProps<type
   <M.Label className={cn("px-3 py-1.5 text-small text-muted", className)} {...p} />
 );
 export const DropdownMenuRadioGroup = M.RadioGroup;
-export const DropdownMenuRadioItem = ({ className, children, ...p }: React.ComponentProps<typeof M.RadioItem>) => (
-  <M.RadioItem
-    className={cn(
-      "flex min-h-11 cursor-default items-center gap-2 rounded-control px-3 text-body data-[highlighted]:bg-raised data-[highlighted]:outline-none sm:min-h-9",
-      className,
-    )}
-    {...p}
-  >
-    <span aria-hidden className="flex size-3.5 items-center justify-center">
-      <M.ItemIndicator>
-        <span className="block size-1.5 rounded-full bg-text" />
-      </M.ItemIndicator>
-    </span>
-    {children}
-  </M.RadioItem>
-);

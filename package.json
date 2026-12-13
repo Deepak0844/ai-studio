@@ -81,15 +81,12 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "sharp": "^0.35.5",
-    "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.0",
     "typescript": "^5",
     "undici": "^8.12.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@gltf-transform/core": "4.5.1",
-    "@gltf-transform/extensions": "4.5.1",
     "@playwright/test": "^1.64.1",
     "@tailwindcss/turbopack": "^4",
     "@testcontainers/postgresql": "^12.2.1",
@@ -99,7 +96,6 @@
     "@testing-library/user-event": "^14.6.8",
     "@types/node": "^22.20.5",
     "@types/pg": "^8.23.1",
-    "@types/pngjs": "^6.0.5",
     "@types/react-dom": "^19",
     "axe-core": "^4.14.0",
     "concurrently": "^10.0.6",
@@ -108,9 +104,7 @@
     "eslint-config-next": "16.4.6",
     "get-port": "^7.2.0",
     "jsdom": "^29.1.1",
-    "pngjs": "^7.0.0",
     "tailwindcss": "^4",
-    "testcontainers": "^12.2.1",
     "tsx": "^4.23.15",
     "vitest": "^5.0.5",
     "yaml": "2.9.1"

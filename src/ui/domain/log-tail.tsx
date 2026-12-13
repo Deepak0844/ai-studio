@@ -1,4 +1,3 @@
-import * as React from "react";
 import { cn, focusRing } from "../lib/cn";
 import { Pill } from "../primitives/pill";
 import { Skeleton } from "../primitives/skeleton";

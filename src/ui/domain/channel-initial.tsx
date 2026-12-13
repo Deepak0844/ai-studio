@@ -1,4 +1,3 @@
-import * as React from "react";
 import { cn } from "../lib/cn";
 
 /** Golden-angle step: neighbours are 137.5 degrees apart (>= 60 required, Doc 3 §2). */

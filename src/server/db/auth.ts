@@ -56,7 +56,6 @@ export function configureAuthAdmission(o: { maxInFlightAuth?: number; maxPerIp?:
 }
 export const authInFlight = (): number => shared().admission.inFlight();
 
-export const IDLE_MS = 8 * 3_600_000;
 const MAX_PW_UNITS = 1024;
 const UA_MAX = 255;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

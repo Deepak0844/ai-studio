@@ -1,4 +1,3 @@
-import * as React from "react";
 import { formatMoney } from "../../server/core/display-format";
 import { cn } from "../lib/cn";
 import { Pill } from "../primitives/pill";

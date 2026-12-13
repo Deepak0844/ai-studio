@@ -25,8 +25,6 @@ export interface ReplyUsage {
   usage: Record<string, unknown>;
   /** Characters the reply has written so far (text and tool inputs): the stream's own output count can lag. */
   chars: number;
-  /** The engine's own price of this reply (OpenCode). null: it gave none, so the limit cannot be held. */
-  costUsd?: number | null;
 }
 
 const n = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
@@ -80,7 +78,7 @@ export function createMeter(o: { stopInr?: number; rate: number; spentUsd: numbe
     watch(m: ReplyUsage): string | null {
       if (m.model === "<synthetic>") return null;
       written.set(m.id, Math.max(written.get(m.id) ?? 0, m.chars));
-      const usd = m.costUsd !== undefined ? m.costUsd : m.searches ? m.searches * SEARCH_USD : usdOf(m.model, { ...m.usage, output_tokens: Math.max(n(m.usage.output_tokens), Math.ceil(written.get(m.id)! / CHARS_PER_TOKEN)) });
+      const usd = m.searches ? m.searches * SEARCH_USD : usdOf(m.model, { ...m.usage, output_tokens: Math.max(n(m.usage.output_tokens), Math.ceil(written.get(m.id)! / CHARS_PER_TOKEN)) });
       if (usd === null) return `Stopped: the app has no price for the model ${/^[a-z0-9][a-z0-9.-]{0,59}$/i.test(m.model) ? m.model : "it reported"}, so it cannot hold the rupee limit.`;
       const chat = n(m.usage.input_tokens) + n(m.usage.cache_read_input_tokens) + n(m.usage.cache_creation_input_tokens);
       if (chat) reload = usdOf(m.model, { cache_creation_input_tokens: chat });

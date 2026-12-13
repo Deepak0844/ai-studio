@@ -47,4 +47,3 @@ export const metaSchema = z
   .refine((m) => new Set(m.texts.map((t) => t.id)).size === m.texts.length, "TEXTS ids must be different")
   .refine((m) => m.texts.every((t) => t.t0 < t.t1 && t.t1 <= m.dur + 1e-6), "each TEXTS item needs t0 before t1, inside DUR")
   .refine((m) => !m.lines || !m.texts.some((t) => /^w-\d+$/.test(t.id)), "TEXTS ids that start with w- and are numbers are the app's own");
-export type FilmMeta = z.infer<typeof metaSchema>;

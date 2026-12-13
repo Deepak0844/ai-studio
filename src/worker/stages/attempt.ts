@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmod, copyFile, lstat, mkdir, stat } from "node:fs/promises";
+import { chmod, mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type pg from "pg";
 import { KnownFailure, LeaseLostError } from "@/server/core/paid-call";
@@ -32,13 +32,6 @@ export type AttemptHandler = (ctx: StageContext) => Promise<StageOutput>;
 
 /** Names only the engine's own stages write. A provider that picks one of these could overwrite another stage's output. */
 export const RESERVED_NAMES: ReadonlySet<string> = new Set(["scene.json", "scenes.json", "render.mp4", "voiced.mp4", "final.mp4", "review-first.png", "review-last.png", "thumbnail.png"]);
-
-/** A file name a provider chose: a plain name, not hidden, not one of the engine's own output names. */
-export function assertProviderName(name: unknown, who: string): asserts name is string {
-  if (typeof name !== "string" || name === "" || name !== path.basename(name) || name.startsWith(".") || RESERVED_NAMES.has(name)) {
-    throw new KnownFailure(`The ${who} provider returned an unusable file name.`);
-  }
-}
 
 export function videoIdOf(ctx: StageContext): string {
   if (!ctx.stage.videoId) throw new KnownFailure(`${ctx.stage.name} needs a video`);
@@ -77,14 +70,6 @@ export async function sha256File(file: string): Promise<string> {
 /** Absolute path of a promoted file of this video, proven to stay inside the storage root. Plain file names only. */
 export async function promotedPath(root: string, videoId: string, name: string): Promise<string> {
   return safeJoin(root, "videos", videoId, name);
-}
-
-/** Copies a promoted file of this video into the attempt folder (no symlink followed, regular files only). */
-export async function copyPromoted(root: string, ctx: StageContext, name: string, to: string): Promise<void> {
-  const src = await promotedPath(root, videoIdOf(ctx), name);
-  const st = await lstat(src).catch(() => null);
-  if (!st || !st.isFile()) throw new KnownFailure(`The file ${name} from an earlier stage is missing. Run that stage again.`);
-  await copyFile(src, path.join(ctx.attemptDir, to));
 }
 
 export interface FinishDeps {

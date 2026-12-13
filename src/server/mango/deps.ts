@@ -1,5 +1,5 @@
 import { copyFile, cp, lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import type pg from "pg";
 import { boxDir } from "@/server/box/box";
@@ -27,10 +27,7 @@ import { loadWatermarkForVideo } from "@/server/db/watermark";
 import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
 import type { McpTool } from "@/server/engine/mcp/protocol";
 import { runEngine, type EngineDeps } from "@/server/engine/run";
-import { findOpenCode } from "@/server/engine/opencode";
-import { researchTools } from "@/server/engine/mcp/research-tools";
-import { createWebTools } from "@/server/llm/web-tools";
-import { engineFor } from "@/server/core/engine-config";
+import { engineModel } from "@/server/core/engine-config";
 import { defaultEngineRoot, type Workspace } from "@/server/engine/workspace";
 import { selectRunner } from "@/server/providers/renderer/container-runner";
 import type { Transcriber } from "@/server/providers/stt/voicestudio-stt";
@@ -435,14 +432,6 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           if (why) return { ok: false, limit: false, notStarted: true, message: why, usd: 0 };
           boxed = true;
         }
-        const choice = engineFor(ctx.config.engine, r.step);
-        const openCode = choice.runner === "opencode"
-          ? await findOpenCode({ override: ctx.config.engine.openCodePath, platform: process.platform, home: homedir(), pathEnv: process.env.PATH ?? "" })
-          : null;
-        // OpenCode's own web tools stay off: its research uses the app's search and page reader.
-        const webOf = (ws: Workspace): McpTool[] => (choice.runner === "opencode" && r.search
-          ? researchTools({ workDir: ws.workDir, web: createWebTools({ searxUrl: process.env.SEARXNG_URL ?? "" }), fetched: new Map(), judge: () => ({ ok: true }) }).filter((t) => t.name !== "check_script")
-          : []);
         const tools = (ws: Workspace): McpTool[] => {
           const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => {
             ctx.log(m);
@@ -450,7 +439,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(open && { sync }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }) });
           // A 3D film has no web fonts: its captions are drawn by the app.
           const mine = new Set(["milestone", "voice_lines", "sound_check", "events"]);
-          const offered = r.step === "treatment" ? [...all.filter((t) => t.name === "milestone"), ...webOf(ws)]
+          const offered = r.step === "treatment" ? [...all.filter((t) => t.name === "milestone")]
             : animi ? [...all.filter((t) => mine.has(t.name)), ...animiTools({ ctx, runner: pieces().runner, workDir: ws.workDir, filmDir, ffmpeg, onTool: (n) => progress.tool(n), ...(pictures && { turns: pictures.turns }) }), ...(pictures ? imageTools(pictures) : [])]
             : three ? all : [...all, fontTool({ filmDir }), ...(boxed ? boxTools({ box: box!, videoId, root, workDir: ws.workDir, signal: ctx.signal }) : []),
               ...(boxed && kitVersion === 2 ? modelTools({ box: box!, videoId, root, workDir: ws.workDir, filmDir, signal: ctx.signal, sources: modelSources, cache: modelCache(root), log: (l) => ctx.log(l) }) : [])];
@@ -462,9 +451,9 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const picked = subject?.status === "chosen" && r.seed === "film" && r.step !== "treatment" ? subject.model : null;
         if (picked) await placeSubject({ root, videoId, workDir, filmDir, refDir: path.join(scratch, "subject"), model: picked });
         const seeds = picked ? { ...seeded, refDirs: [...(seeded.refDirs ?? []), { from: path.join(scratch, "subject"), to: "subject" }] } : seeded;
-        const engine: EngineDeps = { db, config: ctx.config.engine, seeds, tools: judging ? () => [] : tools, ...(a.childRegistry && { registry: a.childRegistry }), ...(openCode && { openCode }), ...a.engine, root: judging ? path.join(engineRoot, "review") : engineRoot };
+        const engine: EngineDeps = { db, config: ctx.config.engine, seeds, tools: judging ? () => [] : tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine, root: judging ? path.join(engineRoot, "review") : engineRoot };
         const res = await runEngine(engine, {
-          videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: choice.runner === "opencode" && r.search ? `${r.prompt}\n\nSearch the web with the web_search tool and read pages with web_fetch.` : r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), runner: choice.runner, model: choice.model, inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: choice.runner === "claude_code" && r.search,
+          videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), model: engineModel(ctx.config.engine), inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
           watch: (m) => {
             if (!m.searches) progress.writing(m.id, m.chars); // moves the bar while the AI writes for minutes with no tool call
             const stop = meter.watch(m);

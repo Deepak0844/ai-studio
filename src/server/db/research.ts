@@ -401,13 +401,6 @@ export async function refreshTrends(db: pg.Pool, http: GoogleHttp, by: ResearchB
   return out;
 }
 
-export async function setUseTrends(db: pg.Pool, rowId: string, on: boolean, sessionId: string): Promise<boolean> {
-  const r = await db.query<{ channel_id: string }>("update youtube_channels set use_trends = $2 where id = $1 returning channel_id", [rowId, on]);
-  if (!r.rows[0]) return false;
-  await recordAudit(db, "research.trends_switched", { ownerChannelId: r.rows[0].channel_id, on, sessionId });
-  return true;
-}
-
 // ---- 30 day refresh-or-delete ----
 export interface PurgeResult { candidates: number; watch: number; videos: number; trends: number; evidence: number }
 export async function purgeStaleResearch(db: pg.Pool): Promise<PurgeResult> {
