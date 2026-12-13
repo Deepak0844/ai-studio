@@ -12,7 +12,7 @@ export const RIDDLE_RULES = `This film is a RIDDLE. The first line asks the ques
 Also write film/RIDDLE.json beside lines.json: {"question":"<id of the first line>","reveal":"<id of the answer line>","ask":"<id of the last line>","answer":"<the answer in the words the narration uses>","forChildren":<true or false>}.`;
 
 /** Said in the brief, which every drawing step reads. */
-export const RIDDLE_BRIEF = "Riddle: never show or write the answer before its line is spoken. Leave about 2 seconds of quiet before the answer line (give it a later start), with the question still on screen.";
+export const RIDDLE_BRIEF = "Riddle: never show or write the answer before its line is spoken. Leave about 2 seconds of quiet before the answer line (give it a later start), with the question still on screen. The quiet must look like a question, never like the video has ended: the camera keeps moving toward the thing asked about, the picture stays bright, a large 'Can you guess?' (in the film's language) is on screen, and soft ticks count down to the answer.";
 
 export function parseRiddle(raw: string): { ok: true; value: Riddle } | { ok: false; problem: string } {
   let json: unknown;
