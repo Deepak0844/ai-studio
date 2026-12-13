@@ -46,12 +46,12 @@ export function parseStats(body: unknown): Map<string, Stats> {
 }
 
 /**
- * A scheduled release has happened when the owner approved "private, publish at T", T has passed, and YouTube now says public.
+ * A scheduled release has happened when the owner approved "publish at T", T has passed, and YouTube now says public.
  * `meta` is the newest publish choice (metadata body).
  */
 export function releasedNow(meta: unknown, privacy: string | null | undefined, nowMs: number): boolean {
   const m = meta as { visibility?: unknown; publish_at?: unknown } | null;
-  if (privacy !== "public" || m?.visibility !== "private" || typeof m.publish_at !== "string") return false;
+  if (privacy !== "public" || (m?.visibility !== "private" && m?.visibility !== "public") || typeof m.publish_at !== "string") return false;
   const at = Date.parse(m.publish_at);
   return Number.isFinite(at) && at <= nowMs;
 }

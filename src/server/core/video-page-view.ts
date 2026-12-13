@@ -34,18 +34,20 @@ export function stepsFor(p: {
   upload: "publish_approved" | "uploading" | "uploaded" | "upload_failed" | null;
   uploadPct: number | null;
   openGate: GateId | null;
+  igPending?: boolean;
 }): StepView[] {
   const st = (names: string[]) => p.stages.filter((s) => names.includes(s.stage)).map((s) => STEP_BAR[s.state]);
   const script = p.scriptApproved ? "done" : worst(st(["draft"]));
   const pictures = p.hasVideo ? "done" : worst(st(["look"]));
   const video = p.filmRunning ? "running" : p.hasVideo && !st(["render", "qa"]).some((x) => x === "failed" || x === "waiting") ? "done" : worst(st(["render", "qa"]));
-  const publish = publishStep(p.upload, p.openGate);
+  const igLeft = p.upload === "uploaded" && p.igPending === true;
+  const publish = igLeft ? "waiting" : publishStep(p.upload, p.openGate);
   const mk = (id: StepView["id"], label: string, state: StepBarState, sub = SUB[state]): StepView => ({ id, label, state, sub });
   return [
     mk("script", "Script", script),
     mk("pictures", "Pictures", pictures),
     mk("video", "Video", video),
-    mk("publish", "Publish", publish, p.upload === "uploading" && p.uploadPct !== null ? `Uploading ${p.uploadPct}%` : p.upload === "uploaded" ? "Published" : SUB[publish]),
+    mk("publish", "Publish", publish, p.upload === "uploading" && p.uploadPct !== null ? `Uploading ${p.uploadPct}%` : igLeft ? "Instagram pending" : p.upload === "uploaded" ? "Published" : SUB[publish]),
   ];
 }
 

@@ -92,7 +92,7 @@ const fileProblem = (e: unknown): string => (e instanceof StoredFileError ? `the
 
 /**
  * The owner approves exactly what was shown: hash, visibility, schedule and channel. In one transaction (and under the
- * video lock) it re-checks the hash, the policy (kill switch, evidence, video approval, 60-minute lead), that the session
+ * video lock) it re-checks the hash, the policy (kill switch, evidence, video approval, schedule in the future), that the session
  * is real and unexpired, and that the file's real bytes match the stored sha256; then writes the approval and the
  * `publish_approved` upload row together. The job is enqueued after commit; a failed enqueue leaves `queued: false`
  * (the approval stands; `requeueUpload` re-sends it). Refuses; never throws for a refusal.

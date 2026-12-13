@@ -6,6 +6,7 @@ import { objectNames, filmUsedInr, nextFilmLimit, memoryNote } from "@/server/co
 import { listKept } from "@/server/storage/model-library";
 import { storageRoot } from "@/server/storage/paths";
 import type pg from "pg";
+import { instagramPending } from "@/server/db/videos-list";
 import { engineRunsOfVideo, engineUsageByStage } from "@/server/db/engine-runs";
 import { engineRunView, engineTotals, usageLine } from "@/server/engine/usage";
 import { loadInrRate } from "@/server/db/system-settings";
@@ -92,6 +93,8 @@ export interface VideoPage {
   hasUpload: boolean;
   /** the newest upload's state, for the Publish step */
   uploadStatus: Awaited<ReturnType<typeof uploadFor>>;
+  /** a short that an Instagram account is connected for, not posted there yet */
+  igPending: boolean;
   /** While the latest upload is uploading: how much has gone up, as a whole percent (null when not uploading or size unknown). */
   uploadPct: number | null;
   /** Voice that made the narration (null on old rows) and the voice route now (null when none). */
@@ -343,7 +346,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
   return {
     film: panel,
     versions: await loadVersions(db, videoId),
-    head, engineUsage: (await engineUsageByStage(db, videoId).catch(() => [])).map((u) => ({ stage: u.stage, line: usageLine(u) })), ...(await engineSection(db, videoId)), frameReviewNote: null, stages, runStatus, hasUpload, uploadStatus, uploadPct, estimates, openGate, script, scriptSuggestion: suggestion,
+    head, engineUsage: (await engineUsageByStage(db, videoId).catch(() => [])).map((u) => ({ stage: u.stage, line: usageLine(u) })), ...(await engineSection(db, videoId)), frameReviewNote: null, stages, runStatus, hasUpload, uploadStatus, igPending: await instagramPending(db, videoId), uploadPct, estimates, openGate, script, scriptSuggestion: suggestion,
     beats: beats?.body ?? null,
     evidence: evidence ? { body: evidence.body, fileSrc: sign?.(evidence.filePath) ?? null } : null,
     titles: titles?.body ?? null,

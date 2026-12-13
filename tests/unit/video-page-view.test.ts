@@ -16,6 +16,10 @@ describe("steps (Script, Pictures, Video, Publish)", () => {
 });
 
 describe("stepsFor and currentStep", () => {
+  it("an uploaded short still owed to Instagram is not shown as published", () => {
+    const steps = stepsFor({ stages: [], hasVideo: true, scriptApproved: true, filmRunning: false, upload: "uploaded", uploadPct: null, openGate: null, igPending: true });
+    expect(steps[3]).toMatchObject({ state: "waiting", sub: "Instagram pending" });
+  });
   const stage = (s: string, state: "pending" | "running" | "done" | "failed" | "needs_you") => ({ stage: s, state });
   const base = { stages: [] as ReturnType<typeof stage>[], hasVideo: false, scriptApproved: false, filmRunning: false, upload: null, uploadPct: null, openGate: null } as const;
   it("a new video: every step to do, opens on Script", () => {

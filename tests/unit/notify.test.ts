@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NOTIFY_EVENTS, NOTIFY_EVENT_IDS, decideDelivery, defaultSwitches, failureEvent, eventForState, localMinutes, scrubText, type NotifySettings } from "@/server/core/notify";
+import { NOTIFY_EVENTS, NOTIFY_EVENT_IDS, decideDelivery, defaultSwitches, failureEvent, eventForState, localMinutes, scrubText, type NotifySettings, uploadedDetail } from "@/server/core/notify";
 import { SETTINGS } from "@/server/core/settings-registry";
 import { gateWaitInput } from "@/server/db/notify";
 import { isAuditEvent } from "@/server/core/audit-events";
@@ -148,5 +148,14 @@ describe("failureEvent", () => {
 describe("removed events", () => {
   it("offers no switch for the removed overnight drafting", () => {
     expect(NOTIFY_EVENT_IDS).not.toContain("drafting_paused");
+  });
+});
+
+describe("uploadedDetail", () => {
+  it("says who can see the video, never a blanket private", () => {
+    expect(uploadedDetail("public", null, null)).toBe("It is public.");
+    expect(uploadedDetail("private", null, null)).toBe("It is private.");
+    expect(uploadedDetail("public", "2026-12-14T04:30:00Z", null)).toBe("Scheduled: goes public on 14 Dec, 10:00 IST.");
+    expect(uploadedDetail("public", null, "private")).toMatch(/kept it private/);
   });
 });

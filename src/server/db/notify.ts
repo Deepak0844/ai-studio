@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { NOTIFY_EVENTS, eventForState, decideDelivery, isNotifyEvent, localMinutes, scrubText, type NotifySettings, type NotifyEventId } from "@/server/core/notify";
+import { NOTIFY_EVENTS, eventForState, uploadedDetail, decideDelivery, isNotifyEvent, localMinutes, scrubText, type NotifySettings, type NotifyEventId } from "@/server/core/notify";
 import { recordAudit } from "@/server/db/audit";
 import { getSetting } from "@/server/db/settings";
 
@@ -173,6 +173,12 @@ export async function notifyUploadEnd(db: pg.Pool, send: NotifySend | undefined,
     const u = rows[0];
     if (!u) return;
     const to = ok ? "uploaded_private" : "upload_failed";
-    await notifySafe(db, send, { event: ok ? "uploaded_private" : "upload_failed", videoId: u.video_id, from: "uploading", to, transitionId: `upload.${uploadId}.${u.attempt}` });
+    let detail: string | undefined;
+    if (ok) {
+      const meta = (await db.query<{ body: { visibility?: unknown; publish_at?: unknown } }>("select body from video_content where video_id = $1 and kind = 'metadata' order by version desc limit 1", [u.video_id])).rows[0]?.body;
+      const kept = (await db.query<{ event: string }>("select event from upload_log where upload_id = $1 and event like 'privacy_mismatch:%' order by id desc limit 1", [uploadId])).rows[0]?.event;
+      detail = uploadedDetail(meta?.visibility, meta?.publish_at, /reported=([a-z]+)$/.exec(kept ?? "")?.[1] ?? null);
+    }
+    await notifySafe(db, send, { event: ok ? "uploaded_private" : "upload_failed", videoId: u.video_id, from: "uploading", to, transitionId: `upload.${uploadId}.${u.attempt}`, detail });
   } catch { /* best-effort */ }
 }

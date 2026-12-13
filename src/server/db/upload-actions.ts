@@ -41,7 +41,7 @@ export async function savePublishChoice(db: pg.Pool, videoId: string, c: Publish
   const publishAt = c.publishAt ?? null;
   const ap = publishAtProblem(publishAt);
   if (ap) return no(ap);
-  if (publishAt !== null && c.visibility !== "private") return no("a scheduled time works only with private: choose private, or remove the time");
+  if (publishAt !== null && c.visibility === "unlisted") return no("a scheduled time does not work with unlisted: choose public or private, or remove the time");
   const v = await db.query<{ status: string; channel_id: string | null }>("select status, channel_id from videos where id = $1", [videoId]);
   if (!v.rows[0]) return no("That video was not found.");
   if (!["active", "waiting"].includes(v.rows[0].status)) return no("This video is no longer in production.");
@@ -56,7 +56,7 @@ export async function savePublishChoice(db: pg.Pool, videoId: string, c: Publish
   if (publishAt !== null) {
     const now = Number((await db.query<{ ms: string }>("select (extract(epoch from clock_timestamp()) * 1000)::bigint::text as ms")).rows[0]!.ms);
     const lead = publishLeadProblem(publishAt, now);
-    if (lead) return no("Pick a time at least 60 minutes from now.");
+    if (lead) return no("Pick a time in the future.");
   }
   const prev = await latestContent(db, videoId, "metadata");
   if (!prev || !isObj(prev.body) || typeof prev.body.title !== "string") return no("Save the upload details first (YouTube tab).");

@@ -43,11 +43,21 @@ export const NOTIFY_EVENTS = Object.freeze({
   instagram_check: ev("problems", "Check Instagram: the post may have gone out", "instagram.check"),
   instagram_reconnect: ev("problems", "Instagram login expired, reconnect the account", "instagram.reconnect"),
   // Good news
-  uploaded_private: ev("good_news", "Uploaded (private)", "uploaded_private"),
+  uploaded_private: ev("good_news", "Uploaded to YouTube", "uploaded_private"),
   scheduled_release_done: ev("good_news", "Scheduled release done", "scheduled_release_done"),
   weekly_review_ready: ev("good_news", "Weekly review ready", "weekly_review_ready"),
   instagram_posted: ev("good_news", "Posted to Instagram", "instagram.posted"),
 } satisfies Record<string, NotifyEventDef>);
+
+/** What the "uploaded" notice says about who can see the video. `keptAs` is what YouTube reported when it differs from what was sent. */
+export function uploadedDetail(visibility: unknown, publishAt: unknown, keptAs: string | null): string {
+  if (keptAs) return `YouTube kept it ${keptAs}. Check it in YouTube Studio.`;
+  if (typeof publishAt === "string" && !Number.isNaN(Date.parse(publishAt))) {
+    const when = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Kolkata" }).format(new Date(publishAt));
+    return `Scheduled: goes public on ${when} IST.`;
+  }
+  return visibility === "public" ? "It is public." : visibility === "unlisted" ? "It is unlisted." : "It is private.";
+}
 
 export type NotifyEventId = keyof typeof NOTIFY_EVENTS;
 export const NOTIFY_EVENT_IDS = Object.keys(NOTIFY_EVENTS) as NotifyEventId[];
