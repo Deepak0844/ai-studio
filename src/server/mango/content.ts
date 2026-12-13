@@ -58,7 +58,7 @@ const plain = (s: string) => s.replaceAll("\u0000", "");
 
 /** The script content of a film. `revision` is the send-back it answers, so a new plan never has an old plan's hash. */
 export function filmScript(topic: string, lines: FilmLine[], treatment: string, facts: string, revision: string | null) {
-  const clean = lines.map((l) => ({ ...l, text: plain(l.text), ...(l.say !== undefined && { say: plain(l.say) }), ...(l.asr !== undefined && { asr: plain(l.asr) }) }));
+  const clean = lines.map((l) => ({ ...l, text: plain(l.text), ...(l.say !== undefined && { say: plain(l.say) }), ...(l.asr !== undefined && { asr: plain(l.asr) }), ...(l.headline !== undefined && { headline: plain(l.headline) }) }));
   const { claims, skipped } = factClaims(plain(facts));
   return {
     title: [...plain(topic)].slice(0, 100).join(""),

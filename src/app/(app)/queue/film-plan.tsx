@@ -34,6 +34,7 @@ export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | 
             <li key={l.id || i} className="flex min-w-0 gap-3 rounded-card bg-raised p-3">
               <span aria-hidden className="text-small text-faint tabular-nums">{i + 1}</span>
               <span className="flex min-w-0 flex-col gap-1">
+                {l.headline ? <span className="max-w-[68ch] text-small text-muted [overflow-wrap:anywhere]">On the first frame: <span lang={lang}>{l.headline}</span></span> : null}
                 <span lang={lang} className="max-w-[68ch] text-body [overflow-wrap:anywhere]">{l.text}</span>
                 {l.say !== undefined && l.say !== l.text ? <span className="max-w-[68ch] text-small text-muted [overflow-wrap:anywhere]">Spoken as: <span lang={lang}>{l.say}</span></span> : null}
               </span>

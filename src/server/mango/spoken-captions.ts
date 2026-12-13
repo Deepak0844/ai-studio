@@ -1,7 +1,7 @@
 import path from "node:path";
 import { z } from "zod";
 import { openRegular } from "../storage/regular-file";
-import { wordCaptions, type WordCaption } from "./word-captions";
+import { withHeadline, wordCaptions, type WordCaption } from "./word-captions";
 
 // The word captions and subtitle cues of a 3D film, for both drawers. Relative imports: the render helper loads this
 // file too, and it has no "@/" paths.
@@ -9,7 +9,7 @@ import { wordCaptions, type WordCaption } from "./word-captions";
 // size limit and checked before use. What is wrong is said by name, so the AI can fix the film.
 
 const MAX_FILE = 1024 * 1024;
-const linesSchema = z.array(z.object({ id: z.string().max(40), text: z.string().max(300) })).max(60);
+const linesSchema = z.array(z.object({ id: z.string().max(40), text: z.string().max(300), headline: z.string().max(32).optional() })).max(60);
 const durationsSchema = z.record(z.string(), z.number().positive().max(600));
 const wordsSchema = z.record(z.string(), z.array(z.object({ word: z.string().max(100), startS: z.number().finite(), endS: z.number().finite() })).max(500));
 
@@ -41,7 +41,7 @@ export async function spokenCaptions(filmDir: string, dur: number, starts: Recor
   }
   const order = [...lines].sort((a, b) => starts[a.id]! - starts[b.id]!);
   return {
-    words: wordCaptions({ lines, starts, words, durations, ...(most && { most }) }).filter((w) => w.t0 < dur).map((w) => ({ ...w, t1: Math.min(w.t1, dur) })),
+    words: withHeadline(wordCaptions({ lines, starts, words, durations, ...(most && { most }) }), lines[0]?.headline).filter((w) => w.t0 < dur).map((w) => ({ ...w, t1: Math.min(w.t1, dur) })),
     cues: order
       .map((l, i) => ({ t0: starts[l.id]!, t1: Math.min(starts[l.id]! + durations[l.id]!, order[i + 1] ? starts[order[i + 1]!.id]! : dur, dur), text: l.text }))
       .filter((c) => c.t1 > c.t0),

@@ -41,7 +41,7 @@ export type GateContent =
       /** fact lines that could not be read: they will not be on the facts screen */
       skipped: string[];
       treatment: string;
-      lines: Array<{ id: string; text: string; say?: string }>;
+      lines: Array<{ id: string; text: string; say?: string; headline?: string }>;
       limitInr: number;
       usedInr: number;
     }
@@ -211,7 +211,7 @@ async function filmPlan(db: pg.Pool, videoId: string, body: unknown): Promise<Ga
   const b = asObj(body);
   if (typeof b.treatment !== "string" || typeof b.facts !== "string" || !Array.isArray(b.lines)) return null;
   const { rows, skipped } = factRows(b.facts);
-  const lines = b.lines.map(asObj).filter((l) => typeof l.text === "string").map((l) => ({ id: str(l.id), text: str(l.text), ...(typeof l.say === "string" && { say: l.say }) }));
+  const lines = b.lines.map(asObj).filter((l) => typeof l.text === "string").map((l) => ({ id: str(l.id), text: str(l.text), ...(typeof l.say === "string" && { say: l.say }), ...(typeof l.headline === "string" && { headline: l.headline }) }));
   return { kind: "film_plan", facts: rows, skipped, treatment: b.treatment, lines, ...(await filmMoney(db, videoId))! };
 }
 

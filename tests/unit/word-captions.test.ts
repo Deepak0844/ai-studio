@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { wordCaptions } from "@/server/mango/word-captions";
+import { withHeadline, wordCaptions } from "@/server/mango/word-captions";
 
 // The short captions of a 3D film: the script's own words, at the times the voice check heard them.
 
@@ -71,5 +71,15 @@ describe("one word at a time", () => {
   it("is unchanged when not asked", () => {
     expect(wordCaptions(input)).toEqual(wordCaptions({ ...input, most: 3 }));
     expect(wordCaptions(input).length).toBeLessThan(4);
+  });
+});
+
+describe("headline", () => {
+  const words = [{ id: "w-0001", text: "one", t0: 0, t1: 1 }, { id: "w-0002", text: "two", t0: 2, t1: 3 }, { id: "w-0003", text: "three", t0: 3, t1: 4 }];
+  it("stands alone from the first frame, then the words carry on", () => {
+    expect(withHeadline(words, "Why not?").map((w) => [w.text, w.t0, w.t1])).toEqual([["Why not?", 0, 2.5], ["two", 2.5, 3], ["three", 3, 4]]);
+  });
+  it("changes nothing without one", () => {
+    expect(withHeadline(words)).toBe(words);
   });
 });
