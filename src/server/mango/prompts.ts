@@ -147,7 +147,10 @@ const RULES_3D = `- English captions sit about a fifth of the way down: keep fac
 - Each person looks different: the hero only as the main person, the others from the rest of the kit; never one face twice.
 - The background is a real place with depth and detail for this topic, never a flat colour, and softer in tone than the subject.
 - Machine parts sit where they really sit and are held by something (a frame, a bracket, a shaft): never hanging in the air.
-- Nothing floats unexplained (no stray cones or pointers), and every label is large enough to read and sits by its part.`;
+- Nothing floats unexplained (no stray cones or pointers), and every label is large enough to read and sits by its part.
+- The thing the film is about looks real and detailed (metal, rubber and glass, its frame, rails and fixings); people stay cartoon and the rest can be simple.
+- The camera looks from an angle and keeps drifting round or toward the subject in every shot: never a still, flat side view.
+- People move like people: steps match the ground covered, a fall starts where the body loses its hold and ends on the floor under gravity, and hands and feet really touch what they hold or stand on (hero.js has reach for this).`;
 
 const pictureRules = (shape?: FilmBrief["shape"]): string => `Picture rules, for a viewer on a phone; where the style or the treatment would break one, the rule wins:
 - The subject of each shot fills at least one third of the frame height, large and near the middle, with no wide empty areas around it.
