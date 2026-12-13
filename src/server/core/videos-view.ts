@@ -3,7 +3,7 @@ import { LANGS } from "@/server/core/lang";
 // Pure: the Library's filters and words, and the New form's input. No IO.
 
 export const PAGE_SIZE = 25;
-export const STATUSES = ["active", "waiting", "done", "failed", "cancelled"] as const;
+export const STATUSES = ["active", "waiting", "ig_pending", "done", "failed", "cancelled"] as const;
 export const FORMATS = ["short", "long"] as const;
 export const KINDS = ["mango"] as const;
 export type Status = (typeof STATUSES)[number];
@@ -11,6 +11,7 @@ export type Status = (typeof STATUSES)[number];
 export const STATUS_WORDS: Record<Status, { label: string; tone: "positive" | "negative" | "warning" | "neutral" }> = {
   active: { label: "Working", tone: "neutral" },
   waiting: { label: "Needs you", tone: "warning" },
+  ig_pending: { label: "Instagram pending", tone: "warning" },
   done: { label: "Finished", tone: "positive" },
   failed: { label: "Failed", tone: "negative" },
   cancelled: { label: "Cancelled", tone: "neutral" },

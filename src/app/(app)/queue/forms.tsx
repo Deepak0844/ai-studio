@@ -259,11 +259,12 @@ export function PublishChoiceForm({ videoId, visibility, publishAtIst, channelId
 
         <label className="flex min-w-[11rem] flex-1 flex-col gap-1 text-small font-medium text-muted">
           Schedule (IST)
-          <input ref={goLive} name="publishAtIst" type="datetime-local" defaultValue={publishAtIst} disabled={vis !== "private"} onChange={() => autosave(vis)} className={cn(FIELD, "text-text disabled:opacity-50")} />
+          <input ref={goLive} name="publishAtIst" type="datetime-local" defaultValue={publishAtIst} disabled={vis === "unlisted"} onChange={() => autosave(vis)} className={cn(FIELD, "text-text disabled:opacity-50")} />
         </label>
 
         <Button type="submit" variant="secondary" loading={pending}>Save choices</Button>
       </div>
+      {vis !== "unlisted" ? <p className="m-0 text-small text-muted">With a time set, YouTube keeps the video private until then and then makes it public.</p> : null}
 
       {vis === "public" ? (
         <label className="flex flex-wrap items-center gap-2 text-small text-muted">
@@ -273,7 +274,7 @@ export function PublishChoiceForm({ videoId, visibility, publishAtIst, channelId
       ) : null}
       {channels.length === 0 ? <p className="m-0 text-small text-muted">No connected channel yet. Connect one in Settings, Channels.</p> : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <SuggestedTimes times={times} disabled={vis !== "private"} onPick={(v) => { if (goLive.current) { goLive.current.value = v; autosave(vis); } }} />
+        <SuggestedTimes times={times} disabled={vis === "unlisted"} onPick={(v) => { if (goLive.current) { goLive.current.value = v; autosave(vis); } }} />
         <Result state={state} />
       </div>
     </form>

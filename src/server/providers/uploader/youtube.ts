@@ -350,8 +350,8 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
 
           // 2. open the resumable session
           const d = target.details;
-          const status: Record<string, unknown> = { privacyStatus: target.visibility, selfDeclaredMadeForKids: d.madeForKids, containsSyntheticMedia: d.synthetic };
-          if (target.visibility === "private" && target.publishAt !== null) status.publishAt = new Date(target.publishAt).toISOString();
+          const status: Record<string, unknown> = { privacyStatus: sentPrivacy(target), selfDeclaredMadeForKids: d.madeForKids, containsSyntheticMedia: d.synthetic };
+          if (target.visibility !== "unlisted" && target.publishAt !== null) status.publishAt = new Date(target.publishAt).toISOString();
           const init = await send(INIT_URL, {
             method: "POST",
             headers: { ...(auth ?? {}), "content-type": "application/json; charset=UTF-8", "x-upload-content-length": String(target.bytes), "x-upload-content-type": "video/mp4" },
@@ -450,7 +450,7 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
         if (before === null || now() - tokenAt > TOKEN_FRESH_MS) await signIn().catch(() => null);
         const readAuth = auth as Record<string, string> | null;
         if (readAuth === null) await note(deps.store, uploadId, "readback_failed");
-        else await readBack(deps.store, http, readAuth, signal, uploadId, youtubeId, target.visibility);
+        else await readBack(deps.store, http, readAuth, signal, uploadId, youtubeId, sentPrivacy(target));
         await dropSession();
         return { kind: "uploaded", youtubeId };
       } catch (e) {
@@ -463,6 +463,9 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
     },
   };
 }
+
+/** A scheduled video is sent as private: YouTube makes it public at publishAt. */
+const sentPrivacy = (t: { visibility: string; publishAt: string | null }): string => (t.publishAt !== null && t.visibility === "public" ? "private" : t.visibility);
 
 async function note(store: YouTubeStore, uploadId: string, event: string): Promise<void> {
   await store.logUpload(uploadId, event).catch(() => undefined);

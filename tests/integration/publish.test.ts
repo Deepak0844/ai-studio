@@ -941,10 +941,10 @@ describe("savePublishChoice", () => {
     expect((await auditOf("publish.choice_saved")).at(-1)?.detail).toMatchObject({ visibility: "public", channelId: "UC-test" });
   });
 
-  it("a schedule needs private and at least 60 minutes of lead; the choice voids an earlier approval", async () => {
+  it("a schedule is not unlisted and needs at least 60 minutes of lead; the choice voids an earlier approval", async () => {
     const { s, actor } = await choiceFor();
     const at = new Date(Date.now() + 3 * 3600_000).toISOString();
-    expect(await savePublishChoice(db.pool, s.videoId, { ...base, visibility: "unlisted", publishAt: at }, actor)).toMatchObject({ ok: false, message: expect.stringMatching(/only with private/) });
+    expect(await savePublishChoice(db.pool, s.videoId, { ...base, visibility: "unlisted", publishAt: at }, actor)).toMatchObject({ ok: false, message: expect.stringMatching(/unlisted/) });
     expect(await savePublishChoice(db.pool, s.videoId, { ...base, publishAt: new Date(Date.now() + 20 * 60_000).toISOString() }, actor)).toMatchObject({ ok: false, message: expect.stringMatching(/60 minutes/) });
     const before = (await liveGateHash(db.pool, s.videoId, "publish"))!.hash;
     expect(await savePublishChoice(db.pool, s.videoId, { ...base, publishAt: at }, actor)).toMatchObject({ ok: true });

@@ -1,6 +1,6 @@
 import type pg from "pg";
-import { PAGE_SIZE, type LibraryFilter } from "@/server/core/videos-view";
-import type { VideoFormat, VideoKind, VideoLanguage, VideoRow } from "@/server/db/videos";
+import { PAGE_SIZE, type LibraryFilter, type Status } from "@/server/core/videos-view";
+import type { VideoFormat, VideoKind, VideoLanguage } from "@/server/db/videos";
 
 export interface LibraryRow {
   id: string;
@@ -8,7 +8,7 @@ export interface LibraryRow {
   format: VideoFormat;
   kind: VideoKind;
   language: VideoLanguage;
-  status: VideoRow["status"];
+  status: Status;
   createdAt: Date;
   /** Newest of the video's own update and its latest stage run. */
   lastActivity: Date;
@@ -16,8 +16,14 @@ export interface LibraryRow {
   costMicroUsd: number;
 }
 
-// The pipeline leaves a finished video "waiting" so it stays editable; once it is on YouTube the Library calls it done.
-const SHOWN_STATUS = "case when v.status = 'waiting' and exists (select 1 from uploads u where u.video_id = v.id and u.status = 'uploaded') then 'done' else v.status end";
+// A short still has to go to Instagram when an account is connected and no post of it has gone out. `v` is the videos row.
+const IG_PENDING = "v.format = 'short' and exists (select 1 from instagram_accounts a where a.status = 'ok') and not exists (select 1 from instagram_posts p where p.video_id = v.id and p.state = 'posted')";
+// The pipeline leaves a finished video "waiting" so it stays editable; once it is on YouTube (and Instagram, where that applies) the Library calls it done.
+const SHOWN_STATUS = `case when v.status = 'waiting' and exists (select 1 from uploads u where u.video_id = v.id and u.status = 'uploaded') then (case when ${IG_PENDING} then 'ig_pending' else 'done' end) else v.status end`;
+
+export async function instagramPending(db: Pick<pg.Pool, "query">, videoId: string): Promise<boolean> {
+  return (await db.query(`select 1 from videos v where v.id = $1 and ${IG_PENDING}`, [videoId])).rowCount === 1;
+}
 
 /** Newest first, one page (default PAGE_SIZE from `f.page`). `total` counts every match of the filters. */
 export async function listVideos(

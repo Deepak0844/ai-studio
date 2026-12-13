@@ -78,10 +78,11 @@ describe("publishPolicyProblem", () => {
     expect(publishPolicyProblem({ ...ok, publishAt: new Date(NOW - 1000).toISOString(), phase: "upload" })).toMatch(/passed/);
     expect(publishPolicyProblem({ ...ok, visibility: "public", phase: "upload" })).toMatch(/public/i);
   });
-  it("a scheduled time works only with private", () => {
+  it("a scheduled time works with private or public, not unlisted", () => {
     const later = new Date(NOW + 3 * 3600_000).toISOString();
-    expect(publishPolicyProblem({ ...ok, visibility: "private", publishAt: later })).toBeNull();
-    for (const v of ["unlisted", "public"]) expect(publishPolicyProblem({ ...ok, visibility: v, publishAt: later, allowPublic: true }), v).toMatch(/only with private/);
+    for (const v of ["private", "public"]) expect(publishPolicyProblem({ ...ok, visibility: v, publishAt: later, allowPublic: true }), v).toBeNull();
+    expect(publishPolicyProblem({ ...ok, visibility: "unlisted", publishAt: later })).toMatch(/unlisted/);
+    expect(publishPolicyProblem({ ...ok, visibility: "public", publishAt: later, allowPublic: false })).toMatch(/switched off/);
   });
   it("applies the lead time and the field checks", () => {
     expect(publishPolicyProblem({ ...ok, publishAt: new Date(NOW + 30 * 60_000).toISOString() })).toMatch(/60 minutes/);
