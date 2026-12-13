@@ -129,7 +129,7 @@ const BROWSER_LINES: ReadonlyArray<readonly [start: string, line: string]> = [
 ];
 const HERE_CARTOON = HERE_3D.split("\n").map((line) => BROWSER_LINES.find(([start]) => line.startsWith(start))?.[1] ?? line).join("\n");
 
-const hereOf = (style: FilmStyle | undefined, kit?: 1 | 2): string => (isBlender(style) ? HERE_3D : isCartoonWorld(style) ? HERE_CARTOON : isOpen3d(style) ? (kit === 2 ? HERE_ANYTHING_2 : HERE_ANYTHING) : HERE);
+const hereOf = (style: FilmStyle | undefined, kit?: 1 | 2 | 3): string => (isBlender(style) ? HERE_3D : isCartoonWorld(style) ? HERE_CARTOON : isOpen3d(style) ? (kit === 2 ? HERE_ANYTHING_2 : HERE_ANYTHING) : HERE);
 
 /** A web drawing run works in small steps: "few replies" made it plan the whole film in one huge reply. Research keeps HERE as it was. */
 const drawingRules = (here: string): string => here.replace("- Write each file whole, in one go. Every reply re-reads everything so far, so use few replies.", "- Every reply re-reads everything so far: read every file you need in one reply, call the checks together, and make all the edits one look asks for in the same reply.")
@@ -218,23 +218,28 @@ Then, before the full review, look at 3 style frames with still (one of them the
 Then write film/mix.py and film/CREDITS. Check every shot against "Before the owner sees it" in ref/guides/TECHNIQUE.md. Run the review loop of TECHNIQUE.md section 8 and the checks of DIRECTOR.md section 11 with your tools: contact sheets over the whole film, the close-motion sheets of TECHNIQUE.md section 8, events, readcheck, sound_check. Do the "not the demo again" comparison with ref/style/poster.jpg. Before you finish, one contact sheet over the whole film. ${BATCH}
 input/durations.json holds the voice's real line lengths.`;
 
-const firstOpen = (shape?: FilmBrief["shape"]) => `Read in full: ref/style/STYLE.md, ref/kit/real.js, ref/kit/sets.js, ref/world/catalog.json, ref/world/sheets/places.jpg, input/durations.json and input/words.json (the real voice: time the film to it). Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation. ref/style/demo/index.html is an optional start: copy index.html with copy_from_ref if you want it.
+/** Kit 3: nothing ready made to read. */
+const OPEN_READ = {
+  kit: "ref/style/STYLE.md, ref/kit/real.js, ref/kit/sets.js, ref/world/catalog.json, ref/world/sheets/places.jpg, ",
+  free: "ref/style/STYLE.md, ref/style/demo/index.html (the page's contract only), ",
+};
+const firstOpen = (shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => `Read in full: ${kit === 3 ? OPEN_READ.free : OPEN_READ.kit}input/durations.json and input/words.json (the real voice: time the film to it). Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation.${kit === 3 ? " Write the whole scene yourself in Three.js, as STYLE.md says: there is no ready kit, set or model to use." : " ref/style/demo/index.html is an optional start: copy index.html with copy_from_ref if you want it."}
 ${SOUND_REFERENCE}
 The app writes mix.py and places the voice. You write film/bed.py only, not mix.py: def bed(dur) returns one mono float32 array at 48000 samples per second, the music and hits, with no narration in it.
-Start from something the viewer already knows. Show that simple version failing. Add one part at a time until the real machine works. Cut it open, or make the shell see-through, when the inside is the point. One colour nothing else uses. An arrow on the part that moves. A simple place around it. People stay small.
+Start from something the viewer already knows. Show that simple version failing. Add one part at a time until the real machine works. Cut it open, or make the shell see-through, when the inside is the point. One colour nothing else uses. An arrow on the part that moves. ${kit === 3 ? "A full world around it." : "A simple place around it."} People stay small.
 ${OPENING_SHOT}
 ${TIMING_3D}
 ${DRAW_IN_PARTS}
 ${pictureRules(shape)}`;
 
-const lookOpen = (shape?: FilmBrief["shape"]) => `Your task now: prove the look (DIRECTOR.md section 5). Web search is over; your box has internet for files and tools.
-${firstOpen(shape)}
+const lookOpen = (shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => `Your task now: prove the look (DIRECTOR.md section 5). Web search is over; your box has internet for files and tools.
+${firstOpen(shape, kit)}
 Choose 3 style frames, one of them the signature shot, fix what does not match STYLE.md or the picture rules, and write their times to film/FRAMES.json as [t1, t2, t3]. Look at overview contact sheets first, then fix everything you found in one reply before you look again. Every picture stays in what you re-read: look as few times as these checks need, and again only to confirm a real fix. Make all the edits one look asks for in the same reply. Call events and readcheck together (bed.py is written in the build step). Then stop.
 If input/notes.md exists, the owner sent the frames back: read it in full, change every point and show it with a fresh still. End with one or two plain sentences telling the owner what you changed.`;
 
-const buildOpen = (reviewed: boolean, shape?: FilmBrief["shape"]) => `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot. Keep the approved look.
+const buildOpen = (reviewed: boolean, shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot. Keep the approved look.
 ${pictureRules(shape)}` : `Your task now: the whole film, picture and sound. There is no separate sample-frame step, and web search is over; your box has internet for files and tools.
-${firstOpen(shape)}`}
+${firstOpen(shape, kit)}`}
 Then write film/bed.py (not mix.py), film/assets.json (if you brought any file in) and film/CREDITS. Look at contact sheets over the whole film and close strips of the key actions, and run events, readcheck and sound_check. Before you finish, one contact sheet over the whole film. ${BATCH}
 input/durations.json holds the voice's real line lengths.`;
 
@@ -256,7 +261,7 @@ const subjectLine = (s?: Subject | null): string => {
 };
 
 export const PROMPTS = {
-  here: (style?: FilmStyle, kit?: 1 | 2, subject?: Subject | null) => (is3d(style) ? hereOf(style, kit) : drawingRules(hereOf(style, kit))) + (isOpen3d(style) && kit === 2 ? subjectLine(subject) : ""),
+  here: (style?: FilmStyle, kit?: 1 | 2 | 3, subject?: Subject | null) => (is3d(style) ? hereOf(style, kit) : drawingRules(hereOf(style, kit))) + (isOpen3d(style) && kit === 2 ? subjectLine(subject) : ""),
   treatment: (style?: FilmStyle, shape?: Pick<FilmBrief, "shape" | "niche" | "theme" | "genre"> & Partial<Pick<FilmBrief, "seconds">>) => {
     const ladder = shape?.shape === "ladder";
     const short = !!shape?.seconds && shape.seconds[1] <= SHORT_MAX_S;
@@ -275,14 +280,14 @@ Write film/FACTS.md: at most 12 lines, only what the film will show or say, with
 Then write film/TREATMENT.md (DIRECTOR.md section 4, all eight parts), short and decisive: aim at about 6,000 characters in all. And film/lines.json: [{"id": "n01", "text": "...", "say": "optional spoken form"}] with every narration line.
 If input/notes.md exists, the owner sent the last version back: follow the notes.`);
   },
-  look: (style?: FilmStyle, shape?: FilmBrief["shape"]) => is3d(style) ? look3d(style) : isOpen3d(style) ? lookOpen(shape) : `Your task now: prove the look (DIRECTOR.md section 5). Web search is over.
+  look: (style?: FilmStyle, shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => is3d(style) ? look3d(style) : isOpen3d(style) ? lookOpen(shape, kit) : `Your task now: prove the look (DIRECTOR.md section 5). Web search is over.
 ${firstDrawing(style as WebStyle | undefined)}
 ${DRAW_IN_PARTS}
 ${pictureRules(shape)}
 Choose 3 style frames, one of them the signature shot, fix what does not match STYLE.md or the picture rules, and write their times to film/FRAMES.json as [t1, t2, t3]. ${BATCH} Then stop.
 If input/notes.md exists, the owner sent the frames back: follow the notes.`,
   change: () => "The owner watched the finished film and sent it back: read input/notes.md in full. Change only what the note names, in picture or sound, and keep everything else. Never change the lines or the voice. Confirm each point with a fresh still or sound_check; a point you cannot meet, say so. End with one or two plain sentences telling the owner what you changed.",
-  build: (reviewed: boolean, style?: FilmStyle, shape?: FilmBrief["shape"]) => is3d(style) ? build3d(reviewed, style) : isOpen3d(style) ? buildOpen(reviewed, shape) : `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot.
+  build: (reviewed: boolean, style?: FilmStyle, shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => is3d(style) ? build3d(reviewed, style) : isOpen3d(style) ? buildOpen(reviewed, shape, kit) : `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot.
 ${pictureRules(shape)}` : `Your task now: the whole film, picture and sound. There is no separate sample-frame step, and web search is over.
 ${firstDrawing(style as WebStyle | undefined)}
 ${DRAW_IN_PARTS}

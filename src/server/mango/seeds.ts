@@ -2,7 +2,7 @@ import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { is3d, isCartoonWorld, isOpen3d, type FilmStyle } from "@/server/core/film-form";
 import type { WorkspaceSeeds } from "@/server/engine/workspace";
-import { kitDirs } from "./anything-renderer";
+import { kitDirs, type KitVersion } from "./anything-renderer";
 import type { AiRequest } from "./steps";
 
 // The read-only files a film's AI run gets, laid out in a scratch folder. The treatment gets no demo: it is not there
@@ -14,7 +14,7 @@ const WORLD = path.resolve("engine-kit/cartoon-world");
 const KIT_WEB = path.resolve("engine-kit/mango-world");
 const KIT_OPEN = path.resolve("engine-kit/anything-3d");
 
-export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: FilmStyle, filmDir?: string, kitVersion: 1 | 2 = 1): Promise<WorkspaceSeeds> {
+export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: FilmStyle, filmDir?: string, kitVersion: KitVersion = 1): Promise<WorkspaceSeeds> {
   const three = is3d(style);
   const web = isCartoonWorld(style);
   if (isOpen3d(style)) {
@@ -29,6 +29,11 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
     }
     await cp(path.join(KIT_OPEN, "starter"), path.join(styleDir, "demo"), { recursive: true });
     if (kitVersion === 1) await cp(path.join(open.kit, "demo-index.html"), path.join(styleDir, "demo", "index.html"));
+    // The free drawing: the guide, the bare page contract and the sound library. No kit, no ready world.
+    if (kitVersion === 3) {
+      await cp(path.join(KIT_OPEN, "starter-free", "index.html"), path.join(styleDir, "demo", "index.html"));
+      return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: styleDir, to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };
+    }
     const kitDir = path.join(scratch, "kit");
     await mkdir(kitDir, { recursive: true });
     for (const f of ["real.js", "sets.js", ...(kitVersion === 2 ? ["parts.js", "action.js", "labels.js"] : [])]) await cp(path.join(open.kit, f), path.join(kitDir, f));

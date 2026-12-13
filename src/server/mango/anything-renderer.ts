@@ -18,11 +18,13 @@ import { spokenCaptions } from "./spoken-captions";
 
 const STARTER = path.resolve("engine-kit/anything-3d/starter");
 const OPEN = path.resolve("engine-kit/anything-3d");
-/** The kit and guide of each version. Kit 1 is frozen: films made before kit 2 keep their look when redrawn or fixed. */
-export const kitDirs = (version: 1 | 2): { kit: string; guide: string } =>
-  version === 1 ? { kit: path.join(OPEN, "kit-v1"), guide: path.join(OPEN, "GUIDE-v1.md") } : { kit: path.join(OPEN, "kit"), guide: path.join(OPEN, "GUIDE.md") };
+/** The kit and guide of each version. 3 is the free drawing: the AI writes the whole page, only the captions code is put beside it.
+ * Kits 1 and 2 are frozen: films made with them keep their look when redrawn or fixed. */
+export type KitVersion = 1 | 2 | 3;
+export const kitDirs = (version: KitVersion): { kit: string; guide: string } =>
+  version === 3 ? { kit: path.join(OPEN, "kit"), guide: path.join(OPEN, "GUIDE-free.md") } : version === 1 ? { kit: path.join(OPEN, "kit-v1"), guide: path.join(OPEN, "GUIDE-v1.md") } : { kit: path.join(OPEN, "kit"), guide: path.join(OPEN, "GUIDE.md") };
 /** A film's kit version: a language version follows its main film; a film saved before versions existed is kit 1. */
-export const kitVersionOf = (state: { kit?: 2 }, main: { kit?: 2 } | null): 1 | 2 => ((main ?? state).kit === 2 ? 2 : 1);
+export const kitVersionOf = (state: { kit?: 2 | 3 }, main: { kit?: 2 | 3 } | null): KitVersion => (main ?? state).kit ?? 1;
 const LIBRARY = path.resolve("engine-kit/cartoon-world");
 const MAX_FILE = 512 * 1024;
 const pageSchema = z.object({ dur: z.number().finite().positive().max(600), ev: z.array(z.record(z.string(), z.unknown())).max(2000), labels: z.record(z.string(), z.unknown()).optional() });
@@ -30,11 +32,12 @@ const LABEL_ID = /^[a-z0-9_-]{1,40}$/;
 
 type Drawer = Pick<ReturnType<typeof mangoRenderer>, "run" | "finish">;
 
-async function lay(filmDir: string, version: 1 | 2): Promise<void> {
+async function lay(filmDir: string, version: KitVersion): Promise<void> {
   const KIT = kitDirs(version).kit;
   const app = path.join(filmDir, "app");
   await rm(app, { recursive: true, force: true }); // a link in the way is removed, never written through
   await cp(path.join(STARTER, "captions.js"), path.join(app, "captions.js"));
+  if (version === 3) return;
   await cp(path.join(KIT, "real.js"), path.join(app, "real.js"));
   await cp(path.join(KIT, "sets.js"), path.join(app, "sets.js"));
   if (version === 2) for (const f of ["parts.js", "action.js", "labels.js"]) await cp(path.join(KIT, f), path.join(app, f));
@@ -91,7 +94,7 @@ async function describe(filmDir: string): Promise<void> {
   await write(filmDir, "cues.json", spoken.cues);
 }
 
-export function anythingRenderer(deps: { root: string; helper: Helper | null; runner: ContainerRunner; workerId?: string; inner?: Drawer; kitVersion?: 1 | 2 }) {
+export function anythingRenderer(deps: { root: string; helper: Helper | null; runner: ContainerRunner; workerId?: string; inner?: Drawer; kitVersion?: KitVersion }) {
   const inner: Drawer = deps.inner ?? mangoRenderer({ root: deps.root, helper: deps.helper, runner: deps.runner, ...(deps.workerId !== undefined && { workerId: deps.workerId }) });
   return {
     async run(ctx: StageContext, req: MangoRequest): Promise<Drawn> {

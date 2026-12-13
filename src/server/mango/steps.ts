@@ -51,7 +51,7 @@ export interface FilmDeps {
   /** Draws the sample frames for the owner to look at; returns their files. */
   frames(times: number[]): Promise<string[]>;
   /** An Anything in 3D film: the kit it really draws with (a language version keeps its main film's). */
-  kit?: 1 | 2;
+  kit?: 1 | 2 | 3;
   /** `warnings` are for the owner only: they never start a fix round. */
   render(): Promise<{ finalPath: string; failures: string[]; warnings?: string[] }>;
   /** Draws the director check's pictures (all lines, or only these); false when they cannot be made. */
@@ -91,7 +91,7 @@ export interface FilmState {
   /** Stop at three sample frames before the build. Off by default. */
   reviewFrames: boolean;
   /** Anything in 3D: the kit version the film started with (2 = bright look, models, action). Absent: an older film, kit 1. */
-  kit?: 2;
+  kit?: 2 | 3;
   /** The step whose run was started and has not finished: its session is continued. */
   open: AiStep | null;
   voice: { durations: Record<string, number>; words: Voiced["words"] } | null;
@@ -116,7 +116,7 @@ export interface FilmState {
   reloadUsd?: number;
   rows: ReportRow[];
 }
-export const newFilmState = (brief: FilmBrief, o: { reviewFrames?: boolean } = {}): FilmState => ({ brief, done: [], gate: null, notes: null, reviewFrames: o.reviewFrames ?? false, open: null, voice: null, checks: null, fixed: false, finalPath: null, spentUsd: 0, rows: [], ...(isOpen3d(brief.style) && { kit: 2 as const }) });
+export const newFilmState = (brief: FilmBrief, o: { reviewFrames?: boolean } = {}): FilmState => ({ brief, done: [], gate: null, notes: null, reviewFrames: o.reviewFrames ?? false, open: null, voice: null, checks: null, fixed: false, finalPath: null, spentUsd: 0, rows: [], ...(isOpen3d(brief.style) && { kit: 3 as const }) });
 
 export type FilmOutcome =
   | { status: "waiting"; gate: Gate; files: string[] }
@@ -170,7 +170,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   const ai = async (step: AiStep, task: string, o: { search?: boolean; optional?: boolean } = {}) => {
     // A big saved chat (mostly the pictures it looked at) costs more to reopen than a new session costs to start: the page, the
     // notes and the pictures are all files, so a new session reads them again and takes a fresh still. Anything in 3D drawing only.
-    const fresh = s.session !== undefined && isOpen3d(s.brief.style) && (deps.kit ?? s.kit) === 2 && DRAWING_STEPS.includes(step) && (s.reloadUsd ?? 0) > BIG_CHAT_USD;
+    const fresh = s.session !== undefined && isOpen3d(s.brief.style) && (deps.kit ?? s.kit ?? 1) >= 2 && DRAWING_STEPS.includes(step) && (s.reloadUsd ?? 0) > BIG_CHAT_USD;
     if (fresh) {
       delete s.session;
       delete s.reloadUsd; // the new chat is small: the old figure no longer holds
@@ -385,7 +385,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     }
     if (s.reviewFrames && !animi && !version && !s.done.includes("look")) {
       await drawingSession("look");
-      if (!recheckOnly("look")) await drawAndReview("look", PROMPTS.look(s.brief.style, s.brief.shape) + cast);
+      if (!recheckOnly("look")) await drawAndReview("look", PROMPTS.look(s.brief.style, s.brief.shape, deps.kit ?? s.kit) + cast);
       await checkSubject("look");
       let times: unknown;
       try { times = JSON.parse(await need("film/FRAMES.json")); } catch (e) { if (e instanceof Stop) throw e; }
@@ -395,7 +395,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     if (!version && !s.done.includes("build")) {
       await drawingSession("build");
       // A film with test pictures was checked before the owner saw them.
-      const build = PROMPTS.build(s.reviewFrames, s.brief.style, s.brief.shape) + cast;
+      const build = PROMPTS.build(s.reviewFrames, s.brief.style, s.brief.shape, deps.kit ?? s.kit) + cast;
       if (recheckOnly("build")) {
         // Retry after a failed subject check: the same drawing is checked again below, nothing is drawn.
       } else if (s.reviewFrames) {

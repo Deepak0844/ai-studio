@@ -40,6 +40,7 @@ const film = async (): Promise<string> => {
   const input = { topic: "How an astronaut escape suit works", size: "1080x1920", seconds: [30, 60], lang: "en", channelId: null, requestId: crypto.randomUUID(), style: "anything-3d" } as FilmRequest;
   const r = await startFilm(db.pool, { enqueue: async (id: string) => `job.${id}` }, OWNER, input, ready);
   if (!r.ok) throw new Error(r.message);
+  await db.ownerPool.query("update films set state = jsonb_set(state, '{kit}', '2') where video_id = $1", [r.videoId]); // an older film: only kit 2 picks a model
   return r.videoId;
 };
 const ask = (id: string, model = SUIT) => requestSubject(db.pool, queue, id, model, WORDS, { sources, root });

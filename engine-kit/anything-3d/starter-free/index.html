@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8">
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// The page's contract only; write your own scene. DUR (seconds), EV (a {type:"line", id, t} for every line of
+// lines.json, and your sound events), TEXTS(t), render(t) draws the whole frame from t alone, READY is set last.
+import * as THREE from "three";
+import { drawCaption } from "./app/captions.js";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+document.body.append(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 500);
+camera.position.set(0, 3, 14);
+
+window.DUR = 4;
+window.EV = [{ type: "line", id: "l1", t: 0.2 }];
+window.TEXTS = () => [];
+window.render = (t) => {
+  drawCaption(t);
+  renderer.render(scene, camera);
+};
+window.render(0);
+window.READY = true;
+</script>
