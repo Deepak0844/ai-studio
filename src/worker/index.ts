@@ -21,6 +21,7 @@ import { youtubeStore } from "@/server/db/youtube-store";
 import { createYouTubeUploader } from "@/server/providers/uploader/youtube";
 import { throttledCommentSync } from "@/server/db/comments";
 import { pullAnalytics, pullMessage } from "@/server/db/analytics";
+import { igPullMessage, pullInstagramAnalytics } from "@/server/db/instagram-analytics";
 import { runCompetitorsJob, throttledResearchPurge } from "@/server/db/research";
 import { runOptimizer, runWeeklyReview } from "@/server/db/insights";
 import { refreshChannelDescription } from "@/server/db/channel-description";
@@ -130,7 +131,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           scheduleTick ??= throttledScheduler(
             p,
             {
-              analytics: async () => pullMessage(await pullAnalytics(p, loadKeyring, defaultGoogleHttp, { kind: "worker" })),
+              analytics: async () => {
+                const youtube = pullMessage(await pullAnalytics(p, loadKeyring, defaultGoogleHttp, { kind: "worker" }));
+                const client = process.env.ENGINE_DRY_RUN === "1" ? createFakeInstagram() : createInstagramClient();
+                const instagram = await pullInstagramAnalytics(p, loadKeyring, client, { kind: "worker" }).then(igPullMessage, () => "The Instagram pull could not finish.");
+                return [youtube, instagram].filter(Boolean).join(" ");
+              },
               // One paid text call per job and period through the paid-call path; with no priced "Titles and insights" model it
               // skips quietly (numbers only for the review).
               weekly_review: async () => (await runWeeklyReview(p, insightsModel(p), { kind: "worker" }, { send })).message,

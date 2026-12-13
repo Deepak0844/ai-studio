@@ -5,7 +5,7 @@ describe("login addresses", () => {
   it("Facebook login asks for the publish scopes, state and redirect", () => {
     const u = new URL(buildFacebookAuthUrl({ appId: "1234567890", redirectUri: "http://localhost:3000/api/oauth/meta/callback", state: "S" }));
     expect(u.origin + u.pathname).toBe("https://www.facebook.com/v27.0/dialog/oauth");
-    expect(u.searchParams.get("scope")).toBe("instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement,business_management");
+    expect(u.searchParams.get("scope")).toBe("instagram_basic,instagram_content_publish,instagram_manage_insights,pages_show_list,pages_read_engagement,business_management");
     expect(u.searchParams.get("extras")).toBeNull();
     expect(u.searchParams.get("state")).toBe("S");
     expect(u.searchParams.get("redirect_uri")).toBe("http://localhost:3000/api/oauth/meta/callback");
@@ -14,7 +14,7 @@ describe("login addresses", () => {
   it("Instagram login asks for the business scopes", () => {
     const u = new URL(buildInstagramAuthUrl({ appId: "9876543210", redirectUri: "http://localhost:3000/api/oauth/instagram/callback", state: "S" }));
     expect(u.origin + u.pathname).toBe("https://www.instagram.com/oauth/authorize");
-    expect(u.searchParams.get("scope")).toBe("instagram_business_basic,instagram_business_content_publish");
+    expect(u.searchParams.get("scope")).toBe("instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights");
     expect(u.searchParams.get("client_id")).toBe("9876543210");
   });
   it("redirect addresses come from APP_URL", () => {

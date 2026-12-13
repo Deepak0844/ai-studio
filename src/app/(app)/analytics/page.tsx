@@ -3,11 +3,13 @@ import { PageSkeleton } from "@/ui/states/page-skeleton";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { MIN_SHORTS_FOR_SIGNAL } from "@/server/core/analytics";
 import { loadAnalytics, type AnalyticsRow, type ChannelSubs } from "@/server/db/analytics";
+import { loadInstagramAnalytics } from "@/server/db/instagram-analytics";
 import { getPool } from "@/server/db/pool";
 import { ColumnChart, LineChart } from "@/ui/charts/studio-charts";
 import { Pill } from "@/ui/primitives/pill";
 import { Cell, DataHead, DataRow, DataTable, HeadCell } from "@/ui/states/data-table";
 import { Insights } from "./insights";
+import { InstagramAnalytics } from "./instagram";
 import { PullForm } from "./pull-form";
 import { TitleTests } from "./title-tests";
 
@@ -90,6 +92,7 @@ function Row({ r }: { r: AnalyticsRow }) {
 async function Owned() {
   await requireOwner();
   const view = await loadAnalytics(getPool());
+  const instagram = await loadInstagramAnalytics(getPool());
   const rowsWithViews = view.rows.filter((r) => r.views !== null);
   const totalViews = rowsWithViews.reduce((s, r) => s + (r.views ?? 0), 0);
   const totalSpend = view.rows.reduce((s, r) => s + r.spendMicroUsd, 0);
@@ -195,6 +198,8 @@ async function Owned() {
           </DataTable>
         )}
       </section>
+
+      <InstagramAnalytics view={instagram} />
 
       <Insights />
       <TitleTests />
