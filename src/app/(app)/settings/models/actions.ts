@@ -7,7 +7,7 @@ import { requireOwner } from "@/lib/auth/require-owner";
 import { parseAiSourceForm } from "@/server/core/ai-source";
 import { recordAudit } from "@/server/db/audit";
 import { setAiSource, testClaudeCodeConnection } from "@/server/db/claude-code";
-import { claudeLogin } from "@/server/llm/claude-login";
+import { antigravityLogin, claudeLogin } from "@/server/llm/claude-login";
 import { InputTooLongError, boundedText, usdToMicro } from "@/server/core/llm-catalog";
 import { CatalogError, copyDefault, createModel, deleteModel, setRoute, updateModel } from "@/server/db/llm-models";
 import { getPool } from "@/server/db/pool";
@@ -175,7 +175,7 @@ export async function setAiSourceAction(_prev: FormState, form: FormData): Promi
   const p = parseAiSourceForm(form);
   if (!p.ok) return { error: p.message };
   try {
-    const notes = await setAiSource(getPool(), p.on, { actor: "session" });
+    const notes = await setAiSource(getPool(), p.on, { actor: "session", ...(p.ai && { ai: p.ai }) });
     refresh();
     return { ok: true, notes };
   } catch (err) {
@@ -185,12 +185,15 @@ export async function setAiSourceAction(_prev: FormState, form: FormData): Promi
 
 // Test connection: one tiny call through the same adapter (counts toward the daily cap, 10 s server-side cooldown).
 // Only a fixed sentence per outcome class comes back; never what the program printed.
-export async function testClaudeCodeAction(): Promise<FormState> {
+export async function testClaudeCodeAction(_prev?: FormState, form?: FormData): Promise<FormState> {
   await requireOwner();
   const origin = await assertActionOrigin();
   if (origin) return { error: origin };
   try {
-    const r = await testClaudeCodeConnection(getPool(), { kind: "session" });
+    const ai = aiOf(form);
+    const r = ai === "antigravity"
+      ? await testClaudeCodeConnection(getPool(), { kind: "session" }, {}, { ai })
+      : await testClaudeCodeConnection(getPool(), { kind: "session" });
     refresh();
     return r.ok ? { ok: true, note: r.message } : { ok: false, error: r.message };
   } catch (err) {
@@ -201,14 +204,18 @@ export async function testClaudeCodeAction(): Promise<FormState> {
 // Connect Claude: log in to Claude Code from this page, no terminal (claude-login.ts). Only fixed sentences come back; the
 // pasted code goes to the login runner and nowhere else (not the audit log, not the probe, not the reply).
 const LOGIN_BUSY = "A login is already waiting for its code.";
+// The forms of both programs share these actions; the hidden `ai` field says which. Anything else means Claude.
+const aiOf = (form?: FormData) => (form?.get("ai") === "antigravity" ? ("antigravity" as const) : ("claude_code" as const));
+const loginOf = (ai: "claude_code" | "antigravity") => (ai === "antigravity" ? antigravityLogin() : claudeLogin());
 
-export async function startClaudeLoginAction(): Promise<FormState> {
+export async function startClaudeLoginAction(_prev?: FormState, form?: FormData): Promise<FormState> {
   await requireOwner();
   const origin = await assertActionOrigin();
   if (origin) return { error: origin };
   try {
-    await claudeLogin().start();
-    await recordAudit(getPool(), "claude_code.login_started", {});
+    const ai = aiOf(form);
+    await loginOf(ai).start();
+    await recordAudit(getPool(), `${ai}.login_started`, {});
     refresh();
     return { ok: true, note: "Open the link below and sign in." };
   } catch (err) {
@@ -222,23 +229,24 @@ export async function submitClaudeLoginCodeAction(_prev: FormState, form: FormDa
   const origin = await assertActionOrigin();
   if (origin) return { error: origin };
   const code = form.get("code");
-  const r = await claudeLogin().submit(typeof code === "string" ? code : "");
-  await recordAudit(getPool(), "claude_code.login_submitted", { ok: r.ok });
+  const ai = aiOf(form);
+  const r = await loginOf(ai).submit(typeof code === "string" ? code : "");
+  await recordAudit(getPool(), `${ai}.login_submitted`, { ok: r.ok });
   if (!r.ok) {
     refresh();
     return { ok: false, error: r.message };
   }
   // Logged in: one tiny real call proves it (works with the AI-source switch off; counts toward the daily cap).
-  const check = await testClaudeCodeConnection(getPool(), { kind: "session" }, {}, { ignoreSwitch: true }).catch((e: unknown) => ({ ok: false, message: e instanceof CatalogError ? e.message : GENERIC }));
+  const check = await testClaudeCodeConnection(getPool(), { kind: "session" }, {}, { ignoreSwitch: true, ...(ai === "antigravity" && { ai }) }).catch((e: unknown) => ({ ok: false, message: e instanceof CatalogError ? e.message : GENERIC }));
   refresh();
   return check.ok ? { ok: true, note: `${r.message} ${check.message}` } : { ok: false, error: `${r.message} The check failed: ${check.message}` };
 }
 
-export async function cancelClaudeLoginAction(): Promise<FormState> {
+export async function cancelClaudeLoginAction(_prev?: FormState, form?: FormData): Promise<FormState> {
   await requireOwner();
   const origin = await assertActionOrigin();
   if (origin) return { error: origin };
-  claudeLogin().cancel();
+  loginOf(aiOf(form)).cancel();
   refresh();
   return { ok: true, note: "Login cancelled." };
 }

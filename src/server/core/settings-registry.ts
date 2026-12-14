@@ -121,6 +121,10 @@ export const SETTINGS = {
   "llm.call_gap_ms": { schema: nonNegInt.max(60_000), default: 6000, safety: true, label: "Minimum gap between calls to the same hosted model, ms (free-tier rate limits, default 6 s)" },
   "claude_code.enabled": { schema: z.boolean(), default: false, safety: true, label: "Claude Code on this machine for text stages" },
   "claude_code.daily_cap": { schema: posInt.max(10_000), default: 200, safety: true, label: "Claude Code calls per UTC day" },
+  // The Antigravity CLI, the alternative to Claude Code. Its film runs have no price, so a token limit per run stands where the rupee stop does.
+  "antigravity.enabled": { schema: z.boolean(), default: false, safety: true, label: "Antigravity on this machine for text stages and films" },
+  "antigravity.daily_cap": { schema: posInt.max(10_000), default: 200, safety: true, label: "Antigravity calls per UTC day" },
+  "antigravity.run_token_limit": { schema: posInt.max(100_000_000), default: 3_000_000, safety: true, label: "Tokens one Antigravity film run may use" },
   // The routes the "AI source" switch replaced (stage -> model id, or null for none); null = the switch is off. Safety:
   // turning the switch off writes these back as routes.
   "ai.previous_routes": {

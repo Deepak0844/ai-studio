@@ -25,7 +25,14 @@ export const PROVIDERS = [
   { id: "custom", label: "Custom OpenAI-compatible", needsBaseUrl: true },
   // The owner's local Claude Code (`claude -p`, subscription login). Text stages only, no key, always free (ADR 0014).
   { id: "claude_code", label: "Claude Code (this machine, subscription, $0)", needsBaseUrl: false },
+  // The Antigravity CLI (`agy`, Google sign-in): the alternative to Claude Code, under the same rules.
+  { id: "antigravity", label: "Antigravity (this machine, subscription, $0)", needsBaseUrl: false },
 ] as const;
+
+/** The AI programs that run on this machine on the owner's subscription, with their names. */
+export const LOCAL_AI = { claude_code: "Claude Code", antigravity: "Antigravity" } as const;
+export type LocalAi = keyof typeof LOCAL_AI;
+export const isLocalAi = (provider: string | undefined): provider is LocalAi => provider !== undefined && Object.hasOwn(LOCAL_AI, provider);
 export type ProviderId = (typeof PROVIDERS)[number]["id"];
 const PROVIDER_IDS = PROVIDERS.map((p) => p.id) as [ProviderId, ...ProviderId[]];
 
@@ -169,12 +176,12 @@ export function modelInputSchema(localServices: readonly string[]) {
       const bad = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
       const needsUrl = PROVIDERS.find((p) => p.id === m.provider)?.needsBaseUrl ?? false;
       if (needsUrl && m.baseUrl === null) bad("baseUrl", "This provider needs a base URL.");
-      if (m.provider === "claude_code") {
+      if (isLocalAi(m.provider)) {
         // Runs on this machine through the owner's subscription: no address, no prices, always free.
-        if (m.baseUrl !== null) bad("baseUrl", "Claude Code takes no base URL.");
-        if (m.prices !== null || !m.isFree) bad("isFree", "Claude Code is free here (subscription, $0): tick free and leave prices empty.");
+        if (m.baseUrl !== null) bad("baseUrl", `${LOCAL_AI[m.provider]} takes no base URL.`);
+        if (m.prices !== null || !m.isFree) bad("isFree", `${LOCAL_AI[m.provider]} is free here (subscription, $0): tick free and leave prices empty.`);
         // Tools are off in the adapter, so it may not claim them: tool stages (agent Draft, TSX, research, vision QA) never route to it.
-        if (m.capabilities.toolUse || m.capabilities.nativeWebSearch) bad("capabilities", "Claude Code runs with tools off here: untick tool use and web search.");
+        if (m.capabilities.toolUse || m.capabilities.nativeWebSearch) bad("capabilities", `${LOCAL_AI[m.provider]} runs with tools off here: untick tool use and web search.`);
         return;
       }
       const kind = deriveEndpointKind(m.baseUrl, localServices);
@@ -207,8 +214,8 @@ export interface ModelRow {
 /** The only bridge from a catalog row to the spend layer. No card means worstCaseMicroUsd throws UnpricedCallError. */
 export function priceCardFor(model: Pick<ModelRow, "baseUrl" | "prices" | "isFree"> & { provider?: string }, localServices: readonly string[]): PriceCard | undefined {
   if (model.isFree) {
-    const claudeCode = model.provider === "claude_code" && model.baseUrl === null; // subscription on this machine (ADR 0014)
-    if (!claudeCode && deriveEndpointKind(model.baseUrl, localServices) !== "local") return undefined; // address left the allow-list: unpriced again
+    const localAi = isLocalAi(model.provider) && model.baseUrl === null; // subscription on this machine (ADR 0014)
+    if (!localAi && deriveEndpointKind(model.baseUrl, localServices) !== "local") return undefined; // address left the allow-list: unpriced again
     return {
       inputPerMTokMicro: 0,
       outputPerMTokMicro: 0,
@@ -284,7 +291,7 @@ export function eligibleForStage(stageId: string, model: Pick<ModelRow, "capabil
   // Claude Code runs with tools off (ADR 0014): judged tool-free whatever its row claims, so every caller (route writes,
   // the picker, the client, the AI source switch) refuses tool and web-search stages for it. It does see pictures: they go
   // inside the message (stream-json), never as files, so picture stages are allowed.
-  const c = model.provider === "claude_code" ? { ...model.capabilities, toolUse: false, vision: true, nativeWebSearch: false } : model.capabilities;
+  const c = isLocalAi(model.provider) ? { ...model.capabilities, toolUse: false, vision: true, nativeWebSearch: false } : model.capabilities;
   const missing = stage.requires.filter((f) => !c[f]).map((f) => FLAG_LABEL[f]);
   if (stage.requiresAny.length > 0 && !stage.requiresAny.some((f) => c[f])) missing.push(stage.requiresAny.map((f) => FLAG_LABEL[f]).join(" or "));
   if (missing.length > 0) return { ok: false, missing };

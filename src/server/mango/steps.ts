@@ -106,7 +106,7 @@ export interface FilmState {
   /** What the owner asked after seeing pictures or the video, and what the AI said it did. */
   chat?: Array<{ gate: "look" | "video"; note: string; reply: string }>;
   /** The director check: done once a film. `open` is what it still found wrong. */
-  review?: { stage: "checking" | "redraw" | "rechecking" | "done"; checked: boolean; open: Finding[] };
+  review?: { stage: "checking" | "redraw" | "rechecking" | "done"; checked: boolean; open: Finding[]; round?: number };
   /** The subject model check failed on this step's drawing. While `recheck`, Retry checks the same drawing again (free);
    *  after a second failure Retry draws again (paid). */
   subjectFail?: { step: "look" | "build"; recheck: boolean };
@@ -116,6 +116,8 @@ export interface FilmState {
   reloadUsd?: number;
   rows: ReportRow[];
 }
+/** How often the director check may send a drawing back before the owner sees it. */
+const FIX_ROUNDS = 2;
 export const newFilmState = (brief: FilmBrief, o: { reviewFrames?: boolean } = {}): FilmState => ({ brief, done: [], gate: null, notes: null, reviewFrames: o.reviewFrames ?? false, open: null, voice: null, checks: null, fixed: false, finalPath: null, spentUsd: 0, rows: [], ...(isOpen3d(brief.style) && { kit: 3 as const }) });
 
 export type FilmOutcome =
@@ -167,7 +169,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   });
 
   /** One AI run in the film's session: the first one starts it, every later one continues it. */
-  const ai = async (step: AiStep, task: string, o: { search?: boolean; optional?: boolean } = {}) => {
+  const ai = async (step: AiStep, task: string, o: { search?: boolean; optional?: boolean; saved?: () => void } = {}) => {
     // A big saved chat (mostly the pictures it looked at) costs more to reopen than a new session costs to start: the page, the
     // notes and the pictures are all files, so a new session reads them again and takes a fresh still. Anything in 3D drawing only.
     const fresh = s.session !== undefined && isOpen3d(s.brief.style) && (deps.kit ?? s.kit ?? 1) >= 2 && DRAWING_STEPS.includes(step) && (s.reloadUsd ?? 0) > BIG_CHAT_USD;
@@ -207,12 +209,14 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         // A first run with no turn and no usage never reached Claude, so it saved no session either.
         if (r.noSession || (!resume && !r.turns && !r.usage)) delete s.session;
         await deps.save(s);
+        if (o.optional) return; // an extra redraw that failed: the film keeps its earlier drawing
         throw new Stop({ status: "failed", message: r.message });
       }
       await deps.save(s);
       throw new Stop({ status: "paused", until: r.resumeAt });
     }
     s.open = null;
+    o.saved?.(); // goes into the same write, so a restart cannot buy this run again
     // The notes of these two steps are always the owner's answer to something seen.
     if (s.notes && (step === "look" || step === "change")) s.chat = [...(s.chat ?? []), { gate: step === "look" ? "look" as const : "video" as const, note: s.notes, reply: (r.text ?? "").trim().slice(0, 1000) }].slice(-30);
     await deps.save(s);
@@ -246,7 +250,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     if (r.usd || u) s.rows.push({ step: "review", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
     return r.ok ? parseFindings(r.text) : null;
   };
-  /** A drawing run, then the director check with at most one redraw and one second look. The stage is saved before each
+  /** A drawing run, then the director check with at most FIX_ROUNDS redraws, each followed by another look. The stage is saved before each
    *  run, so a restart never repeats a check, and a paused redraw carries on without drawing the film again. */
   const drawAndReview = async (step: "look" | "build", task: string) => {
     if (!s.review || s.review.stage === "done") await ai(step, task);
@@ -255,8 +259,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       s.review = { stage: "done", checked, open };
       await deps.save(s);
     };
-    const at = async (stage: "checking" | "redraw" | "rechecking", open: Finding[]) => {
-      s.review = { stage, checked: false, open };
+    const at = async (stage: "checking" | "redraw" | "rechecking", open: Finding[], round = s.review?.round) => {
+      s.review = { stage, checked: false, open, ...(round && { round }) };
       await deps.save(s);
     };
     // Found still checking: that run's end was never seen, and it is not run again.
@@ -273,16 +277,21 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         await at("redraw", looked);
       }
     }
-    const found = s.review!.open;
-    const before = s.rows.length;
-    await ai(step, redrawPrompt(found), { optional: true });
-    if (s.rows.length === before) return done(true, found); // no room for the redraw: the faults are shown instead
-    await at("rechecking", found);
-    const again = found.some((f) => f.line === "kit") && deps.kitBypass ? await deps.kitBypass() : null;
-    const lines = [...new Set(found.filter((f) => f.line !== "kit").map((f) => f.line))];
-    const left = await judge(lines.length ? lines : undefined); // always look at the pictures, including after a kit redraw
-    const visual = left ?? found.filter((f) => f.line !== "kit");
-    await done(true, [...(again ? [again] : []), ...visual]);
+    for (;;) {
+      const found = s.review!.open;
+      const round = s.review!.round ?? 1;
+      const before = s.rows.length;
+      await ai(step, redrawPrompt(found, round > 1), { optional: true, saved: () => { s.review = { stage: "rechecking", checked: false, open: found, round }; } });
+      if (s.rows.length === before) return done(true, found); // no room for the redraw: the faults are shown instead
+      await at("rechecking", found);
+      const again = found.some((f) => f.line === "kit") && deps.kitBypass ? await deps.kitBypass() : null;
+      const lines = [...new Set(found.filter((f) => f.line !== "kit").map((f) => f.line))];
+      const left = await judge(lines.length ? lines : undefined); // always look at the pictures, including after a kit redraw
+      const open = [...(again ? [again] : []), ...(left ?? found.filter((f) => f.line !== "kit"))];
+      // A second round only for faults a look really saw; no look means no more paid redraws.
+      if (round >= FIX_ROUNDS || !open.length || left === null) return done(true, open);
+      await at("redraw", open, round + 1);
+    }
   };
   /** True when this Retry only checks the same drawing again: the drawing run is skipped. */
   const recheckOnly = (step: "look" | "build") => s.subjectFail?.step === step && s.subjectFail.recheck;

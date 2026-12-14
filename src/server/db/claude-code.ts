@@ -1,25 +1,29 @@
 import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { planAiSource, readRemembered } from "@/server/core/ai-source";
-import { STAGES, capabilitiesSchema, checkModelUsable, eligibleForStage, type ModelRow } from "@/server/core/llm-catalog";
+import { LOCAL_AI, STAGES, capabilitiesSchema, checkModelUsable, eligibleForStage, type LocalAi, type ModelRow } from "@/server/core/llm-catalog";
 import { recordAudit } from "@/server/db/audit";
 import { CatalogError, createModelIn, listModels, listRoutes, localServices, lockModels } from "@/server/db/llm-models";
 import { getSetting, setSessionSettings, type Actor } from "@/server/db/settings";
 import { createAiSdkStep } from "@/server/llm/ai-sdk-step";
+import { AGY_BUSY, createAntigravityModel } from "@/server/llm/antigravity";
 import { BUSY, createClaudeCodeModel, type ClaudeCodeDeps, type ClaudeCodeGate, type ClaudeCodeOutcome, type ClaudeCodeResult } from "@/server/llm/claude-code";
 
-// The Claude Code switch, daily cap, last-call status, Test connection and the "AI source" switch (ADR 0014).
+// The Claude Code and Antigravity switches, daily caps, last-call status, Test connection and the "AI source" switch (ADR 0014).
 
-export async function claudeCodeEnabled(db: pg.Pool | pg.PoolClient): Promise<boolean> {
-  return (await getSetting(db, "claude_code.enabled")) === true;
+// Both local AI programs (Claude Code and Antigravity) keep the same switch, cap, counter and status, under their own name:
+// setting keys `<ai>.*`, tables `<ai>_daily_calls` and `<ai>_status`. `ai` is one of LOCAL_AI's two keys, never user text.
+
+export async function localAiEnabled(db: pg.Pool | pg.PoolClient, ai: LocalAi): Promise<boolean> {
+  return (await getSetting(db, `${ai}.enabled`)) === true;
 }
 
 /** Counts one call against today's (UTC) cap in one statement; false, with nothing counted, when the cap is reached. */
-export async function takeClaudeCodeSlot(db: pg.Pool | pg.PoolClient): Promise<boolean> {
-  const cap = await getSetting(db, "claude_code.daily_cap");
+export async function takeLocalAiSlot(db: pg.Pool | pg.PoolClient, ai: LocalAi): Promise<boolean> {
+  const cap = await getSetting(db, `${ai}.daily_cap`);
   if (typeof cap !== "number" || !Number.isInteger(cap) || cap < 1) return false;
   const { rowCount } = await db.query(
-    `insert into claude_code_daily_calls as d (day, calls) values ((now() at time zone 'utc')::date, 1)
+    `insert into ${ai}_daily_calls as d (day, calls) values ((now() at time zone 'utc')::date, 1)
      on conflict (day) do update set calls = d.calls + 1 where d.calls < $1
      returning calls`,
     [cap],
@@ -27,19 +31,31 @@ export async function takeClaudeCodeSlot(db: pg.Pool | pg.PoolClient): Promise<b
   return rowCount === 1;
 }
 
-export async function claudeCodeUsedToday(db: pg.Pool | pg.PoolClient): Promise<number> {
-  const { rows } = await db.query<{ calls: number }>("select calls from claude_code_daily_calls where day = (now() at time zone 'utc')::date");
+export async function localAiUsedToday(db: pg.Pool | pg.PoolClient, ai: LocalAi): Promise<number> {
+  const { rows } = await db.query<{ calls: number }>(`select calls from ${ai}_daily_calls where day = (now() at time zone 'utc')::date`);
   return rows[0]?.calls ?? 0;
 }
 
-/** Stores the outcome class of the last finished call (one row; never text). */
-export async function recordClaudeCodeOutcome(db: pg.Pool | pg.PoolClient, o: ClaudeCodeOutcome): Promise<void> {
-  await db.query("update claude_code_status set result = $1, auth = $2, result_at = clock_timestamp() where id", [o.result, o.auth ?? null]);
+/** Switched on and with a call left today: it can do a step right now. */
+export async function localAiReady(db: pg.Pool | pg.PoolClient, ai: LocalAi): Promise<boolean> {
+  const cap = await getSetting(db, `${ai}.daily_cap`);
+  return (await localAiEnabled(db, ai)) && typeof cap === "number" && (await localAiUsedToday(db, ai)) < cap;
 }
 
-export function claudeCodeGate(db: pg.Pool): ClaudeCodeGate {
-  return { enabled: () => claudeCodeEnabled(db), takeSlot: () => takeClaudeCodeSlot(db), record: (o) => recordClaudeCodeOutcome(db, o) };
+/** Stores the outcome class of the last finished call (one row; never text). */
+export async function recordLocalAiOutcome(db: pg.Pool | pg.PoolClient, ai: LocalAi, o: ClaudeCodeOutcome): Promise<void> {
+  await db.query(`update ${ai}_status set result = $1, auth = $2, result_at = clock_timestamp() where id`, [o.result, o.auth ?? null]);
 }
+
+export function localAiGate(db: pg.Pool, ai: LocalAi): ClaudeCodeGate {
+  return { enabled: () => localAiEnabled(db, ai), takeSlot: () => takeLocalAiSlot(db, ai), record: (o) => recordLocalAiOutcome(db, ai, o) };
+}
+
+export const claudeCodeEnabled = (db: pg.Pool | pg.PoolClient) => localAiEnabled(db, "claude_code");
+export const takeClaudeCodeSlot = (db: pg.Pool | pg.PoolClient) => takeLocalAiSlot(db, "claude_code");
+export const claudeCodeUsedToday = (db: pg.Pool | pg.PoolClient) => localAiUsedToday(db, "claude_code");
+export const recordClaudeCodeOutcome = (db: pg.Pool | pg.PoolClient, o: ClaudeCodeOutcome) => recordLocalAiOutcome(db, "claude_code", o);
+export const claudeCodeGate = (db: pg.Pool) => localAiGate(db, "claude_code");
 
 export interface ClaudeCodeStatus {
   enabled: boolean;
@@ -51,34 +67,41 @@ export interface ClaudeCodeStatus {
 }
 
 /** Read-only, for the Models page: never starts the program. */
-export async function getClaudeCodeStatus(db: pg.Pool): Promise<ClaudeCodeStatus> {
+export async function getLocalAiStatus(db: pg.Pool, ai: LocalAi): Promise<ClaudeCodeStatus> {
   const [enabled, cap, prev, used, row] = await Promise.all([
-    claudeCodeEnabled(db),
-    getSetting(db, "claude_code.daily_cap"),
+    localAiEnabled(db, ai),
+    getSetting(db, `${ai}.daily_cap`),
     getSetting(db, "ai.previous_routes"),
-    claudeCodeUsedToday(db),
-    db.query<{ result: ClaudeCodeResult | null; result_at: Date | null; auth: string | null }>("select result, result_at, auth from claude_code_status where id"),
+    localAiUsedToday(db, ai),
+    db.query<{ result: ClaudeCodeResult | null; result_at: Date | null; auth: string | null }>(`select result, result_at, auth from ${ai}_status where id`),
   ]);
   const r = row.rows[0];
   return {
     enabled,
-    switchOn: readRemembered(prev) !== null,
+    switchOn: readRemembered(prev) !== null && enabled,
     cap: typeof cap === "number" ? cap : 0,
     usedToday: used,
     last: r?.result && r.result_at ? { result: r.result, at: r.result_at, auth: r.auth } : null,
   };
 }
 
+export const getClaudeCodeStatus = (db: pg.Pool) => getLocalAiStatus(db, "claude_code");
+
 // ---------- Test connection ----------
 
 const TEST_COOLDOWN_S = 10;
 const TEST_TIMEOUT_MS = 30_000;
-const TEST_SENTENCE: Record<ClaudeCodeResult, string> = {
-  ready: "Passed: Claude Code answered.",
-  not_found: "Failed: Claude Code is not installed or not on PATH.",
-  not_logged_in: "Failed: Claude Code is not logged in. Run `claude` once and log in with your claude.ai subscription.",
-  limit_reached: "Failed: the subscription usage limit is reached. Try again later.",
-  failed: "Failed: Claude Code did not finish cleanly.",
+const testSentence = (ai: LocalAi): Record<ClaudeCodeResult, string> => {
+  const name = LOCAL_AI[ai];
+  return {
+    ready: `Passed: ${name} answered.`,
+    not_found: `Failed: ${name} is not installed or not on PATH.`,
+    not_logged_in: ai === "claude_code"
+      ? "Failed: Claude Code is not logged in. Run `claude` once and log in with your claude.ai subscription."
+      : "Failed: Antigravity is not signed in. Press Connect Antigravity.",
+    limit_reached: "Failed: the subscription usage limit is reached. Try again later.",
+    failed: `Failed: ${name} did not finish cleanly.`,
+  };
 };
 
 /**
@@ -93,33 +116,36 @@ export async function testClaudeCodeConnection(
   actor: { kind: string },
   over: Partial<Omit<ClaudeCodeDeps, "gate">> = {},
   /** ignoreSwitch: the login check after Connect Claude runs even while the AI-source switch is off (cap, cooldown and audit still apply). */
-  opts: { ignoreSwitch?: boolean } = {},
+  opts: { ignoreSwitch?: boolean; ai?: LocalAi } = {},
 ): Promise<{ ok: boolean; message: string }> {
-  if (actor?.kind !== "session") throw new CatalogError("Only a signed-in session can test Claude Code.");
-  if (!opts.ignoreSwitch && !(await claudeCodeEnabled(db))) throw new CatalogError("Claude Code is switched off. Turn on the AI source switch first.");
-  const cap = await getSetting(db, "claude_code.daily_cap");
-  if (typeof cap !== "number" || (await claudeCodeUsedToday(db)) >= cap) throw new CatalogError("The daily Claude Code cap is reached. It resets at midnight UTC.");
+  const ai = opts.ai ?? "claude_code";
+  const name = LOCAL_AI[ai];
+  if (actor?.kind !== "session") throw new CatalogError(`Only a signed-in session can test ${name}.`);
+  if (!opts.ignoreSwitch && !(await localAiEnabled(db, ai))) throw new CatalogError(`${name} is switched off. Turn on the AI source switch first.`);
+  const cap = await getSetting(db, `${ai}.daily_cap`);
+  if (typeof cap !== "number" || (await localAiUsedToday(db, ai)) >= cap) throw new CatalogError(`The daily ${name} cap is reached. It resets at midnight UTC.`);
   const claimed = await db.query(
-    `update claude_code_status set test_at = clock_timestamp()
+    `update ${ai}_status set test_at = clock_timestamp()
       where id and (test_at is null or test_at <= clock_timestamp() - make_interval(secs => $1))`,
     [TEST_COOLDOWN_S],
   );
-  if (claimed.rowCount !== 1) throw new CatalogError("Claude Code was tested a moment ago. Try again in a few seconds.");
+  if (claimed.rowCount !== 1) throw new CatalogError(`${name} was tested a moment ago. Try again in a few seconds.`);
 
   let outcome: ClaudeCodeOutcome | undefined;
-  const base = claudeCodeGate(db);
+  const base = localAiGate(db, ai);
   const gate: ClaudeCodeGate = { ...base, ...(opts.ignoreSwitch && { enabled: async () => true }), record: async (o) => { outcome = o; await base.record!(o); } };
-  const step = createAiSdkStep(createClaudeCodeModel("default", { timeoutMs: TEST_TIMEOUT_MS, ...over, gate, noWait: true }), [], 16);
+  const create = ai === "antigravity" ? createAntigravityModel : createClaudeCodeModel;
+  const step = createAiSdkStep(create("default", { timeoutMs: TEST_TIMEOUT_MS, ...over, gate, noWait: true }), [], 16);
   let busy = false;
   try {
-    await step([{ role: "user", content: "Reply with the word ok and nothing else." }], "claude-code-test", new AbortController().signal);
+    await step([{ role: "user", content: "Reply with the word ok and nothing else." }], `${ai}-test`, new AbortController().signal);
   } catch (e) {
-    busy = e instanceof Error && e.message === BUSY; // otherwise the class comes from the recorded outcome below
+    busy = e instanceof Error && e.message === (ai === "antigravity" ? AGY_BUSY : BUSY); // otherwise the class comes from the recorded outcome below
   }
-  await recordAudit(db, "claude_code.tested", { result: outcome?.result ?? (busy ? "busy" : "not_started") });
-  if (busy) return { ok: false, message: BUSY };
-  if (!outcome) return { ok: false, message: "Claude Code was not started (switched off or the daily cap was reached meanwhile)." };
-  return { ok: outcome.result === "ready", message: TEST_SENTENCE[outcome.result] };
+  await recordAudit(db, `${ai}.tested`, { result: outcome?.result ?? (busy ? "busy" : "not_started") });
+  if (busy) return { ok: false, message: ai === "antigravity" ? AGY_BUSY : BUSY };
+  if (!outcome) return { ok: false, message: `${name} was not started (switched off or the daily cap was reached meanwhile).` };
+  return { ok: outcome.result === "ready", message: testSentence(ai)[outcome.result] };
 }
 
 // ---------- the AI source switch ----------
@@ -135,32 +161,36 @@ const sorted = (r: Record<string, string>) => Object.fromEntries(Object.entries(
  * change in ONE transaction, after the plan was accepted; if the routes, the remembered set or a target model changed
  * since they were read, nothing changes. Returns the plain notes.
  */
-export async function setAiSource(db: pg.Pool, on: boolean, opts: { actor: Actor }): Promise<string[]> {
+export async function setAiSource(db: pg.Pool, on: boolean, opts: { actor: Actor; ai?: LocalAi }): Promise<string[]> {
+  const ai = opts.ai ?? "claude_code";
+  const name = LOCAL_AI[ai];
   if (opts.actor !== "session") throw new CatalogError("Only a signed-in session can change the AI source.");
   const [routes, models, local, prevRaw] = await Promise.all([listRoutes(db), listModels(db), localServices(db), getSetting(db, "ai.previous_routes")]);
   const previous = readRemembered(prevRaw);
+  // Which program the switch is on now; a switch from one to the other keeps the remembered API routes.
+  const current: LocalAi | undefined = previous === null ? undefined : (await localAiEnabled(db, "antigravity")) ? "antigravity" : "claude_code";
 
-  // ON with no Claude Code model at all: plan with the suggestion as a row-to-be; it is inserted only inside the transaction.
-  let claudeCodeId: string | undefined;
+  // ON with no model of this program at all: plan with the suggestion as a row-to-be; it is inserted only inside the transaction.
+  let modelId: string | undefined;
   let create: { id: string; raw: unknown } | undefined;
   let planModels: ModelRow[] = models;
   if (on) {
-    const mine = models.filter((m) => m.provider === "claude_code");
+    const mine = models.filter((m) => m.provider === ai);
     const usable = mine.find((m) => m.enabled);
-    if (usable) claudeCodeId = usable.id;
-    else if (mine.length > 0) throw new CatalogError("Your Claude Code model is disabled in the catalog. Enable it first.");
+    if (usable) modelId = usable.id;
+    else if (mine.length > 0) throw new CatalogError(`Your ${name} model is disabled in the catalog. Enable it first.`);
     else {
-      const { rows } = await db.query("select model_id, label, capabilities from model_catalog_defaults where provider = 'claude_code' order by id limit 1");
-      if (!rows[0]) throw new CatalogError("There is no Claude Code suggestion to copy. Add a Claude Code model first.");
+      const { rows } = await db.query("select model_id, label, capabilities from model_catalog_defaults where provider = $1 order by id limit 1", [ai]);
+      if (!rows[0]) throw new CatalogError(`There is no ${name} suggestion to copy. Add a ${name} model first.`);
       const capabilities = capabilitiesSchema.parse(rows[0].capabilities);
       const id = randomUUID();
-      const raw = { provider: "claude_code", modelId: rows[0].model_id, label: rows[0].label, baseUrl: null, prices: null, isFree: true, capabilities, enabled: true };
+      const raw = { provider: ai, modelId: rows[0].model_id, label: rows[0].label, baseUrl: null, prices: null, isFree: true, capabilities, enabled: true };
       create = { id, raw };
-      claudeCodeId = id;
+      modelId = id;
       planModels = [...models, { ...raw, id, endpointKind: "local" }];
     }
   }
-  const plan = planAiSource({ on, routes, models: planModels, local, previous, ...(claudeCodeId !== undefined && { claudeCodeId }) });
+  const plan = planAiSource({ on, routes, models: planModels, local, previous, ai, ...(current && { current }), ...(modelId !== undefined && { modelId }) });
   if (!plan.ok) throw new CatalogError(plan.reason);
 
   await setSessionSettings(
@@ -174,7 +204,8 @@ export async function setAiSource(db: pg.Pool, on: boolean, opts: { actor: Actor
           return plan.previous;
         },
       },
-      { key: "claude_code.enabled", value: on },
+      { key: "claude_code.enabled", value: on && ai === "claude_code" },
+      { key: "antigravity.enabled", value: on && ai === "antigravity" },
     ],
     async (c, key) => {
       if (key !== "ai.previous_routes") return;
@@ -207,7 +238,7 @@ export async function setAiSource(db: pg.Pool, on: boolean, opts: { actor: Actor
             [x.stage, x.after],
           );
       }
-      await recordAudit(c, "ai_source.changed", { source: on ? "claude_code" : "api", from, to });
+      await recordAudit(c, "ai_source.changed", { source: on ? ai : "api", from, to });
     },
   );
   return plan.notes;

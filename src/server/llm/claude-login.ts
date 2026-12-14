@@ -36,7 +36,45 @@ const NOT_WAITING: LoginResult = { ok: false, message: "No login is waiting. Cli
 const BAD_CODE: LoginResult = { ok: false, message: "That does not look like a code. Copy the whole code, including the part after #." };
 const TIMED_OUT: LoginResult = { ok: false, message: "The login timed out. Start again." };
 
+/** What differs between the two programs' sign-ins: the command, what its link and code look like, and what to say. */
+export interface LoginProgram {
+  cmd: string;
+  args: readonly string[];
+  url: (output: string) => string | null;
+  code: RegExp;
+  /** Whether the sign-in link may come on stderr. */
+  stderrToo: boolean;
+  outcome: (output: string, code: number | null) => LoginResult;
+  name: string;
+  badCode: LoginResult;
+  missing: string;
+}
+export const CLAUDE_PROGRAM: LoginProgram = {
+  cmd: "claude",
+  args: LOGIN_ARGS,
+  url: loginUrlFrom,
+  code: CODE_RE,
+  stderrToo: false,
+  outcome: loginOutcome,
+  name: "Claude",
+  badCode: BAD_CODE,
+  missing: "Claude Code is not installed or not on PATH.",
+};
+/** `agy login --no-browser` prints a Google link and reads the authorization code (or the whole callback address) from stdin. */
+export const AGY_PROGRAM: LoginProgram = {
+  cmd: "agy",
+  args: ["login", "--no-browser"],
+  url: (output) => /https:\/\/accounts\.google\.com\/o\/oauth2\/\S+(?=\s)/.exec(output)?.[0] ?? null,
+  code: /^(?:https:\/\/antigravity\.google\/oauth-callback\?[\x21-\x7e]{1,2000}|[A-Za-z0-9_\/.~-]{10,2000})$/,
+  stderrToo: true,
+  outcome: (_output, code) => (code === 0 ? { ok: true, message: "Antigravity is connected." } : { ok: false, message: "The code was not accepted or the login did not finish. Start again." }),
+  name: "Antigravity",
+  badCode: { ok: false, message: "That does not look like a code. Copy the whole code from the sign-in page." },
+  missing: "Antigravity is not installed or not on PATH.",
+};
+
 export interface ClaudeLoginDeps {
+  program?: LoginProgram;
   spawn?: SpawnClaude;
   env?: Record<string, string | undefined>;
   killGroup?: (pid: number, sig: NodeJS.Signals) => void;
@@ -63,6 +101,7 @@ export function createClaudeLogin(deps: ClaudeLoginDeps = {}) {
   const killGroup = deps.killGroup ?? ((pid, sig) => { try { process.kill(-pid, sig); } catch { /* already gone */ } });
   const grace = deps.killGraceMs ?? 5000;
   const now = deps.now ?? Date.now;
+  const program = deps.program ?? CLAUDE_PROGRAM;
   let st: LoginState = { phase: "idle" };
   let run: Run | undefined;
   let starting = false;
@@ -83,7 +122,7 @@ export function createClaudeLogin(deps: ClaudeLoginDeps = {}) {
     for (const s of [r.child.stdin, r.child.stdout, r.child.stderr]) s.destroy();
     void rm(r.cwd, { recursive: true, force: true });
     const out = result ?? TIMED_OUT;
-    r.rejectUrl?.(new Error("Claude did not print a login link."));
+    r.rejectUrl?.(new Error(`${program.name} did not print a login link.`));
     r.resolvePending?.(out);
     if (run === r) { // a cancelled run was already detached
       run = undefined;
@@ -98,10 +137,10 @@ export function createClaudeLogin(deps: ClaudeLoginDeps = {}) {
       starting = true;
       let r: Run;
       try {
-        const cwd = await mkdtemp(path.join(tmpdir(), "yt-claude-login-"));
+        const cwd = await mkdtemp(path.join(tmpdir(), "yt-ai-login-"));
         let child: ClaudeChild;
         try {
-          child = spawn("claude", [...LOGIN_ARGS], { cwd, env: minimalEnv(deps.env ?? process.env), shell: false, detached: true, stdio: ["pipe", "pipe", "pipe"] });
+          child = spawn(program.cmd, [...program.args], { cwd, env: minimalEnv(deps.env ?? process.env), shell: false, detached: true, stdio: ["pipe", "pipe", "pipe"] });
         } catch (e) {
           await rm(cwd, { recursive: true, force: true });
           throw e;
@@ -117,18 +156,19 @@ export function createClaudeLogin(deps: ClaudeLoginDeps = {}) {
       return new Promise<{ url: string }>((resolve, reject) => {
         run1.rejectUrl = reject;
         run1.timers.push(setTimeout(() => { if (st.phase !== "waiting_code") kill(run1); }, deps.urlWaitMs ?? URL_WAIT_MS));
-        run1.child.stdout.on("data", (d: Buffer) => {
+        const onData = (d: Buffer) => {
           if (run1.stdout.length < OUT_CAP) run1.stdout += String(d).slice(0, OUT_CAP - run1.stdout.length);
-          const url = st.phase === "waiting_code" ? null : loginUrlFrom(run1.stdout);
+          const url = st.phase === "waiting_code" ? null : program.url(run1.stdout);
           if (url && run === run1) {
             st = { phase: "waiting_code", url, startedAt: now() };
             run1.rejectUrl = undefined;
             resolve({ url });
           }
-        });
-        run1.child.stderr.on("data", () => {}); // never kept
-        run1.child.on("error", (e: Error & { code?: string }) => finish(run1, { ok: false, message: e.code === "ENOENT" ? "Claude Code is not installed or not on PATH." : "The login could not start." }));
-        run1.child.on("close", (code) => finish(run1, run1.timedOut ? TIMED_OUT : loginOutcome(run1.stdout, code)));
+        };
+        run1.child.stdout.on("data", onData);
+        run1.child.stderr.on("data", program.stderrToo ? onData : () => {}); // never shown
+        run1.child.on("error", (e: Error & { code?: string }) => finish(run1, { ok: false, message: e.code === "ENOENT" ? program.missing : "The login could not start." }));
+        run1.child.on("close", (code) => finish(run1, run1.timedOut ? TIMED_OUT : program.outcome(run1.stdout, code)));
         run1.child.stdin.on("error", () => {}); // EPIPE if the program exits early: the close handler decides
       });
     },
@@ -138,7 +178,7 @@ export function createClaudeLogin(deps: ClaudeLoginDeps = {}) {
       const r = run;
       if (!r || st.phase !== "waiting_code") return NOT_WAITING;
       const code = raw.trim();
-      if (!CODE_RE.test(code)) return BAD_CODE;
+      if (!program.code.test(code)) return program.badCode;
       r.pending ??= new Promise<LoginResult>((res) => {
         r.resolvePending = res;
         r.child.stdin.end(code + "\n");
@@ -159,8 +199,11 @@ export function createClaudeLogin(deps: ClaudeLoginDeps = {}) {
 }
 
 // One login per web process, kept on globalThis so `next dev` module reloads do not lose a login that is waiting for its code.
-const KEY = Symbol.for("aistudio.claudeLogin");
-export function claudeLogin(): ReturnType<typeof createClaudeLogin> {
-  const g = globalThis as unknown as Record<symbol, ReturnType<typeof createClaudeLogin> | undefined>;
-  return (g[KEY] ??= createClaudeLogin());
+type Login = ReturnType<typeof createClaudeLogin>;
+/** One login runner per program per web server process, kept across hot reloads. */
+function shared(key: string, program: LoginProgram): Login {
+  const g = globalThis as unknown as Record<symbol, Login | undefined>;
+  return (g[Symbol.for(key)] ??= createClaudeLogin({ program }));
 }
+export const claudeLogin = (): Login => shared("aistudio.claudeLogin", CLAUDE_PROGRAM);
+export const antigravityLogin = (): Login => shared("aistudio.antigravityLogin", AGY_PROGRAM);

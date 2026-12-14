@@ -2,23 +2,25 @@ import { Suspense, type ReactNode } from "react";
 import { PageSkeleton } from "@/ui/states/page-skeleton";
 import { requireOwner } from "@/lib/auth/require-owner";
 import {
+  LOCAL_AI,
   PROVIDERS,
   STAGES,
   checkModelUsable,
   deriveEndpointKind,
   eligibleForStage,
   microToUsd,
+  type LocalAi,
   type ModelRow,
 } from "@/server/core/llm-catalog";
 import { claudeCodeStageFit, claudeConnectState } from "@/server/core/ai-source";
-import { getClaudeCodeStatus, type ClaudeCodeStatus } from "@/server/db/claude-code";
+import { getLocalAiStatus, type ClaudeCodeStatus } from "@/server/db/claude-code";
 import { getPool } from "@/server/db/pool";
 import { listDefaults, listModels, listRoutes, localServices, modelsForStage, type CatalogDefault } from "@/server/db/llm-models";
 import { Pill } from "@/ui/primitives/pill";
 import { EmptyFrame } from "@/ui/domain/empty-frame";
 import { getLastTests, type LastTest } from "@/server/db/llm-test";
 import { LastTestLine } from "./last-test";
-import { claudeLogin } from "@/server/llm/claude-login";
+import { antigravityLogin, claudeLogin } from "@/server/llm/claude-login";
 import { AiSourceForm, ConnectClaudeForm, TestClaudeCodeButton } from "./ai-source";
 import { EMPTY_MODEL, IdButton, ModelForm, RouteForm, TestModelButton, TestVisionButton, type ModelFormValues } from "./model-form";
 
@@ -38,8 +40,8 @@ export default function ModelsPage() {
 async function Owned() {
   await requireOwner();
   const db = getPool();
-  const [models, routes, defaults, local, tests, cc] = await Promise.all([listModels(db), listRoutes(db), listDefaults(db), localServices(db), getLastTests(db), getClaudeCodeStatus(db)]);
-  return <Models models={models} routes={routes} defaults={defaults} local={local} tests={tests} cc={cc} />;
+  const [models, routes, defaults, local, tests, cc, agy] = await Promise.all([listModels(db), listRoutes(db), listDefaults(db), localServices(db), getLastTests(db), getLocalAiStatus(db, "claude_code"), getLocalAiStatus(db, "antigravity")]);
+  return <Models models={models} routes={routes} defaults={defaults} local={local} tests={tests} cc={cc} agy={agy} />;
 }
 
 const usd = (micro: number) => `$${microToUsd(micro)}`;
@@ -111,17 +113,15 @@ const WHEN = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: 
 
 /** The switch and the Claude Code status box. Everything here is read from the database: nothing is started on page load. */
 // Reads the web process's login (claude-login.ts) at request time; this page is already dynamic (requireOwner above).
-function ConnectClaude({ cc }: { cc: ClaudeCodeStatus }) {
-  const s = claudeLogin().state();
-  return <ConnectClaudeForm waitingUrl={s.phase === "waiting_code" ? s.url : null} connect={claudeConnectState(cc.last, cc.switchOn)} />;
+function ConnectClaude({ ai, cc }: { ai: LocalAi; cc: ClaudeCodeStatus }) {
+  const s = (ai === "antigravity" ? antigravityLogin() : claudeLogin()).state();
+  return <ConnectClaudeForm ai={ai} waitingUrl={s.phase === "waiting_code" ? s.url : null} connect={claudeConnectState(cc.last, cc.switchOn)} />;
 }
 
-function ClaudeCodeSection({ cc }: { cc: ClaudeCodeStatus }) {
-  const fit = claudeCodeStageFit();
-  const stays = fit.filter((f) => !f.ok);
-  const notes = fit.filter((f) => f.ok && f.why);
+function StatusBox({ ai, cc }: { ai: LocalAi; cc: ClaudeCodeStatus }) {
+  const name = LOCAL_AI[ai];
   const rows: [string, ReactNode][] = [
-    ["Claude Code", <Pill key="e" tone={cc.enabled ? "positive" : "neutral"}>{cc.enabled ? "Enabled" : "Disabled"}</Pill>],
+    [name, <Pill key="e" tone={cc.enabled ? "positive" : "neutral"}>{cc.enabled ? "Enabled" : "Disabled"}</Pill>],
     [
       "Last call",
       cc.last ? (
@@ -133,59 +133,75 @@ function ClaudeCodeSection({ cc }: { cc: ClaudeCodeStatus }) {
         <span key="l" className="text-muted">No call yet</span>
       ),
     ],
-    ["Login the program reported", cc.last?.auth ?? <span key="a" className="text-muted">Not reported by the program</span>],
+    ...(ai === "claude_code" ? ([["Login the program reported", cc.last?.auth ?? <span key="a" className="text-muted">Not reported by the program</span>]] as [string, ReactNode][]) : []),
     ["Used today", <span key="u" className="font-mono tabular-nums">{cc.usedToday} of {cc.cap} calls (resets at midnight UTC)</span>],
     ["Cost recorded", <span key="c" className="font-mono tabular-nums">$0.00</span>],
-    ["Tools", "Off (text only)"],
+    ["Tools", ai === "claude_code" ? "Off (text only)" : "Blocked in text stages"],
   ];
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <h3 className="text-section font-semibold">{name} status</h3>
+      <dl className="grid grid-cols-2 gap-3 rounded-control border border-border bg-raised p-3 text-small">
+        {rows.map(([k, v]) => (
+          <div key={k} className="min-w-0">
+            <dt className="text-muted">{k}</dt>
+            <dd className="m-0 min-w-0 font-medium text-text tabular-nums [overflow-wrap:anywhere]">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {ai === "claude_code" && cc.last?.auth && cc.last.auth !== "none" ? (
+        <p className="text-small text-negative">
+          The program reported an API key login ({cc.last.auth}). Calls may be billed to the Anthropic API while the books here say $0. Log out of claude and log in with your claude.ai subscription.
+        </p>
+      ) : null}
+      <p className="text-small text-warning">
+        {ai === "claude_code"
+          ? "Log in to claude with your claude.ai subscription, not a Console API key: a key would bill the API while the books here say $0."
+          : "Antigravity films have no rupee figure, so the rupee limit does not apply to them: each run stops at its token limit instead."}
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <ConnectClaude ai={ai} cc={cc} />
+        <TestClaudeCodeButton ai={ai} disabled={!cc.enabled} />
+      </div>
+    </div>
+  );
+}
+
+function AiSourceSection({ cc, agy }: { cc: ClaudeCodeStatus; agy: ClaudeCodeStatus }) {
+  const fit = claudeCodeStageFit();
+  const stays = fit.filter((f) => !f.ok);
+  const notes = fit.filter((f) => f.ok && f.why);
   return (
     <section aria-labelledby="source-h" className="flex flex-col gap-gap">
       <h2 id="source-h" className="text-title font-semibold">AI source</h2>
       <div className="flex flex-col gap-6 rounded-card border border-border bg-surface p-pad lg:grid lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3">
-          <AiSourceForm on={cc.switchOn} />
+          <AiSourceForm source={agy.switchOn ? "antigravity" : cc.switchOn ? "claude_code" : "api"} />
           <div className="text-small text-muted">
-            <p>Claude Code takes over the text stages and the picture checks it can do. You can still change any single stage below.</p>
+            <p>Claude Code or Antigravity takes over the text stages and the picture checks it can do. You can still change any single stage below.</p>
             {stays.length > 0 ? (
               <ul className="mt-1 list-disc pl-5">
                 {stays.map((s) => (
-                  <li key={s.label}>{s.label} stays on its API model: it {s.why}, and Claude Code runs with tools off here.</li>
+                  <li key={s.label}>{s.label} stays on its API model: it {s.why}, and these programs run with tools off here.</li>
                 ))}
                 {notes.map((s) => (
                   <li key={s.label}>{s.label}: {s.why}</li>
                 ))}
               </ul>
             ) : null}
-            <p className="mt-1">If Claude Code is unavailable, those stages stop and wait for you. They never fall back to a paid API.</p>
+            <p className="mt-1">If the chosen program is unavailable, those stages stop and wait for you. They never fall back to a paid API.</p>
           </div>
         </div>
-        <div className="flex min-w-0 flex-col gap-3">
-          <h3 className="text-section font-semibold">Claude Code status</h3>
-          <dl className="grid grid-cols-2 gap-3 rounded-control border border-border bg-raised p-3 text-small">
-            {rows.map(([k, v]) => (
-              <div key={k} className="min-w-0">
-                <dt className="text-muted">{k}</dt>
-                <dd className="m-0 min-w-0 font-medium text-text tabular-nums [overflow-wrap:anywhere]">{v}</dd>
-              </div>
-            ))}
-          </dl>
-          {cc.last?.auth && cc.last.auth !== "none" ? (
-            <p className="text-small text-negative">
-              The program reported an API key login ({cc.last.auth}). Calls may be billed to the Anthropic API while the books here say $0. Log out of claude and log in with your claude.ai subscription.
-            </p>
-          ) : null}
-          <p className="text-small text-warning">Log in to claude with your claude.ai subscription, not a Console API key: a key would bill the API while the books here say $0.</p>
-          <div className="flex flex-wrap items-center gap-3">
-            <ConnectClaude cc={cc} />
-            <TestClaudeCodeButton disabled={!cc.enabled} />
-          </div>
+        <div className="flex min-w-0 flex-col gap-6">
+          <StatusBox ai="claude_code" cc={cc} />
+          <StatusBox ai="antigravity" cc={agy} />
         </div>
       </div>
     </section>
   );
 }
 
-function Models({ models, routes, defaults, local, tests, cc }: { models: ModelRow[]; routes: Record<string, string>; defaults: CatalogDefault[]; local: string[]; tests: Map<string, LastTest>; cc: ClaudeCodeStatus }) {
+function Models({ models, routes, defaults, local, tests, cc, agy }: { models: ModelRow[]; routes: Record<string, string>; defaults: CatalogDefault[]; local: string[]; tests: Map<string, LastTest>; cc: ClaudeCodeStatus; agy: ClaudeCodeStatus }) {
   const providers = PROVIDERS.map((p) => ({ id: p.id, label: p.label }));
   const byId = new Map(models.map((m) => [m.id, m]));
   return (
@@ -195,7 +211,7 @@ function Models({ models, routes, defaults, local, tests, cc }: { models: ModelR
         <p className="m-0 text-body text-muted">Model catalog and per-stage routing.</p>
       </header>
 
-      <ClaudeCodeSection cc={cc} />
+      <AiSourceSection cc={cc} agy={agy} />
 
       <section aria-labelledby="routes-h" className="flex flex-col gap-gap">
         <h2 id="routes-h" className="text-title font-semibold">Stage routing</h2>
@@ -249,7 +265,7 @@ function Models({ models, routes, defaults, local, tests, cc }: { models: ModelR
                     <Caps m={m} />
                     {routed.length > 0 ? <p className="text-small text-muted">Used by: {routed.join(", ")}</p> : null}
                     {m.isFree || m.prices ? <TestModelButton id={m.id} label={m.label} free={m.isFree} /> : <p className="text-small text-faint">Add a price to test this model.</p>}
-                    {m.provider !== "claude_code" && (m.isFree || m.prices) ? <TestVisionButton id={m.id} label={m.label} free={m.isFree} /> : null}
+                    {!(m.provider in LOCAL_AI) && (m.isFree || m.prices) ? <TestVisionButton id={m.id} label={m.label} free={m.isFree} /> : null}
                     <LastTestLine test={tests.get(m.id)} />
                   </div>
                   <details className="group mt-3">

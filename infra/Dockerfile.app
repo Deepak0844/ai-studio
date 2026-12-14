@@ -1,5 +1,5 @@
 # The studio app: web and worker run from this one image (different commands, see docker-compose.yml).
-# Contains what the app starts as child programs: ffmpeg/ffprobe, pg_dump 17 (backups), cloudflared (Instagram link), and Claude Code (pinned to the version the
+# Contains what the app starts as child programs: ffmpeg/ffprobe, pg_dump 17 (backups), cloudflared (Instagram link), the Antigravity CLI (agy), and Claude Code (pinned to the version the
 # login flow was tested with). No Docker CLI: renders go through the render service (infra/Dockerfile.render-runner), the only
 # container with the socket.
 FROM node:22-bookworm-slim
@@ -13,6 +13,8 @@ RUN --mount=type=cache,id=apt-bookworm,target=/aptcache,sharing=locked apt-get u
 # cloudflared: the Instagram tunnel (a short-lived public link Instagram fetches a Reel from). Pinned version, checked hash.
 ARG TARGETARCH
 ARG CLOUDFLARED_VERSION=2026.12.0
+# Antigravity CLI (agy), the alternative to Claude Code: pinned build, checked hash. In /usr/local/bin it cannot update itself.
+ARG AGY_VERSION=1.5.30-6546581994995712
 # PGDG's client, because Debian's own pg_dump is 15 and refuses to dump a Postgres 17 server. Own layer, with retries: the key
 # download is the one step here that depends on a third-party host.
 RUN --mount=type=cache,id=apt-bookworm,target=/aptcache,sharing=locked install -d /usr/share/keyrings \
@@ -23,6 +25,9 @@ RUN --mount=type=cache,id=apt-bookworm,target=/aptcache,sharing=locked install -
  && case "$TARGETARCH" in amd64) CF_SHA=55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef;; arm64) CF_SHA=113022beb797eb4bb1fa4a32f451aac7ea013dbfad1a55ee22b59c424bf2d373;; *) echo "no cloudflared for $TARGETARCH"; exit 1;; esac \
  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /usr/local/bin/cloudflared "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-${TARGETARCH}" \
  && echo "${CF_SHA}  /usr/local/bin/cloudflared" | sha256sum -c - && chmod 755 /usr/local/bin/cloudflared \
+ && case "$TARGETARCH" in amd64) AGY_DIR=linux-x64; AGY_FILE=cli_linux_x64; AGY_SHA=de52a594377781005cf96e28736e15f9e198abec6c473a366ada3c96072798d37a6327c8af4e6297e9bada5f3a1419c686588d85d09ac59a38335525d99dc868;; arm64) AGY_DIR=linux-arm; AGY_FILE=cli_linux_arm64; AGY_SHA=9d8cd240217558b6bfd78d1128f61972266e2da8461f1c0a099e211042847863c50bc9873232f3927b123901585faa8513375b614cd4318817452b41562f0e83;; esac \
+ && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /tmp/agy.tgz "https://storage.googleapis.com/antigravity-public/antigravity-cli/${AGY_VERSION}/${AGY_DIR}/${AGY_FILE}.tar.gz" \
+ && echo "${AGY_SHA}  /tmp/agy.tgz" | sha512sum -c - && mkdir /tmp/agy && tar -xzf /tmp/agy.tgz -C /tmp/agy && install -m 755 /tmp/agy/antigravity /usr/local/bin/agy && rm -rf /tmp/agy /tmp/agy.tgz \
  && apt-get purge -y curl gnupg && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/*
 

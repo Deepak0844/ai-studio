@@ -10,7 +10,7 @@ import { KnownFailure } from "@/server/core/paid-call";
 import { approvalReaders } from "@/server/db/approval-readers";
 import type { FilmBrief } from "@/server/mango/prompts";
 import { recordAudit } from "@/server/db/audit";
-import { getClaudeCodeStatus } from "@/server/db/claude-code";
+import { getClaudeCodeStatus, getLocalAiStatus } from "@/server/db/claude-code";
 import { createFilm, loadFilm, type AlsoLang, type FilmSeed } from "@/server/db/films";
 import { loadKeyring } from "@/server/db/master-key";
 import { advanceVideo, type EnqueueOnly } from "@/server/db/pipeline";
@@ -64,6 +64,11 @@ async function firstOf<T>(items: readonly T[], check: (item: T) => Promise<strin
 /** Why a film could not start now, or null. The form shows it before the owner types anything. */
 export async function filmBlocker(db: pg.Pool): Promise<string | null> {
   if (!(await loadEngineSwitch(db))) return "The film engine is switched off. Turn it on in Settings → System.";
+  const agy = await getLocalAiStatus(db, "antigravity");
+  if (agy.enabled) {
+    if (agy.last?.result === "not_logged_in") return "Antigravity is not signed in. Open Settings → Models, press Connect Antigravity, then try again.";
+    return agy.last?.result === "not_found" ? "Antigravity is not installed where the studio runs, so no film can be made." : null;
+  }
   const claude = (await getClaudeCodeStatus(db)).last?.result;
   if (claude === "not_logged_in") return "Claude is not signed in. Open Settings → Models, press Connect Claude, then try again.";
   if (claude === "not_found") return "Claude Code is not installed where the studio runs, so no film can be made.";

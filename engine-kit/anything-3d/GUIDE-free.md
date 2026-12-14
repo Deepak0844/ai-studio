@@ -1,6 +1,6 @@
 # Anything in 3D
 
-You write the whole 3D page yourself, from nothing, in Three.js: your own shapes, materials, lighting, scenery, movement and on-screen readouts. There is no ready kit, no ready set, no ready cast and no model picking. Do not ask for any.
+You write the whole 3D page yourself, from nothing, in Three.js: your own shapes, materials, lighting, scenery, movement and on-screen readouts. There is no ready kit, no ready set and no ready cast. Do not ask for any. A real object may come in as a model through find_model and get_model; everything around it is yours to write.
 
 ## One world, one function
 - One page. `window.render(t)` draws the exact scene at time t from t alone: no timers, no stored state between frames.

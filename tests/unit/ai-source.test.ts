@@ -8,7 +8,7 @@ const other: ModelRow = { ...api, id: "00000000-0000-4000-8000-0000000000a2", la
 const cc: ModelRow = { id: "00000000-0000-4000-8000-0000000000c1", provider: "claude_code", modelId: "default", label: "Claude Code", baseUrl: null, prices: null, isFree: true, capabilities: { structuredOutput: true, toolUse: false, vision: false, nativeWebSearch: false, contextWindow: 200000 }, enabled: true, endpointKind: "local" };
 
 const everyStageOnApi = { qa_vision: api.id, research: api.id, titles: api.id };
-const base: SwitchInput = { on: true, routes: everyStageOnApi, models: [api, other, cc], local: [], previous: null, claudeCodeId: cc.id };
+const base: SwitchInput = { on: true, routes: everyStageOnApi, models: [api, other, cc], local: [], previous: null, modelId: cc.id };
 
 describe("AI source switch (pure)", () => {
   it("ON routes the text stages and the picture checks Claude Code can do (not tool stages) and remembers what they had", () => {
@@ -27,8 +27,8 @@ describe("AI source switch (pure)", () => {
 
   it("ON refuses when already on, without a Claude Code model, or when it is disabled", () => {
     expect(planAiSource({ ...base, previous: {} }).ok).toBe(false);
-    expect(planAiSource({ ...base, claudeCodeId: undefined }).ok).toBe(false);
-    expect(planAiSource({ ...base, claudeCodeId: api.id }).ok).toBe(false); // not a claude_code row
+    expect(planAiSource({ ...base, modelId: undefined }).ok).toBe(false);
+    expect(planAiSource({ ...base, modelId: api.id }).ok).toBe(false); // not a claude_code row
     expect(planAiSource({ ...base, models: [api, { ...cc, enabled: false }] }).ok).toBe(false);
   });
 
@@ -85,5 +85,34 @@ describe("readRemembered", () => {
     for (const v of [null, undefined, 5, "x", [], [api.id], { outline: "not-a-uuid" }, { "Bad Key": null }]) expect(readRemembered(v), JSON.stringify(v)).toBeNull();
     expect(readRemembered({})).toEqual({});
     expect(readRemembered({ outline: api.id, titles: null })).toEqual({ outline: api.id, titles: null });
+  });
+});
+
+describe("AI source switch between Claude Code and Antigravity", () => {
+  const agy: ModelRow = { ...cc, id: "00000000-0000-4000-8000-0000000000d1", provider: "antigravity", label: "Antigravity" };
+  const models = [api, other, cc, agy];
+  const toCc = () => {
+    const p = planAiSource({ ...base, models });
+    if (!p.ok) throw new Error(p.reason);
+    return p;
+  };
+
+  it("moves every stage across and keeps the API routes remembered the first time", () => {
+    const first = toCc();
+    const p = planAiSource({ ...base, models, routes: first.routes as Record<string, string>, previous: first.previous, current: "claude_code", ai: "antigravity", modelId: agy.id });
+    if (!p.ok) throw new Error(p.reason);
+    expect(p.routes.titles).toBe(agy.id);
+    expect(p.previous).toEqual(first.previous);
+  });
+
+  it("refuses the program already chosen", () => {
+    expect(planAiSource({ ...base, models, previous: {}, current: "antigravity", ai: "antigravity", modelId: agy.id }).ok).toBe(false);
+  });
+
+  it("OFF leaves no stage on either program", () => {
+    const p = planAiSource({ ...base, on: false, models, routes: { titles: agy.id, qa_vision: cc.id }, previous: { titles: api.id }, current: "antigravity" });
+    if (!p.ok) throw new Error(p.reason);
+    expect(p.routes.titles).toBe(api.id);
+    expect(p.routes.qa_vision).toBeNull();
   });
 });

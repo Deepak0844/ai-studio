@@ -4,7 +4,7 @@ import { secretName } from "@/server/core/provider-keys";
 import { localServices } from "@/server/db/llm-models";
 import { getSetting } from "@/server/db/settings";
 import { getSecret } from "@/server/db/vault";
-import { claudeCodeGate } from "@/server/db/claude-code";
+import { claudeCodeGate, localAiGate } from "@/server/db/claude-code";
 import { buildModel, type BuildOptions } from "./model-factory";
 import { keySlotFor } from "./provider-endpoints";
 import type { ProviderId } from "@/server/core/llm-catalog";
@@ -36,6 +36,6 @@ export async function defaultModelDeps(
         throw err; // wrong master key, unreadable entry: the factory turns this into a plain sentence and drops the cause
       }
     },
-    buildModel: (row, getKey) => buildModel(row, getKey, { localServices: local, claudeCode: { gate: claudeCodeGate(db) }, ...extra }),
+    buildModel: (row, getKey) => buildModel(row, getKey, { localServices: local, claudeCode: { gate: claudeCodeGate(db) }, antigravity: { gate: localAiGate(db, "antigravity") }, ...extra }),
   };
 }

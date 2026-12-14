@@ -26,6 +26,7 @@ import { loadInrRate } from "@/server/db/system-settings";
 import { loadWatermarkForVideo } from "@/server/db/watermark";
 import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
 import type { McpTool } from "@/server/engine/mcp/protocol";
+import { agyEngineRoot } from "@/server/engine/agy-run";
 import { runEngine, type EngineDeps } from "@/server/engine/run";
 import { engineModel } from "@/server/core/engine-config";
 import { defaultEngineRoot, type Workspace } from "@/server/engine/workspace";
@@ -157,7 +158,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   }
 
   const rate = await loadInrRate(db);
-  const engineRoot = a.engine?.root ?? defaultEngineRoot();
+  const engineRoot = a.engine?.root ?? (ctx.config.engine.runner === "antigravity" ? agyEngineRoot() : defaultEngineRoot());
   const workDir = path.join(engineRoot, "videos", videoId, "engine", "work");
   const filmDir = path.join(root, "videos", videoId, "mango");
   const outDir = path.join(root, "videos", videoId, "mango-out");
@@ -442,7 +443,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           const offered = r.step === "treatment" ? [...all.filter((t) => t.name === "milestone")]
             : animi ? [...all.filter((t) => mine.has(t.name)), ...animiTools({ ctx, runner: pieces().runner, workDir: ws.workDir, filmDir, ffmpeg, onTool: (n) => progress.tool(n), ...(pictures && { turns: pictures.turns }) }), ...(pictures ? imageTools(pictures) : [])]
             : three ? all : [...all, fontTool({ filmDir }), ...(boxed ? boxTools({ box: box!, videoId, root, workDir: ws.workDir, signal: ctx.signal }) : []),
-              ...(boxed && kitVersion === 2 ? modelTools({ box: box!, videoId, root, workDir: ws.workDir, filmDir, signal: ctx.signal, sources: modelSources, cache: modelCache(root), log: (l) => ctx.log(l) }) : [])];
+              ...(boxed && kitVersion !== 1 ? modelTools({ box: box!, videoId, root, workDir: ws.workDir, filmDir, signal: ctx.signal, sources: modelSources, cache: modelCache(root), log: (l) => ctx.log(l) }) : [])];
           // The bar follows the tools the AI really uses, not only what it chooses to report.
           return offered.map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));
         };

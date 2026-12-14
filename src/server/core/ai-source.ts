@@ -1,4 +1,4 @@
-import { STAGES, checkModelUsable, eligibleForStage, type ModelRow } from "@/server/core/llm-catalog";
+import { LOCAL_AI, STAGES, checkModelUsable, eligibleForStage, isLocalAi, type LocalAi, type ModelRow } from "@/server/core/llm-catalog";
 import { SETTINGS } from "@/server/core/settings-registry";
 
 // The "AI source for text stages" switch on Settings > Models (ADR 0014, step 2). Pure: no IO.
@@ -18,8 +18,12 @@ export interface SwitchInput {
   local: readonly string[];
   /** Current value of `ai.previous_routes`: null means the switch is off. */
   previous: Remembered | null;
-  /** The Claude Code catalog model to route to (ON only). */
-  claudeCodeId?: string;
+  /** The program to switch to (ON only). Default Claude Code. */
+  ai?: LocalAi;
+  /** The program the switch is on now, when it is on. Default Claude Code. */
+  current?: LocalAi;
+  /** That program's catalog model to route to (ON only). */
+  modelId?: string;
 }
 export type SwitchPlan =
   | { ok: true; routes: Record<string, string | null>; previous: Remembered | null; notes: string[] }
@@ -40,30 +44,34 @@ export function planAiSource(input: SwitchInput): SwitchPlan {
   const notes: string[] = [];
 
   if (input.on) {
-    if (input.previous !== null) return { ok: false, reason: "Claude Code is already the AI source for text stages." };
-    // eligibleForStage judges a claude_code row as tool-free, whatever the row claims.
-    const cc = input.claudeCodeId === undefined ? undefined : byId.get(input.claudeCodeId);
-    if (!cc || cc.provider !== "claude_code") return { ok: false, reason: "There is no Claude Code model in the catalog." };
-    if (!checkModelUsable(cc, input.local).ok) return { ok: false, reason: "The Claude Code model in the catalog is disabled. Enable it first." };
-    const previous: Remembered = {};
+    const ai = input.ai ?? "claude_code";
+    const name = LOCAL_AI[ai];
+    if (input.previous !== null && (input.current ?? "claude_code") === ai) return { ok: false, reason: `${name} is already the AI source for text stages.` };
+    // eligibleForStage judges these rows as tool-free, whatever the row claims.
+    const cc = input.modelId === undefined ? undefined : byId.get(input.modelId);
+    if (!cc || cc.provider !== ai) return { ok: false, reason: `There is no ${name} model in the catalog.` };
+    if (!checkModelUsable(cc, input.local).ok) return { ok: false, reason: `The ${name} model in the catalog is disabled. Enable it first.` };
+    // Moving from one program to the other: the API routes remembered the first time stay remembered.
+    const previous: Remembered = { ...input.previous };
     for (const s of STAGES) {
       const fit = eligibleForStage(s.id, cc);
       if (!fit.ok) {
-        notes.push(`${s.label} stays on ${routes[s.id] ? "its current model" : "no model"}: it needs ${fit.missing.join(", ")}, and Claude Code runs with tools off here.`);
+        notes.push(`${s.label} stays on ${routes[s.id] ? "its current model" : "no model"}: it needs ${fit.missing.join(", ")}, and ${name} runs with tools off here.`);
         continue;
       }
-      previous[s.id] = routes[s.id] ?? null;
+      if (!Object.hasOwn(previous, s.id)) previous[s.id] = routes[s.id] ?? null;
       routes[s.id] = cc.id;
       for (const w of fit.warnings) notes.push(`${s.label}: ${w}`);
     }
     return { ok: true, routes, previous, notes };
   }
 
-  if (input.previous === null) return { ok: false, reason: "Claude Code is not the AI source right now." };
+  const was_ = LOCAL_AI[input.current ?? "claude_code"];
+  if (input.previous === null) return { ok: false, reason: `${was_} is not the AI source right now.` };
   for (const [stage, was] of Object.entries(input.previous)) {
     if (!Object.hasOwn(routes, stage)) continue; // a stage that no longer exists (or a name like "constructor")
     const now = routes[stage] ? byId.get(routes[stage]!) : undefined;
-    if (now && now.provider !== "claude_code") {
+    if (now && !isLocalAi(now.provider)) {
       notes.push(`${label(stage)} keeps the model you chose after switching.`);
       continue;
     }
@@ -82,24 +90,25 @@ export function planAiSource(input: SwitchInput): SwitchPlan {
       routes[stage] = was;
     }
   }
-  // Claude Code is switched off with the switch, so no stage may be left on it (also one routed there by hand before ON).
+  // Both programs are switched off with the switch, so no stage may be left on one (also one routed there by hand before ON).
   for (const s of STAGES) {
     const id = routes[s.id];
-    if (id && byId.get(id)?.provider === "claude_code") {
+    const provider = id ? byId.get(id)?.provider : undefined;
+    if (isLocalAi(provider)) {
       routes[s.id] = null;
-      notes.push(`${s.label} was on Claude Code, which is now off, so it is unset. Choose a model below.`);
+      notes.push(`${s.label} was on ${LOCAL_AI[provider]}, which is now off, so it is unset. Choose a model below.`);
     }
   }
   return { ok: true, routes, previous: null, notes };
 }
 
-/** The switch form: source "claude_code" (needs the confirmation tick, exactly "on") or "api". Anything else is refused. */
-export function parseAiSourceForm(form: FormData): { ok: true; on: boolean } | { ok: false; message: string } {
+/** The switch form: source "claude_code" or "antigravity" (both need the confirmation tick, exactly "on") or "api". Anything else is refused. */
+export function parseAiSourceForm(form: FormData): { ok: true; on: boolean; ai?: LocalAi } | { ok: false; message: string } {
   const source = form.get("source");
   if (source === "api") return { ok: true, on: false };
-  if (source !== "claude_code") return { ok: false, message: "Choose API keys or Claude Code." };
+  if (typeof source !== "string" || !isLocalAi(source)) return { ok: false, message: "Choose API keys, Claude Code or Antigravity." };
   if (form.get("confirm") !== "on") return { ok: false, message: "Tick the box to confirm that this starts a program on this Mac." };
-  return { ok: true, on: true };
+  return { ok: true, on: true, ...(source !== "claude_code" && { ai: source }) };
 }
 
 /** What Claude Code can do here (tools off): the page lists which stages stay on their API model and why. */

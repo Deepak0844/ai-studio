@@ -91,6 +91,7 @@ export const SESSION_BATCH_KEYS: readonly string[] = [
   "notify.webhook_url",
   "ai.previous_routes",
   "claude_code.enabled",
+  "antigravity.enabled",
   // Last backup result, written by Back up now (src/server/db/backup.ts) after requireOwner. Not a safety key.
   "backup.last_run",
   "backup.extra_dir",

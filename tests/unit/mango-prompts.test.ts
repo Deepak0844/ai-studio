@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FONT_FAMILIES } from "@/server/mango/fonts";
-import { briefText, OPENING_SHOT, PROMPTS, SOUND_REFERENCE, THING_FOCUS } from "@/server/mango/prompts";
+import { ANSWER_RULE, briefText, OPENING_SHOT, PROMPTS, SOUND_REFERENCE, THING_FOCUS } from "@/server/mango/prompts";
 
 // The film works the way the terminal's did (plan 2026-11-30, option A): one director who reads the guide, searches for what
 // the film can show, writes a short treatment and draws the whole film in one go.
@@ -95,7 +95,7 @@ describe("film styles", () => {
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");
   const brief = { topic: "T", size: "1080x1920" as const, seconds: [60, 90] as [number, number], lang: "en" as const };
   it("isometric prompts are pinned byte for byte", () => {
-    const pinned = ["e841a54174021e68350a542ce58c4428c818dd4c8c26e5507cfecbf6e1740a9f", "7857c3f4aef10203862b49f437581e5a5cac0d9b1891db1157d9783e7d9e2bcb", "e938b4b3947ac71b8b3525d995d645c962a46f07210c18d86ce036cc36ff05b6", "aa6f1d1d684f538127fb081916cadbff2a9456509c217f562a68e979f1e359b0", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "57be0657886ee9255ed21820a240c724409df1017fdc04653bde865d70ae7d13"];
+    const pinned = ["b46cd0bb653e08cdc792cbb81ce13425e54bfbccc09383faac2661c9085b3f3b", "1148ac3baa39f7ead32d06ce9e837de3b1451c48c5bd77e839fff4e7b183cdb3", "c75cf7b518449d986ba51596c5c97a05adacd9845bd0b4914bf8183eb8998fa5", "7e894e72a0cc74eeccbd2142c84587fe5a8b32fdc92c73edbda583e8088b1a62", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "57be0657886ee9255ed21820a240c724409df1017fdc04653bde865d70ae7d13"];
     for (const style of [undefined, "iso-infographic"] as const) {
       expect([PROMPTS.treatment(), PROMPTS.look(style), PROMPTS.build(true, style), PROMPTS.build(false, style), PROMPTS.fix(), briefText({ ...brief, ...(style && { style }) })].map(hash)).toEqual(pinned);
     }
@@ -199,9 +199,11 @@ describe("web drawing runs", () => {
   it("hold the picture rules, the approved-frames build included", () => {
     for (const p of [...drawing(), PROMPTS.build(true)]) for (const need of ["at least one third of the frame height", "stands out clearly from the background", "no empty caption box", "one new part at a time"]) expect(p).toContain(need);
   });
-  it("show a progress strip in a ladder film only", () => {
-    for (const p of [PROMPTS.look("iso-infographic", "ladder"), PROMPTS.build(false, "iso-infographic", "ladder"), PROMPTS.build(true, "iso-infographic", "ladder")]) expect(p).toContain("progress strip");
-    for (const p of [PROMPTS.build(false), PROMPTS.build(false, "iso-infographic", "explain"), PROMPTS.look("whiteboard", "story")]) expect(p).not.toContain("progress strip");
+  it("ask for no progress strip, a ladder film included", () => {
+    for (const p of [PROMPTS.look("iso-infographic", "ladder"), PROMPTS.build(false, "iso-infographic", "ladder"), PROMPTS.build(true, "iso-infographic", "ladder")]) expect(p).not.toContain("progress strip");
+  });
+  it("open on the subject and the problem it solves together", () => {
+    for (const style of [undefined, "blender-3d", "anything-3d"] as const) expect(PROMPTS.build(false, style)).toContain("both the subject and the problem it solves, together");
   });
   it("leave research and the 3D film as they were", () => {
     expect(PROMPTS.treatment()).toContain("use few replies");
@@ -331,5 +333,20 @@ describe("the picked subject in the drawing prompt", () => {
   it("kit 1 and no pick are unchanged", () => {
     expect(PROMPTS.here("anything-3d", 1, { status: "chosen", model })).toBe(PROMPTS.here("anything-3d", 1));
     expect(PROMPTS.here("anything-3d", 2, null)).toBe(PROMPTS.here("anything-3d", 2));
+  });
+});
+
+describe("answer the opening question", () => {
+  it("is asked of the script, and its close-up of the drawing", () => {
+    expect(PROMPTS.treatment("anything-3d", { shape: "ladder" })).toContain(ANSWER_RULE);
+    expect(PROMPTS.treatment("anything-3d", { shape: "riddle" })).toContain(ANSWER_RULE);
+    expect(PROMPTS.treatment("anything-3d", { shape: "tale", genre: "folk" } as never)).not.toContain(ANSWER_RULE);
+    for (const text of [PROMPTS.look("anything-3d", "ladder", 3), PROMPTS.build(true, "anything-3d", "ladder", 3)]) expect(text).toContain("gets its own close-up");
+  });
+});
+
+describe("the engagement rules", () => {
+  it("are in every script step, stories included, on any topic", () => {
+    for (const p of [PROMPTS.treatment(), PROMPTS.treatment("anything-3d"), PROMPTS.treatment(undefined, { shape: "story" })]) expect(p).toContain("whatever the topic");
   });
 });
