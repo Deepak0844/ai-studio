@@ -8,10 +8,13 @@ You have a free hand. Write any code. Install anything you need in your box (pip
 - `./app/people.js` gives four lifelike people with full skeletons, fingers and faces. Its top lines say how to pose them. Use them whenever the story has a person; never build one from shapes. Different roles get different people.
 - People touch what they use: hands on handles, feet on steps. Pose every frame from t: `stand()` first, then the rest.
 
-## Models
-- The app gives no ready models. For a machine or product, build it part by part so it can be cut open and each part can move. Sculta is a fast way to do that in your box: `npm install sculta-3d`, then `npx sculta-3d --help` and `npx sculta-3d spec --topic scene`, and read `node_modules/sculta-3d/SKILL.md`. Build with `npx sculta-3d eval --scene -o parts.glb parts.sculta`, bring the GLB into the film with box_get, and move its named parts in the page. Sculta is Z up; the GLB is Y up.
+## Build the subject with Sculta
+- The thing the film is about, and every object a shot is about, is modelled with Sculta: a bottle, a lock, a motor, an escalator step. Do not make them from Three.js primitives. This is what gives the film its look, so it is not optional.
+- In your box: `npm install sculta-3d`, then read `node_modules/sculta-3d/SKILL.md`, and `npx sculta-3d --help` and `npx sculta-3d spec --topic scene`. Build with `npx sculta-3d eval --scene -o parts.glb parts.sculta`, look at it with `--render preview.png`, bring the GLB into film/assets/ with box_get, and move its named parts in the page. Sculta is Z up; the GLB is Y up.
+- Give each part its own name, so it can move, be cut open and get its own material in the page.
+- Three.js code is for what is not an object: lights, materials, water, mist, particles, ropes, labels, and plain walls and floors far behind.
 - Sculta does not take a list inside a list: write two unions instead.
-- Real-world objects may also come from find_model and get_model. A model you download any other way is not allowed.
+- find_model and get_model are only for other real things around the subject. A model you download any other way is not allowed.
 
 ## Materials and light
 - MeshPhysicalMaterial: roughness, metalness, clearcoat, sheen for cloth. Make wear and grain with canvas textures (map, bumpMap). Bevel hard edges.

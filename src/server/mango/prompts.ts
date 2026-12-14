@@ -269,6 +269,7 @@ const OPEN_READ = {
 /** Realistic 3D is told the same things as free-form 3D, except about its people and the models it builds. */
 const REAL_WORDS: ReadonlyArray<readonly [free: string, real: string]> = [
   ["The one ready thing is the kit people: when the story needs a person, import { makePerson } from ./app/hero.js (its top lines say how) and never build one from shapes.", "The ready things are lifelike people: when the story needs a person, import { makePerson } from ./app/people.js (its top lines say how) and never build one from shapes."],
+  ["Where the film is about a real object (a product, machine, vehicle, animal or building), or a shot needs one, call find_model and use the closest model that looks like the everyday thing; load it with GLTFLoader, and match your own cut-open parts to it. Build in code what no model shows, such as the inside, and when every result is missing or a toy.", "Model the film's subject, and every object a shot is about, yourself with Sculta in your box, as STYLE.md says, never from Three.js primitives; call find_model only for other real things around it."],
   ["Never download a model yourself: box_get refuses one.", "A model you build yourself with Sculta comes in with box_get. Never download a model yourself: box_get refuses it."],
   [" People stay small.", ""],
   ["Each person looks different: the hero only as the main person, the others from the rest of the kit; never one face twice.", "Each person looks different: never one face twice."],
