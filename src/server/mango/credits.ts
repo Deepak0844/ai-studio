@@ -49,6 +49,27 @@ export type ModelUsed = z.infer<typeof usedSchema>[number];
 const usedFile = (filmDir: string) => path.join(path.dirname(filmDir), "models-used.json");
 const LICENCE_TEXT: Record<ModelUsed["licence"], string> = { "CC0": "CC0", "CC-BY": "CC BY 4.0", "public domain": "public domain" };
 
+const MAX_HEADER = 4 * 1024 * 1024;
+/** A model Sculta built here: a binary glTF that says so and carries no pictures. Such a file is the film's own work, not a download. */
+export async function builtHere(file: string): Promise<boolean> {
+  const fh = await openRegular(file).catch(() => null);
+  if (!fh) return false;
+  try {
+    const head = Buffer.alloc(20);
+    await fh.read(head, 0, 20, 0);
+    const length = head.readUInt32LE(12);
+    if (head.toString("latin1", 0, 4) !== "glTF" || head.toString("latin1", 16, 20) !== "JSON" || length > MAX_HEADER) return false;
+    const json = Buffer.alloc(length);
+    await fh.read(json, 0, length, 20);
+    const g = JSON.parse(json.toString("utf8")) as { asset?: { generator?: unknown }; images?: unknown; buffers?: Array<{ uri?: unknown }> };
+    return typeof g.asset?.generator === "string" && g.asset.generator.startsWith("sculta") && g.images === undefined && !g.buffers?.some((b) => b.uri !== undefined);
+  } catch {
+    return false;
+  } finally {
+    await fh.close();
+  }
+}
+
 /** The models get_model put in this film: kept beside the film folder, where the AI cannot write. */
 export async function modelsUsed(filmDir: string): Promise<ModelUsed[]> {
   const parsed = usedSchema.safeParse(await readSmall(usedFile(filmDir)));
@@ -76,6 +97,7 @@ export async function checkAssets(filmDir: string, hosts: readonly string[]): Pr
       credits.push(`Model: ${plain(m.name)} by ${plain(m.author)} (${LICENCE_TEXT[m.licence]}, modified), ${plain(m.url)}`);
       continue;
     }
+    if (await builtHere(path.join(filmDir, file))) continue;
     const e = listed.get(file);
     const name = plain(file);
     if (!e) {

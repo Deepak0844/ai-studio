@@ -8,7 +8,7 @@ const asked = { topic: "How a lock works", size: "1080x1920", seconds: [60, 90],
 
 describe("film styles in the form", () => {
   it("lists the ten picture styles after the first three, in a stable order", () => {
-    expect(FILM_STYLES.map((s) => s.id)).toEqual(["iso-infographic", "whiteboard", "blender-3d", "cartoon-world", "anything-3d", "scifi-toon", "isometric-picture-book", "rubber-hose", "crayon-book", "risograph", "urban-sketch", "watercolor", "sketchnote", "stick-explainer", "flat-space-explainer", "cel-anime-80s", "midcentury-toon", "crayon-world", "impasto", "colored-pencil", "paper-lantern", "paper-popup", "shadow-puppet", "ink-wash", "papercut-red", "brick-toy", "tilt-shift", "pixel-rpg", "hd-2d", "chalkboard", "clay", "papercraft", "tin", "felt", "cardboard", "wood", "crochet", "fabric"]);
+    expect(FILM_STYLES.map((s) => s.id)).toEqual(["iso-infographic", "whiteboard", "blender-3d", "cartoon-world", "anything-3d", "realistic-3d", "scifi-toon", "isometric-picture-book", "rubber-hose", "crayon-book", "risograph", "urban-sketch", "watercolor", "sketchnote", "stick-explainer", "flat-space-explainer", "cel-anime-80s", "midcentury-toon", "crayon-world", "impasto", "colored-pencil", "paper-lantern", "paper-popup", "shadow-puppet", "ink-wash", "papercut-red", "brick-toy", "tilt-shift", "pixel-rpg", "hd-2d", "chalkboard", "clay", "papercraft", "tin", "felt", "cardboard", "wood", "crochet", "fabric"]);
   });
   it("accepts every listed style and refuses an unknown one", () => {
     for (const s of FILM_STYLES) expect(parseFilmRequest({ ...asked, style: s.id, ...(isAnimiStyle(s.id) && { pictureBudgetInr: 600 }) }), s.id).toMatchObject({ ok: true });
@@ -64,7 +64,7 @@ describe("the look search", () => {
   it("matches words in the name or the description, ignoring case, and every word typed must be found", () => {
     expect(find("CARTOON")).toEqual(["blender-3d", "cartoon-world", "scifi-toon", "rubber-hose", "midcentury-toon"]);
     expect(find("picture book")).toEqual(expect.arrayContaining(["crayon-book", "isometric-picture-book"]));
-    expect(find("3d")).toEqual(["blender-3d", "cartoon-world", "anything-3d", "crayon-world"]);
+    expect(find("3d")).toEqual(["blender-3d", "cartoon-world", "anything-3d", "realistic-3d", "crayon-world"]);
     expect(find("blender")).toEqual(["blender-3d", "cartoon-world"]); // its note compares itself with Blender
     expect(find("sketch")).toEqual(expect.arrayContaining(["urban-sketch", "sketchnote"]));
     expect(find("cartoon zzzz")).toEqual([]);

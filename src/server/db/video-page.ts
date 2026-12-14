@@ -12,7 +12,7 @@ import { engineRunView, engineTotals, usageLine } from "@/server/engine/usage";
 import { loadInrRate } from "@/server/db/system-settings";
 import { costByStep, FILM_STEP_LABELS, FILM_STEP_VERBS, filmEta, moneyLine, stoppedByLimit } from "@/server/core/film-view";
 import { isEnginePause, istTime } from "@/server/engine/limit";
-import { filmStyle, hasLookGate, is3d, isBlender } from "@/server/core/film-form";
+import { filmStyle, hasLookGate, is3d, isBlender, isOpen3d } from "@/server/core/film-form";
 import { loadFilm, type FilmRow, lastFilmRunEnd } from "@/server/db/films";
 import { loadLiveSubject, needsSubject, type Subject } from "@/server/models/subject";
 import { subjectWords } from "@/server/models/subject-search";
@@ -226,7 +226,7 @@ async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<Stage
   }
   const st = film.state;
   const working = st.changing === "drawing" || (st.reviewFrames && st.done.includes("voice") && !st.done.includes("look") && !st.gate);
-  const chat = film.brief.style === "anything-3d" ? { messages: st.chat ?? [], pending: working ? st.notes : null } : undefined;
+  const chat = isOpen3d(film.brief.style) ? { messages: st.chat ?? [], pending: working ? st.notes : null } : undefined;
   return { ...(chat && { chat }), style: filmStyle(film.brief.style)?.label ?? "Unknown", limitInr: film.limitInr, usedInr, money: moneyLine(usedInr, film.limitInr), nextLimitInr: nextFilmLimit(film.limitInr, usedInr + Math.ceil((film.state.reloadUsd ?? 0) * rate), 100), steps: costByStep(film.state.rows, rate), running, paused, allowMore, memory: allowMore ? memoryNote(await lastFilmRunEnd(db, film.videoId), new Date(), "Allow more and run again") : null };
 }
 

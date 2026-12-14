@@ -56,7 +56,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const [style, setStyle] = useState<string>(lock?.style ?? FILM_STYLES[0].id);
   // Anything in 3D stops at sample pictures unless the owner unticks it.
   const [pickedCheck, setCheckPictures] = useState<boolean | null>(null);
-  const checkPictures = pickedCheck ?? style === "anything-3d";
+  const checkPictures = pickedCheck ?? isOpen3d(style);
   const [search, setSearch] = useState("");
   const three = is3d(style) || isOpen3d(style); // all tall only
   const [pictureBudget, setPictureBudget] = useState<number>(PICTURE_BUDGET_INR.usual);

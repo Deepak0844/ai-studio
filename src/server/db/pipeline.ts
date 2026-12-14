@@ -3,7 +3,7 @@ import { insertEvent } from "./events";
 import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
 import type { GateId } from "@/server/core/gates";
 import { uuidv7 } from "@/server/core/ids";
-import { hasLookGate } from "@/server/core/film-form";
+import { hasLookGate, isCartoonWorld, isOpen3d } from "@/server/core/film-form";
 import {
   STAGE_NAMES,
   ACTIVE_STATUSES,
@@ -117,7 +117,7 @@ async function buildView(c: pg.PoolClient, v: VideoLocked, readers: PipelineRead
     paramsHash: sha256Hex(canonicalJson({ format: v.format, kind: v.kind, language: v.language, topic: v.topic, notes: v.notes, ...(v.format === "long" ? { length: [v.length_min_minutes, v.length_max_minutes] } : {}), ...(v.derive_from_scene !== null ? { derive: [v.derived_from, v.derive_from_scene, v.derive_to_scene] } : {}), ...(filmRow?.shape === "ladder" || filmRow?.shape === "story" || filmRow?.shape === "riddle" ? { script: [filmRow.shape, filmRow.niche, filmRow.hook, ...(filmRow.theme ? [filmRow.theme] : [])] } : {}) })),
     feedback: film && readers.filmFeedback ? await readers.filmFeedback(c, v.id) : await readers.feedback(c, v.id),
     ...(film3d && readers.lookFeedback ? { lookFeedback: await readers.lookFeedback(c, v.id) } : {}),
-    ...((filmRow?.style === "cartoon-world" || filmRow?.style === "anything-3d") && readers.videoFeedback ? { videoFeedback: await readers.videoFeedback(c, v.id) } : {}),
+    ...((isCartoonWorld(filmRow?.style ?? undefined) || isOpen3d(filmRow?.style ?? undefined)) && readers.videoFeedback ? { videoFeedback: await readers.videoFeedback(c, v.id) } : {}),
     content: shas,
     runs,
     approved: await readers.approvedGates(c, v.id),
