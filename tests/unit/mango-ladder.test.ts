@@ -37,8 +37,26 @@ describe("ladder structure check", () => {
     expect(ladderProblems({ turns: turns(3), lines: lines("a") })[0]).toContain("at least 4 turns");
     expect(ladderProblems({ turns: turns(2), lines: lines("a"), minTurns: 2 })).toEqual([]); // a quick-hook film holds two
   });
-  it.each(["Subscribe for more", "Comment below what you think", "Follow for part two", "Like and share"])("fails a call to action: %s", (cta) => {
+  it.each(["Subscribe for more", "Follow for part two", "Like and share"])("fails a call to action: %s", (cta) => {
     expect(ladderProblems({ turns: turns(5), lines: lines("If you wedge a door, you have a lock.", cta) }).join(" ")).toContain("call to action");
+  });
+  it("allows one closing question for the comments", () => {
+    expect(ladderProblems({ turns: turns(5), lines: lines("If you wedge a door, you have a lock.", "Comment below: would you have guessed the wedge?") })).toEqual([]);
+  });
+  // The tunnel Short lost a quarter of its viewers during a 16-word setup line before the first problem.
+  describe("the setup line before the first problem", () => {
+    const from = (first: number): Turns => ({ turns: Array.from({ length: 5 }, (_, i) => ({ line: `n${first + i}`, problem: `p${i}`, fix: `f${i}` })), payoff: "This is a lock." });
+    const hook = { text: "Can you build a lock from scratch?", formula: "the-question" };
+    it("passes one short setup line after the hook", () => {
+      expect(ladderProblems({ turns: from(3), lines: lines(hook.text, "If you wedge a door, you have a lock.", "But it slips."), hook })).toEqual([]);
+    });
+    it("fails two lines between the hook and the first problem", () => {
+      expect(ladderProblems({ turns: from(4), lines: lines(hook.text, "If you wedge a door, you have a lock.", "It holds.", "But it slips."), hook }).join(" ")).toContain("Only one setup line");
+    });
+    it("fails a setup line over 12 words", () => {
+      const long = "If you lay a long hollow box on the sea floor, you have a rough road.";
+      expect(ladderProblems({ turns: from(3), lines: lines(hook.text, long, "But it floods."), hook }).join(" ")).toContain("16 words");
+    });
   });
   it("fails when the first line is not the hook, and compares Tamil NFC-normalised and trimmed", () => {
     const hook = { text: "நீங்கள் ஒரு கதவை அடைத்தால், உங்களிடம் பூட்டு இருக்கிறது.", formula: "invention-ladder" };

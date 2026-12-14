@@ -24,6 +24,8 @@ export interface InstagramClient {
   containerStatus(acct: AcctRef, containerId: string): Promise<ContainerStatus>;
   publish(acct: AcctRef, containerId: string): Promise<{ mediaId: string }>;
   permalink(acct: AcctRef, mediaId: string): Promise<string>;
+  /** Posts one comment on a published Reel as the account. The API cannot pin it. */
+  postComment(acct: AcctRef, mediaId: string, message: string): Promise<{ commentId: string }>;
   reelStats(acct: AcctRef, mediaId: string): Promise<ReelStats>;
   /** Followers now, plus reach and views between two Unix times (seconds). */
   accountStats(acct: AcctRef, since: number, until: number): Promise<AccountStats>;
@@ -121,6 +123,9 @@ export function createInstagramClient(http: MetaHttp = defaultMetaHttp): Instagr
     },
     async permalink(a, mediaId) {
       return (await get<{ permalink?: string }>(a, `${mediaId}?fields=permalink`)).permalink ?? "";
+    },
+    async postComment(a, mediaId, message) {
+      return { commentId: (await post<{ id: string }>(a, `${mediaId}/comments`, { message })).id };
     },
     async reelStats(a, mediaId) {
       return parseReelStats(await get(a, `${mediaId}/insights?metric=${REEL_METRICS.join(",")}`));

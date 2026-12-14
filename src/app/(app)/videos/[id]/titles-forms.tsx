@@ -10,7 +10,7 @@ import { cn } from "@/ui/lib/cn";
 import { UploadDetailsForm } from "./details-form";
 import { writeTitlesAction, type SeoState } from "./seo-actions";
 
-const ANGLE: Record<string, string> = { clear: "Clear", curiosity: "Curiosity", number: "Number or surprise" };
+const ANGLE: Record<string, string> = { premise: "Build challenge", clear: "Clear", curiosity: "Curiosity", number: "Number or surprise" };
 
 function Marks({ checks }: { checks: Check[] }) {
   return (

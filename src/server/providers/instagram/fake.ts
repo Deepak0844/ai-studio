@@ -40,6 +40,10 @@ export function createFakeInstagram(
       step("publish");
       return { mediaId: `M-${id}` };
     },
+    async postComment() {
+      step("postComment");
+      return { commentId: "IGC1" };
+    },
     async permalink(_a, mediaId) {
       step("permalink");
       return `https://www.instagram.com/reel/${mediaId}/`;

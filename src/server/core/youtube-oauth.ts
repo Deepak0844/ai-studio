@@ -85,6 +85,7 @@ export const QUOTA_COSTS = {
   "playlistItems.insert": 50, // verify
   "commentThreads.list": 1,
   "comments.insert": 50, // verify
+  "commentThreads.insert": 50, // verify
 } as const;
 export type QuotaCall = keyof typeof QUOTA_COSTS;
 

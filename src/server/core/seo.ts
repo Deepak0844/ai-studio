@@ -22,7 +22,10 @@ export const IG_TAGS_MAX = 5;
 /** Instagram's custom alt text box; search reads it too */
 export const IG_ALT_MAX = 100;
 export const ANGLES = ["clear", "curiosity", "number"] as const;
-export type Angle = (typeof ANGLES)[number];
+/** A Short is found in the swipe feed, not search: title 1 (the one uploaded by default) is the build challenge. */
+export const SHORT_ANGLES = ["premise", "clear", "curiosity"] as const;
+export type Angle = (typeof ANGLES)[number] | (typeof SHORT_ANGLES)[number];
+export const anglesFor = (format: "short" | "long"): readonly Angle[] => (format === "short" ? SHORT_ANGLES : ANGLES);
 
 const BANNED = /\b(best (?:ever|in the world)|guaranteed?|you (?:won'?t|will not) believe|never seen before|100% (?:safe|real|true|proof)|they don'?t want you to know)\b/i;
 
@@ -111,15 +114,17 @@ function normalizeTag(t: string): string {
 }
 
 /** Free checks for one title. */
-export function titleChecks(text: string, keyword: string, ctx: Pick<SeoContext, "narration" | "beatTexts">): Check[] {
-  const head = text.toLowerCase().slice(0, KEYWORD_WINDOW);
+export function titleChecks(text: string, keyword: string, ctx: Pick<SeoContext, "narration" | "beatTexts"> & { format?: SeoContext["format"] }): Check[] {
+  // A Short's title is read in the feed, so the search phrase may sit anywhere in it.
+  const anywhere = ctx.format === "short";
+  const head = anywhere ? text.toLowerCase() : text.toLowerCase().slice(0, KEYWORD_WINDOW);
   const script = `${ctx.narration} ${ctx.beatTexts.join(" ")}`.toLowerCase();
   const nums = text.match(/\d+/g) ?? [];
   const words = keyTerms(text);
   const promiseKept = nums.every((n) => script.includes(n)) && (words.length === 0 || words.some((w) => script.includes(w)));
   return [
     { id: "length", label: `${TITLE_MAX} characters or fewer`, ok: [...text].length <= TITLE_MAX },
-    { id: "keyword", label: `Search phrase in the first ${KEYWORD_WINDOW} characters`, ok: head.includes(keyword.toLowerCase()) },
+    { id: "keyword", label: anywhere ? "Search phrase in the title" : `Search phrase in the first ${KEYWORD_WINDOW} characters`, ok: head.includes(keyword.toLowerCase()) },
     { id: "caps", label: "No shouting (ALL CAPS)", ok: !shouting(text) },
     { id: "claims", label: "No unsupported claims", ok: !hasBanned(text) },
     { id: "promise", label: "Promise is found in the script", ok: promiseKept },
@@ -200,9 +205,12 @@ export function validateSeo(raw: unknown, ctx: SeoContext): SeoResult {
   if (!parsed.success) return { ok: false, problems: parsed.error.issues.map((i) => `${i.path.join(".") || "answer"}: ${i.message}`).slice(0, 6) };
   const m = parsed.data;
   const problems: string[] = [];
+  const angles = anglesFor(ctx.format);
+  // A phrase people really type, when the app has them: a made-up one ("highway canal") is searched by nobody.
+  if (ctx.keywords?.length && !fromData(m.keyword, ctx.keywords)) problems.push('keyword: choose it from the "search phrases people type" block (you may shorten one)');
   m.titles.forEach((t, i) => {
     const bad = titleChecks(t.text, m.keyword, ctx).filter((c) => !c.ok && (["length", "caps", "claims"].includes(c.id) || (c.id === "keyword" && i === 0)));
-    for (const c of bad) problems.push(`title ${i + 1} (${ANGLES[i]}): fails "${c.label}"`);
+    for (const c of bad) problems.push(`title ${i + 1} (${angles[i]}): fails "${c.label}"`);
   });
   const intro = m.intro.split("\n").map((l) => l.trim()).filter(Boolean);
   if (intro.length !== 2 || [...intro.join(" ")].length > INTRO_MAX) problems.push(`intro must be exactly 2 lines, ${INTRO_MAX} characters or fewer in all`);
@@ -227,7 +235,7 @@ export function validateSeo(raw: unknown, ctx: SeoContext): SeoResult {
       scriptHash: ctx.scriptHash,
       keyword: m.keyword,
       keywordSource: fromData(m.keyword, ctx.keywords) ? "autocomplete" : "model",
-      options: m.titles.map((t, i) => ({ angle: ANGLES[i]!, text: t.text, checks: titleChecks(t.text, m.keyword, ctx) })),
+      options: m.titles.map((t, i) => ({ angle: angles[i]!, text: t.text, checks: titleChecks(t.text, m.keyword, ctx) })),
       description,
       descriptionChecks: descriptionChecks(description, ctx),
       tags,
@@ -252,7 +260,7 @@ export function seoMessages(ctx: SeoContext, topic: string): Message[] {
     ? `
 - "instagram": text for the same video posted as an Instagram Reel, written for Instagram search with the words a viewer would type. Do not copy the YouTube description. Only say what the script says.
   - "title": the caption's first line, ${IG_TITLE_MAX} characters or fewer, containing the search phrase. No ALL CAPS words or unsupported claims.
-  - "caption": a few short natural lines that use the words people would search for. The first line is a hook that makes a stranger keep reading. The last line is one soft ask to save the Reel or send it to someone it would help, tied to the topic. Never "tag a friend", "like if", "comment X below" or similar bait.
+  - "caption": a few short natural lines that use the words people would search for. The first line is a hook that makes a stranger keep reading. End on two short lines: one real question about this topic a viewer can answer in a word or two in the comments ("Would you have guessed the pump goes down the hole?"), then one soft ask to save the Reel or send it to someone it would help. Never "tag a friend", "like if", "comment X below" or similar bait.
   - "alt_text": one plain line, ${IG_ALT_MAX} characters or fewer, saying what the video shows, with the search phrase. No hashtags or links.
   - "hashtags": ${IG_TAGS_MIN}-${IG_TAGS_MAX} different hashtags specific to this topic, built from words in the search phrases and the topic area. Never ${[...IG_GENERIC].map((g) => `#${g}`).join(", ")}. Letters, numbers and _ only.
   - No links, and no hashtags inside "title" or "caption". All three together: ${IG_CAPTION_MAX} characters or fewer.`
@@ -265,7 +273,9 @@ export function seoMessages(ctx: SeoContext, topic: string): Message[] {
 ${ctx.niche ? `${SEO_PACKS[ctx.niche]}\n` : ""}Write in ${lang}${indic ? `, adding the English search phrase where it reads naturally (many viewers search in English)` : ""}. Only say what the script says; never promise more.
 Rules:
 - "keyword": the main search phrase a viewer would type (2-5 words).${ctx.keywords?.length ? ' Choose it from the "search phrases people type" block (you may shorten one).' : ""}
-- 3 titles in this order, each ${TITLE_MAX} characters or fewer: (1) clear, with the main search phrase first; (2) curiosity; (3) a number or a surprise that is really in the script. No ALL CAPS words, no "best ever", "guaranteed", "you won't believe" or similar claims.
+- 3 titles in this order, each ${TITLE_MAX} characters or fewer: ${short
+        ? `(1) premise: the film's build challenge as a question or a plan, in the viewer's words, with the search phrase anywhere in it ("Can you build a borewell from scratch?", "Let's build a tower crane from a rope"); a Short is found in the swipe feed, so this title is uploaded by default; (2) clear, with the main search phrase first; (3) curiosity.`
+        : "(1) clear, with the main search phrase first; (2) curiosity; (3) a number or a surprise that is really in the script."} No ALL CAPS words, no "best ever", "guaranteed", "you won't believe" or similar claims.
 - "intro": exactly 2 lines (separated by a newline), ${INTRO_MAX} characters or fewer in all: line 1 has the search phrase, line 2 is the plain promise.
 - "summary": 2-3 short lines that use the script's own key words.
 - "hashtags": at most 2 topic hashtags (the app adds #Shorts and the Sources list itself; do not write URLs).

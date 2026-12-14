@@ -9,6 +9,7 @@ import { dueDecision, MISSED_AFTER_MS, READY_WAIT_MAX_MS, refreshDue } from "@/s
 import type { NotifyEventId } from "@/server/core/notify";
 import type { Keyring } from "@/server/core/vault-crypto";
 import { accountToken } from "@/server/db/instagram-accounts";
+import { sendIgFirstComment } from "@/server/db/instagram-first-comment";
 import { claimPost, type ShortFile } from "@/server/db/instagram-posts";
 import { getSecret, putSecret } from "@/server/db/vault";
 import type { MetaHttp } from "@/server/net/meta-http";
@@ -151,7 +152,10 @@ async function publishAndFinish(deps: PostDeps, acct: AcctRef, p: PostRow, attem
       "update instagram_posts set state = 'cancelled', reason = 'Already posted to Instagram', updated_at = now() where video_id = $1 and account_id = $2 and id <> $3 and state in ('missed','blocked')",
       [p.video_id, p.account_id, p.id],
     );
-    return await finish(deps, p, attemptId, "posted", note);
+    await finish(deps, p, attemptId, "posted", note);
+    // The drafted first comment, once; it never changes how the post ended.
+    await sendIgFirstComment(deps.pool, deps.client, acct, p.id).catch(() => undefined);
+    return;
   } catch {
     return finish(deps, p, attemptId, "check_instagram", `Posted, but the app could not save it. Check @${p.username} on Instagram.`).catch(() => undefined);
   }

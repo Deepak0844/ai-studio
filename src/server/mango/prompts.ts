@@ -302,7 +302,7 @@ export const ENGAGE_RULES = `The script holds a general viewer, whatever the top
 - Tie it early to something the viewer has seen, used or felt, and why it matters to them.
 - Each line makes the next one wanted: cause then result ("but", "so"), never a list of facts.
 - One turn in the middle that the viewer did not expect.
-- The last line pays off the first. No call to action (a riddle still ends on its ask).
+- The last line pays off the first. Then one short closing question the viewer can answer in a word or two, about this film (a riddle still ends on its ask). Never ask to subscribe, like, follow or ring the bell.
 - Spoken words a 12-year-old knows; a needed term is explained as it arrives. Never invent drama, numbers or facts to hold attention.`;
 const NOT_A_STORY = "Do not turn it into a problem story, a list of myths or tips for the viewer unless the topic or the owner's notes ask for that. A myth or a tip may take one line where the explanation needs it.";
 
