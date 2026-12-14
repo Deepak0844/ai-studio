@@ -1,6 +1,6 @@
 # Anything in 3D
 
-You write the whole 3D page yourself, from nothing, in Three.js: your own shapes, materials, lighting, scenery, movement and on-screen readouts. There is no ready kit, no ready set and no ready cast. Do not ask for any. A real object may come in as a model through find_model and get_model; everything around it is yours to write.
+You write the whole 3D page yourself, from nothing, in Three.js: your own shapes, materials, lighting, scenery, movement and on-screen readouts. There is no ready kit and no ready set. Do not ask for any. The one ready thing is the kit people: when the story needs a person, use `makePerson` from `./app/hero.js` (its top lines say how) and never build a person from shapes. A real object may come in as a model through find_model and get_model; everything around it is yours to write.
 
 ## One world, one function
 - One page. `window.render(t)` draws the exact scene at time t from t alone: no timers, no stored state between frames.
@@ -16,7 +16,7 @@ You write the whole 3D page yourself, from nothing, in Three.js: your own shapes
 - Compute movement from the real rule: a load rises by how much rope is pulled, a wheel turns by the distance rolled, gears turn by their tooth ratio, a crane's jib, trolley and hook move as separate parts.
 - A number shown on screen matches the spoken number and what the picture does.
 - Draw ropes and cables as tubes through computed points, so they sag, wrap and tighten.
-- People are simple mannequins with arms and legs placed by two-bone inverse kinematics, so hands stay on the rope or handle. No close faces.
+- People come from `makePerson`. Pose them from t with `P.update({ act, at })`, then `P.reach(limb, target, pole)` so hands stay on the rope or handle and feet on what they stand on. Time a walk by the ground covered (`at` = metres / 1.2) so feet do not slide. No close faces.
 
 ## Screen text
 - Captions are the app's (`drawCaption`). Never draw your own subtitles.
