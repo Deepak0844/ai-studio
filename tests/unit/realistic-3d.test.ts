@@ -40,6 +40,7 @@ describe("realistic-3d", () => {
     const all = [PROMPTS.here("realistic-3d", 3), PROMPTS.look("realistic-3d", undefined, 3), PROMPTS.build(false, "realistic-3d", undefined, 3), PROMPTS.build(true, "realistic-3d", undefined, 3)].join("\n");
     expect(all).toContain("./app/people.js");
     expect(all).toContain("build yourself with Sculta");
+    expect(all).toContain("could pass for a photograph");
     expect(all).toContain("yourself with Sculta in your box");
     expect(all).not.toContain("call find_model and use the closest model");
     expect(all).not.toMatch(/hero\.js|the hero only|stay cartoon|People stay small|box_get refuses one/);

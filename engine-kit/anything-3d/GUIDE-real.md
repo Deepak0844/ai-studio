@@ -16,9 +16,18 @@ You have a free hand. Write any code. Install anything you need in your box (pip
 - Sculta does not take a list inside a list: write two unions instead.
 - find_model and get_model are only for other real things around the subject. A model you download any other way is not allowed.
 
+## The look: a photograph, not a toy
+- Behind the subject is a real place, softly blurred, that also gives the reflections: a CC0 sky or room photo (.hdr) downloaded in your box, brought in with box_get and listed in assets.json. Never a flat colour, a drawn tile wall or a world of simple shapes.
+- Each surface behaves like its material. Glass and clear plastic use `transmission` and `thickness`, never plain `opacity`; anything inside them shows only with `depthWrite: false`. Metal, wood, stone and cloth have their own roughness and grain.
+- What the line is about is visible at a glance without words: cold, hot, wet, heavy, fast. Choose the light, colour and signs that say it.
+- What cannot be seen (vapour, air, sound, current) is soft mist, fine particles or a glow, not balls or beads on sticks.
+- Small repeated things (drops, grains, leaves) are many, fine and varied, never a few large identical shapes.
+- Set dressing that would look like a toy is left out.
+- Build what each topic needs; nothing is ready made for it.
+
 ## Materials and light
 - MeshPhysicalMaterial: roughness, metalness, clearcoat, sheen for cloth. Make wear and grain with canvas textures (map, bumpMap). Bevel hard edges.
-- Soft key light with shadows, a fill, an environment map for reflections, filmic tone mapping. Depth of field on close shots, gentle bloom on lamps only.
+- Soft key light with shadows, a fill, an environment map for reflections, filmic tone mapping. The blurred room gives the depth; gentle bloom on lamps only.
 - Keep `mend()` from the demo and call it on everything you load: one zero-length normal blanks the whole frame.
 - Every frame is drawn without a graphics card at times: keep it under a few hundred thousand triangles, and at most three lights that cast shadows.
 
