@@ -24,6 +24,15 @@ export function findSimilar(topic: string, known: readonly string[]): string | n
   return known.find((k) => similar(topic, k)) ?? null;
 }
 
+/** True when `topic` already covers `subject` ("pressure cooker"): every word of it is there, plurals and "bore well" included. */
+export function coversSubject(topic: string, subject: string): boolean {
+  const single = (w: string): string => w.replace(/s$/, "");
+  const have = new Set([...tokens(topic)].map(single));
+  const want = [...tokens(subject)].map(single);
+  if (want.length === 0) return false;
+  return want.every((w) => have.has(w)) || have.has(want.join(""));
+}
+
 /** Control, zero-width and direction-override characters out, runs of white space to one space, cut to `max`. */
 export function cleanText(s: string, max: number): string {
   return s

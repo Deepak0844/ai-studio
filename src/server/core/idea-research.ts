@@ -1,6 +1,6 @@
 import { STORY_THEMES, type StoryTheme } from "./film-form";
 import { scoreParts, totalScore, type Evidence, type ScoreParts } from "./idea-score";
-import { cleanText, findSimilar, IDEA_LIMITS, type IdeaInput } from "./ideas";
+import { cleanText, coversSubject, findSimilar, IDEA_LIMITS, type IdeaInput } from "./ideas";
 import { isLang, langName, type Lang } from "./lang";
 import { SERIES_LIMITS, type EpisodeInput } from "./series";
 
@@ -79,6 +79,8 @@ export interface ResearchContext {
   /** Topics already held or made for any channel, this channel's first (the model must not repeat them). */
   existing: readonly string[];
   recentTitles: readonly string[];
+  /** This channel's videos and waiting ideas: their subjects are used up. */
+  made?: readonly string[];
   /** Watched reference channels whose accessible storytelling style should be adapted to this channel's niche. */
   references?: readonly ReferenceChannel[];
   /** The owner's other connected channels: a topic that also fits one of them is a general idea. */
@@ -153,8 +155,11 @@ export function researchPrompt(c: ResearchContext): string {
   return [
     `Suggest up to ${MAX_IDEAS_PER_RUN} new topics for short videos (about 40 seconds, one idea each, easy to show on screen, accurate) for ONE YouTube channel, described in the blocks below. The videos are narrated in ${langName(c.channel.language)}; write the ideas in English.`,
     d ? "The channel description is a hard limit: every topic must be inside the subject and audience it describes." : "The channel has no description: follow its type and the topics it already has.",
-    "Every topic must come from the numbered evidence block: give the numbers of the items that show people care about it. Drop a topic no item supports. Cite every item that supports it: a topic backed by several videos or pages is better than one backed by a single hit. Do not retell one video: if a video already answers the question, ask a different one about the same thing (a failure, a limit, a comparison), so we do not compete with it head on.",
+    "Every topic must come from the numbered evidence block: give the numbers of the items that show people care about it. Drop a topic no item supports. Cite every item that supports it: a topic backed by several videos or pages is better than one backed by a single hit. Do not retell one video: if a video already answers the question, ask a different question, so we do not compete with it head on.",
     "Do not repeat or rephrase any topic in the first block.",
+    ...(c.made?.length
+      ? ["The channel already has a video or a waiting idea on each thing in the subjects-already-taken block. Never suggest another idea about one of those things, from any angle: pick a different thing.", fence("Subjects already taken", c.made.slice(0, MAX_KNOWN))]
+      : []),
     `Spread the ideas: at most ${MAX_PER_SUBJECT} may be about the same thing. "subject" names that thing in one to three words (for example "pressure cooker"), written the same way each time.`,
     fence("Topics already held or made for any channel", c.existing.slice(0, MAX_KNOWN)),
     fence("Channel name and type", [`${c.channel.title} | ${c.channel.type || "unknown"}`]),
@@ -236,7 +241,7 @@ function formatOf(o: Record<string, unknown>, rules: TypeRules, shownText: strin
  * like a known topic (or an earlier idea in the same reply) is dropped, and so is one that cites no evidence we sent. Links and
  * numbers come from the evidence, never from the reply. At most 8 are kept.
  */
-export function parseResearchIdeas(text: string, known: readonly string[], evidence: readonly Evidence[], type: string, referenceTitles: readonly string[] = []): ResearchedIdea[] {
+export function parseResearchIdeas(text: string, known: readonly string[], evidence: readonly Evidence[], type: string, referenceTitles: readonly string[] = [], made: readonly string[] = []): ResearchedIdea[] {
   const list = (jsonIn(text) as { ideas?: unknown } | null)?.ideas;
   if (!Array.isArray(list)) return [];
   const rules = typeRules(type);
@@ -254,6 +259,7 @@ export function parseResearchIdeas(text: string, known: readonly string[], evide
     if (findSimilar(topic, seen)) continue;
     const subject = subjectKey(o.subject);
     if (subject && (perSubject.get(subject) ?? 0) >= MAX_PER_SUBJECT) continue;
+    if (subject && made.some((m) => coversSubject(m, subject))) continue;
     const hook = plain(o.hook, IDEA_LIMITS.hook);
     const shape = formatOf(o, rules, `${topic} ${hook}`);
     if (!shape) continue;
