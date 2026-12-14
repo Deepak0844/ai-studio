@@ -73,14 +73,14 @@ All pages load via `engine-kit/mango/core/render/serve.mjs` (mounts `<filmDir>` 
 - `window.READY = true` — set **last**, after fonts/GLBs/HDRs finish loading
 
 ### Route A: `anything-3d` (Free-form Three.js)
-1. Stage the kit: `bash .agents/skills/create-video/scripts/prepare_anything3d_app.sh <filmDir>`
-2. Follow [references/anything-3d-contracts.md](./references/anything-3d-contracts.md) strictly:
-   - Import `stage, mat, shapes, add, people, THREE` from `./app/real.js`, `studio, room, outdoor, widen, palettes` from `./app/sets.js`, and `drawCaption` from `./app/captions.js`.
-   - **Responsive 720p fix:** Set `canvas { display: block; width: 100%; height: 100%; }` and call `renderer.setSize(innerWidth, innerHeight, false)` + `camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix()` right after `stage()`.
-   - **`room()` sky fix:** Save `scene.background` before `room()` and restore it after if the window should show the real HDR sky.
-   - **Kit compliance:** Use `mat.*`, `shapes.*`, `people.*`, and a real set/floor (no flat-color void, no raw `MeshStandardMaterial` spheres for animals/people). Check `engine-kit/cartoon-world/catalog.json` & `sheets/` for GLBs in `./app/models/`, or fetch CC0 Poly Haven GLTFs into `assets/<id>/` (crediting them in `CREDITS` and `assets.json`).
-   - **Caption clear zone:** `app/captions.js` renders at `bottom: 24%` (spanning ~24%–36% from bottom). Keep the bottom 35% clear; put HUD badges/step strips in the upper third.
-   - **Shadow volume:** Call `widen(scene, r)` for large sets and update `sun.target` when tracking across scenes. Lower `sun.shadow.mapSize.set(2048, 2048)` if rendering under SwiftShader.
+1. Pick the kit. **Kit 3 (free drawing) is the default and matches the app:** you write the whole scene. Use kit 2 only for its ready sets, cut-aways and liquids.
+2. Stage it: `bash .agents/skills/create-video/scripts/prepare_anything3d_app.sh <filmDir>` (add ` 2` for kit 2).
+3. Read the kit's guide (`engine-kit/anything-3d/GUIDE-free.md` for kit 3, `GUIDE.md` for kit 2) and follow [references/anything-3d-contracts.md](./references/anything-3d-contracts.md):
+   - Import `drawCaption` from `./app/captions.js` and call it in `window.render(t)`. Never draw your own subtitles.
+   - **People:** kit 3 uses `makePerson` from `./app/hero.js`; kit 2 uses `people.*`. Never build a person or animal from spheres.
+   - **Caption zone:** the captions sit in the upper half (English at `top: 18%`, Tamil at `top: 8%`). Keep large dark shapes out of it and put part labels beside their part.
+   - **Models:** only CC0, CC BY or public domain, credited in `CREDITS` and `assets.json` (contracts section 5).
+   - **Shadows (kit 2):** call `widen(scene, r)` or `fitShadows(scene, subject)` for large sets, and move `sun.target` when the camera travels.
 
 ### Route B: 2D Mango Styles (`engine-kit/mango/styles/<slug>/`)
 1. Read `engine-kit/mango/guides/TECHNIQUE.md`, `styles/<slug>/STYLE.md`, then `DEMO.md` and `demo/`.
@@ -103,7 +103,7 @@ All pages load via `engine-kit/mango/core/render/serve.mjs` (mounts `<filmDir>` 
    ```sh
    node engine-kit/mango/core/render/readcheck.mjs <filmDir> --size WxH
    ```
-   Fix any `BAD` label hold times (`>= max(1.5, chars/15 + 1.5)` s) or exit-code-`2` missing `window.TEXTS(t)`.
+   Fix any `BAD` label hold times (`>= max(1.5, chars/15 + 1.5)` s). Exit code `2` means `window.TEXTS`/`window.DUR` is missing or the page did not load `./app/captions.js`. A page with only the app's captions passes.
 3. **Contact sheets & action strips:**
    ```sh
    node engine-kit/mango/core/render/still.mjs <filmDir> --range 0:<dur>:2.5 --size WxH
@@ -112,7 +112,7 @@ All pages load via `engine-kit/mango/core/render/serve.mjs` (mounts `<filmDir>` 
    Also render `0.2s` strips (`--range a:b:0.2`) around key mechanical/character actions.
 4. **Inspect the contact sheet image directly (`read_file`)** and verify:
    - Subject fills ≥1/3 frame height, clear tone contrast against background, zero clipping/cropping.
-   - Bottom 35% clear of clutter behind captions; HUD readable and inside frame.
+   - Caption zone clear of clutter (upper half for `anything-3d`); HUD readable and inside frame.
    - **Not the demo again:** ≥4 of (structure, opening, signature shot, camera path, score shape, ending) differ from the style's demo.
 
 ---
@@ -162,8 +162,8 @@ Run all checks on `<filmDir>/<slug>.mp4`:
 |---|---|
 | `mix.py` reads `EV`/`events` → silent voice or missing SFX | Read `ev_data.get("lines", {})` and `ev_data.get("ev", [])` |
 | Last voice line truncated by `mux.sh -shortest` | Enforce `starts[id] + dur[id] <= window.DUR - 0.15` |
-| 720p (`720x1280`) output cropped to top-left | Resize `renderer` + `camera.aspect` to `innerWidth`/`innerHeight` after `stage()` |
-| `room()` replaces HDR window sky with flat `#cfe2f3` | Save & restore `scene.background` around `room()` |
-| `readcheck.mjs` exits `2` (`NOT CHECKED`) | Always implement `window.TEXTS(t)` with real readable HUD labels |
-| Subject collides with burned captions | Keep bottom 35% clear (`captions.js` is at `bottom: 24%`) |
-| `kitBypass` fails in app review | Use `mat.*`, `shapes.*`, `people.*`, and a real set/floor |
+| 720p (`720x1280`) output cropped (kit 3 page) | Size the renderer and `camera.aspect` from `innerWidth`/`innerHeight`, never a fixed 1080×1920 (kit 2 `stage()` already does) |
+| `readcheck.mjs` exits `2` (`NOT CHECKED`) | Define `window.TEXTS(t)` and `window.DUR`, and import `./app/captions.js` (it marks a page with no labels as passing) |
+| Subject collides with burned captions | Keep the upper half clear (`captions.js` is at `top: 18%`, Tamil `top: 8%`) |
+| People look like toys or limbs float off the rope | Kit 3: `makePerson` + `P.reach(...)` from `./app/hero.js` |
+| `kitBypass` fails in app review (kit 2 only) | Use `mat.*`, `shapes.*`, `people.*`, and a real set/floor |
