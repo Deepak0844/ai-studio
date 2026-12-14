@@ -52,7 +52,7 @@ export async function TitlesTabPanel({ p }: { p: VideoPage }) {
             <CopyField value={b.pinnedComment} label="Copy pinned comment" />
           </div>
           <p lang={lang} className="m-0 max-w-[68ch] text-small text-muted [overflow-wrap:anywhere]">{b.pinnedComment}</p>
-          <p className="m-0 max-w-[68ch] text-small text-muted">Posted on a public video right after upload when comment dry run is off. Pin it in YouTube: the API cannot.</p>
+          <p className="m-0 max-w-[68ch] text-small text-muted">Posted on a public YouTube video right after upload, and on the Instagram Reel once it is posted, when comment dry run is off. Pin it yourself in each app: their APIs cannot.</p>
         </div>
       </div>
     </details>

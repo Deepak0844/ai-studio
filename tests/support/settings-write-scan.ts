@@ -51,6 +51,8 @@ export const SETTINGS_IMPORT_ALLOW: ImportAllow = {
   "src/server/db/comments.ts": ["getSetting"],
   // Reads comments.dry_run before posting a video's first comment; never writes.
   "src/server/db/first-comment.ts": ["getSetting"],
+  // Reads comments.dry_run before posting a Reel's first comment; never writes.
+  "src/server/db/instagram-first-comment.ts": ["getSetting"],
   "src/worker/stages/voice-for.ts": ["getSetting"],
   "src/worker/stages/stt-for.ts": ["getSetting"], // reads the VoiceStudio address (read only), same as narration
   "src/server/llm/default-deps.ts": ["getSetting"],
