@@ -42,5 +42,10 @@ export interface Uploader {
    * hash-checked by the caller. Never throws: a refusal is a plain sentence. Optional: an uploader without it sets none.
    */
   setThumbnail?(channelRowId: string, youtubeId: string, png: Buffer, signal: AbortSignal): Promise<{ ok: true } | { ok: false; reason: string }>;
+  /**
+   * Posts one top-level comment on an uploaded video as the channel (YouTube commentThreads.insert). The API cannot pin it.
+   * Never throws: a refusal is a plain sentence. Optional: an uploader without it posts none.
+   */
+  postComment?(channelRowId: string, youtubeId: string, text: string, signal: AbortSignal): Promise<{ ok: true } | { ok: false; reason: string }>;
 }
 export type { UploadOutcome };

@@ -14,8 +14,14 @@ export const MIN_TURNS = 4;
 export const SHORT_MAX_S = 18;
 export const SHORT_TURNS = 2;
 export const minTurnsFor = (maxSeconds: number): number => (maxSeconds <= SHORT_MAX_S ? SHORT_TURNS : MIN_TURNS);
-/** English call-to-action phrases only, checked line by line: Tamil lines are covered by the structured turns. */
-const CTA = [/\bsubscribe\b/i, /\bcomment below\b/i, /\bfollow (me |us )?for (more|part|updates)\b/i, /\blike (and|&) (subscribe|share|follow)\b/i, /\bhit the bell\b/i, /\bsmash the like\b/i];
+/**
+ * The "If you..." setup line between the hook and the first problem. Retention fell hardest during a 16-word setup line (the
+ * tunnel Short lost a quarter of its viewers there), so it is kept short and alone.
+ */
+export const SETUP_MAX_WORDS = 12;
+/** English call-to-action phrases only, checked line by line: Tamil lines are covered by the structured turns. One closing
+ * question for the comments is allowed; asking to subscribe, like or follow is not. */
+const CTA = [/\bsubscribe\b/i, /\bfollow (me |us )?for (more|part|updates)\b/i, /\blike (and|&) (subscribe|share|follow)\b/i, /\bhit the bell\b/i, /\bsmash the like\b/i];
 /** Case, quotes, punctuation and spacing do not count as a different opening line. */
 const fold = (s: string): string => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 
@@ -29,6 +35,18 @@ export function parseTurns(raw: string): { ok: true; value: Turns } | { ok: fals
   return r.success ? { ok: true, value: r.data } : { ok: false, problem: `film/TURNS.json is not {turns:[{line,problem,fix}], payoff}: ${r.error.issues[0]?.message ?? "bad shape"}.` };
 }
 
+/** How many lines the opening hook takes: a two-sentence hook may be split over two short lines. No chosen hook = line 1. */
+function hookLines(lines: readonly FilmLine[], hook?: FilmHook): number {
+  if (!hook) return 1;
+  const want = fold(hook.text);
+  let said = "";
+  for (let k = 0; k < lines.length; k++) {
+    said = fold(`${said} ${lines[k]!.text}`);
+    if (said.length >= want.length) return k + 1;
+  }
+  return 1;
+}
+
 /** Empty list = the ladder passes. */
 export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; hook?: FilmHook; minTurns?: number }): string[] {
   const out: string[] = [];
@@ -40,6 +58,12 @@ export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; ho
   // Joined, because a two-sentence hook may be split over two short lines.
   const opening = i.lines.map((l) => l.text).join(" ");
   if (i.hook && !fold(opening).startsWith(fold(i.hook.text))) out.push(`The first narration line must be the chosen hook: "${i.hook.text}".`);
+  if (at[0] !== undefined && at[0] > 0) {
+    const setup = i.lines.slice(hookLines(i.lines, i.hook), at[0]);
+    if (setup.length > 1) out.push(`Only one setup line may stand between the hook and the first problem (line "${i.turns.turns[0]!.line}"): viewers leave during a slow start.`);
+    const words = setup[0]?.text.trim().split(/\s+/).length ?? 0;
+    if (setup.length === 1 && words > SETUP_MAX_WORDS) out.push(`The setup line "${setup[0]!.text}" has ${words} words: keep it to ${SETUP_MAX_WORDS} or fewer and let the picture show the rest.`);
+  }
   const cta = callToAction(i.lines);
   if (cta) out.push(`The narration has a call to action ("${cta}"): end on the payoff.`);
   return out;

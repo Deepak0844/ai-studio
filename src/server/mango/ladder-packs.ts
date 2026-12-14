@@ -1,10 +1,11 @@
 import type { LadderNiche } from "./prompts";
+import { SETUP_MAX_WORDS } from "./ladder";
 
 // What the treatment run is told for the ladder shape (the shape the owner's winning Shorts share), and one short
 // rule per topic area. Prompt text only: it goes into PROMPTS.treatment when the brief asks for a ladder.
 
 export const LADDER_RULES = `This film is a LADDER, not a plain explainer. Build the whole narration as one chain:
-- Line 1 is the hook: it teases the surprising end result in plain words and says the topic's common name (\"Your borewell water comes out of a crack in solid rock. How?\"), never a setup or a negation. Line 2 then sets up the simplest version: "If you [do one trivial everyday thing], you have a [rough version of the thing]." If input/brief.md gives an Opening hook, line 1 of film/lines.json is exactly that text; if that text is not itself the "If you..." setup, the setup comes right after it.
+- Line 1 is the hook: the build challenge (\"Can you build a borewell from scratch?\") or the surprising end result in plain words (\"Your borewell water comes out of a crack in solid rock. How?\"), saying the topic's common name; never a setup or a negation. Line 2 then sets up the simplest version in ${SETUP_MAX_WORDS} words or fewer: "If you [do one trivial everyday thing], you have a [rough version of the thing]." Viewers leave during a slow setup, so the picture under line 1 already shows that simple version and line 3 is the first "But". If input/brief.md gives an Opening hook, line 1 of film/lines.json is exactly that text; if that text is not itself the "If you..." setup, the setup comes right after it.
 - Then 5 to 8 turns. Each turn is "But [one concrete problem with the version so far]." then "So [one fix]." The fix must cause or reveal the next problem. One or two short lines per turn.
 - Make it matter to the viewer within 5 seconds: the first "But" is a loss they would feel (their photos, money, time, safety), said in everyday words, not a part failing.
 - Every problem is something that can be drawn happening (it burns, floods, goes dark, snaps, vanishes), and the picture shows it happening.
@@ -14,7 +15,7 @@ export const LADDER_RULES = `This film is a LADDER, not a plain explainer. Build
 - One dry, plain joke about what just happened, drawn from this topic, never at a real person's or group's expense.
 - Just before the payoff, one surprising fact about the thing that most people do not know, with its source in film/FACTS.md. A well-known story with no reliable source is left out, however good it sounds.
 - Name each new part the moment it appears ("This is a jib."), and show it on screen at that moment, not later. Each line's picture shows the problem or the fix.
-- The last turn arrives at the real thing and says so. End on that payoff. No intro, no "in this video", no call to action (no subscribe, no comment below).
+- The last turn arrives at the real thing and says so. Then end with one short question the viewer can answer in a word or two, about this film (\"Would you have dropped the pump down the hole?\"). No intro, no "in this video", and never ask to subscribe, like, follow or ring the bell.
 - Keep the narration brisk: spoken fast and plain, within the length in the brief. Use only words a 12-year-old knows; name a real part once and say what it does in the same line.
 The owner should approve the narration the first time. Before you finish, check the narration once as a viewer who knows nothing about the topic and hears each line only once, and fix it yourself:
 - Simple words that already mean something else are not used for the thing (a "water hole" is where animals drink; say "tiny well").

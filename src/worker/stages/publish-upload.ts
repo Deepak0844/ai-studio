@@ -3,6 +3,7 @@ import type { UploadCaps } from "@/server/core/upload-rules";
 import { UPLOAD_CAPS } from "@/server/core/publish-rules";
 import { recordAudit } from "@/server/db/audit";
 import { channelCaps, readUploadTarget, recheckPublishStart } from "@/server/db/publish";
+import { sendFirstComment } from "@/server/db/first-comment";
 import { sendApprovedThumbnail } from "@/server/db/thumbnail-upload";
 import { runUpload } from "@/server/db/upload-job";
 import { continueUpload, isUnclearReason, manualRetry, startUpload, unclearCleared } from "@/server/db/uploads";
@@ -71,9 +72,10 @@ async function handleRetry(pool: pg.Pool, deps: PublishUploadDeps, uploadId: str
   return { started: true };
 }
 
-/** A long video's approved thumbnail, once the upload ended as uploaded. Never fails the job: the video is already up. */
+/** A long video's approved thumbnail and a public video's first comment, once the upload ended as uploaded. Never fails the job: the video is already up. */
 async function afterUpload(pool: pg.Pool, deps: PublishUploadDeps, uploadId: string): Promise<void> {
   await sendApprovedThumbnail(pool, deps.uploader, uploadId, { root: deps.root }).catch(() => undefined);
+  await sendFirstComment(pool, deps.uploader, uploadId).catch(() => undefined);
 }
 
 /** One audit row for how the attempt ended (the upload row is the truth; no tokens, no session address). */

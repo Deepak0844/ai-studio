@@ -29,7 +29,13 @@ describe("titleChecks", () => {
   const ok = (t: string, k = "binary search") => Object.fromEntries(titleChecks(t, k, ctx).map((c) => [c.id, c.ok]));
   it("passes a clean title", () => expect(Object.values(ok("Binary search explained in four guesses"))).not.toContain(false) );
   it("flags length over 60", () => expect(ok("Binary search " + "x".repeat(50)).length).toBe(false));
-  it("flags keyword after the first 40 chars", () => expect(ok("A very long lead in before we say binary search").keyword).toBe(false));
+  it("flags keyword after the first 40 chars in a long video's title", () => {
+    expect(titleChecks("A very long lead in before we say binary search", "binary search", { ...ctx, format: "long" }).find((c) => c.id === "keyword")?.ok).toBe(false);
+  });
+  it("lets a Short's title carry the search phrase anywhere, since Shorts are found in the feed", () => {
+    expect(ok("A very long lead in before we say binary search").keyword).toBe(true);
+    expect(ok("A very long lead in with no phrase at all").keyword).toBe(false);
+  });
   it("flags shouting but allows one acronym", () => {
     expect(ok("BINARY SEARCH IS FAST").caps).toBe(false);
     expect(ok("Binary search in NASA code").caps).toBe(true);
@@ -68,7 +74,7 @@ describe("validateSeo", () => {
     const r = validateSeo(good(), ctx);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.body.options.map((o) => o.angle)).toEqual(["clear", "curiosity", "number"]);
+    expect(r.body.options.map((o) => o.angle)).toEqual(["premise", "clear", "curiosity"]);
     expect(r.body.description).toContain("Sources:\nhttps://example.com/a\nhttps://example.com/b");
     expect(r.body.description.endsWith("#Shorts #algorithms #coding")).toBe(true);
     expect(r.body.scriptHash).toBe(ctx.scriptHash);
@@ -93,10 +99,10 @@ describe("validateSeo", () => {
     const a = good();
     a.titles[0] = { text: "A fast way of finding numbers is binary search" };
     a.tags = ["algorithms", ...Array.from({ length: 8 }, (_, i) => `${"z".repeat(58)}${i}`)];
-    const r = validateSeo(a, ctx);
+    const r = validateSeo(a, { ...ctx, format: "long" });
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.problems.some((p) => p.startsWith("title 1"))).toBe(true);
+    expect(r.problems.some((p) => p.startsWith("title 1 (clear)"))).toBe(true);
     expect(r.problems).toContain("tags: the first tag must be exactly the search phrase");
     expect(r.problems.some((p) => p.includes("characters in all, the limit is 450"))).toBe(true);
   });
@@ -218,14 +224,16 @@ describe("search data and topic area", () => {
     expect(sys(ctx)).toContain("save the Reel or send it");
     expect(sys(ctx)).toContain('"alt_text"');
   });
-  it("marks the keyword's source: a phrase people type (or part of one) is data, anything else a guess, and no data is a guess", () => {
+  it("marks the keyword's source and refuses a made-up phrase when people's phrases are known; no data is a guess", () => {
     expect(validateSeo(good(), { ...ctx, keywords: ["binary search explained"] })).toMatchObject({ ok: true, body: { keywordSource: "autocomplete" } });
-    expect(validateSeo(good(), { ...ctx, keywords: ["linked list"] })).toMatchObject({ ok: true, body: { keywordSource: "model" } });
+    const made = validateSeo(good(), { ...ctx, keywords: ["linked list"] });
+    expect(made.ok).toBe(false);
+    if (!made.ok) expect(made.problems[0]).toContain("search phrases people type");
     expect(validateSeo(good(), ctx)).toMatchObject({ ok: true, body: { keywordSource: "model" } });
     expect(validateSeo(good(), { ...ctx, keywords: [] })).toMatchObject({ ok: true, body: { keywordSource: "model" } });
     // whole words only: a short keyword is not "found" inside a longer word, and a longer keyword is not found in a shorter phrase
     expect(validateSeo({ ...good(), keyword: "bin" }, { ...ctx, keywords: ["binary search explained"] })).toMatchObject({ ok: false });
-    expect(validateSeo(good(), { ...ctx, keywords: ["binary"] })).toMatchObject({ ok: true, body: { keywordSource: "model" } });
+    expect(validateSeo(good(), { ...ctx, keywords: ["binary"] })).toMatchObject({ ok: false });
   });
   it("seoNiche ignores inherited object keys", () => {
     expect(seoNiche({ niche: "toString" })).toBeUndefined();

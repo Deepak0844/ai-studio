@@ -28,5 +28,8 @@ export function createFakeUploader(opts: FakeOptions = {}): Uploader & FakeCount
     async setThumbnail() {
       return { ok: true as const };
     },
+    async postComment() {
+      return { ok: true as const };
+    },
   };
 }

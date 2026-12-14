@@ -95,7 +95,7 @@ describe("film styles", () => {
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");
   const brief = { topic: "T", size: "1080x1920" as const, seconds: [60, 90] as [number, number], lang: "en" as const };
   it("isometric prompts are pinned byte for byte", () => {
-    const pinned = ["b46cd0bb653e08cdc792cbb81ce13425e54bfbccc09383faac2661c9085b3f3b", "1148ac3baa39f7ead32d06ce9e837de3b1451c48c5bd77e839fff4e7b183cdb3", "c75cf7b518449d986ba51596c5c97a05adacd9845bd0b4914bf8183eb8998fa5", "7e894e72a0cc74eeccbd2142c84587fe5a8b32fdc92c73edbda583e8088b1a62", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "57be0657886ee9255ed21820a240c724409df1017fdc04653bde865d70ae7d13"];
+    const pinned = ["0ff87da783ab959968dbda8435a413ca8a878ac4eb3255f6c912c3b0b7a5845a", "1148ac3baa39f7ead32d06ce9e837de3b1451c48c5bd77e839fff4e7b183cdb3", "c75cf7b518449d986ba51596c5c97a05adacd9845bd0b4914bf8183eb8998fa5", "7e894e72a0cc74eeccbd2142c84587fe5a8b32fdc92c73edbda583e8088b1a62", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "57be0657886ee9255ed21820a240c724409df1017fdc04653bde865d70ae7d13"];
     for (const style of [undefined, "iso-infographic"] as const) {
       expect([PROMPTS.treatment(), PROMPTS.look(style), PROMPTS.build(true, style), PROMPTS.build(false, style), PROMPTS.fix(), briefText({ ...brief, ...(style && { style }) })].map(hash)).toEqual(pinned);
     }
@@ -127,7 +127,7 @@ describe("ladder shape prompts", () => {
   it("swaps the 'not a problem story' rule for the ladder rules, for every style", () => {
     for (const style of [undefined, "blender-3d", "whiteboard"] as const) {
       const p = PROMPTS.treatment(style, { shape: "ladder", niche: "objects" });
-      for (const need of ["This film is a LADDER", "\"If you", "But [one concrete problem", "5 to 8 turns", "film/TURNS.json", "Opening hook", "no call to action"]) expect(p).toContain(need);
+      for (const need of ["This film is a LADDER", "\"If you", "But [one concrete problem", "5 to 8 turns", "film/TURNS.json", "Opening hook", "never ask to subscribe", "12 words or fewer"]) expect(p).toContain(need);
       expect(p).not.toContain("Do not turn it into a problem story");
     }
   });

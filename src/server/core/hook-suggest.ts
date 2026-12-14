@@ -32,6 +32,7 @@ export function hookPrompt(i: { topic: string; lang: Lang; niche?: LadderNiche; 
     "It holds one idea, is specific rather than big, never starts with who the speaker is, and never says \"in this video\".",
     "Nothing has been researched yet: state no number, date, statistic, named person or result unless the topic or the owner's notes give it.",
     i.niche ? `Topic area rule, which the line must obey. ${LADDER_PACKS[i.niche]}` : "",
+    i.niche ? "At least 2 of the lines put the build challenge first, in the viewer's words, with the thing's common name: a question (\"Can you build a borewell from scratch?\") or a plan (\"Let's build a tower crane from one rope.\"). The film then really builds it up from nothing, so this is true." : "",
     i.niche ? "This is an invention-ladder video: every line teases the real thing at the end, so build them on the-question or the-direct-address. Do not use invention-ladder for a line: the film's second line is the \"If you [trivial thing], you have a [rough version]...\" setup, so the opening line must not be it." : "",
     `Each line is at most ${max} spoken words.`,
     i.lang === "en" ? `"text" and "textEn" are the same English line. ${SPOKEN_ENGLISH}` : `"text" is in ${langName(i.lang)}; "textEn" is the same line in English.${i.lang === "ta" ? ` ${SPOKEN_TAMIL}` : ""}`,

@@ -18,6 +18,7 @@ import type { Uploader, UploadOutcome, UploadTarget } from "./index";
 const API = "https://www.googleapis.com";
 const INIT_URL = `${API}/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status`;
 const SESSION_PREFIX = `${API}/upload/youtube/v3/videos?`;
+const COMMENT_URL = `${API}/youtube/v3/commentThreads?part=snippet`;
 const THUMB_URL = `${API}/upload/youtube/v3/thumbnails/set?uploadType=media&videoId=`;
 /** YouTube's limit for a custom thumbnail. */
 export const THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024;
@@ -183,6 +184,24 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
         return { ok: false, reason: THUMB_REASONS[reason] ?? `YouTube refused the thumbnail (HTTP ${res.status}${reason ? `, ${reason}` : ""})` };
       } catch {
         return { ok: false, reason: "YouTube did not answer the thumbnail request (network trouble)" };
+      }
+    },
+
+    async postComment(channelRowId, youtubeId, text, signal) {
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(youtubeId)) return { ok: false, reason: "the video id is not a YouTube id" };
+      try {
+        const tok = await deps.store.accessToken(http, channelRowId);
+        if (!tok.ok) return { ok: false, reason: tok.reason === "unavailable" ? "could not get a YouTube sign-in right now" : "the channel needs to be reconnected or confirmed (Settings, Channels)" };
+        if (!(await deps.store.reserveQuota("commentThreads.insert"))) return { ok: false, reason: `not enough YouTube quota left today (a comment costs ${quotaCost("commentThreads.insert")} units)` };
+        const res = await http(COMMENT_URL, {
+          method: "POST", signal, headers: { authorization: `Bearer ${tok.accessToken}`, "content-type": "application/json" },
+          body: JSON.stringify({ snippet: { videoId: youtubeId, topLevelComment: { snippet: { textOriginal: text } } } }),
+        });
+        if (res.ok) return { ok: true };
+        // A 5xx after sending may still have posted it: said so, and nothing retries.
+        return { ok: false, reason: res.status >= 500 ? `YouTube answered ${res.status}, so the comment may or may not be up: check the video` : `YouTube refused the comment (HTTP ${res.status})` };
+      } catch {
+        return { ok: false, reason: "YouTube did not answer the comment request, so it may or may not be up: check the video" };
       }
     },
 
