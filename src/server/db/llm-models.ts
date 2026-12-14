@@ -10,8 +10,7 @@ import {
   type EndpointKind,
   type ModelInput,
   type ModelRow,
-  type PriceBlock,
-} from "@/server/core/llm-catalog";
+  type PriceBlock, isLocalAi } from "@/server/core/llm-catalog";
 import { recordAudit } from "@/server/db/audit";
 import { getSetting, type Actor } from "@/server/db/settings";
 
@@ -134,7 +133,7 @@ function parseInput(raw: unknown, local: string[]): ModelInput & { endpointKind:
     throw new CatalogError(i?.message ?? "Those model details are not valid.");
   }
   // Claude Code runs on this machine (ADR 0014); stored as local so the free-is-local check holds.
-  const kind = r.data.provider === "claude_code" ? "local" : deriveEndpointKind(r.data.baseUrl, local);
+  const kind = isLocalAi(r.data.provider) ? "local" : deriveEndpointKind(r.data.baseUrl, local);
   if (kind === "invalid") throw new CatalogError("That base URL cannot be used as a model endpoint.");
   return { ...r.data, endpointKind: kind };
 }
@@ -249,7 +248,7 @@ export async function copyDefault(db: pg.Pool, defaultId: string, opts: { actor:
   };
   // A free suggestion only stays free where the address is local on this installation; otherwise it is copied unpriced.
   // Claude Code has no address: it runs on this machine and is free by definition (ADR 0014).
-  if (copy.isFree && copy.provider !== "claude_code" && deriveEndpointKind(copy.baseUrl, local) !== "local") copy.isFree = false;
+  if (copy.isFree && !isLocalAi(copy.provider) && deriveEndpointKind(copy.baseUrl, local) !== "local") copy.isFree = false;
   return createModel(db, copy, opts);
 }
 

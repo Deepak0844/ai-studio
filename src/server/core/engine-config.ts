@@ -22,7 +22,11 @@ export interface EngineConfig {
   film3dRenderTimeoutS: number;
   render: { timeoutS: number; cpus: number; memoryMb: number; pids: number };
   /** The new video engine (ADR 0015). */
-  engine: { enabled: boolean; buildTimeoutS: number; longBuildTimeoutS: number; maxTurns: number; limitRetryS: number; model: "sonnet" | "opus" };
+  engine: { enabled: boolean; buildTimeoutS: number; longBuildTimeoutS: number; maxTurns: number; limitRetryS: number; model: "sonnet" | "opus";
+    /** Which program the runs use: the AI source switch decides. */
+    runner: "claude_code" | "antigravity";
+    /** Antigravity only: tokens one run may use, in place of the rupee stop. */
+    tokenLimit: number };
 }
 
 const CLAUDE_MODELS = { sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5" } as const;
@@ -30,7 +34,7 @@ const CLAUDE_MODELS = { sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5" } a
 /** The Claude model film runs use. */
 export const engineModel = (e: EngineConfig["engine"]): string => CLAUDE_MODELS[e.model];
 
-export const ENGINE_KEYS = (Object.keys(SETTINGS) as SettingKey[]).filter((k) => /^(engine|breaker|qa|render)\./.test(k) || k === "uploads.concurrent");
+export const ENGINE_KEYS = (Object.keys(SETTINGS) as SettingKey[]).filter((k) => /^(engine|breaker|qa|render|antigravity)\./.test(k) || k === "uploads.concurrent");
 
 /**
  * Builds the config from stored values. A key with no stored value uses its default; a stored value that is invalid
@@ -67,7 +71,7 @@ export function buildEngineConfig(stored: ReadonlyMap<string, unknown>): EngineC
     },
     film3dRenderTimeoutS: get("engine.film3d_render_timeout_s"),
     render: { timeoutS: get("render.timeout_s"), cpus: get("render.cpus"), memoryMb: get("render.memory_mb"), pids: get("render.pids") },
-    engine: { enabled: get("engine.enabled"), buildTimeoutS: get("engine.build_timeout_s"), longBuildTimeoutS: get("engine.long_build_timeout_s"), maxTurns: get("engine.max_turns"), limitRetryS: get("engine.limit_retry_s"), model: get("engine.model") },
+    engine: { enabled: get("engine.enabled"), buildTimeoutS: get("engine.build_timeout_s"), longBuildTimeoutS: get("engine.long_build_timeout_s"), maxTurns: get("engine.max_turns"), limitRetryS: get("engine.limit_retry_s"), model: get("engine.model"), runner: get<boolean>("antigravity.enabled") ? "antigravity" : "claude_code", tokenLimit: get("antigravity.run_token_limit") },
   };
   // Same cross-checks as the old config.py validate().
   if (c.leaseS <= c.heartbeatS * 2) throw new Error("engine.lease_s must be more than twice engine.heartbeat_s");

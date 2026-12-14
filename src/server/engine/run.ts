@@ -6,6 +6,7 @@ import { isLoginProblem, LOGIN_MESSAGE, minimalEnv } from "@/server/llm/claude-c
 import type { ChildRegistry } from "@/server/render/child";
 import { argsHash, commandLabelOf, readProcInfo } from "@/server/render/proc-info";
 import { SEARCH_USD, usdOf } from "@/server/mango/budget";
+import { runAgyEngine } from "./agy-run";
 import { engineArgs, type EngineRunKind, type EngineSession } from "./args";
 import { parseLimit } from "./limit";
 import { startToolsHost, type ToolsHost } from "./mcp/host";
@@ -195,6 +196,7 @@ const ACTIVE_RUNS = new Set<string>();
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
 
 export async function runEngine(d: EngineDeps, req: EngineRequest): Promise<EngineResult> {
+  if (d.config.runner === "antigravity") return runAgyEngine(d, req);
   if (!d.config.enabled) return say("The new engine is switched off in Settings.");
   let started = await startEngineRun(d.db, { videoId: req.videoId, stageRunId: req.stageRunId, kind: req.kind });
   // A run marked running that this process is not driving was left by a crashed try (see closeStaleRunsOf): close it, try once more.

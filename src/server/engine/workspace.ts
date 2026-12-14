@@ -156,6 +156,7 @@ export function checkAfterRun(before: Snapshot, after: Snapshot): string[] {
     if (r === "work/ref" || r.startsWith("work/ref/")) problems.push(`reference file changed: ${r}`);
     else if (r === "work/.claude" || r.startsWith("work/.claude/")) problems.push(`the skills folder (.claude) changed: ${r}`);
     else if (r === "work/input" || r.startsWith("work/input/")) problems.push(`input file changed: ${r}`);
+    else if (r === "work/.agents" || r.startsWith("work/.agents/")) problems.push(`the tool rules folder (.agents) changed: ${r}`);
     else if (r === "work" || r.startsWith("work/")) continue;
     else problems.push(`outside the work folder: ${r}`);
   }

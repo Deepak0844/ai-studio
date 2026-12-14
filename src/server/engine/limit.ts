@@ -73,8 +73,8 @@ export function istTime(d: Date, now: Date = new Date()): string {
 /** A step stopped by the Claude usage limit. A KnownFailure, so the retry sweep leaves it alone; the engine resume sweep queues
  *  it again after `resumeAt`. */
 export class EngineLimitError extends KnownFailure {
-  constructor(readonly resumeAt: Date, now: Date = new Date()) {
-    super(`Claude limit reached. This step resumes about ${istTime(resumeAt, now)} IST by itself.`);
+  constructor(readonly resumeAt: Date, now: Date = new Date(), who: "Claude" | "Antigravity" = "Claude") {
+    super(`${who} limit reached. This step resumes about ${istTime(resumeAt, now)} IST by itself.`);
     this.name = "EngineLimitError";
   }
 }
@@ -82,5 +82,5 @@ export class EngineLimitError extends KnownFailure {
 /** True for a step that is only paused by the Claude usage limit (its stored error is EngineLimitError's note): not news. */
 export function isEnginePause(result: unknown): boolean {
   const err = (result as { error?: unknown } | null)?.error;
-  return typeof err === "string" && err.includes("Claude limit reached. This step resumes about");
+  return typeof err === "string" && /(?:Claude|Antigravity) limit reached\. This step resumes about/.test(err);
 }

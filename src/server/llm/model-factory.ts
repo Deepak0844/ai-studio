@@ -5,6 +5,7 @@ import { matchLocalService } from "@/server/core/local-services";
 import { safeFetch } from "@/server/net/safe-fetch";
 import { PROVIDERS, deriveEndpointKind, type ModelRow, type ProviderId } from "@/server/core/llm-catalog";
 import { PROVIDER_ENDPOINTS, keySlotFor } from "@/server/llm/provider-endpoints";
+import { createAntigravityModel, type AntigravityDeps } from "./antigravity";
 import { createClaudeCodeModel, type ClaudeCodeDeps } from "./claude-code";
 
 // Catalog row -> AI SDK language model. The key is never stored: it is fetched by `getKey` once per request, put on that one
@@ -31,6 +32,8 @@ export interface BuildOptions {
   ownPorts?: ReadonlySet<number>;
   /** The local Claude Code process (ADR 0014): its on/off switch and daily cap. Without it a claude_code row is refused. */
   claudeCode?: ClaudeCodeDeps;
+  /** The same for the Antigravity CLI. */
+  antigravity?: AntigravityDeps;
 }
 
 const MODEL_CALL_TIMEOUT_MS = 180_000;
@@ -46,6 +49,11 @@ export function buildModel(row: ModelRow, getKey: () => Promise<string | null>, 
     if (row.baseUrl !== null) throw new Error(`${label} takes no base URL.`);
     if (!opts.claudeCode) throw new Error(`${label} is not set up on this server.`);
     return createClaudeCodeModel(row.modelId, opts.claudeCode);
+  }
+  if (id === "antigravity") {
+    if (row.baseUrl !== null) throw new Error(`${label} takes no base URL.`);
+    if (!opts.antigravity) throw new Error(`${label} is not set up on this server.`);
+    return createAntigravityModel(row.modelId, opts.antigravity);
   }
   const endpoint = PROVIDER_ENDPOINTS[id];
 

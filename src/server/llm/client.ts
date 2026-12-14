@@ -12,7 +12,7 @@ import {
   type PayStep,
   type StepResult,
 } from "@/server/core/agent-loop";
-import { STAGES, checkModelUsable, eligibleForStage, microToUsd, priceCardFor, type ModelRow } from "@/server/core/llm-catalog";
+import { STAGES, checkModelUsable, eligibleForStage, microToUsd, priceCardFor, type ModelRow, isLocalAi } from "@/server/core/llm-catalog";
 import { sharedPacer, type Pacer } from "./pacer";
 import { KnownFailure, type ClaimLike } from "@/server/core/paid-call";
 import { worstCaseMicroUsd, type PriceCard } from "@/server/core/spend";
@@ -146,7 +146,7 @@ export function createLlmClient(deps: LlmClientDeps): LlmClient {
    * reserved while we idle. Local models and Claude Code are not paced.
    */
   function pacedPaid(ctx: LlmStageContext, row: ModelRow): PayStep {
-    if (!deps.callGapMs || row.endpointKind === "local" || row.provider === "claude_code") return ctx.paid;
+    if (!deps.callGapMs || row.endpointKind === "local" || isLocalAi(row.provider)) return ctx.paid;
     const gap = deps.callGapMs;
     const pacer = deps.pacer ?? sharedPacer;
     return async (step, call) => {

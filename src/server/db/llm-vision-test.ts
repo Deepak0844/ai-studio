@@ -1,7 +1,7 @@
 import type { LanguageModel } from "ai";
 import type pg from "pg";
 import { estimateInputTokens, type Message, type ModelStep } from "@/server/core/agent-loop";
-import { microToUsd, priceCardFor } from "@/server/core/llm-catalog";
+import { microToUsd, priceCardFor, isLocalAi, LOCAL_AI } from "@/server/core/llm-catalog";
 import { BudgetRefusedError, KnownFailure, runPaidCall, safeReason, type ClaimLike, type PaidCallPorts } from "@/server/core/paid-call";
 import { worstCaseMicroUsd } from "@/server/core/spend";
 import { PROBE_QUESTION, clipAnswer, makeProbePng, visionOk } from "@/server/core/vision-probe";
@@ -37,7 +37,7 @@ export async function testVision(db: pg.Pool, modelId: string, actor: { kind: st
   if (typeof modelId !== "string" || !UUID.test(modelId)) throw new CatalogError("Unknown model.");
   const row = await getModel(db, modelId);
   if (!row) throw new CatalogError("Unknown model.");
-  if (row.provider === "claude_code") throw new CatalogError("Claude Code reads text only here, so there is no image test.");
+  if (isLocalAi(row.provider)) throw new CatalogError(`${LOCAL_AI[row.provider]} has no image test here.`);
   const price = priceCardFor(row, await localServices(db));
   if (!price) throw new CatalogError("This model has no price, so it cannot be tested. Add its price first.");
 

@@ -74,7 +74,7 @@ const UNKNOWN = `Claude Code did not finish cleanly. ${MAYBE}`;
 
 // Our own errors, recognised by toSafeModelError (a WeakSet, so a lookalike object cannot get through).
 const OWN = new WeakSet<object>();
-const own = <E extends Error>(e: E): E => (OWN.add(e), e);
+export const own = <E extends Error>(e: E): E => (OWN.add(e), e);
 export const isClaudeCodeError = (e: unknown): e is Error => typeof e === "object" && e !== null && OWN.has(e);
 const refuse = (msg: string) => own(new KnownFailure(msg));
 
@@ -175,26 +175,25 @@ export function resultLine(stdout: string): string {
   return JSON.stringify(result.apiKeySource === undefined && keySource !== undefined ? { ...result, apiKeySource: keySource } : result);
 }
 
-interface Ran { code: number | null; stdout: string; stderr: string; failed?: "timeout" | "overflow" | "aborted" | "missing" | "error" }
+export interface Ran { code: number | null; stdout: string; stderr: string; failed?: "timeout" | "overflow" | "aborted" | "missing" | "error" }
 
 /** 2 minutes for a short answer, up to 10 minutes for a long one (a whole animation file is about 8000 tokens). */
 export function callTimeoutMs(maxOutputTokens: number | undefined): number {
   return Math.min(600_000, 120_000 + Math.max(0, maxOutputTokens ?? 0) * 40);
 }
 
-async function runOnce(deps: ClaudeCodeDeps, args: string[], input: string, signal: AbortSignal | undefined, timeoutMs: number): Promise<Ran> {
+/** One child process for `cmd` in `cwd` (the caller makes and removes the folder). Shared with the Antigravity adapter. */
+export async function runOnce(deps: ClaudeCodeDeps, cmd: string, cwd: string, args: string[], input: string, signal: AbortSignal | undefined, timeoutMs: number): Promise<Ran> {
   const spawn = deps.spawn ?? (nodeSpawn as unknown as SpawnClaude);
   const killGroup = deps.killGroup ?? ((pid, sig) => { try { process.kill(-pid, sig); } catch { /* already gone */ } });
   const maxOut = deps.maxStdoutBytes ?? 1024 * 1024;
-  const cwd = await mkdtemp(path.join(tmpdir(), "yt-claude-"));
-  try {
-    return await new Promise<Ran>((resolve) => {
+  return await new Promise<Ran>((resolve) => {
       let out = Buffer.alloc(0);
       let err = "";
       let failed: Ran["failed"];
       let done = false;
       const timers: NodeJS.Timeout[] = [];
-      const child = spawn("claude", args, { cwd, env: minimalEnv(deps.env ?? process.env), shell: false, detached: true, stdio: ["pipe", "pipe", "pipe"] });
+      const child = spawn(cmd, args, { cwd, env: minimalEnv(deps.env ?? process.env), shell: false, detached: true, stdio: ["pipe", "pipe", "pipe"] });
       const finish = (code: number | null) => {
         if (done) return;
         done = true;
@@ -235,9 +234,6 @@ async function runOnce(deps: ClaudeCodeDeps, args: string[], input: string, sign
       child.stdin.end(input);
       if (signal?.aborted) onAbort();
     });
-  } finally {
-    await rm(cwd, { recursive: true, force: true });
-  }
 }
 
 // Anchored to the CLI's own error sentences (the start of its `result` field, or of stderr): a stray "429" in text is not a refusal.
@@ -248,7 +244,8 @@ export const isLoginProblem = (said: string): boolean => LOGIN.test(said.trimSta
 export const LOGIN_MESSAGE = "Claude Code is not logged in on this machine. Run `claude` once and log in.";
 
 const CANCELLED = "The stage was cancelled, so Claude Code was stopped.";
-export const BUSY = "Claude Code is busy with another call right now. Nothing was started. Try again in a minute.";
+export const BUSY_SUFFIX = "is busy with another call right now. Nothing was started. Try again in a minute.";
+export const BUSY = `Claude Code ${BUSY_SUFFIX}`;
 
 interface Interpreted { text: string; input: number | undefined; output: number | undefined; auth: string | undefined }
 function interpret(r: Ran): Interpreted {
@@ -309,7 +306,9 @@ export function createClaudeCodeModel(modelId: string, deps: ClaudeCodeDeps): La
         if (signal?.aborted) throw refuse(CANCELLED); // cancelled while queued: no cap slot used
         if (!(await deps.gate.takeSlot())) throw refuse("daily Claude Code cap reached. It resets at midnight UTC.");
         if (signal?.aborted) throw refuse(CANCELLED);
-        const ran = await runOnce(deps, claudeArgs(modelId, { images: withImages }), input, signal, deps.timeoutMs ?? callTimeoutMs(options.maxOutputTokens));
+        const cwd = await mkdtemp(path.join(tmpdir(), "yt-claude-"));
+        const ran = await runOnce(deps, "claude", cwd, claudeArgs(modelId, { images: withImages }), input, signal, deps.timeoutMs ?? callTimeoutMs(options.maxOutputTokens))
+          .finally(() => rm(cwd, { recursive: true, force: true }));
         return withImages ? { ...ran, stdout: resultLine(ran.stdout) } : ran;
       });
       let got: Interpreted;

@@ -26,6 +26,7 @@ import { loadInrRate } from "@/server/db/system-settings";
 import { loadWatermarkForVideo } from "@/server/db/watermark";
 import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
 import type { McpTool } from "@/server/engine/mcp/protocol";
+import { agyEngineRoot } from "@/server/engine/agy-run";
 import { runEngine, type EngineDeps } from "@/server/engine/run";
 import { engineModel } from "@/server/core/engine-config";
 import { defaultEngineRoot, type Workspace } from "@/server/engine/workspace";
@@ -157,7 +158,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   }
 
   const rate = await loadInrRate(db);
-  const engineRoot = a.engine?.root ?? defaultEngineRoot();
+  const engineRoot = a.engine?.root ?? (ctx.config.engine.runner === "antigravity" ? agyEngineRoot() : defaultEngineRoot());
   const workDir = path.join(engineRoot, "videos", videoId, "engine", "work");
   const filmDir = path.join(root, "videos", videoId, "mango");
   const outDir = path.join(root, "videos", videoId, "mango-out");

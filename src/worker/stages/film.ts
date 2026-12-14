@@ -52,7 +52,7 @@ async function wire(deps: FilmStageDeps, ctx: StageContext, film: FilmRow, appro
 /** A paused or failed film ends the stage the way the worker expects. */
 function stopped(outcome: FilmOutcome, ctx: StageContext): void {
   ctx.signal.throwIfAborted();
-  if (outcome.status === "paused") throw new EngineLimitError(outcome.until);
+  if (outcome.status === "paused") throw new EngineLimitError(outcome.until, new Date(), ctx.config.engine.runner === "antigravity" ? "Antigravity" : "Claude");
   if (outcome.status === "failed") throw new KnownFailure(outcome.message);
 }
 

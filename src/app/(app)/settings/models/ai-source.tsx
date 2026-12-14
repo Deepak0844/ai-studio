@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { cn, focusRing } from "@/ui/lib/cn";
+import type { LocalAi } from "@/server/core/llm-catalog";
 import { cancelClaudeLoginAction, setAiSourceAction, startClaudeLoginAction, submitClaudeLoginCodeAction, testClaudeCodeAction, type FormState } from "./actions";
 
 // The "AI source for text stages" switch and the Claude Code Test connection button (ADR 0014). Plain forms: they work
@@ -19,7 +20,7 @@ function Status({ state }: { state: FormState }) {
   );
 }
 
-export function AiSourceForm({ on }: { on: boolean }) {
+export function AiSourceForm({ source }: { source: "api" | LocalAi }) {
   const [state, action, pending] = useActionState(setAiSourceAction, idle);
   return (
     <form id="ai-source" action={action} className="flex scroll-mt-24 flex-col gap-3">
@@ -27,12 +28,13 @@ export function AiSourceForm({ on }: { on: boolean }) {
         <legend className="text-body font-medium">AI source for text stages</legend>
         {(
           [
-            ["api", "API keys", !on],
-            ["claude_code", "Claude Code (this machine)", on],
+            ["api", "API keys"],
+            ["claude_code", "Claude Code (this machine)"],
+            ["antigravity", "Antigravity (this machine)"],
           ] as const
-        ).map(([value, label, checked]) => (
+        ).map(([value, label]) => (
           <label key={value} className="flex min-h-11 items-center gap-3 sm:min-h-9">
-            <input type="radio" name="source" value={value} defaultChecked={checked} className={cn("size-5 shrink-0 accent-accent", focusRing)} />
+            <input type="radio" name="source" value={value} defaultChecked={value === source} className={cn("size-5 shrink-0 accent-accent", focusRing)} />
             <span className="text-body">{label}</span>
           </label>
         ))}
@@ -40,8 +42,8 @@ export function AiSourceForm({ on }: { on: boolean }) {
       <label className="flex min-h-11 items-start gap-3 py-2 sm:min-h-9">
         <input type="checkbox" name="confirm" className={cn("mt-0.5 size-5 shrink-0 accent-accent", focusRing)} />
         <span className="text-body">
-          I understand this starts a program (claude) on this Mac
-          <span className="block text-small text-faint">Needed to switch to Claude Code. Switching back to API keys needs no tick.</span>
+          I understand this starts a program (claude or agy) on this Mac
+          <span className="block text-small text-faint">Needed to switch to Claude Code or Antigravity. Antigravity also takes over film building. Switching back to API keys needs no tick.</span>
         </span>
       </label>
       <div className="flex flex-wrap items-center gap-4">
@@ -61,10 +63,11 @@ export function AiSourceForm({ on }: { on: boolean }) {
   );
 }
 
-export function TestClaudeCodeButton({ disabled }: { disabled: boolean }) {
+export function TestClaudeCodeButton({ disabled, ai }: { disabled: boolean; ai: LocalAi }) {
   const [state, action, pending] = useActionState(testClaudeCodeAction, idle);
   return (
     <form action={action} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+      <input type="hidden" name="ai" value={ai} />
       <Button type="submit" variant="secondary" disabled={pending || disabled}>
         {pending ? "Testing" : "Test connection"}
       </Button>
@@ -74,9 +77,15 @@ export function TestClaudeCodeButton({ disabled }: { disabled: boolean }) {
   );
 }
 
-// Connect Claude: log in to Claude Code without a terminal. The server holds the login; `waitingUrl` is its link (null = none waiting).
+const SIGN_IN = {
+  claude_code: { name: "Claude", program: "Claude Code", account: "claude.ai subscription" },
+  antigravity: { name: "Antigravity", program: "Antigravity", account: "Google account" },
+} as const;
+
+// Connect Claude / Antigravity: sign in without a terminal. The server holds the login; `waitingUrl` is its link (null = none waiting).
 // Plain forms. The pasted code is only ever sent to the server action; autocomplete is off so the browser keeps no copy.
-export function ConnectClaudeForm({ waitingUrl, connect }: { waitingUrl: string | null; connect: "not_connected" | "turn_on" | "on" }) {
+export function ConnectClaudeForm({ ai, waitingUrl, connect }: { ai: LocalAi; waitingUrl: string | null; connect: "not_connected" | "turn_on" | "on" }) {
+  const { name, program, account } = SIGN_IN[ai];
   const [started, startAction, starting] = useActionState(startClaudeLoginAction, idle);
   const [sent, sendAction, sending] = useActionState(submitClaudeLoginCodeAction, idle);
   const [cancelled, cancelAction, cancelling] = useActionState(cancelClaudeLoginAction, idle);
@@ -85,21 +94,22 @@ export function ConnectClaudeForm({ waitingUrl, connect }: { waitingUrl: string 
       <div className="flex flex-col gap-2">
         {connect !== "not_connected" ? (
           <p role="status" className="text-body text-positive">
-            Claude is connected.
-            {connect === "on" ? " Claude Code is the source for the text stages." : null}
+            {name} is connected.
+            {connect === "on" ? ` ${program} is the source for the text stages.` : null}
           </p>
         ) : null}
         {connect === "turn_on" ? (
           <p className="text-body">
-            Next: turn on Claude Code as the text source, or Draft stops with &ldquo;No model is chosen&rdquo;.{" "}
+            Next: turn on {program} as the text source, or Draft stops with &ldquo;No model is chosen&rdquo;.{" "}
             <a href="#ai-source" className={cn("text-accent underline", focusRing)}>Go to AI source</a>
           </p>
         ) : null}
         <form action={startAction} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+          <input type="hidden" name="ai" value={ai} />
           <Button type="submit" variant="secondary" disabled={starting}>
-            {starting ? "Starting" : connect === "not_connected" ? "Connect Claude" : "Connect again"}
+            {starting ? "Starting" : connect === "not_connected" ? `Connect ${name}` : "Connect again"}
           </Button>
-          <span className="text-small text-faint">Signs this app in to Claude Code with your claude.ai subscription. No terminal needed.</span>
+          <span className="text-small text-faint">Signs this app in to {program} with your {account}. No terminal needed.</span>
           <Status state={sent.ok !== undefined || sent.error ? sent : started.error ? started : cancelled} />
         </form>
       </div>
@@ -109,13 +119,14 @@ export function ConnectClaudeForm({ waitingUrl, connect }: { waitingUrl: string 
     <div className="flex flex-col gap-3">
       <ol className="flex list-decimal flex-col gap-1 pl-5 text-body">
         <li>
-          <a href={waitingUrl} target="_blank" rel="noopener noreferrer" className={cn("text-accent underline", focusRing)}>Open the sign-in page</a> and sign in with your claude.ai subscription.
+          <a href={waitingUrl} target="_blank" rel="noopener noreferrer" className={cn("text-accent underline", focusRing)}>Open the sign-in page</a> and sign in with your {account}.
         </li>
         <li>Copy the code it shows and paste it here.</li>
       </ol>
       <form action={sendAction} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-        <label className="sr-only" htmlFor="claude-code-paste">Code from the sign-in page</label>
-        <Input id="claude-code-paste" name="code" required autoComplete="off" spellCheck={false} placeholder="Paste the code" className="min-h-11 sm:min-h-9 sm:max-w-md" />
+        <input type="hidden" name="ai" value={ai} />
+        <label className="sr-only" htmlFor={`${ai}-paste`}>Code from the sign-in page</label>
+        <Input id={`${ai}-paste`} name="code" required autoComplete="off" spellCheck={false} placeholder="Paste the code" className="min-h-11 sm:min-h-9 sm:max-w-md" />
         <Button type="submit" disabled={sending}>{sending ? "Checking" : "Connect"}</Button>
         <Button type="submit" variant="ghost" formAction={cancelAction} formNoValidate disabled={sending || cancelling}>Cancel</Button>
       </form>
