@@ -75,7 +75,7 @@ test("AI source switch needs the tick, says which stages stay on their API model
   await page.waitForLoadState("networkidle");
   const box = page.getByRole("region", { name: "AI source" });
   await expect(box.getByText("Not reported by the program")).toBeVisible();
-  await expect(box.getByText("$0.00")).toBeVisible();
+  await expect(box.getByText("$0.00").first()).toBeVisible(); // one status box per program
   await expect(box.getByText("Research and ideas stays on its API model")).toBeVisible(); // tools: Claude Code runs with tools off (it does see pictures)
 
   await box.getByRole("radio", { name: "Claude Code (this machine)" }).check();
@@ -83,7 +83,7 @@ test("AI source switch needs the tick, says which stages stay on their API model
   await expect(box.getByRole("status").first()).toContainText("Tick the box");
 
   await box.getByRole("radio", { name: "Claude Code (this machine)" }).check();
-  await box.getByLabel("I understand this starts a program (claude) on this Mac").check();
+  await box.getByLabel("I understand this starts a program (claude or agy) on this Mac").check();
   await box.getByRole("button", { name: "Switch" }).click();
   await expect(box.getByRole("status").first()).toHaveText("Switched.");
   await expect(box.getByText("Enabled", { exact: true })).toBeVisible();
