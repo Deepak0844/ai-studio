@@ -1,3 +1,4 @@
+import { paidRefusal, pgCatalog } from "@/server/llm/client";
 import { createHash } from "node:crypto";
 import type { LanguageModel } from "ai";
 import type pg from "pg";
@@ -83,6 +84,9 @@ export function createInsightsModel(db: pg.Pool, deps: () => Promise<InsightsDep
       const usable = checkModelUsable(row, local);
       const price = priceCardFor(row, local);
       if (!usable.ok || !price) throw new ModelUnavailable(usable.ok ? "the model has no price, so paid calls are refused" : usable.reason);
+
+      const paid = await paidRefusal(pgCatalog(db), row, INSIGHTS_ROUTE, false, local);
+      if (paid) throw new ModelUnavailable(paid);
 
       const messages: Message[] = [{ role: "system", content: system ?? (kind === "research" ? RESEARCH_SYSTEM : SYSTEM) }, { role: "user", content: prompt }];
       const capMicro = Math.round(maxUsd * 1_000_000);

@@ -475,16 +475,22 @@ describe("the director check", () => {
     expect(out).toMatchObject({ status: "waiting", gate: "look" });
     expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
   });
-  it("redraws once, in the drawing session, even when the second look still finds faults", async () => {
-    const { w, s } = await drawn(() => says(fault));
+  it("redraws once when the second look is clean", async () => {
+    const { w, s } = await drawn((n) => says(n === 1 ? fault : "[]"));
     expect(steps(w.runs)).toEqual(["treatment", "look", "review", "look", "review"]);
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
+  });
+  it("redraws twice at most, in the drawing session, when the faults stay", async () => {
+    const { w, s } = await drawn(() => says(fault));
+    expect(steps(w.runs)).toEqual(["treatment", "look", "review", "look", "review", "look", "review"]);
+    expect(w.runs[5]!.prompt).toContain("still there after one fix");
     const [, draw, check, redraw] = w.runs;
     expect(redraw!.session).toEqual({ id: draw!.session.id, resume: true });
     expect(check!.session.id).not.toBe(draw!.session.id);
     expect(check).toMatchObject({ seed: "review", keepWork: false, inputs: {} });
     expect(redraw!.prompt).toContain("no ferry");
     expect(s.review!.open).toHaveLength(1);
-    expect(s.spentUsd).toBeCloseTo(0.5 * 3 + 0.2);
+    expect(s.spentUsd).toBeCloseTo(0.5 * 4 + 0.3);
   });
   it("checks Anything in 3D pictures too, with the realism checklist", async () => {
     const { w, s } = await drawn(() => says("[]"), { ...brief, style: "anything-3d" });
@@ -513,7 +519,7 @@ describe("the director check", () => {
     const s = newFilmState({ ...brief, style: "anything-3d" }, { reviewFrames: true });
     await runFilm(w.deps, s);
     await runFilm(w.deps, s, { approve: true });
-    expect(steps(w.runs)).toEqual(["treatment", "look", "look", "review"]);
+    expect(steps(w.runs)).toEqual(["treatment", "look", "look", "review", "look", "review"]); // a second try at the kit finding
     expect(s.review).toEqual({ stage: "done", checked: true, open: [bypass] });
   });
   it("preserves the treatment session into drawing for Anything in 3D and checks kitBypass after build too", async () => {

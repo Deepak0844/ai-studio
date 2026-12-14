@@ -90,9 +90,13 @@ Each spoken line has two pictures side by side: its middle and near its end. A f
 For each line: is the thing being spoken about visible? Would you understand it? Does anything in the picture contradict the story?
 Also: is the problem shown, and does the ending show it solved?
 Look at the widest pictures. Could people already solve the problem without the thing being explained? If so, say what in the picture lets them.
+Do the first line's pictures show both the thing and the problem it solves, not only one of them?
+Does each label pointer end on the thing its words name, not in empty space or across it?
+Is each change in the object (colour, state) explained by a label or the line?
+Does each action read as what the line says it is (a hit, a block, a clap)?
 Report only clear faults, never taste.${style === "anything-3d" ? `\n${REAL_LOOK_CHECK}` : ""}
 Answer with JSON only: [{"line":"n03","wrong":"...","show":"..."}], or [] if none.`;
 
-export const redrawPrompt = (f: Finding[]): string => `A viewer who has not seen your plan looked at two pictures of every line and could not see these:
+export const redrawPrompt = (f: Finding[], again = false): string => `${again ? "These faults are still there after one fix: rebuild those shots another way, do not only nudge them.\n" : ""}A viewer who has not seen your plan looked at two pictures of every line and could not see these:
 ${findingsNotes(f)}
 Fix every one in the drawing code, and confirm each with a fresh still. Keep the approved lines, the treatment's order and what already works.`;

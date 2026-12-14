@@ -140,7 +140,7 @@ export function modelTools(d: { box: Box; videoId: string; root: string; workDir
         const all = [...kept, ...found.filter((f) => !kept.some((k) => k.id === `kept:${f.id}`))].slice(0, 8);
         for (const c of all) offered.set(c.id, c);
         const lines = all.map((c) => `${c.id} | ${cleanText(c.name, 100)} | ${c.source} | ${c.licence} by ${cleanText(c.author, 80)} | ${c.triangles ?? "?"} triangles`);
-        const out: McpContent[] = say([all.length ? lines.join("\n") : "No usable model found. Build it in code with parts.js.", ...notes].join("\n"));
+        const out: McpContent[] = say([all.length ? lines.join("\n") : "No usable model found. Build it in code.", ...notes].join("\n"));
         for (const c of all.slice(0, MAX_PREVIEWS)) { const p = await preview(c.preview, d.sources); if (p) out.push({ type: "text", text: `preview of ${c.id}:` }, p); }
         return out;
       },

@@ -36,6 +36,12 @@ export async function localAiUsedToday(db: pg.Pool | pg.PoolClient, ai: LocalAi)
   return rows[0]?.calls ?? 0;
 }
 
+/** Switched on and with a call left today: it can do a step right now. */
+export async function localAiReady(db: pg.Pool | pg.PoolClient, ai: LocalAi): Promise<boolean> {
+  const cap = await getSetting(db, `${ai}.daily_cap`);
+  return (await localAiEnabled(db, ai)) && typeof cap === "number" && (await localAiUsedToday(db, ai)) < cap;
+}
+
 /** Stores the outcome class of the last finished call (one row; never text). */
 export async function recordLocalAiOutcome(db: pg.Pool | pg.PoolClient, ai: LocalAi, o: ClaudeCodeOutcome): Promise<void> {
   await db.query(`update ${ai}_status set result = $1, auth = $2, result_at = clock_timestamp() where id`, [o.result, o.auth ?? null]);

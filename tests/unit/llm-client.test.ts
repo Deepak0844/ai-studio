@@ -49,7 +49,7 @@ function ctxOn(ledger: Ledger): LlmStageContext {
 
 const answer = (text: string, inTok = 100, outTok = 20): StepResult => ({ text, toolCalls: [], usage: { inputTokens: inTok, outputTokens: outTok } });
 
-function setup(opts: { models?: ModelRow[]; routes?: Record<string, string>; script?: Array<StepResult | Error>; local?: string[] } = {}) {
+function setup(opts: { models?: ModelRow[]; routes?: Record<string, string>; script?: Array<StepResult | Error>; local?: string[]; ready?: boolean } = {}) {
   const models = opts.models ?? [mk()];
   const routes = opts.routes ?? { titles: models[0]!.id, comment_replies: models[0]!.id };
   const script = opts.script ?? [];
@@ -58,6 +58,8 @@ function setup(opts: { models?: ModelRow[]; routes?: Record<string, string>; scr
   const catalog: LlmCatalog = {
     route: async (stage) => models.find((m) => m.id === routes[stage]),
     localServices: async () => opts.local ?? [],
+    models: async () => models,
+    ready: async () => opts.ready ?? true,
   };
   const makeStep = (): ModelStep => async (messages, key) => {
     seen.push({ messages: [...messages], key });
@@ -123,6 +125,22 @@ describe("LlmClient.generate refuses before reserving", () => {
     await expect(gen(s.client, ctxOn(l))).rejects.toThrow("provider down");
     expect(s.built).toEqual([mk().id]);
     expect(s.seen).toHaveLength(1);
+  });
+
+  it("a_paid_model_is_refused_when_a_free_one_can_do_the_step", async () => {
+    const free = mk({ id: "00000000-0000-4000-8000-000000000003", label: "Local free", provider: "claude_code", modelId: "default", baseUrl: null, prices: null, isFree: true, endpointKind: "local" });
+    const s = setup({ models: [mk(), free], routes: { titles: mk().id }, script: [answer(good)] });
+    const l = newLedger();
+    await expect(gen(s.client, ctxOn(l))).rejects.toThrow(/Local free can do .* for free/);
+    expect(l.reserves).toEqual([]);
+    expect(s.built).toEqual([]);
+  });
+
+  it("a_switched_off_local_program_does_not_block_the_paid_model", async () => {
+    const free = mk({ id: "00000000-0000-4000-8000-000000000003", label: "Local free", provider: "claude_code", modelId: "default", baseUrl: null, prices: null, isFree: true, endpointKind: "local" });
+    const s = setup({ models: [mk(), free], routes: { titles: mk().id }, script: [answer(good)], ready: false });
+    await gen(s.client, ctxOn(newLedger()));
+    expect(s.built).toEqual([mk().id]);
   });
 
   it("disabled_model_is_refused", async () => {

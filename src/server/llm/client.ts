@@ -12,11 +12,12 @@ import {
   type PayStep,
   type StepResult,
 } from "@/server/core/agent-loop";
-import { STAGES, checkModelUsable, eligibleForStage, microToUsd, priceCardFor, type ModelRow, isLocalAi } from "@/server/core/llm-catalog";
+import { STAGES, checkModelUsable, eligibleForStage, microToUsd, priceCardFor, type ModelRow, isLocalAi, type LocalAi } from "@/server/core/llm-catalog";
 import { sharedPacer, type Pacer } from "./pacer";
 import { KnownFailure, type ClaimLike } from "@/server/core/paid-call";
 import { worstCaseMicroUsd, type PriceCard } from "@/server/core/spend";
-import { getModel, listRoutes, localServices } from "@/server/db/llm-models";
+import { localAiReady } from "@/server/db/claude-code";
+import { getModel, listModels, listRoutes, localServices } from "@/server/db/llm-models";
 import { createAiSdkStep, createImagesStep, type StepImage, type ToolDecl } from "./ai-sdk-step";
 
 // The one door to a language model for stage code (Doc 08 section 2-3).
@@ -47,6 +48,10 @@ export interface LlmStageContext {
 export interface LlmCatalog {
   route(stage: string): Promise<ModelRow | undefined>;
   localServices(): Promise<string[]>;
+  /** Every model in the catalog, for the free-first rule. */
+  models?(): Promise<ModelRow[]>;
+  /** A local AI program is switched on and has calls left today. */
+  ready?(ai: LocalAi): Promise<boolean>;
 }
 
 export function pgCatalog(db: pg.Pool): LlmCatalog {
@@ -56,6 +61,8 @@ export function pgCatalog(db: pg.Pool): LlmCatalog {
       return id === undefined ? undefined : getModel(db, id);
     },
     localServices: () => localServices(db),
+    models: () => listModels(db),
+    ready: (ai) => localAiReady(db, ai),
   };
 }
 
@@ -137,6 +144,19 @@ export function parseAnswer<T>(answer: string, schema: z.ZodType<T>): { ok: true
   return { ok: false, reason: `The JSON did not match the required shape. ${lines.join("; ")}` };
 }
 
+/** Owner rule: a paid model is never used for a step a free one can do right now. Refused, not swapped, so the choice stays
+ *  visible. A local program that is switched off or out of calls for the day cannot do it. */
+export async function paidRefusal(catalog: Pick<LlmCatalog, "models" | "ready">, row: ModelRow, stage: string, needTools: boolean, local: readonly string[]): Promise<string | null> {
+  if (row.isFree) return null;
+  for (const m of (await catalog.models?.()) ?? []) {
+    if (!m.isFree || !checkModelUsable(m, local).ok || !eligibleForStage(stage, m).ok) continue;
+    if (needTools && (!m.capabilities.toolUse || isLocalAi(m.provider))) continue;
+    if (isLocalAi(m.provider) && !(await catalog.ready?.(m.provider))) continue;
+    return `${row.label} costs money and ${m.label} can do ${stageLabel(stage)} for free. Pick ${m.label} on the Models page.`;
+  }
+  return null;
+}
+
 export function createLlmClient(deps: LlmClientDeps): LlmClient {
   const catalog = deps.catalog ?? pgCatalog(deps.db);
   const makeStep = deps.makeStep ?? createAiSdkStep;
@@ -165,6 +185,8 @@ export function createLlmClient(deps: LlmClientDeps): LlmClient {
     const fit = eligibleForStage(stage, row);
     if (!fit.ok) throw new LlmRefusal(`${row.label} lacks: ${fit.missing.join(", ")}.`);
     if (needTools && !row.capabilities.toolUse) throw new LlmRefusal(`${row.label} lacks: tool use.`);
+    const paid = await paidRefusal(catalog, row, stage, needTools, local);
+    if (paid) throw new LlmRefusal(paid);
     const price = priceCardFor(row, local)!; // checkModelUsable proved a card exists
     let model: LanguageModel;
     try {
