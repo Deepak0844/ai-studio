@@ -174,7 +174,12 @@ export const VIEWER_PICTURE_RULES = `Keep a scrolling viewer and make the purpos
 - Any effect, safeguard, failure or before and after the narration claims is shown happening, large enough to read on a phone, with a label, not only said.
 - One idea per beat. A second fact in the same line is a short label, never its own scene.
 - Labels are at least 50 px on a 1080 px wide film, 2 to 4 words, in the lower two thirds below the captions, one or two at a time, never over a caption.
-- The last picture shows the purpose met. A film that ends on a question for the comments closes on a large card showing the choices as big coloured chips, matching the words.`;
+- The last picture shows the purpose met. A film that ends on a question for the comments closes on a large card showing the choices as big coloured chips, matching the words. When the answer was already given, the right chip then grows, glows and gets a tick while the others dim, so the card reveals the answer and is not only a menu.
+- A Short loops: in its last second the camera glides back to the first shot's framing, and chips, labels and rings fade out, so the first and last frames look alike (QA's loop_seam check). Everything that sits over the picture (rings, labels, the caption box) eases in from nothing at the start, so frame 0 is clean.
+- A frame with nothing to say has nothing over it: no empty caption bar, no label box without a word.
+- Labels stay below the captions (a Tamil caption can take three lines, down to about 30% of the height): none touches a caption box. A label's pointer never crosses the subject; point it at the thing from the side.
+- A size-comparison frame (a cube, a ruler, a box) is drawn in thin, light, see-through lines and sits fully inside the frame, below the captions: never thick dark bars crossing the picture, never cut off by the camera.
+- A cut-open or cross-section shot is seen side-on (the wall as a vertical edge, the air beside it), with soft glows that fade in every direction. Never flat translucent rectangles seen head-on, never a hard-edged tinted panel.`;
 
 /** What the owner had to ask for on a free-form 3D film: said up front, so no film needs telling again. */
 const RULES_3D = `- English captions sit about a fifth of the way down: keep faces and the thing being shown below them.

@@ -19,14 +19,19 @@ box.append(chip);
 document.body.append(box);
 if (typeof window.TEXTS !== "function") window.TEXTS = () => [];
 window.APP_CAPTIONS = true; // tells readcheck the captions are the app's, so a page with no labels of its own passes
+// The first frame of the film is also its last frame when it loops: the caption eases in, so frame 0 carries no text box.
+const FADE_IN = 0.35;
 
 export function drawCaption(page) {
   // A film made again in another language: the app runs the page in its old time and gives the new voice's time here.
   const t = typeof window.APP_VOICE_T === "number" ? window.APP_VOICE_T : page;
-  if (clean) { chip.textContent = ""; chip.style.display = "none"; return; }
+  if (clean) { chip.textContent = ""; chip.style.display = "none"; box.style.display = "none"; return; }
   const hit = tamil
     ? cues.find((c) => t >= c.t0 && t < c.t1)
     : words.find((w) => t >= w.t0 && t < w.t1);
   chip.textContent = hit ? hit.text : "";
-  chip.style.display = hit ? "inline-block" : "none"; // an empty box would show as a dark dash
+  chip.style.display = hit ? "inline-block" : "none";
+  // The Tamil box itself has the dark background: hide the whole box when there is no line, or an empty dark bar shows.
+  box.style.display = hit ? "block" : "none";
+  box.style.opacity = hit ? String(Math.min(1, Math.max(0, t / FADE_IN))) : "0";
 }

@@ -27,3 +27,10 @@ You write the whole 3D page yourself, from nothing, in Three.js: your own shapes
 
 ## Look before you finish
 Draw stills and contact sheets and fix every one of these: overlapping labels, something standing in front of the camera, parts pointing the wrong way, the subject cropped or tiny, floating objects, hands off the rope, an empty-looking background.
+
+## Seen on a phone (found in review of a finished film; fix these before you stop)
+- Loop: the last second glides the camera back to the first shot's framing and fades chips, labels and rings, so the first and last frames look alike. Rings, labels and the caption ease in from nothing at the start.
+- Nothing empty over the picture: no caption bar or label box without text. Labels sit below the captions and never touch a caption box; a pointer never crosses the subject.
+- A "one cubic metre" cube, ruler or box is thin, light and see-through, fully in frame below the captions, never thick dark bars.
+- A cut-away is seen side-on with soft glows, never flat translucent rectangles head-on.
+- A closing choices card reveals the answer: the right chip grows, glows and gets a tick, the others dim.
