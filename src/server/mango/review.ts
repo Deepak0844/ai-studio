@@ -94,6 +94,11 @@ Do the first line's pictures show both the thing and the problem it solves, not 
 Does each label pointer end on the thing its words name, not in empty space or across it?
 Is each change in the object (colour, state) explained by a label or the line?
 Does each action read as what the line says it is (a hit, a block, a clap)?
+Is the thing the first line asks about clearly marked and easy to find in the first picture?
+Can you tell the things apart by colour, and see where whatever moves or changes goes and what it does to what it reaches?
+When a line claims an effect, a safeguard or a failure, is it visibly shown happening?
+After the last line, could you say in one sentence what the film was for?
+Could you read every label at phone size without it covering a caption?
 Report only clear faults, never taste.${isOpen3d(style) ? `\n${REAL_LOOK_CHECK}` : ""}
 Answer with JSON only: [{"line":"n03","wrong":"...","show":"..."}], or [] if none.`;
 

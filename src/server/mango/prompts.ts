@@ -153,20 +153,6 @@ const SHOW_RULES = `- No progress dots or step markers.
 - An action reads as that action: a clap is open hands meeting with a visible burst; something blocked is seen to hit and bounce off.
 - Never overstate, in picture or words: what only reduces is drawn and labelled as less ("much quieter"), never as gone or a perfectly flat line.`;
 
-/** What the owner had to ask for on a free-form 3D film: said up front, so no film needs telling again. */
-const RULES_3D = `- English captions sit about a fifth of the way down: keep faces and the thing being shown below them.
-- What a line says happens can be seen happening in that shot. Go close for a small thing; show a change (folding, joining, slipping) from before to after, the changing part in its own colour.
-- A thing looks like itself, sized to what it touches: a shoelace is a thin cord tied to a shoe, a motor has a finned body, a shaft and a base. Never a bare box or tube standing in for it.
-- Each person looks different: the hero only as the main person, the others from the rest of the kit; never one face twice.
-- The background is a real place with depth and detail for this topic, never a flat colour, and softer in tone than the subject.
-- Machine parts sit where they really sit and are held by something (a frame, a bracket, a shaft): never hanging in the air.
-- Nothing floats unexplained (no stray cones or pointers), and every label is large enough to read and sits by its part.
-- The thing the film is about looks real and detailed (metal, rubber and glass, its frame, rails and fixings); people stay cartoon and the rest can be simple.
-- The camera looks from an angle and keeps drifting round or toward the subject in every shot: never a still, flat side view.
-- People move like people: steps match the ground covered, a fall starts where the body loses its hold and ends on the floor under gravity, and hands and feet really touch what they hold or stand on (hero.js has reach for this).
-- With a real model of the subject, the people in the scene use that model. Before cutting inside, show the whole object turning once and going into the part that will be opened, so the viewer knows where they are. The inside is a clear code-drawn cutaway in matching colours, never a see-through shell that hides the parts.
-- Stay inside one dark cutaway for about 10 seconds at most: then cut to a shot back in the real place that shows what the line says.`;
-
 /** A film that promises "how" or "why" has to deliver it in words, not only name the parts. */
 export const ANSWER_RULE = `Answer the opening question, in the script:
 - What the first line or the title asks ("where do the steps go?", "why is the gap jagged?") is answered outright by a later line, every part of it: a question about a shape or a look explains that shape or look, not only that something is there.
@@ -179,6 +165,31 @@ export const ANSWER_RULE = `Answer the opening question, in the script:
 const ANSWER_SHOTS = `- The moment that answers the opening question gets its own close-up, at least 3 seconds: only the parts that do it stay solid, the rest removed or faded (this shot needs no background place), one large example of a repeated part (one step, its wheels, its tracks, not fifty), each part in its own colour, each label joined to its part by a thin line.
 - When the answer is a journey or a turn-over, the camera follows one marked piece, large, the whole way, and the picture shows which side is its top.
 - A claimed effect (a jolt, a drop, a click, a part flattening) moves far enough to be seen on a phone without its label. A label's count and words match the narration ("two pairs of wheels", not "2 wheels").`;
+
+/** What a viewer on a phone needs to stay and understand: found by reviewing a finished explainer (airplane window hole) as a scroller would. */
+export const VIEWER_PICTURE_RULES = `Keep a scrolling viewer and make the purpose plain to see, whatever the topic (a machine, a body, money, history, a place, a habit):
+- From the first frame, mark the thing the question is about: a bright pulsing ring or arrow on it plus a 2 to 3 word tag in everyday words, the thing close, large and in strong light. In a riddle the same marker returns in the silent guess pause.
+- Things the explanation tells apart each get their own strong colour. Never show several near-identical things side by side; the one the answer hangs on is the brightest.
+- The answer shot shows only what the answer needs, in the clearest view for the topic (a cross-section or exploded view for a machine, a simple diagram for a process or idea, a map for places, a timeline for history), on a plain backdrop. For a topic with nothing physical to show, draw the idea as objects the viewer knows (coins, arrows, people, buildings). Whatever moves or changes (flow, force, money, heat, a signal) is a few large glowing markers or thick arrows along one clear path, never thin line chains or fine beads; the thing that receives it visibly changes (colour, size, glow, bend).
+- Any effect, safeguard, failure or before and after the narration claims is shown happening, large enough to read on a phone, with a label, not only said.
+- One idea per beat. A second fact in the same line is a short label, never its own scene.
+- Labels are at least 50 px on a 1080 px wide film, 2 to 4 words, in the lower two thirds below the captions, one or two at a time, never over a caption.
+- The last picture shows the purpose met. A film that ends on a question for the comments closes on a large card showing the choices as big coloured chips, matching the words.`;
+
+/** What the owner had to ask for on a free-form 3D film: said up front, so no film needs telling again. */
+const RULES_3D = `- English captions sit about a fifth of the way down: keep faces and the thing being shown below them.
+- What a line says happens can be seen happening in that shot. Go close for a small thing; show a change (folding, joining, slipping) from before to after, the changing part in its own colour.
+- A thing looks like itself, sized to what it touches: a shoelace is a thin cord tied to a shoe, a motor has a finned body, a shaft and a base. Never a bare box or tube standing in for it.
+- Each person looks different: the hero only as the main person, the others from the rest of the kit; never one face twice.
+- The background is a real place with depth and detail for this topic, never a flat colour, and softer in tone than the subject.
+- Machine parts sit where they really sit and are held by something (a frame, a bracket, a shaft): never hanging in the air.
+- Nothing floats unexplained (no stray cones or pointers), and every label is large enough to read and sits by its part.
+- The thing the film is about looks real and detailed (metal, rubber and glass, its frame, rails and fixings); people stay cartoon and the rest can be simple.
+- The camera looks from an angle and keeps drifting round or toward the subject in every shot: never a still, flat side view.
+- People move like people: steps match the ground covered, a fall starts where the body loses its hold and ends on the floor under gravity, and hands and feet really touch what they hold or stand on (hero.js has reach for this).
+- With a real model of the subject, the people in the scene use that model. Before cutting inside, show the whole object turning once and going into the part that will be opened, so the viewer knows where they are. The inside is a clear code-drawn cutaway in matching colours, never a see-through shell that hides the parts.
+- Stay inside one dark cutaway for about 10 seconds at most: then cut to a shot back in the real place that shows what the line says.
+${VIEWER_PICTURE_RULES}`;
 
 const pictureRules = (): string => `Picture rules, for a viewer on a phone; where the style or the treatment would break one, the rule wins:
 - The subject of each shot fills at least one third of the frame height, large and near the middle, with no wide empty areas around it.
@@ -313,6 +324,7 @@ export const ENGAGE_RULES = `The script holds a general viewer, whatever the top
 - Line 1 is the hook: in the first 3 seconds it names the thing in everyday words and opens a question or a surprising result the viewer wants answered. No greeting, definition, setup or "in this video". If input/brief.md gives an Opening hook, line 1 is exactly that text.
 - Tie it early to something the viewer has seen, used or felt, and why it matters to them.
 - Each line makes the next one wanted: cause then result ("but", "so"), never a list of facts.
+- Decide the purpose first: one sentence of what the viewer can say or do after watching. The line that answers states it plainly, in everyday words, and every other line serves it; cut any that does not.
 - One turn in the middle that the viewer did not expect.
 - The last line pays off the first. Then one short closing question the viewer can answer in a word or two, about this film (a riddle still ends on its ask). Never ask to subscribe, like, follow or ring the bell.
 - Spoken words a 12-year-old knows; a needed term is explained as it arrives. Never invent drama, numbers or facts to hold attention.`;
