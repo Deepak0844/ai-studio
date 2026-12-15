@@ -221,7 +221,8 @@ describe("search data and topic area", () => {
     expect(sys({ ...ctx, niche: "money" })).toContain("Never promise returns");
     expect(sys(ctx)).toContain("The first line is a hook");
     expect(sys(ctx)).toContain("built from words in the search phrases");
-    expect(sys(ctx)).toContain("save the Reel or send it");
+    expect(sys(ctx)).toContain("exactly ONE short line, the only ask in the caption");
+    expect(sys(ctx)).toContain("Send this to someone stuck behind a mixer truck");
     expect(sys(ctx)).toContain('"alt_text"');
   });
   it("marks the keyword's source and refuses a made-up phrase when people's phrases are known; no data is a guess", () => {
