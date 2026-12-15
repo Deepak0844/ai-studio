@@ -41,3 +41,10 @@ You have a free hand. Write any code. Install anything you need in your box (pip
 
 ## Look before you finish
 Draw stills and contact sheets and fix every one of these: a blank or frozen frame, a cropped head or subject, hands or feet off what they hold or stand on, an arm bent the wrong way, parts floating or passing through each other, a flat toy-like surface, an empty background.
+
+## Seen on a phone (found in review of a finished film; fix these before you stop)
+- Loop: the last second glides the camera back to the first shot's framing and fades chips, labels and rings, so the first and last frames look alike. Rings, labels and the caption ease in from nothing at the start.
+- Nothing empty over the picture: no caption bar or label box without text. Labels sit below the captions and never touch a caption box; a pointer never crosses the subject.
+- A "one cubic metre" cube, ruler or box is thin, light and see-through, fully in frame below the captions, never thick dark bars.
+- A cut-away is seen side-on with soft glows, never flat translucent rectangles head-on.
+- A closing choices card reveals the answer: the right chip grows, glows and gets a tick, the others dim.
