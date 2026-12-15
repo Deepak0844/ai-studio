@@ -1,5 +1,5 @@
 import { isCartoonWorld, isOpen3d } from "@/server/core/film-form";
-import { parseFindings, redrawPrompt, reviewPrompt, type Finding } from "./review";
+import { dropMotionOnly, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
@@ -249,7 +249,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     s.spentUsd += r.usd;
     const u = r.usage;
     if (r.usd || u) s.rows.push({ step: "review", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
-    return r.ok ? parseFindings(r.text) : null;
+    const found = r.ok ? parseFindings(r.text) : null;
+    return found && dropMotionOnly(found);
   };
   /** A drawing run, then the director check with at most FIX_ROUNDS redraws, each followed by another look. The stage is saved before each
    *  run, so a restart never repeats a check, and a paused redraw carries on without drawing the film again. */
@@ -290,7 +291,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const left = await judge(lines.length ? lines : undefined); // always look at the pictures, including after a kit redraw
       const open = [...(again ? [again] : []), ...(left ?? found.filter((f) => f.line !== "kit"))];
       // A second round only for faults a look really saw; no look means no more paid redraws.
-      if (round >= FIX_ROUNDS || !open.length || left === null) return done(true, open);
+      if (round >= FIX_ROUNDS || !open.length || left === null || noProgress(found, open)) return done(true, open); // a redraw that cleared nothing is not paid for again
       await at("redraw", open, round + 1);
     }
   };

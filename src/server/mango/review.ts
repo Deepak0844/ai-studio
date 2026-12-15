@@ -28,6 +28,19 @@ export function parseFindings(text: string | null | undefined): Finding[] | null
   }
 }
 
+/** A fault that only says the two stills of a line look alike, or that something never moves. Two stills cannot show motion, so a
+ *  redraw cannot cure it and only costs another full drawing run. */
+const MOTION_ONLY = /\b(?:same|identical) (?:height|position|in both)\b|\blooks? (?:almost |nearly )?(?:the same|identical)\b|\bnever (?:sinks|moves|rises|falls|shrinks|tips)\b/i;
+export const dropMotionOnly = (f: Finding[]): Finding[] => f.filter((x) => !MOTION_ONLY.test(x.wrong));
+
+/** True when a recheck found no fault gone: every open line was already open before the redraw. */
+export const noProgress = (before: Finding[], after: Finding[]): boolean => {
+  const lines = (f: Finding[]) => f.filter((x) => x.line !== "kit").map((x) => x.line); // a kit finding has its own free check and second try
+  const was = new Set(lines(before));
+  const now = lines(after);
+  return was.size > 0 && now.every((l) => was.has(l)) && now.length >= was.size;
+};
+
 const RAW_MATERIAL = /new\s+THREE\.Mesh(?:Standard|Physical|Basic|Lambert|Phong|Toon)Material\s*\(/g;
 const KIT_MATERIAL = /\bmat\.(?:steel|brushed|plastic|paint|chrome|rubber|wood|stone|glass|wet|emissive)\s*\(/g;
 const withoutComments = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
@@ -99,9 +112,10 @@ Can you tell the things apart by colour, and see where whatever moves or changes
 When a line claims an effect, a safeguard or a failure, is it visibly shown happening?
 After the last line, could you say in one sentence what the film was for?
 Could you read every label at phone size without it covering a caption?
+Only two stills show each line, so never report that motion or a change over time cannot be seen between them. Report it only when the thing itself is missing or wrong in both.
 Report only clear faults, never taste.${isOpen3d(style) ? `\n${REAL_LOOK_CHECK}` : ""}
 Answer with JSON only: [{"line":"n03","wrong":"...","show":"..."}], or [] if none.`;
 
 export const redrawPrompt = (f: Finding[], again = false): string => `${again ? "These faults are still there after one fix: rebuild those shots another way, do not only nudge them.\n" : ""}A viewer who has not seen your plan looked at two pictures of every line and could not see these:
 ${findingsNotes(f)}
-Fix every one in the drawing code, and confirm each with a fresh still. Keep the approved lines, the treatment's order and what already works.`;
+Fix every one in the drawing code. Work in as few replies as you can: read the files you need together, make all the fixes in one edit per file (several changes in one reply, never one edit per fault), then take a single still of only the flagged lines to confirm. Do not look at the whole film again. Keep the approved lines, the treatment's order and what already works.`;

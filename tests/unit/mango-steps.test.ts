@@ -480,8 +480,19 @@ describe("the director check", () => {
     expect(steps(w.runs)).toEqual(["treatment", "look", "review", "look", "review"]);
     expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
   });
-  it("redraws twice at most, in the drawing session, when the faults stay", async () => {
+  it("does not pay for a second redraw when the first cleared none of the faults", async () => {
     const { w, s } = await drawn(() => says(fault));
+    expect(steps(w.runs)).toEqual(["treatment", "look", "review", "look", "review"]);
+    expect(s.review).toMatchObject({ stage: "done", checked: true });
+    expect(s.review!.open).toHaveLength(1);
+  });
+  it("does not redraw for a fault that only says two stills look the same", async () => {
+    const { w, s } = await drawn(() => says('[{"line":"n05","wrong":"The barrel looks the same in both pictures, so the sinking is not visible","show":"x"}]'));
+    expect(steps(w.runs)).toEqual(["treatment", "look", "review"]);
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
+  });
+  it("redraws twice at most, in the drawing session, when the faults change", async () => {
+    const { w, s } = await drawn((n) => says(`[{"line":"n0${n}","wrong":"no ferry","show":"a ferry"}]`));
     expect(steps(w.runs)).toEqual(["treatment", "look", "review", "look", "review", "look", "review"]);
     expect(w.runs[5]!.prompt).toContain("still there after one fix");
     const [, draw, check, redraw] = w.runs;
