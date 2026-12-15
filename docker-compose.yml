@@ -11,6 +11,7 @@ x-env: &env
   MANGO_RENDER_IMAGE: ${MANGO_RENDER_IMAGE:-aistudio-mango-render:dev} # also the image of a plain sandbox job and the tool check
   VAULT_MASTER_KEY: ${VAULT_MASTER_KEY}
   APP_URL: ${APP_URL:-http://localhost:3000}
+  TREND_REDDIT: ${TREND_REDDIT:-1} # Reddit's weekly top posts as idea evidence; 0 turns it off. Reddit may block this server: that is a warning, not a failure
   OWN_SERVICE_PORTS: ${WEB_PORT:-3000} # the published web port is this app: never a listable local service
 
 x-app: &app

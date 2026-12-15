@@ -1,10 +1,12 @@
 import type pg from "pg";
-import { channelDue, channelLang, IDEA_FRESH_DAYS, RESEARCH_CAP_USD, SEEDS_CAP_USD, parseResearchIdeas, parseSeeds, researchPrompt, seedsPrompt, type ChannelResearchState, type ReferenceChannel } from "@/server/core/idea-research";
+import { channelDue, channelLang, typeRules, IDEA_FRESH_DAYS, RESEARCH_CAP_USD, SEEDS_CAP_USD, parseResearchIdeas, parseSeeds, researchPrompt, seedsPrompt, type ChannelResearchState, type ReferenceChannel } from "@/server/core/idea-research";
 import type { Evidence } from "@/server/core/idea-score";
 import { learningNotes } from "@/server/core/insights";
 import { outliers as findOutliers } from "@/server/core/research";
 import { recordAudit } from "./audit";
 import { collectEvidence, type EvidenceDeps } from "./idea-evidence";
+import { gatherTrends, suggestionsFor, trendEvidence } from "./trend-signals";
+import { channelWords, signalLine } from "@/server/core/trend-signals";
 import { addResearchIdea, saveIdeaProof, setChannelType } from "./ideas";
 import { loadInsightShorts, ModelUnavailable, type By, type InsightsModel } from "./insights";
 
@@ -153,12 +155,22 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
       const { rows } = await db.query<{ n: string }>("select count(*)::text as n from audit_log where event = 'ideas.researched' and detail->>'channelId' = $1 and at >= $2::date", [ch.channelId, day]);
       const period = `${day}.${Number(rows[0]!.n) + 1}.${ch.channelId}`;
       const language = channelLang(ch.language);
-      const seeds = await ask(seedsPrompt({ title: ch.title, description: ch.description, language, recentTitles: c.recent, ytTopics: ch.ytTopics, breakoutTitles: c.breakouts.map((b) => b.title), knownType: ch.type, references: c.references }), `${period}.seeds`, SEEDS_CAP_USD);
+      const sources = opts.evidence?.({ id: ch.id, language: ch.language, type: ch.type }) ?? NO_SOURCES;
+      const trends = sources.trends
+        ? await gatherTrends(sources.trends, ch.type, ch.ytTopics.slice(0, 2), typeRules(ch.type) === "kids", typeRules(ch.type) === "news", channelWords(ch.type, ch.ytTopics.join(" "), c.recent.join(" ")))
+        : null;
+      for (const p of trends?.problems ?? []) problems.add(p);
+      const seeds = await ask(seedsPrompt({ rising: trends ? [...trends.shorts.slice(0, 6).map((s) => s.video.title), ...trends.signals.map(signalLine)] : [],  title: ch.title, description: ch.description, language, recentTitles: c.recent, ytTopics: ch.ytTopics, breakoutTitles: c.breakouts.map((b) => b.title), knownType: ch.type, references: c.references }), `${period}.seeds`, SEEDS_CAP_USD);
       if (!seeds) continue;
       const { type: found, phrases } = parseSeeds(seeds.text);
       const type = ch.type || found;
       if (!ch.type && found) await setChannelType(db, ch.id, found, "auto", sessionId);
-      const gathered = await collectEvidence(opts.evidence?.({ id: ch.id, language: ch.language, type }) ?? NO_SOURCES, phrases, c.breakouts, now, type);
+      if (trends && sources.trends && typeRules(type) !== "kids") {
+        const typed = await suggestionsFor(sources.trends, phrases);
+        trends.signals.push(...typed.signals);
+        for (const p of typed.problems) problems.add(p);
+      }
+      const gathered = await collectEvidence(opts.evidence?.({ id: ch.id, language: ch.language, type }) ?? NO_SOURCES, phrases, c.breakouts, now, type, trends ? trendEvidence(trends, now) : []);
       for (const p of gathered.problems) problems.add(p);
       const videos = gathered.evidence.filter((e) => e.kind === "video").length;
       const pages = gathered.evidence.length - videos;
