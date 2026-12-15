@@ -5,7 +5,7 @@ import { PassThrough } from "node:stream";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GUARD_PATH, agyArgs, readAgyLine, type AgyPolicy } from "@/server/llm/agy";
 import guard from "@/server/llm/agy-guard.cjs";
 import { createAntigravityModel } from "@/server/llm/antigravity";
@@ -139,5 +139,37 @@ describe("Antigravity sign-in", () => {
     expect(AGY_PROGRAM.code.test("https://antigravity.google/oauth-callback?code=4%2F0abc&state=y")).toBe(true);
     expect(AGY_PROGRAM.code.test("two words")).toBe(false);
     expect(AGY_PROGRAM.code.test("https://evil.example/?code=abc")).toBe(false);
+  });
+
+  describe("when the login ends", () => {
+    it("says connected on success and logs nothing", () => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      expect(AGY_PROGRAM.outcome("", 0)).toEqual({ ok: true, message: "Antigravity is connected." });
+      expect(log).not.toHaveBeenCalled();
+      log.mockRestore();
+    });
+    it.each([
+      ["Error: account verification is required for this plan", /needs this account verified/],
+      ["Error: invalid_grant", /did not accept that code/],
+      ["Error: malformed auth code", /did not accept that code/],
+      ["Error: state mismatch", /older sign-in link/],
+      ["something unexpected", /did not finish\. Start again/],
+    ])("explains %s", (output, message) => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const r = AGY_PROGRAM.outcome(output, 1);
+      expect(r.ok).toBe(false);
+      expect(r.message).toMatch(message);
+      log.mockRestore();
+    });
+    it("logs only the program's own error lines, never the sign-in link or the pasted code", () => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      AGY_PROGRAM.outcome(`${out}\n4/0AeanS0secret_code\nError: invalid_grant\npanic: boom`, 1);
+      expect(log).toHaveBeenCalledOnce();
+      const logged = JSON.stringify(log.mock.calls);
+      expect(logged).toContain("invalid_grant");
+      expect(logged).not.toContain("accounts.google.com");
+      expect(logged).not.toContain("secret_code");
+      log.mockRestore();
+    });
   });
 });
