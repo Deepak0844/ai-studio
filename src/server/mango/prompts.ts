@@ -174,7 +174,12 @@ export const VIEWER_PICTURE_RULES = `Keep a scrolling viewer and make the purpos
 - Any effect, safeguard, failure or before and after the narration claims is shown happening, large enough to read on a phone, with a label, not only said.
 - One idea per beat. A second fact in the same line is a short label, never its own scene.
 - Labels are at least 50 px on a 1080 px wide film, 2 to 4 words, in the lower two thirds below the captions, one or two at a time, never over a caption.
-- The last picture shows the purpose met. A film that ends on a question for the comments closes on a large card showing the choices as big coloured chips, matching the words.`;
+- The last picture shows the purpose met. A film that ends on a question for the comments closes on a large card showing the choices as big coloured chips, matching the words. When the answer was already given, the right chip then grows, glows and gets a tick while the others dim, so the card reveals the answer and is not only a menu.
+- A Short loops: in its last second the camera glides back to the first shot's framing, and chips, labels and rings fade out, so the first and last frames look alike (QA's loop_seam check). Everything that sits over the picture (rings, labels, the caption box) eases in from nothing at the start, so frame 0 is clean.
+- A frame with nothing to say has nothing over it: no empty caption bar, no label box without a word. Never leave a dark bar or box on screen when its text is gone.
+- Labels stay below the captions (a Tamil caption can take three lines, down to about 30% of the height): none touches a caption box. A label's pointer never crosses the subject; point it at the thing from the side.
+- A size-comparison frame (a cube, a ruler, a box) is drawn in thin, light, see-through lines and sits fully inside the frame, below the captions: never thick dark bars crossing the picture, never cut off by the camera.
+- A cut-open or cross-section shot is seen side-on (the wall as a vertical edge, the air beside it), with soft glows that fade in every direction. Never flat translucent rectangles seen head-on, never a hard-edged tinted panel.`;
 
 /** What the owner had to ask for on a free-form 3D film: said up front, so no film needs telling again. */
 const RULES_3D = `- English captions sit about a fifth of the way down: keep faces and the thing being shown below them.
@@ -327,7 +332,9 @@ export const ENGAGE_RULES = `The script holds a general viewer, whatever the top
 - Decide the purpose first: one sentence of what the viewer can say or do after watching. The line that answers states it plainly, in everyday words, and every other line serves it; cut any that does not.
 - One turn in the middle that the viewer did not expect.
 - The last line pays off the first. Then one short closing question the viewer can answer in a word or two, about this film (a riddle still ends on its ask). Never ask to subscribe, like, follow or ring the bell.
-- Spoken words a 12-year-old knows; a needed term is explained as it arrives. Never invent drama, numbers or facts to hold attention.`;
+- Spoken words a 12-year-old knows; a needed term is explained as it arrives. Never invent drama, numbers or facts to hold attention.
+- Fit the length: the voice speaks about 2.7 words a second, so the lines hold at most (longest length in seconds x 2.7) words, and the app rejects a script over its length before anything is drawn. Count the words before you save, and cut a line that repeats a point instead of squeezing the picture.
+- Before saving, read the script back line by line as a listener hearing it once: every "it", "that" and "this" points at something named in the line before; a fact is said only as widely as its FACTS note supports (a single named example is named, not turned into "all"); two lines never make the same point; the opening claim is not wider than what the film then shows; the closing question is one a viewer can really disagree on or answer differently, not one everyone answers the same way.`;
 const NOT_A_STORY = "Do not turn it into a problem story, a list of myths or tips for the viewer unless the topic or the owner's notes ask for that. A myth or a tip may take one line where the explanation needs it.";
 
 /** The owner's subject pick (kit 2 only): the app has already put the model in the film. */
@@ -384,7 +391,7 @@ If input/notes.md exists, the owner sent the last version back: follow the notes
   translateFix: (problems: readonly string[]): string => `The app checked your translation and found problems:\n${problems.map((p) => `- ${p}`).join("\n")}\nFix film/lines.json and film/labels.json in this one round so every line id and label id is kept, then stop.`,
   /** Said to a session that replaces a lost one: the task speaks of files "already read", and it has read none. */
   reread: "This is a new session and you have read nothing yet: first read ref/guides/DIRECTOR.md, ref/style/STYLE.md, input/brief.md, film/TREATMENT.md, film/FACTS.md and film/lines.json (and film/TURNS.json, film/STORY.json or film/RIDDLE.json if the film has one), even where the task below says you have read them.",
-  shapeFix: (problems: readonly string[], sidecar: string) => `The app checked the script shape and found problems:\n${problems.map((p) => `- ${p}`).join("\n")}\nFix film/lines.json and ${sidecar} in this one round so they agree, then stop. No more searches.`,
+  shapeFix: (problems: readonly string[], sidecar: string | null) => `The app checked the script and found problems:\n${problems.map((p) => `- ${p}`).join("\n")}\nFix film/lines.json${sidecar ? ` and ${sidecar}` : ""} in this one round so they agree${sidecar ? "" : " with film/TREATMENT.md (update its shot list and beat sheet if lines were cut or merged)"}, then stop. No more searches.`,
   fix: () => `The app rendered the film and these checks failed (input/checks.md). Fix them all in this one round, check with your tools, then stop. ${BATCH}`,
   /** Said after `reread` when a drawing carries on in a new session because its saved chat was too big to reopen. */
   handoff: "You are carrying on a film you already started drawing, in a new session (the old chat was too big to reopen). Everything you made is in film/: the page and the files beside it, with the owner's notes in input/notes.md and the checks in input/checks.md when they exist. Do not draw finished shots again. Read what you need in one reply (read them together), then look once at the page as it is now (a contact sheet or one still) so you see what is on screen, then do the task below.",
