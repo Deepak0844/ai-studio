@@ -60,3 +60,7 @@ docs
 # docker compose: the studio's storage (videos, uploads, attempts) lives here
 /data
 /engine-kit/mango/node_modules/
+
+# Python bytecode caches are per machine
+__pycache__/
+*.pyc
