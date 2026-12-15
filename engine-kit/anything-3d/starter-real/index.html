@@ -1,0 +1,73 @@
+<!doctype html><meta charset="utf-8">
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden}canvas{display:block;width:100%;height:100%}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// A working start for the realistic look: studio-soft light, soft shadows, depth of field and a little bloom. Replace the
+// floor and add your own world. Contract: DUR (seconds), EV (a {type:"line", id, t} for every line of lines.json, and
+// your sound events), TEXTS(t), render(t) draws the whole frame from t alone, READY is set last.
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { drawCaption } from "./app/captions.js";
+// import { makePerson } from "./app/people.js";   // await makePerson(scene, { who: "man1" })
+
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(W, H);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.append(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8fa3b5);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.02).texture;
+scene.environmentIntensity = 0.45;
+const sun = new THREE.DirectionalLight(0xfff0dd, 2.6);
+sun.position.set(3, 6, 4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.normalBias = 0.02;
+Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 });
+scene.add(sun, new THREE.HemisphereLight(0xdfe9ff, 0x4a4038, 0.6));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshPhysicalMaterial({ color: 0x8b8880, roughness: 0.5, clearcoat: 0.3 }));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const camera = new THREE.PerspectiveCamera(32, W / H, 0.05, 200);
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { samples: 4, type: THREE.HalfFloatType }));
+composer.addPass(new RenderPass(scene, camera));
+const bokeh = new BokehPass(scene, camera, { focus: 4, aperture: 0.004, maxblur: 0.009 });
+composer.addPass(bokeh);
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.18, 0.4, 1.3));
+composer.addPass(new OutputPass());
+
+// A zero-length normal (bevels, models built by code) turns into a blank frame under bloom. Call after loading models.
+function mend(root) {
+  root.traverse((o) => {
+    const n = o.geometry?.attributes.normal;
+    if (!n) return;
+    for (let i = 0; i < n.count; i++) if (!(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) > 0.01)) n.setXYZ(i, 0, 1, 0);
+  });
+}
+mend(scene);
+
+const look = new THREE.Vector3();
+window.DUR = 4;
+window.EV = [{ type: "line", id: "l1", t: 0.2 }];
+window.TEXTS = () => [];
+window.render = (t) => {
+  camera.position.set(Math.sin(t * 0.15) * 1.5, 1.7, 5);
+  camera.lookAt(look.set(0, 1.1, 0));
+  bokeh.uniforms.focus.value = camera.position.distanceTo(look);
+  drawCaption(t);
+  composer.render();
+};
+window.render(0);
+window.READY = true;
+</script>

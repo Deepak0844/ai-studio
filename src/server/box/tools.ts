@@ -3,6 +3,7 @@ import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
 import { ToolMessage, type McpContent, type McpTool } from "@/server/engine/mcp/protocol";
 import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
+import { builtHere } from "@/server/mango/credits";
 import { ASSET_TYPES, MAX_ASSET_BYTES, MAX_ASSETS_BYTES } from "@/server/mango/sync";
 import { copyRegular } from "@/server/storage/regular-file";
 import { boxDir } from "./box";
@@ -76,7 +77,7 @@ export const frozenBox = (box: Box, videoId: string) => async <T>(fn: () => Prom
   return fn();
 };
 
-export function boxTools(d: { box: Box; videoId: string; root: string; workDir: string; signal: AbortSignal }): McpTool[] {
+export function boxTools(d: { box: Box; videoId: string; root: string; workDir: string; signal: AbortSignal; ownModels?: boolean }): McpTool[] {
   const inBox = boxDir(d.root, d.videoId);
   const film = path.join(d.workDir, "film");
   const assets = path.join(film, "assets");
@@ -112,11 +113,12 @@ export function boxTools(d: { box: Box; videoId: string; root: string; workDir: 
     },
     {
       name: "box_get",
-      description: `Copy a file from the box into film/assets/ so the film can use it. from is relative to /box, to is relative to film/assets/. Types: ${ASSET_TYPES.join(" ")}.`,
+      description: `Copy a file from the box into film/assets/ so the film can use it. from is relative to /box, to is relative to film/assets/. Types: ${ASSET_TYPES.join(" ")}.${d.ownModels ? " A .glb must be one you built with Sculta." : ""}`,
       inputSchema: schema(["from", "to"]),
       run: queued(async (a) => {
         const [from, to] = [text(a, "from"), text(a, "to")];
-        if (MODEL_TYPES.includes(path.extname(to).toLowerCase())) throw new ToolMessage("3D models come in only through get_model, which checks their licence and slims them.");
+        const own = d.ownModels === true && path.extname(to).toLowerCase() === ".glb";
+        if (!own && MODEL_TYPES.includes(path.extname(to).toLowerCase())) throw new ToolMessage("3D models come in only through get_model, which checks their licence and slims them.");
         if (!NAME.test(to) || !ASSET_TYPES.includes(path.extname(to).toLowerCase())) throw new ToolMessage(`${to || "to"} is not allowed: a plain name (letters, digits, . _ -) ending in ${ASSET_TYPES.join(" ")}.`);
         const dest = await plain(film, `assets/${to}`);
         return frozen(async () => {
@@ -125,7 +127,9 @@ export function boxTools(d: { box: Box; videoId: string; root: string; workDir: 
           if (size <= MAX_ASSET_BYTES && (await sizeOfFolder(assets)) + size > MAX_ASSETS_BYTES) throw new ToolMessage(`${from} would take the film's assets past ${MAX_ASSETS_BYTES / 1024 / 1024} MB. Remove or shrink some first.`);
           await copy(source, dest, from);
           // The page's loader reads a model by its contents, not its name: a renamed model must not slip past get_model's licence check.
-          if (await looksLikeModel(dest)) { await rm(dest, { force: true }); throw new ToolMessage("That file is a 3D model. 3D models come in only through get_model, which checks their licence and slims them."); }
+          if (own) {
+            if (!(await builtHere(dest))) { await rm(dest, { force: true }); throw new ToolMessage("That .glb was not built by Sculta here. A downloaded model comes in only through get_model."); }
+          } else if (await looksLikeModel(dest)) { await rm(dest, { force: true }); throw new ToolMessage("That file is a 3D model. 3D models come in only through get_model, which checks their licence and slims them."); }
           return say(`copied to film/assets/${to}`);
         });
       }),

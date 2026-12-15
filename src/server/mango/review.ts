@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { FilmStyle } from "@/server/core/film-form";
+import { isOpen3d, type FilmStyle } from "@/server/core/film-form";
 
 // The director check: a fresh AI that never saw the plan or the code looks at two pictures of every spoken line and says
 // what a first-time viewer cannot see. Pure helpers only; steps.ts runs it.
@@ -94,7 +94,7 @@ Do the first line's pictures show both the thing and the problem it solves, not 
 Does each label pointer end on the thing its words name, not in empty space or across it?
 Is each change in the object (colour, state) explained by a label or the line?
 Does each action read as what the line says it is (a hit, a block, a clap)?
-Report only clear faults, never taste.${style === "anything-3d" ? `\n${REAL_LOOK_CHECK}` : ""}
+Report only clear faults, never taste.${isOpen3d(style) ? `\n${REAL_LOOK_CHECK}` : ""}
 Answer with JSON only: [{"line":"n03","wrong":"...","show":"..."}], or [] if none.`;
 
 export const redrawPrompt = (f: Finding[], again = false): string => `${again ? "These faults are still there after one fix: rebuild those shots another way, do not only nudge them.\n" : ""}A viewer who has not seen your plan looked at two pictures of every line and could not see these:

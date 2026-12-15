@@ -1,7 +1,7 @@
 import { RIDDLE_BRIEF, RIDDLE_RULES } from "./riddle";
 import { SPOKEN_ENGLISH, SPOKEN_TAMIL, spokenRule } from "@/server/core/lang";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { filmStyle, is720, type FilmSize, type FilmStyle, type SlowerPct, type StoryTheme, type GenreId, GENRES, is3d, isOpen3d, isBlender, isCartoonWorld } from "@/server/core/film-form";
+import { filmStyle, is720, type FilmSize, type FilmStyle, type SlowerPct, type StoryTheme, type GenreId, GENRES, is3d, isOpen3d, isBlender, isCartoonWorld, isReal3d } from "@/server/core/film-form";
 import type { AnimiStyleId } from "@/server/animi/jobs";
 import { SHORT_MAX_S } from "./ladder";
 import type { Subject } from "@/server/models/subject";
@@ -15,7 +15,7 @@ import world from "../../../engine-kit/cartoon-world/catalog.json";
 // step's task, what to read, and how this app's tools stand in for the guides' commands.
 
 /** The styles drawn as a page of the kit: not a 3D world, not a stop-motion film. */
-type WebStyle = Exclude<FilmStyle, "blender-3d" | "cartoon-world" | "anything-3d" | AnimiStyleId>;
+type WebStyle = Exclude<FilmStyle, "blender-3d" | "cartoon-world" | "anything-3d" | "realistic-3d" | AnimiStyleId>;
 export type LadderNiche = "objects" | "tech" | "science-history" | "money";
 export interface FilmHook {
   text: string;
@@ -266,6 +266,18 @@ const OPEN_READ = {
   kit: "ref/style/STYLE.md, ref/kit/real.js, ref/kit/sets.js, ref/world/catalog.json, ref/world/sheets/places.jpg, ",
   free: "ref/style/STYLE.md, ref/style/demo/index.html (the page's contract only), ",
 };
+/** Realistic 3D is told the same things as free-form 3D, except about its people and the models it builds. */
+const REAL_WORDS: ReadonlyArray<readonly [free: string, real: string]> = [
+  ["The one ready thing is the kit people: when the story needs a person, import { makePerson } from ./app/hero.js (its top lines say how) and never build one from shapes.", "The ready things are lifelike people: when the story needs a person, import { makePerson } from ./app/people.js (its top lines say how) and never build one from shapes."],
+  ["Where the film is about a real object (a product, machine, vehicle, animal or building), or a shot needs one, call find_model and use the closest model that looks like the everyday thing; load it with GLTFLoader, and match your own cut-open parts to it. Build in code what no model shows, such as the inside, and when every result is missing or a toy.", "Model the film's subject, and every object a shot is about, yourself with Sculta in your box, as STYLE.md says, never from Three.js primitives; call find_model only for other real things around it."],
+  ["Never download a model yourself: box_get refuses one.", "A model you build yourself with Sculta comes in with box_get. Never download a model yourself: box_get refuses it."],
+  [" People stay small.", ""],
+  ["then look with still at one or two frames and fix what is wrong (these are quick looks: the full review later starts with contact sheets); then add the rest", "and first of all one close frame of the subject alone: look at it with still and improve it until it could pass for a photograph, at least three looks, before drawing any other shot; then add the rest"],
+  ["Each person looks different: the hero only as the main person, the others from the rest of the kit; never one face twice.", "Each person looks different: never one face twice."],
+  ["people stay cartoon and the rest can be simple.", "people are the lifelike ones from ./app/people.js, and nothing looks like a toy."],
+  ["(hero.js has reach for this)", "(people.js has arm and leg for this)"],
+];
+const openWords = (text: string, style?: FilmStyle): string => (isReal3d(style) ? REAL_WORDS.reduce((s, [free, real]) => s.replace(free, real), text) : text);
 const firstOpen = (kit?: 1 | 2 | 3) => `Read in full: ${kit === 3 ? OPEN_READ.free : OPEN_READ.kit}input/durations.json and input/words.json (the real voice: time the film to it). Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation.${kit === 3 ? ` Write the whole scene yourself in Three.js, as STYLE.md says: there is no ready kit or set. The one ready thing is the kit people: when the story needs a person, import { makePerson } from ./app/hero.js (its top lines say how) and never build one from shapes. A film that needs no person has none.\n${MODELS_KIT3}` : " ref/style/demo/index.html is an optional start: copy index.html with copy_from_ref if you want it."}
 ${SOUND_REFERENCE}
 The app writes mix.py and places the voice. You write film/bed.py only, not mix.py: def bed(dur) returns one mono float32 array at 48000 samples per second, the music and hits, with no narration in it.
@@ -314,7 +326,7 @@ const subjectLine = (s?: Subject | null): string => {
 };
 
 export const PROMPTS = {
-  here: (style?: FilmStyle, kit?: 1 | 2 | 3, subject?: Subject | null) => (is3d(style) ? hereOf(style, kit) : drawingRules(hereOf(style, kit))) + (isOpen3d(style) && kit === 2 ? subjectLine(subject) : ""),
+  here: (style?: FilmStyle, kit?: 1 | 2 | 3, subject?: Subject | null) => (is3d(style) ? hereOf(style, kit) : openWords(drawingRules(hereOf(style, kit)), style)) + (isOpen3d(style) && kit === 2 ? subjectLine(subject) : ""),
   treatment: (style?: FilmStyle, shape?: Pick<FilmBrief, "shape" | "niche" | "theme" | "genre"> & Partial<Pick<FilmBrief, "seconds">>) => {
     const ladder = shape?.shape === "ladder";
     const short = !!shape?.seconds && shape.seconds[1] <= SHORT_MAX_S;
@@ -334,14 +346,14 @@ Then write film/TREATMENT.md (DIRECTOR.md section 4, all eight parts), short and
 ${ENGAGE_RULES}
 If input/notes.md exists, the owner sent the last version back: follow the notes.`);
   },
-  look: (style?: FilmStyle, _shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => is3d(style) ? look3d(style) : isOpen3d(style) ? lookOpen(kit) : `Your task now: prove the look (DIRECTOR.md section 5). Web search is over.
+  look: (style?: FilmStyle, _shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => is3d(style) ? look3d(style) : isOpen3d(style) ? openWords(lookOpen(kit), style) : `Your task now: prove the look (DIRECTOR.md section 5). Web search is over.
 ${firstDrawing(style as WebStyle | undefined)}
 ${DRAW_IN_PARTS}
 ${pictureRules()}
 Choose 3 style frames, one of them the signature shot, fix what does not match STYLE.md or the picture rules, and write their times to film/FRAMES.json as [t1, t2, t3]. ${BATCH} Then stop.
 If input/notes.md exists, the owner sent the frames back: follow the notes.`,
   change: () => "The owner watched the finished film and sent it back: read input/notes.md in full. Change only what the note names, in picture or sound, and keep everything else. Never change the lines or the voice. Confirm each point with a fresh still or sound_check; a point you cannot meet, say so. End with one or two plain sentences telling the owner what you changed.",
-  build: (reviewed: boolean, style?: FilmStyle, shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => is3d(style) ? build3d(reviewed, style) : isOpen3d(style) ? buildOpen(reviewed, kit) : `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot.
+  build: (reviewed: boolean, style?: FilmStyle, shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => is3d(style) ? build3d(reviewed, style) : isOpen3d(style) ? openWords(buildOpen(reviewed, kit), style) : `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot.
 ${pictureRules()}` : `Your task now: the whole film, picture and sound. There is no separate sample-frame step, and web search is over.
 ${firstDrawing(style as WebStyle | undefined)}
 ${DRAW_IN_PARTS}

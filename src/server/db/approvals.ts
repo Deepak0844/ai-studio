@@ -107,7 +107,7 @@ export type GateResultWith<T> = { ok: true; approvalId: string; extra: T } | { o
 
 /** A film whose finished video can be sent back: drawn in the browser in 3D, and not a language version. */
 export async function changeableFilm(db: Pick<pg.Pool, "query">, videoId: string): Promise<boolean> {
-  return (await db.query("select 1 from films where video_id = $1 and brief->>'style' in ('cartoon-world', 'anything-3d') and source_video_id is null", [videoId])).rowCount === 1;
+  return (await db.query("select 1 from films where video_id = $1 and brief->>'style' in ('cartoon-world', 'anything-3d', 'realistic-3d') and source_video_id is null", [videoId])).rowCount === 1;
 }
 
 async function decide<T = undefined>(db: pg.Pool, d: Decision, decision: "approved" | "sent_back", hooks: DecideHooks<T> = {}): Promise<GateResultWith<T>> {
