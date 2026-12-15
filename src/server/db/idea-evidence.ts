@@ -5,6 +5,7 @@ import { cleanText } from "@/server/core/research";
 import type { Keyring } from "@/server/core/vault-crypto";
 import { searxSearch, type SearxResult } from "@/server/llm/searxng-client";
 import { saveIdeaProof } from "./ideas";
+import { trendDeps, type TrendDeps } from "./trend-signals";
 import { searchShorts, type SearchShortsResult } from "./research";
 import { quotaLeft, type GoogleHttp } from "./youtube-channels";
 
@@ -17,16 +18,19 @@ const SEARCH_UNITS = 102; // search.list + videos.list + channels.list
 const MAX_BREAKOUTS = 10;
 const DAY_MS = 86_400_000;
 const SHORT_S = 180;
+const MAX_TRENDING = 12;
 
 export interface EvidenceDeps {
   youtube(phrase: string): Promise<SearchShortsResult>;
   web(phrase: string): Promise<SearxResult[]>;
   quotaLeft(): Promise<number>;
+  /** What is rising now (YouTube chart, Google Trends, search suggestions, optionally Reddit). Optional: without it idea research is unchanged. */
+  trends?: TrendDeps;
 }
 
 type NoNumber<E> = E extends unknown ? Omit<E, "n"> : never;
 
-export async function collectEvidence(deps: EvidenceDeps, phrases: readonly string[], breakouts: readonly Evidence[], now: Date, type: string): Promise<{ evidence: Evidence[]; problems: string[] }> {
+export async function collectEvidence(deps: EvidenceDeps, phrases: readonly string[], breakouts: readonly Evidence[], now: Date, type: string, trending: ReadonlyArray<NoNumber<Evidence>> = []): Promise<{ evidence: Evidence[]; problems: string[] }> {
   const news = typeRules(type) === "news";
   const videos = new Map<string, NoNumber<Evidence> & { kind: "video" }>();
   const pages = new Map<string, NoNumber<Evidence> & { kind: "web" }>();
@@ -67,11 +71,12 @@ export async function collectEvidence(deps: EvidenceDeps, phrases: readonly stri
   }
   const first = breakouts.slice(0, MAX_BREAKOUTS);
   const own = new Set(first.map((b) => b.url));
-  const space = MAX_EVIDENCE - first.length;
+  const lead = trending.filter((t) => !own.has(t.url)).slice(0, MAX_TRENDING);
+  const space = MAX_EVIDENCE - first.length - lead.length;
   const webSlots = Math.min(pages.size, news ? 20 : 10);
   const top = [...videos.values()].filter((v) => !own.has(v.url)).sort((a, b) => b.views - a.views).slice(0, space - webSlots);
   const rest = [...pages.values()].slice(0, space - top.length);
-  const ordered: Array<NoNumber<Evidence>> = news ? [...rest, ...first, ...top] : [...first, ...top, ...rest];
+  const ordered: Array<NoNumber<Evidence>> = news ? [...rest, ...first, ...lead, ...top] : [...first, ...lead, ...top, ...rest];
   return { evidence: ordered.map((e, i) => ({ ...e, n: i + 1 }) as Evidence), problems };
 }
 
@@ -92,5 +97,6 @@ export function evidenceDeps(db: pg.Pool, ring: Keyring | (() => Keyring), http:
     youtube: (phrase) => searchShorts(db, ring, http, ch.id, phrase, ch.language.split("-")[0] || "en", rules === "kids", now),
     web: (phrase) => searxSearch(process.env.SEARXNG_URL ?? "", phrase, { ...(rules === "news" ? { categories: "news" as const, timeRange: "week" as const } : {}), safe: rules === "kids" }),
     quotaLeft: () => quotaLeft(db, now),
+    trends: trendDeps(db, ring, http, ch, now),
   };
 }

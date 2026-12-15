@@ -121,7 +121,7 @@ const referenceLines = (refs: readonly ReferenceChannel[]): string[] =>
     return [head, ...samples];
   });
 
-export function seedsPrompt(c: { title: string; description: string; language: Lang; recentTitles: readonly string[]; ytTopics: readonly string[]; breakoutTitles: readonly string[]; knownType: string; references?: readonly ReferenceChannel[] }): string {
+export function seedsPrompt(c: { title: string; description: string; language: Lang; recentTitles: readonly string[]; ytTopics: readonly string[]; breakoutTitles: readonly string[]; knownType: string; references?: readonly ReferenceChannel[]; rising?: readonly string[] }): string {
   const refs = c.references ?? [];
   return [
     `Pick up to ${MAX_PHRASES} YouTube search phrases (3 to 80 characters each) that would find videos worth learning from for the channel below. Write them in the language its viewers search in; it is narrated in ${langName(c.language)}.`,
@@ -138,6 +138,7 @@ export function seedsPrompt(c: { title: string; description: string; language: L
     fence("YouTube's topic labels for the channel", c.ytTopics),
     fence("This channel's recent video titles", c.recentTitles.slice(0, MAX_RECENT)),
     fence("Videos from watched channels that beat their usual views", c.breakoutTitles.slice(0, 10)),
+    ...(c.rising?.length ? ["The next block is what is rising on YouTube, Google and the web right now. Where it fits THIS channel's subject, let it steer some phrases; ignore anything off-subject.", fence("Rising right now", c.rising.slice(0, 30), 160)] : []),
     'Reply with ONLY JSON: {"type":"...","phrases":["..."]}',
   ].join("\n\n");
 }
