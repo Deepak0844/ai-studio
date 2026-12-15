@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findingsNotes, kitBypass, lineTimes, lookTimes, parseFindings, reviewPrompt } from "@/server/mango/review";
+import { dropMotionOnly, findingsNotes, kitBypass, lineTimes, lookTimes, noProgress, parseFindings, redrawPrompt, reviewPrompt } from "@/server/mango/review";
 
 describe("director check helpers", () => {
   const L = lineTimes({ n02: 5, n01: 0 }, { n01: 4, n02: 3 });
@@ -96,3 +96,20 @@ describe("kit 2 materials and logos", () => {
   });
 });
 
+
+describe("redraw cost rules", () => {
+  const f = (line: string, wrong = "no ferry") => ({ line, wrong, show: "a ferry" });
+  it("asks for one batched edit and one still of the flagged lines", () => {
+    expect(redrawPrompt([f("n01")])).toMatch(/one edit per file/);
+    expect(redrawPrompt([f("n01")])).toMatch(/single still of only the flagged lines/);
+  });
+  it("sees no progress only when no flagged line cleared", () => {
+    expect(noProgress([f("n01"), f("n02")], [f("n01"), f("n02")])).toBe(true);
+    expect(noProgress([f("n01"), f("n02")], [f("n01")])).toBe(false);
+    expect(noProgress([f("n01")], [f("n03")])).toBe(false);
+    expect(noProgress([f("kit")], [f("kit")])).toBe(false);
+  });
+  it("drops faults that only say two stills look alike", () => {
+    expect(dropMotionOnly([f("n05", "The barrel looks the same in both pictures"), f("n06")])).toEqual([f("n06")]);
+  });
+});
