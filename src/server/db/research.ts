@@ -108,6 +108,19 @@ export async function searchShorts(db: pg.Pool, ring: Ring, http: GoogleHttp, ro
   }
 }
 
+export type PopularResult = { ok: true; videos: VideoInfo[] } | Failure;
+
+/** YouTube's own most-popular chart for a country and category: one videos.list call, 1 quota unit. Read only. */
+export async function popularVideos(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, region: string, categoryId: string, now: Date = new Date()): Promise<PopularResult> {
+  const opened = await openApi(db, ring, http, rowId, now);
+  if ("ok" in opened) return opened;
+  try {
+    return { ok: true, videos: parseVideos(await yt(opened.api, "videos.list", "videos", { part: "snippet,statistics,contentDetails", chart: "mostPopular", regionCode: region, videoCategoryId: categoryId, maxResults: "50" })) };
+  } catch (e) {
+    return failure(e);
+  }
+}
+
 // ---- what posting times learns from ----
 export type NicheResult = { ok: true; videos: Array<VideoInfo & { subs: number | null; watched: true }>; words: string[]; language: string } | Failure;
 

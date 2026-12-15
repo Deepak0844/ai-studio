@@ -6,6 +6,7 @@ import type { EngineSession } from "@/server/engine/args";
 import { KnownFailure } from "@/server/core/paid-call";
 import { castTask } from "./cast";
 import { shapeProblems, SIDECAR } from "./shape-check";
+import { lengthProblems } from "./length-check";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
 import { isAnimiStyle } from "@/server/animi/jobs";
 import { briefText, PROMPTS as MANGO_PROMPTS, type FilmBrief } from "./prompts";
@@ -364,22 +365,29 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       }
       const files = ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json"];
       const shape = s.brief.shape && s.brief.shape !== "explain" ? s.brief.shape : null;
-      if (shape) {
-        const check = async (): Promise<string[]> => shapeProblems(shape, await deps.readWork(SIDECAR[shape]), parseLines(await need("film/lines.json")), s.brief.hook, minTurnsFor(s.brief.seconds[1]));
+      // The script is checked for its shape (when it has one) and for its length, whatever the shape: one repair round fixes both.
+      {
+        const check = async (): Promise<string[]> => {
+          const lines = parseLines(await need("film/lines.json"));
+          return [
+            ...(shape ? shapeProblems(shape, await deps.readWork(SIDECAR[shape]), lines, s.brief.hook, minTurnsFor(s.brief.seconds[1])) : []),
+            ...lengthProblems({ lines, seconds: s.brief.seconds, lang: s.brief.lang, ...(s.brief.slowerPct && { slowerPct: s.brief.slowerPct }) }),
+          ];
+        };
         // A repair cut off part way (s.open) carries on with its list; any other try checks the plan again, so a Retry never
         // pays for a repair against problems that are already gone or changed.
         let problems = s.shapeFix && s.open === "treatment" ? s.shapeFix : await check();
         if (problems.length) {
           s.shapeFix = problems;
           await deps.save(s);
-          await ai("treatment", PROMPTS.shapeFix(problems, SIDECAR[shape]));
+          await ai("treatment", PROMPTS.shapeFix(problems, shape ? SIDECAR[shape] : null));
           problems = await check();
         }
         if (problems.length) s.shapeFix = problems;
         else delete s.shapeFix;
         await deps.save(s);
         if (problems.length) throw new Stop({ status: "failed", message: problems.join(" ") });
-        files.push(SIDECAR[shape]);
+        if (shape) files.push(SIDECAR[shape]);
       }
       await wait("treatment", files);
     }
