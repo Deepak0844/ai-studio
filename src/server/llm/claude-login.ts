@@ -67,7 +67,15 @@ export const AGY_PROGRAM: LoginProgram = {
   url: (output) => /https:\/\/accounts\.google\.com\/o\/oauth2\/\S+(?=\s)/.exec(output)?.[0] ?? null,
   code: /^(?:https:\/\/antigravity\.google\/oauth-callback\?[\x21-\x7e]{1,2000}|[A-Za-z0-9_\/.~-]{10,2000})$/,
   stderrToo: true,
-  outcome: (_output, code) => (code === 0 ? { ok: true, message: "Antigravity is connected." } : { ok: false, message: "The code was not accepted or the login did not finish. Start again." }),
+  outcome: (output, code) => {
+    // Diagnostics: only the program's own error lines go to the server log, never the link or the pasted code.
+    if (code !== 0) console.error("antigravity login failed", { code, lines: output.split("\n").filter((l) => /^(Error|E\d{4}|panic|fatal)/i.test(l.trim())).map((l) => l.slice(0, 200)).slice(-5) });
+    if (code === 0) return { ok: true, message: "Antigravity is connected." };
+    if (/account verification is required/i.test(output)) return { ok: false, message: "Google needs this account verified for its Antigravity plan. Verify it in Antigravity (open antigravity.google and sign in with it), or Connect again with a different Google account." };
+    if (/invalid_grant|malformed auth code/i.test(output)) return { ok: false, message: "Google did not accept that code. Use the newest sign-in link only, then paste the whole address from the browser's address bar after you sign in." };
+    if (/state mismatch/i.test(output)) return { ok: false, message: "That code belongs to an older sign-in link. Click Connect again, open only the new link, and paste the code from it." };
+    return { ok: false, message: "The code was not accepted or the login did not finish. Start again." };
+  },
   name: "Antigravity",
   badCode: { ok: false, message: "That does not look like a code. Copy the whole code from the sign-in page." },
   missing: "Antigravity is not installed or not on PATH.",
