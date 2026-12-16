@@ -57,6 +57,15 @@ function fakeTunnel(fail = false) {
   };
   return { open, st };
 }
+function fakeR2(fail = false) {
+  const st = { closed: 0, files: [] as string[] };
+  const open: NonNullable<PostDeps["openR2"]> = async (files) => {
+    if (fail) throw new Error("Cloudflare R2 refused the upload (HTTP 403)");
+    st.files = files.map((f) => f.path);
+    return { urls: files.map((_, i) => `https://r2.example/reel/${i}`), close: async () => void (st.closed += 1) };
+  };
+  return { open, st };
+}
 const notes: string[] = [];
 function deps(client: FakeInstagram, tunnel = fakeTunnel(), extra: Partial<PostDeps> = {}): PostDeps {
   return {
@@ -148,6 +157,59 @@ describe("posting due Instagram Reels", () => {
     await runDuePosts(deps(ig, fakeTunnel(true)));
     expect(ig.calls).not.toContain("createContainer");
     expect(await row(id)).toMatchObject({ state: "failed", reason: TUNNEL_FAILED });
+  });
+  it.each(["facebook", "instagram"] as const)("R2 set up, %s way: Instagram fetches from R2, no direct upload and no tunnel, files deleted after", async (way) => {
+    const v = await short();
+    const id = await postNow(v, await account(way));
+    const ig = createFakeInstagram();
+    const t = fakeTunnel();
+    const r2 = fakeR2();
+    await runDuePosts(deps(ig, t, { openR2: r2.open }));
+    expect(ig.calls).toEqual(["publishLimitLeft", "createContainer", "containerStatus", "publish", "permalink"]);
+    expect(r2.st.files).toEqual([path.join(root, "v", v, "final.mp4")]);
+    expect(r2.st.closed).toBe(1);
+    expect(t.st.opened).toBe(0);
+    expect(await row(id)).toMatchObject({ state: "posted", reason: null });
+  });
+  it("R2 set up: a custom cover goes through R2 too", async () => {
+    const v = await short();
+    const id = await postNow(v, await account("facebook"));
+    writeFileSync(path.join(root, "cover.jpg"), "JPEG");
+    await db.pool.query("update instagram_posts set cover_path = 'cover.jpg' where id = $1", [id]);
+    const r2 = fakeR2();
+    await runDuePosts(deps(createFakeInstagram(), fakeTunnel(true), { openR2: r2.open }));
+    expect(r2.st.files).toEqual([path.join(root, "v", v, "final.mp4"), path.join(root, "cover.jpg")]);
+    expect(await row(id)).toMatchObject({ state: "posted", reason: null });
+  });
+  it("R2 set up: the files are deleted even when Instagram fails", async () => {
+    const v = await short();
+    const id = await postNow(v, await account("facebook"));
+    const r2 = fakeR2();
+    await runDuePosts(deps(createFakeInstagram({ failOn: "createContainer" }), fakeTunnel(), { openR2: r2.open }));
+    expect(r2.st.closed).toBe(1);
+    expect((await row(id)).state).toBe("failed");
+  });
+  it("R2 not set up: nothing changes, a small video still goes direct", async () => {
+    const v = await short();
+    const id = await postNow(v, await account("facebook"));
+    const ig = createFakeInstagram();
+    await runDuePosts(deps(ig, fakeTunnel(), { openR2: async () => null }));
+    expect(ig.calls).toContain("uploadFile");
+    expect(await row(id)).toMatchObject({ state: "posted", reason: null });
+  });
+  it("R2 fails: falls back to the direct upload, and the posted row says why R2 was not used", async () => {
+    const v = await short();
+    const id = await postNow(v, await account("facebook"));
+    const ig = createFakeInstagram();
+    await runDuePosts(deps(ig, fakeTunnel(), { openR2: fakeR2(true).open }));
+    expect(ig.calls).toContain("uploadFile");
+    expect(await row(id)).toMatchObject({ state: "posted", reason: "Posted without Cloudflare R2: Cloudflare R2 refused the upload (HTTP 403)" });
+  });
+  it("R2 fails and so does everything after it: the reason names both", async () => {
+    const v = await short();
+    const id = await postNow(v, await account("instagram"));
+    await runDuePosts(deps(createFakeInstagram(), fakeTunnel(true), { openR2: fakeR2(true).open }));
+    expect(await row(id)).toMatchObject({ state: "failed", reason: `${TUNNEL_FAILED} (Cloudflare R2 refused the upload (HTTP 403))` });
   });
   it("two runs at once publish exactly once", async () => {
     const v = await short();

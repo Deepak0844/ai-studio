@@ -1,5 +1,5 @@
 // The worker side of Instagram posting: once a minute, run every post that is due, exactly once.
-// Order per post: claim -> file check -> daily limit -> (public link) -> container -> upload -> wait until ready ->
+// Order per post: claim -> file check -> daily limit -> (R2 link, else public tunnel link or direct) -> container -> upload -> wait until ready ->
 // mark publish_sent_at -> publish -> link. publish_sent_at is written BEFORE the publish call, so after a crash a row with it
 // and no media id is never published again: it asks the owner to check Instagram.
 import { randomUUID } from "node:crypto";
@@ -23,6 +23,8 @@ export interface PostDeps {
   ring: Keyring | (() => Keyring);
   client: InstagramClient;
   openPublicFile(files: { path: string; contentType: string }[]): Promise<PublicFiles>;
+  /** Puts the files in the owner's Cloudflare R2 bucket. null = R2 is not set up. Tried before every other way. */
+  openR2?(files: { path: string; contentType: string }[]): Promise<PublicFiles | null>;
   readShort(videoId: string): Promise<ShortFile>;
   /** Storage root, for a post's cover_path. */
   root: string;
@@ -168,6 +170,7 @@ async function publishAndFinish(deps: PostDeps, acct: AcctRef, p: PostRow, attem
 async function runOne(deps: PostDeps, p: PostRow, attemptId: string): Promise<void> {
   const acct: AcctRef = { igUserId: p.ig_user_id, way: p.way, token: "" };
   let link: PublicFiles | null = null;
+  let r2Error: string | null = null;
   try {
     acct.token = await accountToken(deps.pool, deps.ring, p.account_id);
     const file = await deps.readShort(p.video_id);
@@ -179,7 +182,14 @@ async function runOne(deps: PostDeps, p: PostRow, attemptId: string): Promise<vo
     // A small video goes straight up to Instagram: no free tunnel to wait for or be refused by. A big one (Instagram cuts a slow
     // direct upload off after about 35 s), a custom cover, or an Instagram-login account goes by a temporary public link.
     // Either way is the other's fallback: a direct upload that fails tries the link, and a link that cannot open goes direct.
-    const preferDirect = p.way !== "instagram" && !coverAbs && file.bytes <= (deps.directMaxBytes ?? DIRECT_MAX_BYTES);
+    if (deps.openR2) {
+      try {
+        link = await deps.openR2(files);
+      } catch (e) {
+        r2Error = e instanceof Error ? e.message.slice(0, 200) : "Cloudflare R2 did not work";
+      }
+    }
+    const preferDirect = !link && p.way !== "instagram" && !coverAbs && file.bytes <= (deps.directMaxBytes ?? DIRECT_MAX_BYTES);
     let note: string | null = null;
     let linkError: string | null = null;
     const openLink = async () => {
@@ -189,9 +199,10 @@ async function runOne(deps: PostDeps, p: PostRow, attemptId: string): Promise<vo
         linkError = e instanceof Error ? e.message : "Could not open the public link for Instagram";
       }
     };
-    if (!preferDirect) await openLink();
-    if (linkError && p.way === "instagram") return await finish(deps, p, attemptId, "failed", linkError);
-    if (linkError && coverAbs) note = "Posted without the custom cover";
+    if (r2Error) note = `Posted without Cloudflare R2: ${r2Error}`;
+    if (!preferDirect && !link) await openLink();
+    if (linkError && p.way === "instagram") return await finish(deps, p, attemptId, "failed", r2Error ? `${linkError} (${r2Error})` : linkError);
+    if (linkError && coverAbs) note = r2Error ? `Posted without the custom cover (${r2Error})` : "Posted without the custom cover";
     let videoUrl: string | null = link ? (link as PublicFiles).urls[0]! : null;
     const coverUrl = coverAbs && link ? (link as PublicFiles).urls[1] : undefined;
     const reel = { caption: p.caption, ...(coverUrl ? { coverUrl } : { thumbOffsetMs: 0 }) };
@@ -238,7 +249,7 @@ async function runOne(deps: PostDeps, p: PostRow, attemptId: string): Promise<vo
       return await publishAndFinish(deps, acct, p, attemptId, c.containerId, note, ready);
     }
   } catch (e) {
-    await failFromError(deps, p, attemptId, e);
+    await failFromError(deps, p, attemptId, r2Error && e instanceof Error && !(e instanceof InstagramApiError && e.isAuth) ? new Error(`${e.message.slice(0, 200)} (${r2Error})`) : e);
   } finally {
     await (link as PublicFiles | null)?.close().catch(() => undefined);
   }
@@ -352,6 +363,7 @@ export function startInstagramLoop(o: {
   log(message: string): void;
   client: InstagramClient;
   openPublicFile: PostDeps["openPublicFile"];
+  openR2: PostDeps["openR2"];
   readShort: PostDeps["readShort"];
   http: MetaHttp;
 }): { stop(): Promise<void> } {
@@ -367,7 +379,7 @@ export function startInstagramLoop(o: {
         await refreshLogins(o.pool, o.ring, o.http, now, o.notify);
       }
       await runDuePosts(
-        { pool: o.pool, ring: o.ring, client: o.client, openPublicFile: o.openPublicFile, readShort: o.readShort, root: o.root, notify: o.notify, now: () => new Date() },
+        { pool: o.pool, ring: o.ring, client: o.client, openPublicFile: o.openPublicFile, openR2: o.openR2, readShort: o.readShort, root: o.root, notify: o.notify, now: () => new Date() },
         { detach: (post) => void post },
       );
     },

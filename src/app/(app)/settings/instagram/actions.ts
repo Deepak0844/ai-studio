@@ -7,8 +7,10 @@ import { confirmAccount, disconnectAccount, startMetaConnect } from "@/server/db
 import { loadKeyring } from "@/server/db/master-key";
 import { saveMetaApp } from "@/server/db/meta-app";
 import { getPool } from "@/server/db/pool";
+import { removeR2, saveR2 } from "@/server/db/r2";
+import { checkR2 } from "@/server/providers/instagram/r2";
 import { vaultStatus } from "@/server/db/vault";
-import type { MetaSaveState } from "./state";
+import type { MetaSaveState, R2SaveState } from "./state";
 
 // Bounds work on absurd input; the validators give the real message for anything shorter.
 const MAX_RAW = 1000;
@@ -33,6 +35,29 @@ export async function saveMetaAppAction(_prev: MetaSaveState, form: FormData): P
   if (!r.ok) return { status: "error", fieldErrors: r.fieldErrors };
   refresh();
   return { status: "saved", message: "Saved. The secrets are in the vault and cannot be shown again." };
+}
+
+// Never returns, logs or audits a submitted key.
+export async function saveR2Action(_prev: R2SaveState, form: FormData): Promise<R2SaveState> {
+  await requireOwner();
+  const accountId = text(form, "accountId");
+  const bucket = text(form, "bucket");
+  const accessKeyId = text(form, "accessKeyId");
+  const secretAccessKey = text(form, "secretAccessKey");
+  if (accountId === null || bucket === null || accessKeyId === null || secretAccessKey === null) return { status: "error", message: "Enter text only." };
+  const pool = getPool();
+  const vault = await vaultStatus(pool, loadKeyring).catch(() => ({ status: "unreadable" as const }));
+  if (vault.status !== "ok") return { status: "error", message: "The vault is not ready, so nothing was saved. Fix the vault key first." };
+  const r = await saveR2(pool, loadKeyring, { accountId, bucket, accessKeyId, secretAccessKey }, checkR2);
+  if (!r.ok) return { status: "error", fieldErrors: r.fieldErrors, message: r.message };
+  refresh();
+  return { status: "saved", message: "Saved and tested. Reels will upload through R2." };
+}
+
+export async function removeR2Action(): Promise<void> {
+  await requireOwner();
+  await removeR2(getPool());
+  refresh();
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

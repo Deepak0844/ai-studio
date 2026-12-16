@@ -24,6 +24,8 @@ export const AUDIT_EVENTS = {
   "google_app.saved": "The Google app details were saved",
   "google_app.tested": "The Google app details were format-checked",
   "meta_app.saved": "The Meta app details were saved",
+  "instagram_r2.saved": "The Cloudflare R2 bucket for Reel videos was saved (no keys)",
+  "instagram_r2.removed": "The Cloudflare R2 bucket for Reel videos was removed",
   "instagram.connected": "An Instagram account was connected",
   "instagram.confirmed": "The owner confirmed an Instagram account for posting",
   "instagram.disconnected": "An Instagram account was disconnected",
