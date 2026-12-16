@@ -100,6 +100,7 @@ const REAL_LOOK_CHECK = "This film must show real detail in bright, clean light,
 export const reviewPrompt = (topic: string, style?: FilmStyle): string => `Read ref/review/lines.txt and every picture ref/review/sheet-*.jpg. Write no file.
 You are seeing a short explainer for the first time, on a phone. Topic: ${topic}
 Each spoken line has two pictures side by side: its middle and near its end. A fault counts only if neither picture shows the thing. Pictures run left to right, top to bottom, in the order of lines.txt.
+A line that compares with something from home is right when its pictures show that everyday thing, away from the main place.
 For each line: is the thing being spoken about visible? Would you understand it? Does anything in the picture contradict the story?
 Also: is the problem shown, and does the ending show it solved?
 Look at the widest pictures. Could people already solve the problem without the thing being explained? If so, say what in the picture lets them.
@@ -123,7 +124,7 @@ You edit scripts for YouTube Shorts and Instagram Reels. Someone else wrote this
 Check all of these:
 1. Line 1: after hearing only it, is there something you need to know? If it tells you how or why, or you could swipe without missing anything, replace it.
 2. Line 2: does it make the situation from line 1 worse or closer? Background, reassurance or "he does this every day" lets the tension drop. Replace it with the next thing about to happen.
-3. Find the line where you would swipe away. Any line that could be deleted and the viewer would still follow everything is cut. Two weak lines become one.
+3. Find the line where you would swipe away. Any line that could be deleted and the viewer would still follow everything is cut. Two weak lines become one. One exception, in a ladder film of 60 seconds or more: a comparison with something from home that lets the viewer work out the next fix is the explanation, so it stays even if the fix would be understood as a statement, and so does naming a part only after it has done its job. Cut or replace a comparison only when it is untrue of the part, or explains nothing.
 4. Length: unless the owner's notes give a length, aim at the middle of the brief's length, at about 2.7 spoken words a second in English. A longer script is cut down to that, not squeezed.
 5. The last line: imagine 100 viewers answering it. If more than about 80 would give the same answer, or nobody would bother to type one, replace it with a question that splits them, about what they themselves would do in this film's situation.
 6. A line that lists again what was already said (a recap) is cut.
