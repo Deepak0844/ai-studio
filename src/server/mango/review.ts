@@ -117,6 +117,21 @@ Only two stills show each line, so never report that motion or a change over tim
 Report only clear faults, never taste.${isOpen3d(style) ? `\n${REAL_LOOK_CHECK}` : ""}
 Answer with JSON only: [{"line":"n03","wrong":"...","show":"..."}], or [] if none.`;
 
+/** A fresh AI that reads the script before the owner does. The writer grades its own work kindly, so it is not asked. */
+export const scriptReviewPrompt = `Read input/brief.md, input/lines.json, input/treatment.md and input/facts.md. Write no file.
+You edit scripts for YouTube Shorts and Instagram Reels. Someone else wrote this one. The owner will approve it as it is, without fixing anything, so what you pass is what gets made. Read it as a person scrolling on a phone who did not ask for this video and hears each line once.
+Check all of these:
+1. Line 1: after hearing only it, is there something you need to know? If it tells you how or why, or you could swipe without missing anything, replace it.
+2. Line 2: does it make the situation from line 1 worse or closer? Background, reassurance or "he does this every day" lets the tension drop. Replace it with the next thing about to happen.
+3. Find the line where you would swipe away. Any line that could be deleted and the viewer would still follow everything is cut. Two weak lines become one.
+4. Length: unless the owner's notes give a length, aim at the middle of the brief's length, at about 2.7 spoken words a second in English. A longer script is cut down to that, not squeezed.
+5. The last line: imagine 100 viewers answering it. If more than about 80 would give the same answer, or nobody would bother to type one, replace it with a question that splits them, about what they themselves would do in this film's situation.
+6. A line that lists again what was already said (a recap) is cut.
+7. Any line a 12-year-old would not follow on first hearing is said more simply.
+8. The treatment: a number shown on screen that is not in facts.md is made up, so it goes; and an end card that ticks, lights or reveals one answer to a question meant for the comments answers it for the viewer, so both choices stay equal. Report these with the line they are shown under.
+Rules for your replacements: use only what facts.md supports and invent no fact, number or event. Keep the topic, the person, the place and the language. Where the owner's notes in the brief ask for something, the notes win. Do not rewrite a line that already works: a good script gets an empty list.
+Answer with JSON only, at most 8 items, the most important first: [{"line":"n02","wrong":"why a viewer leaves or is misled","show":"the replacement line in full, or: cut, or for the treatment what to draw instead"}], or [] if the script is ready.`;
+
 export const redrawPrompt = (f: Finding[], again = false): string => `${again ? "These faults are still there after one fix: rebuild those shots another way, do not only nudge them.\n" : ""}A viewer who has not seen your plan looked at two pictures of every line and could not see these:
 ${findingsNotes(f)}
 Fix every one in the drawing code. Work in as few replies as you can: read the files you need together, make all the fixes in one edit per file (several changes in one reply, never one edit per fault), then take a single still of only the flagged lines to confirm. Do not look at the whole film again. Keep the approved lines, the treatment's order and what already works.`;

@@ -385,6 +385,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         return false;
       }
     },
+    editScript: true,
     async ai(r) {
       const over = overLimit(state.spentUsd, rate, film.limitInr) ?? (r.session.resume ? noRoomToReload(state.spentUsd, state.reloadUsd, rate, film.limitInr) : null);
       if (over) return { ok: false, limit: false, notStarted: true, message: over, usd: 0 };
@@ -447,7 +448,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           // The bar follows the tools the AI really uses, not only what it chooses to report.
           return offered.map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));
         };
-        const seeded = r.seed === "review" ? { refDirs: [{ from: reviewDir, to: "review" }] } : animi ? await animiSeeds(r.seed, scratch, style as AnimiStyleId) : await seedsFor(r.seed, scratch, style as FilmStyle, filmDir, kitVersion);
+        const seeded = r.seed === "review" ? { refDirs: [{ from: reviewDir, to: "review" }] } : r.seed === "script" ? { refDirs: [] } : animi ? await animiSeeds(r.seed, scratch, style as AnimiStyleId) : await seedsFor(r.seed, scratch, style as FilmStyle, filmDir, kitVersion);
         // The owner's picked subject goes into every drawing run's film by the app's hand, with its pieces pictures as ref/subject/.
         const picked = subject?.status === "chosen" && r.seed === "film" && r.step !== "treatment" ? subject.model : null;
         if (picked) await placeSubject({ root, videoId, workDir, filmDir, refDir: path.join(scratch, "subject"), model: picked });

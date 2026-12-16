@@ -784,3 +784,55 @@ describe("a big saved chat starts a fresh session", () => {
     expect((await lookRun(old))!.session.resume).toBe(true);
   });
 });
+
+describe("the script editor", () => {
+  const found = [{ line: "n01", wrong: "nothing to wait for", show: "This man is about to swallow both." }];
+  const ok = (text?: string) => ({ ok: true as const, usd: 0.1, usage: { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheCreationTokens: 4, costUsdEquiv: 0.1 }, turns: 1, ...(text !== undefined && { text }) });
+  const edited = (ai: Parameters<typeof world>[0] extends infer O ? O extends { ai?: infer F } ? F : never : never) => {
+    const w = world({ ai });
+    w.deps.editScript = true;
+    return w;
+  };
+
+  it("a fresh AI reads the script, and the writer applies its edits before the owner sees it", async () => {
+    const w = edited((r) => (r.step === "review" ? ok(JSON.stringify(found)) : undefined));
+    const s = newFilmState(brief);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(steps(w.runs)).toEqual(["treatment", "review", "treatment"]);
+    expect(w.runs[1]).toMatchObject({ seed: "script", search: false, keepWork: false, session: { resume: false } });
+    expect(w.runs[1]!.session.id).not.toBe(w.runs[0]!.session.id);
+    expect(w.runs[1]!.inputs["lines.json"]).toContain("Hi.");
+    expect(w.runs[2]).toMatchObject({ search: false, session: { id: w.runs[0]!.session.id, resume: true } });
+    expect(w.runs[2]!.prompt).toContain("This man is about to swallow both.");
+    expect(s.scriptEdit).toBe("done");
+  });
+
+  it("a script the editor passes, or an editor that fails, goes to the owner unchanged", async () => {
+    for (const answer of [ok("[]"), ok("no idea"), { ok: false as const, limit: false as const, message: "boom", noSession: false, usd: 0 }]) {
+      const w = edited((r) => (r.step === "review" ? answer : undefined));
+      expect(await runFilm(w.deps, newFilmState(brief))).toMatchObject({ status: "waiting", gate: "treatment" });
+      expect(steps(w.runs)).toEqual(["treatment", "review"]);
+    }
+  });
+
+  it("a usage limit while applying the edits resumes with them: no new research, no second editor", async () => {
+    const resumeAt = new Date("2026-11-30T10:00:00Z");
+    const w = edited((r, n) => (r.step === "review" ? ok(JSON.stringify(found)) : n === 3 ? { ok: false, limit: true, resumeAt, usd: 0 } : undefined));
+    const s = newFilmState(brief);
+    expect(await runFilm(w.deps, s)).toEqual({ status: "paused", until: resumeAt });
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(steps(w.runs)).toEqual(["treatment", "review", "treatment", "treatment"]);
+    expect(w.runs[3]!.search).toBe(false);
+  });
+
+  it("the owner's own notes are not edited over, and a riddle is left alone", async () => {
+    const w = edited((r) => (r.step === "review" ? ok(JSON.stringify(found)) : undefined));
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { notes: "Use my first line" });
+    expect(steps(w.runs)).toEqual(["treatment", "review", "treatment", "treatment"]);
+    const r = edited(() => undefined);
+    await runFilm(r.deps, newFilmState({ ...brief, shape: "riddle" }));
+    expect(steps(r.runs)).not.toContain("review");
+  });
+});

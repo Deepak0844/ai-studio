@@ -1,6 +1,7 @@
 // A scripted stand-in for the AI of a Mango film (stage tests). argv[2] is a folder holding plan.json: one action per run,
 // in order. { write: { "film/x": "..." }, then: "ok" | "limit" | "nosession" | "hang" }. Each run appends what it was given
-// to log.jsonl: its arguments, its prompt and its input files. Never used outside tests.
+// to log.jsonl: its arguments, its prompt and its input files. The script editor's read is not a scripted run: it always
+// passes the script, for free, and is logged to script-checks.jsonl. Never used outside tests.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -8,6 +9,12 @@ const dir = process.argv[2];
 let prompt = "";
 process.stdin.on("data", (c) => (prompt += c));
 process.stdin.on("end", () => {
+  if (prompt.includes("You edit scripts for YouTube Shorts")) {
+    const inputs = Object.fromEntries(readdirSync("input").map((f) => [f, readFileSync(path.join("input", f), "utf8")]));
+    appendFileSync(path.join(dir, "script-checks.jsonl"), `${JSON.stringify({ args: process.argv.slice(3), inputs })}\n`);
+    for (const o of [{ type: "system", subtype: "init", model: "claude-sonnet-5-5" }, { type: "result", subtype: "success", is_error: false, result: "[]", num_turns: 1, total_cost_usd: 0, usage: {} }]) process.stdout.write(JSON.stringify(o) + "\n");
+    return;
+  }
   const log = path.join(dir, "log.jsonl");
   const n = existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean).length : 0;
   const action = JSON.parse(readFileSync(path.join(dir, "plan.json"), "utf8"))[n] ?? { then: "ok" };

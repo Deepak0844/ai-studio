@@ -174,6 +174,16 @@ describe("the plan stage", () => {
     expect(f.state.spentUsd).toBeCloseTo(0.25, 6);
   }, 60_000);
 
+  it("a fresh AI reads the script before the owner sees it, with the lines, plan, facts and brief", async () => {
+    const w = await world([PLAN]);
+    await w.next("draft");
+    const checks = readFileSync(path.join(root, "bin", "script-checks.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { args: string[]; inputs: Record<string, string> });
+    expect(checks).toHaveLength(1);
+    expect(Object.keys(checks[0]!.inputs).sort()).toEqual(["brief.md", "facts.md", "lines.json", "treatment.md"]);
+    expect(checks[0]!.args).not.toContain("--resume");
+    expect((await w.film()).state.scriptEdit).toBe("done");
+  }, 60_000);
+
   it("says which file the AI did not write", async () => {
     const w = await world([{ write: { "film/FACTS.md": "x" } }]);
     await expect(w.next("draft")).rejects.toThrow("The AI did not write film/TREATMENT.md.");
