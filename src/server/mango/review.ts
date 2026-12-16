@@ -110,6 +110,7 @@ Does each action read as what the line says it is (a hit, a block, a clap)?
 Is the thing the first line asks about clearly marked and easy to find in the first picture?
 Can you tell the things apart by colour, and see where whatever moves or changes goes and what it does to what it reaches?
 When a line claims an effect, a safeguard or a failure, is it visibly shown happening?
+When something goes wrong for a person in the picture, do they react to it, or sit calmly?
 After the last line, could you say in one sentence what the film was for?
 Could you read every label at phone size without it covering a caption?
 Only two stills show each line, so never report that motion or a change over time cannot be seen between them. Report it only when the thing itself is missing or wrong in both.
