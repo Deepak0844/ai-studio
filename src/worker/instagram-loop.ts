@@ -30,10 +30,14 @@ export interface PostDeps {
   now(): Date;
   /** Wait between container status checks. Default 10 s. */
   pollMs?: number;
+  /** Test seam: the largest video sent straight to Instagram (default DIRECT_MAX_BYTES). */
+  directMaxBytes?: number;
 }
 
 /** A `posting` row not touched for this long belongs to a run that stopped (crash, restart). */
 const STALE_MS = 2 * 60_000;
+/** Largest video sent straight to Instagram; the Reel upload there is cut off after about 35 s, and 28 MB took 30 s on this connection, so the limit is kept just above it. */
+const DIRECT_MAX_BYTES = 30 * 1024 * 1024;
 /** A running post touches its row this often, so a long upload never looks stopped. */
 const BEAT_MS = 30_000;
 /** Posts this process is running now. Crash recovery never takes one of these over. */
@@ -171,23 +175,30 @@ async function runOne(deps: PostDeps, p: PostRow, attemptId: string): Promise<vo
     if ((await deps.client.publishLimitLeft(acct)) < 1) return await finish(deps, p, attemptId, "failed", "Instagram's daily post limit is reached. Try again tomorrow.");
 
     const coverAbs = p.cover_path ? insideRoot(deps.root, p.cover_path) : null;
-    // The video always goes by public link: Instagram cuts a direct upload off after about 35 s, which a 70 MB file over a home connection misses.
     const files = [{ path: file.path, contentType: "video/mp4" }, ...(coverAbs ? [{ path: coverAbs, contentType: "image/jpeg" }] : [])];
+    // A small video goes straight up to Instagram: no free tunnel to wait for or be refused by. A big one (Instagram cuts a slow
+    // direct upload off after about 35 s), a custom cover, or an Instagram-login account goes by a temporary public link.
+    // Either way is the other's fallback: a direct upload that fails tries the link, and a link that cannot open goes direct.
+    const preferDirect = p.way !== "instagram" && !coverAbs && file.bytes <= (deps.directMaxBytes ?? DIRECT_MAX_BYTES);
     let note: string | null = null;
-    if (files.length > 0) {
+    let linkError: string | null = null;
+    const openLink = async () => {
       try {
         link = await deps.openPublicFile(files);
       } catch (e) {
-        if (p.way === "instagram") return await finish(deps, p, attemptId, "failed", e instanceof Error ? e.message : "Could not open the public link for Instagram");
-        note = "Posted without the custom cover";
+        linkError = e instanceof Error ? e.message : "Could not open the public link for Instagram";
       }
-    }
-    const videoUrl = link ? link.urls[0]! : null;
-    const coverUrl = coverAbs && link ? link.urls[1] : undefined;
+    };
+    if (!preferDirect) await openLink();
+    if (linkError && p.way === "instagram") return await finish(deps, p, attemptId, "failed", linkError);
+    if (linkError && coverAbs) note = "Posted without the custom cover";
+    let videoUrl: string | null = link ? (link as PublicFiles).urls[0]! : null;
+    const coverUrl = coverAbs && link ? (link as PublicFiles).urls[1] : undefined;
     const reel = { caption: p.caption, ...(coverUrl ? { coverUrl } : { thumbOffsetMs: 0 }) };
     const make = (r: typeof reel) => deps.client.createContainer(acct, videoUrl ? { ...r, videoUrl } : { ...r, upload: "resumable" });
-    // Instagram's download of a 70 MB video from this computer sometimes fails ("Media upload has failed"): a fresh container is the fix it advises.
+    // Instagram's download from this computer sometimes fails ("Media upload has failed"): a fresh container is the fix it advises.
     let cover = coverUrl;
+    let triedLink = !preferDirect;
     for (let attempt = 1; ; attempt++) {
       let c: Awaited<ReturnType<typeof make>>;
       try {
@@ -207,7 +218,20 @@ async function runOne(deps: PostDeps, p: PostRow, attemptId: string): Promise<vo
       await touch(deps, p.id, attemptId, ", container_id = $3", [c.containerId]);
       if (!videoUrl) {
         if (!c.uploadUri) return await finish(deps, p, attemptId, "failed", "Instagram did not give an upload address. Nothing was posted.");
-        await deps.client.uploadFile(acct, c.uploadUri, await file.open(), file.bytes, AbortSignal.timeout(READY_WAIT_MAX_MS * 3));
+        try {
+          await deps.client.uploadFile(acct, c.uploadUri, await file.open(), file.bytes, AbortSignal.timeout(READY_WAIT_MAX_MS * 3));
+        } catch (e) {
+          // The direct upload failed (often cut off for being slow): try the public link once, with a fresh container.
+          if (!triedLink) {
+            triedLink = true;
+            await openLink();
+            if (link) {
+              videoUrl = (link as PublicFiles).urls[0]!;
+              continue;
+            }
+          }
+          throw e;
+        }
       }
       const ready = await waitReady(deps, acct, p, attemptId, c.containerId);
       if (videoUrl && attempt < 3 && ready?.includes("Media upload has failed")) continue;
@@ -216,7 +240,7 @@ async function runOne(deps: PostDeps, p: PostRow, attemptId: string): Promise<vo
   } catch (e) {
     await failFromError(deps, p, attemptId, e);
   } finally {
-    await link?.close().catch(() => undefined);
+    await (link as PublicFiles | null)?.close().catch(() => undefined);
   }
 }
 

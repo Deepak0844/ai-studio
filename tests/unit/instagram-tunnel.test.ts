@@ -87,5 +87,32 @@ describe("openPublicFile", () => {
     expect(t.urls[0]).toMatch(/^https:\/\/quiet-river-abc\.trycloudflare\.com\//);
     await t.close();
   });
+  it("does not hand out the address until its name is public, then gives it", async () => {
+    const f = fakeSpawn();
+    let asks = 0;
+    const t = await openPublicFile([{ path: video, contentType: "video/mp4" }], { spawn: f.spawn, probe: async () => ++asks >= 3, pollMs: 5, settleMs: 0 });
+    expect(asks).toBe(3);
+    expect(t.urls[0]).toMatch(/quiet-river-abc\.trycloudflare\.com/);
+    await t.close();
+  });
+  it("closes a tunnel whose name never becomes public, and fails plainly", async () => {
+    const f = fakeSpawn();
+    await expect(openPublicFile([{ path: video, contentType: "video/mp4" }], { spawn: f.spawn, probe: async () => false, dnsTimeoutMs: 40, pollMs: 5, settleMs: 0 })).rejects.toThrow("Could not open the public link for Instagram");
+    expect(f.st.killed).toBe(true);
+  });
+  it("opens a fresh tunnel when the first one never becomes public", async () => {
+    let opened = 0;
+    const killed: boolean[] = [];
+    const spawn: SpawnFn = () => {
+      const n = ++opened;
+      const proc = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill: () => (killed.push(true), true) });
+      setTimeout(() => proc.stderr.write(`INF |  https://try-${n}.trycloudflare.com  |\nINF Registered tunnel connection connIndex=0\n`), 3);
+      return proc;
+    };
+    const t = await openPublicFile([{ path: video, contentType: "video/mp4" }], { spawn, tries: 2, retryWaitMs: 5, pollMs: 5, settleMs: 0, dnsTimeoutMs: 30, probe: async (u) => u.includes("try-2") });
+    expect(opened).toBe(2);
+    expect(killed.length).toBe(1);
+    expect(t.urls[0]).toContain("try-2.trycloudflare.com");
+    await t.close();
+  });
 });
-

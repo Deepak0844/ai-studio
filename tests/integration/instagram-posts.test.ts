@@ -58,7 +58,7 @@ function fakeTunnel(fail = false) {
   return { open, st };
 }
 const notes: string[] = [];
-function deps(client: FakeInstagram, tunnel = fakeTunnel()): PostDeps {
+function deps(client: FakeInstagram, tunnel = fakeTunnel(), extra: Partial<PostDeps> = {}): PostDeps {
   return {
     pool: db.pool,
     ring,
@@ -69,6 +69,7 @@ function deps(client: FakeInstagram, tunnel = fakeTunnel()): PostDeps {
     now: () => new Date(),
     pollMs: 0,
     root,
+    ...extra,
   };
 }
 async function postNow(videoId: string, accountId: string) {
@@ -79,17 +80,47 @@ async function postNow(videoId: string, accountId: string) {
 const row = async (id: string) => (await db.pool.query("select * from instagram_posts where id = $1", [id])).rows[0];
 
 describe("posting due Instagram Reels", () => {
-  it("Facebook way: Instagram fetches the video by link (no direct upload) and it ends posted with a link", async () => {
+  it("Facebook way, small video: goes straight up to Instagram, with no public link at all, and ends posted", async () => {
     const v = await short();
     const id = await postNow(v, await account("facebook"));
     const ig = createFakeInstagram();
     const t = fakeTunnel();
     await runDuePosts(deps(ig, t));
+    expect(ig.calls).toEqual(["publishLimitLeft", "createContainer", "uploadFile", "containerStatus", "publish", "permalink"]);
+    expect(t.st.opened).toBe(0);
+    expect(await row(id)).toMatchObject({ state: "posted", permalink: "https://www.instagram.com/reel/M-C1/", media_id: "M-C1" });
+    expect(notes).toContain("instagram_posted:instagram.posted");
+  });
+  it("Facebook way, big video: Instagram fetches it by link (no direct upload) and it ends posted", async () => {
+    const v = await short();
+    const id = await postNow(v, await account("facebook"));
+    const ig = createFakeInstagram();
+    const t = fakeTunnel();
+    await runDuePosts(deps(ig, t, { directMaxBytes: 0 }));
     expect(ig.calls).toEqual(["publishLimitLeft", "createContainer", "containerStatus", "publish", "permalink"]);
     expect(t.st.files).toEqual([path.join(root, "v", v, "final.mp4")]);
     expect(t.st.closed).toBe(1);
-    expect(await row(id)).toMatchObject({ state: "posted", permalink: "https://www.instagram.com/reel/M-C1/", media_id: "M-C1" });
-    expect(notes).toContain("instagram_posted:instagram.posted");
+    expect((await row(id)).state).toBe("posted");
+  });
+  it("a direct upload that fails is tried again by link, with a fresh container", async () => {
+    const v = await short();
+    const id = await postNow(v, await account("facebook"));
+    const ig = createFakeInstagram({ failOn: "uploadFile" });
+    const t = fakeTunnel();
+    await runDuePosts(deps(ig, t));
+    expect(t.st.opened).toBe(1);
+    expect(t.st.closed).toBe(1);
+    expect(ig.calls.filter((c) => c === "createContainer")).toHaveLength(2);
+    expect(ig.calls.filter((c) => c === "publish")).toHaveLength(1);
+    expect((await row(id)).state).toBe("posted");
+  });
+  it("a direct upload that fails with no link available ends failed, and nothing is published", async () => {
+    const v = await short();
+    const id = await postNow(v, await account("facebook"));
+    const ig = createFakeInstagram({ failOn: "uploadFile" });
+    await runDuePosts(deps(ig, fakeTunnel(true)));
+    expect(ig.calls).not.toContain("publish");
+    expect((await row(id)).state).toBe("failed");
   });
   it("Instagram way: opens the public link for the video, and closes it", async () => {
     const v = await short();
@@ -294,7 +325,7 @@ describe("posting due Instagram Reels", () => {
     const v = await short();
     const id = await postNow(v, await account("facebook"));
     const ig = createFakeInstagram({ statusSequence: ["ERROR", "FINISHED"], errorMessage: "Error: Media upload has failed with error code 2207077" });
-    await runDuePosts(deps(ig));
+    await runDuePosts(deps(ig, fakeTunnel(), { directMaxBytes: 0 }));
     expect(ig.calls.filter((c) => c === "createContainer")).toHaveLength(2);
     expect(ig.calls.filter((c) => c === "publish")).toHaveLength(1);
     expect((await row(id)).state).toBe("posted");

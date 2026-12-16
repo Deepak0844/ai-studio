@@ -49,6 +49,8 @@ describe("instagram client", () => {
     expect(h.get("authorization")).toBe(`OAuth ${TOKEN}`);
     expect(h.get("offset")).toBe("0");
     expect(h.get("file_size")).toBe("3");
+    // Without a Content-Length Instagram answers 400 "Invalid Header format" and the direct upload never works.
+    expect(h.get("content-length")).toBe("3");
     expect(r.calls[0]!.opts?.timeoutMs).toBeGreaterThanOrEqual(30 * 60_000);
   });
   it("refuses an upload address that is not rupload.facebook.com", async () => {
@@ -78,5 +80,14 @@ describe("instagram client", () => {
     const r = recorder([{ data: [] }]);
     expect(await createInstagramClient(r.http).publishLimitLeft(fb)).toBeGreaterThan(0);
   });
+  it("keeps a short piece of Instagram's reply when it gives no message, and never the token", async () => {
+    const http: MetaHttp = async () => new Response(`<html>Bad request ${TOKEN} for this container</html>`, { status: 400 });
+    const err = await createInstagramClient(http).containerStatus(fb, "C9").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(InstagramApiError);
+    const m = (err as Error).message;
+    expect(m).toContain("Instagram refused: HTTP 400: ");
+    expect(m).toContain("Bad request");
+    expect(m).not.toContain(TOKEN);
+    expect((err as InstagramApiError).code).toBeNull();
+  });
 });
-
