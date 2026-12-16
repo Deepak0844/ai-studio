@@ -10,11 +10,16 @@ export function tokens(text: string): Set<string> {
   return new Set((text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).filter((w) => !STOP.has(w) && w.length > 1));
 }
 
-/** Ported from the old app: Jaccard >= 0.5, or the smaller topic is 80% inside the other. */
+/** Words most explainer titles share; they say nothing about the subject. */
+const FILLER = new Set("actually really work works working explained explain".split(" "));
+
+/** Ported from the old app: Jaccard >= 0.5, or the smaller topic is 80% inside the other. Filler is ignored; a one-word subject matches only itself. */
 export function similar(a: string, b: string): boolean {
-  const ta = tokens(a);
-  const tb = tokens(b);
+  const subject = (t: string): Set<string> => new Set([...tokens(t)].filter((w) => !FILLER.has(w)));
+  const ta = subject(a);
+  const tb = subject(b);
   if (ta.size === 0 || tb.size === 0) return false;
+  if (ta.size === 1 || tb.size === 1) return ta.size === tb.size && [...ta].every((w) => tb.has(w));
   let inter = 0;
   for (const w of ta) if (tb.has(w)) inter++;
   return inter / (ta.size + tb.size - inter) >= 0.5 || inter / Math.min(ta.size, tb.size) >= 0.8;

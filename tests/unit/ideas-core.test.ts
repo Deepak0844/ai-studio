@@ -18,6 +18,13 @@ describe("tokens and similar (ported from the old app)", () => {
     expect(similar("quick sort in 40 seconds", "how DNS works")).toBe(false);
     expect(similar("", "how DNS works")).toBe(false);
   });
+  it("title filler (actually, works, explained) does not make two subjects alike", () => {
+    expect(similar("How AI actually works", "How wifi actually works")).toBe(false);
+    expect(similar("how ai works", "How wifi actually works")).toBe(false);
+    expect(similar("How AI works", "How AI detects cancer")).toBe(false);
+    expect(similar("How AI works", "AI explained")).toBe(true);
+    expect(similar("How wifi works", "How wifi actually works")).toBe(true);
+  });
   it("findSimilar returns the first known topic that matches, else null", () => {
     expect(findSimilar("binary search", ["how DNS works", "binary search tricks"])).toBe("binary search tricks");
     expect(findSimilar("merge sort", ["how DNS works"])).toBeNull();
