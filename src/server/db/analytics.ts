@@ -40,7 +40,7 @@ export async function pullAnalytics(db: pg.Pool, ring: Keyring | (() => Keyring)
   const { rows } = await db.query<{ video_id: string; youtube_id: string; channel_id: string; row_id: string | null; status: string | null; title: string | null; start_day: string; done: boolean }>(
     `select distinct on (u.video_id) u.video_id, u.youtube_id, u.channel_id, c.id as row_id, c.status, c.title,
             (coalesce(u.finished_at, u.created_at)::date - 1)::text as start_day,
-            exists (select 1 from video_analytics a where a.video_id = u.video_id and a.day = $1::date and a.error is null) as done
+            exists (select 1 from video_analytics a where a.video_id = u.video_id and a.youtube_id = u.youtube_id and a.day = $1::date and a.error is null) as done
        from uploads u left join youtube_channels c on c.channel_id = u.channel_id
       where u.status = 'uploaded' and u.youtube_id is not null
       order by u.video_id, u.finished_at desc nulls last`,
@@ -109,7 +109,7 @@ export async function pullAnalytics(db: pg.Pool, ring: Keyring | (() => Keyring)
            on conflict (video_id, day) do update set youtube_id = excluded.youtube_id, views = excluded.views, likes = excluded.likes, comments = excluded.comments,
              analytics_views = excluded.analytics_views, minutes_watched = excluded.minutes_watched, avg_view_pct = excluded.avg_view_pct,
              retention = excluded.retention, error = excluded.error, pulled_at = now()
-             where video_analytics.error is not null`,
+             where video_analytics.error is not null or video_analytics.youtube_id <> excluded.youtube_id`,
           [t.videoId, t.youtubeId, day, s?.views ?? null, s?.likes ?? null, s?.comments ?? null, totals?.views ?? null, totals?.minutesWatched ?? null, totals?.avgViewPct ?? null, curve ? JSON.stringify(curve) : null, error],
         );
         if (error) out.failed++;
@@ -221,7 +221,7 @@ export async function loadAnalytics(db: Pick<pg.Pool, "query">): Promise<Analyti
        from (select distinct on (video_id) video_id, youtube_id, channel_id from uploads where status = 'uploaded' and youtube_id is not null order by video_id, finished_at desc nulls last) u
        join videos v on v.id = u.video_id
        left join youtube_channels c on c.channel_id = u.channel_id
-       left join lateral (select * from video_analytics x where x.video_id = u.video_id order by x.day desc limit 1) a on true
+       left join lateral (select * from video_analytics x where x.video_id = u.video_id and x.youtube_id = u.youtube_id order by x.day desc limit 1) a on true
       order by v.created_at desc, u.video_id`,
   );
   const ids = rows.map((r) => r.video_id);

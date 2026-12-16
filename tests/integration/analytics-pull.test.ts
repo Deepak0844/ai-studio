@@ -20,14 +20,14 @@ const YT = "abcDEF12345";
 
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-interface Fake { http: GoogleHttp; calls: string[]; failTotals: boolean; failSubs: boolean; privacy: string }
+interface Fake { http: GoogleHttp; calls: string[]; failTotals: boolean; failSubs: boolean; privacy: string; ytId: string }
 function fake(): Fake {
-  const f: Fake = { calls: [], failTotals: false, failSubs: false, privacy: "private", http: async (url) => {
+  const f: Fake = { calls: [], failTotals: false, failSubs: false, privacy: "private", ytId: YT, http: async (url) => {
     f.calls.push(url);
     if (url.includes("oauth2.googleapis.com/token")) return reply({ access_token: "at", refresh_token: "1//r", scope: GOOGLE_SCOPES.join(" ") });
     if (url.includes("userinfo")) return reply({ sub: "sub-1", email: "me@example.com" });
     if (url.includes("youtube/v3/channels")) return reply({ items: [{ id: "UCchan1", snippet: { title: "My Channel" } }] });
-    if (url.includes("youtube/v3/videos")) return reply({ items: [{ id: YT, statistics: { viewCount: "120", likeCount: "9", commentCount: "3" }, status: { privacyStatus: f.privacy } }] });
+    if (url.includes("youtube/v3/videos")) return reply({ items: [{ id: f.ytId, statistics: { viewCount: "120", likeCount: "9", commentCount: "3" }, status: { privacyStatus: f.privacy } }] });
     if (url.includes("subscribersGained")) return f.failSubs ? reply({ error: "no" }, 403) : reply({ columnHeaders: [{ name: "subscribersGained" }, { name: "subscribersLost" }], rows: [[25, 4]] });
     if (url.includes("elapsedVideoTimeRatio")) return reply({ rows: [[0, 1], [0.1, 0.9], [0.5, 0.5], [1, 0.2]] });
     if (f.failTotals) return reply({ error: "boom" }, 500);
@@ -89,6 +89,24 @@ describe("analytics pull", () => {
     expect(f.calls.length).toBe(before); // no new Google calls
     expect((await db.ownerPool.query("select count(*)::int as n from video_analytics")).rows[0].n).toBe(1);
     expect(pullMessage(again)).toContain("already done today");
+  });
+
+  it("pulls a re-upload on the same day, and never shows the replaced upload's numbers as its own", async () => {
+    const f = fake();
+    await connect(f, true);
+    const vid = await uploadedVideo();
+    await pullAnalytics(db.pool, ring, f.http, BY, { now: NOW });
+    f.ytId = "newDEF67890";
+    await db.ownerPool.query("delete from uploads where video_id = $1", [vid]);
+    await db.ownerPool.query(
+      "insert into uploads (id, video_id, status, channel_id, youtube_id, started_at, finished_at, attempt) values (gen_random_uuid(), $1, 'uploaded', 'UCchan1', $2, now(), now(), 1)",
+      [vid, f.ytId],
+    );
+    expect((await loadAnalytics(db.pool)).rows[0]).toMatchObject({ youtubeId: f.ytId, day: null, views: null, avgViewPct: null, hasCurve: false });
+    expect(await pullAnalytics(db.pool, ring, f.http, BY, { now: NOW })).toMatchObject({ pulled: 1, failed: 0, alreadyDone: 0 });
+    expect((await loadAnalytics(db.pool)).rows[0]).toMatchObject({ youtubeId: f.ytId, views: 120, avgViewPct: 61.2, error: null });
+    expect((await db.ownerPool.query("select youtube_id from video_analytics")).rows).toEqual([{ youtube_id: f.ytId }]);
+    expect(await pullAnalytics(db.pool, ring, f.http, BY, { now: NOW })).toMatchObject({ pulled: 0, alreadyDone: 1 });
   });
 
   it("records a failure with its reason, does not retry it, and the next manual run replaces it", async () => {

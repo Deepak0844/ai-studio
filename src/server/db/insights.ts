@@ -43,9 +43,9 @@ export async function loadInsightShorts(db: Pick<pg.Pool, "query">): Promise<Sho
   const { rows } = await db.query<{ video_id: string; topic: string; kind: string; language: string; views: string | null; pct: string | null; retention: Curve | null; spend: string }>(
     `select u.video_id, v.topic, v.kind, v.language, a.views::text as views, a.avg_view_pct::text as pct, a.retention,
             coalesce((select sum(si.actual_micro_usd) from spend_intents si join stage_runs sr on sr.id = si.stage_run_id where sr.video_id = u.video_id and si.status = 'done'), 0)::text as spend
-       from (select distinct on (video_id) video_id from uploads where status = 'uploaded' and youtube_id is not null order by video_id, finished_at desc nulls last) u
+       from (select distinct on (video_id) video_id, youtube_id from uploads where status = 'uploaded' and youtube_id is not null order by video_id, finished_at desc nulls last) u
        join videos v on v.id = u.video_id
-       join lateral (select * from video_analytics x where x.video_id = u.video_id and x.error is null order by x.day desc limit 1) a on true
+       join lateral (select * from video_analytics x where x.video_id = u.video_id and x.youtube_id = u.youtube_id and x.error is null order by x.day desc limit 1) a on true
       order by v.created_at desc, u.video_id`,
   );
   const ids = rows.map((r) => r.video_id);
@@ -191,7 +191,7 @@ export async function recordTitleWindow(db: pg.Pool, id: string, label: "A" | "B
   const e = ex.rows[0];
   if (!e) return { ok: false, error: "No such title test." };
   const snap = async (day: string) =>
-    (await db.query<{ views: string | null }>("select views::text from video_analytics where video_id = $1 and day <= $2::date and error is null and views is not null order by day desc limit 1", [e.video_id, day])).rows[0];
+    (await db.query<{ views: string | null }>("select views::text from video_analytics where video_id = $1 and youtube_id = (select youtube_id from uploads where video_id = $1 and status = 'uploaded' and youtube_id is not null order by finished_at desc nulls last limit 1) and day <= $2::date and error is null and views is not null order by day desc limit 1", [e.video_id, day])).rows[0];
   const [s, t] = [await snap(startDay), await snap(endDay)];
   if (!s || !t) return { ok: false, error: "There is no saved analytics snapshot on or before those days. Pull analytics first." };
   const days = (Date.parse(`${endDay}T00:00:00Z`) - Date.parse(`${startDay}T00:00:00Z`)) / 86_400_000;
