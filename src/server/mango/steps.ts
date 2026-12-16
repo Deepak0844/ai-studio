@@ -1,5 +1,5 @@
 import { isCartoonWorld, isOpen3d } from "@/server/core/film-form";
-import { dropMotionOnly, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding } from "./review";
+import { dropMotionOnly, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
@@ -26,7 +26,7 @@ export interface AiRequest {
   prompt: string;
   session: EngineSession;
   /** Which read-only files it gets: the treatment's (no demo), or all of the film's. */
-  seed: "treatment" | "film" | "review";
+  seed: "treatment" | "film" | "review" | "script";
   /** Claude's built-in web search: the research and treatment step only. */
   search: boolean;
   inputs: Record<string, string>;
@@ -40,6 +40,8 @@ export type AiOutcome = { reloadUsd?: number } & (
 
 export interface FilmDeps {
   ai(r: AiRequest): Promise<AiOutcome>;
+  /** A fresh AI edits the script before the owner sees it. */
+  editScript?: boolean;
   /** A file the AI wrote (path relative to its work folder), or null. */
   readWork(rel: string): Promise<string | null>;
   voice(lines: FilmLine[]): Promise<Voiced>;
@@ -97,6 +99,8 @@ export interface FilmState {
   open: AiStep | null;
   voice: { durations: Record<string, number>; words: Voiced["words"] } | null;
   checks: string[] | null;
+  /** The script editor, once a film: the edits still to be applied, or done. */
+  scriptEdit?: Finding[] | "done";
   fixed: boolean;
   /** What the owner should check before publishing (a downloaded file with an unclear source). */
   warnings?: string[];
@@ -252,6 +256,17 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     const found = r.ok ? parseFindings(r.text) : null;
     return found && dropMotionOnly(found);
   };
+  /** One read of the script by a fresh AI, outside the film's session. Anything that goes wrong means no edits, never a failed film. */
+  const critique = async (): Promise<Finding[]> => {
+    const from = deps.now();
+    const inputs = { "brief.md": briefText(s.brief), "lines.json": await need("film/lines.json"), "treatment.md": await need("film/TREATMENT.md"), "facts.md": await need("film/FACTS.md") };
+    const r = await deps.ai({ step: "review", prompt: scriptReviewPrompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
+    s.spentUsd += r.usd;
+    const u = r.usage;
+    if (r.usd || u) s.rows.push({ step: "script check", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
+    if (!r.ok && r.limit) throw new Stop({ status: "paused", until: r.resumeAt });
+    return r.ok ? (parseFindings(r.text) ?? []).slice(0, 8) : [];
+  };
   /** A drawing run, then the director check with at most FIX_ROUNDS redraws, each followed by another look. The stage is saved before each
    *  run, so a restart never repeats a check, and a paused redraw carries on without drawing the film again. */
   const drawAndReview = async (step: "look" | "build", task: string) => {
@@ -359,10 +374,26 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       // s.shapeFix is set once the plan has failed its shape check (a repair is open or failed): Retry repairs again, at most one
       // repair per try, and never researches again.
       if (!s.shapeFix) {
-        await ai("treatment", PROMPTS.treatment(s.brief.style, s.brief));
-        await need("film/FACTS.md");
-        await need("film/TREATMENT.md");
-        parseLines(await need("film/lines.json"));
+        // Edits waiting to be applied mean the plan is already written: a Retry or a pause does not research again.
+        if (!Array.isArray(s.scriptEdit)) {
+          await ai("treatment", PROMPTS.treatment(s.brief.style, s.brief));
+          await need("film/FACTS.md");
+          await need("film/TREATMENT.md");
+          parseLines(await need("film/lines.json"));
+        }
+        // Explainers and ladders only (a riddle, story or tale has its own form), and never over the owner's own send-back.
+        if (deps.editScript && !animi && s.scriptEdit !== "done" && (!s.brief.shape || s.brief.shape === "explain" || s.brief.shape === "ladder")) {
+          if (!Array.isArray(s.scriptEdit)) {
+            const found = s.notes ? [] : await critique();
+            s.scriptEdit = found.length ? found : "done";
+            await deps.save(s);
+          }
+          if (Array.isArray(s.scriptEdit)) {
+            await ai("treatment", MANGO_PROMPTS.scriptEdit(s.scriptEdit), { search: false, optional: true, saved: () => { s.scriptEdit = "done"; } });
+            s.scriptEdit = "done";
+            await deps.save(s);
+          }
+        }
       }
       const files = ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json"];
       const shape = s.brief.shape && s.brief.shape !== "explain" ? s.brief.shape : null;
