@@ -14,6 +14,8 @@ import { defaultMetaHttp } from "@/server/net/meta-http";
 import { createInstagramClient } from "@/server/providers/instagram/client";
 import { createFakeInstagram } from "@/server/providers/instagram/fake";
 import { openPublicFile } from "@/server/providers/instagram/tunnel";
+import { openR2Files } from "@/server/providers/instagram/r2";
+import { r2Creds } from "@/server/db/r2";
 import { realNotifyPorts } from "@/server/wiring/notify-ports";
 import { startInstagramLoop } from "./instagram-loop";
 import { createFakeUploader } from "@/server/providers/uploader/fake";
@@ -170,6 +172,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         pool, ring: loadKeyring, root: storageRoot(), notify: igSend, log,
         client: process.env.ENGINE_DRY_RUN === "1" ? createFakeInstagram() : createInstagramClient(),
         openPublicFile: (files) => openPublicFile(files),
+        openR2: async (files) => {
+          if (process.env.ENGINE_DRY_RUN === "1") return null; // a dry run sends nothing out
+          const creds = await r2Creds(pool, loadKeyring);
+          return creds ? openR2Files(creds, files) : null;
+        },
         readShort: (videoId) => readShortFile(pool, storageRoot(), videoId),
         http: process.env.ENGINE_DRY_RUN === "1" ? async () => { throw new Error("dry run: no Meta calls"); } : defaultMetaHttp, // a throw never forces a reconnect
       });

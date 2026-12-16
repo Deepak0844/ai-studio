@@ -4,11 +4,13 @@ import { loadKeyring } from "@/server/db/master-key";
 import { listAccounts } from "@/server/db/instagram-accounts";
 import { getMetaAppView } from "@/server/db/meta-app";
 import { getPool } from "@/server/db/pool";
+import { getR2View } from "@/server/db/r2";
 import { vaultStatus } from "@/server/db/vault";
 import { Pill } from "@/ui/primitives/pill";
 import { PageSkeleton } from "@/ui/states/page-skeleton";
 import { InstagramAccounts, noticeFor } from "./accounts";
 import { MetaAppForm } from "./meta-app-form";
+import { R2Form } from "./r2-form";
 
 export const metadata = { title: "Instagram" };
 
@@ -28,7 +30,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/inst
   const pool = getPool();
   const q = await searchParams;
   const notice = noticeFor({ connected: one(q.connected), error: one(q.error) });
-  const [vault, view, accounts] = await Promise.all([vaultStatus(pool, loadKeyring).catch(() => ({ status: "unreadable" as const })), getMetaAppView(pool), listAccounts(pool)]);
+  const [vault, view, accounts, r2] = await Promise.all([vaultStatus(pool, loadKeyring).catch(() => ({ status: "unreadable" as const })), getMetaAppView(pool), listAccounts(pool), getR2View(pool, loadKeyring)]);
   return (
     <div className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
       <header className="flex flex-col gap-1 xl:col-span-2">
@@ -59,6 +61,15 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/inst
           </p>
         ) : null}
         <InstagramAccounts accounts={accounts} hasApp={!!view?.secretStored} hasIgApp={!!view?.igAppId && view.igSecretStored} />
+      </section>
+      <section aria-labelledby="r2-h" className="flex min-w-0 flex-col gap-5 rounded-card border border-border bg-surface p-pad">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="r2-h" className="text-title font-semibold">
+            Video upload (Cloudflare R2)
+          </h2>
+          {r2 ? <Pill tone="positive">On</Pill> : <Pill>Off</Pill>}
+        </div>
+        <R2Form view={r2} disabled={vault.status !== "ok"} />
       </section>
     </div>
   );
