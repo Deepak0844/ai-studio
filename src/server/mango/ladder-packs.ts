@@ -39,6 +39,17 @@ export const LADDER_PACKS: Record<LadderNiche, string> = {
 
 const SHORT_LADDER = "This film is only 12 to 18 seconds, which overrides the turn counts above: the hook line only as the opening (no separate \"If you...\" setup line), then exactly 2 turns, then a payoff of one short line. Keep the whole narration under about 40 spoken words. Leave out the real-event line, the joke and the surprising fact; keep the one person and place. film/TURNS.json has those 2 turns.";
 
+/** A ladder of a minute or more has room for what makes a viewer work the answer out: a comparison from home before a hard fix. */
+const COMPARE_LADDER = `This film is a minute or longer, so it explains with comparisons from home. These rules replace the ones above where they differ:
+- 4 to 6 turns, not 5 to 8: a comparison takes words, and fewer parts understood beat more parts named. film/TURNS.json has those turns.
+- Before each of the 3 or 4 fixes that are hardest to believe, put one comparison between the problem and its fix: something the viewer has done or watched at home or in the street, doing the very same thing the part will do (burst a cracker under a cup and the cup flies up, so burning petrol can push a piston; squeeze a perfume spray and the liquid breaks into drops, so a carburettor sprays petrol). Those are examples of the kind: find this topic's own.
+- The turn then runs: "But" the problem, asked as a question the viewer can try to answer ("So who pushes it down now?"), the comparison in one or two short lines, "So" the fix, in the same way. This is the one thing that may stand between a problem and its fix.
+- A comparison must be true of how the part works and must let the viewer guess the fix before it is said. One that only looks alike, or that needs explaining itself, is left out; a fix that is already obvious gets none.
+- Show it first, name it last: the part appears and does its job, in everyday words ("a metal block running in a pipe"), and only then is it named ("That's a piston."). This replaces naming a part the moment it appears.
+- In film/TREATMENT.md mark each comparison's shot "COMPARISON": the picture leaves the main place for 4 to 6 seconds, shows the everyday thing really doing it, close and moving, then comes back to the same spot where the part does the same movement. This is the one exception to one person and one place.
+- Where what the line describes happens too fast to follow (a valve opening, a spark, blades spinning), mark the shot "SLOW MOTION" in the treatment: it is drawn slowed down, with a small "slow motion" tag.
+- Where the parts do their work inside a closed body and the viewer has to see them move together in their real places (an engine running, a motor turning), mark the shot "SEE-THROUGH" in the treatment: the outer body turns clear like glass and the working parts inside stay solid. Only for such shots.`;
+
 /** The build rule for a ladder film's burned captions: a few words at a time, on the voice. */
 export const WORD_CAPTIONS = `Captions: this film is a ladder Short, so its burned captions are word captions, which replace the style's caption box and any caption design in the treatment.
 - Show 1 to 3 words at a time, large (at least 64 px on a 1080 wide film), centred in the upper third, on a small plate in the style's colours. Never cover the subject.
@@ -46,4 +57,4 @@ export const WORD_CAPTIONS = `Captions: this film is a ladder Short, so its burn
 - In window.TEXTS give each group an id starting "word-" and pass: true. They follow the voice, so the reading-time rule is not for them.
 - film/cues.json still holds the whole narration lines, for the subtitle file.`;
 
-export const ladderBlock = (niche?: LadderNiche, short = false): string => [LADDER_RULES, niche ? LADDER_PACKS[niche] : "", short ? SHORT_LADDER : ""].filter(Boolean).join("\n");
+export const ladderBlock = (niche?: LadderNiche, short = false, compare = false): string => [LADDER_RULES, niche ? LADDER_PACKS[niche] : "", short ? SHORT_LADDER : "", compare ? COMPARE_LADDER : ""].filter(Boolean).join("\n");

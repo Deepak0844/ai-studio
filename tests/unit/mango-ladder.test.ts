@@ -126,3 +126,22 @@ describe("teaser line 1", () => {
     expect(ladderBlock("objects", true)).toContain("no separate \"If you...\" setup line");
   });
 });
+
+describe("home comparisons", () => {
+  const at = (seconds: [number, number], shape: "ladder" | "explain" = "ladder") => PROMPTS.treatment("anything-3d", { shape, niche: "objects", seconds });
+  it.each([[[60, 90]], [[90, 120]], [[120, 150]]] as [[number, number]][])("a ladder of %j seconds explains with comparisons from home", (seconds) => {
+    for (const need of ["comparisons from home", "Show it first, name it last", "COMPARISON", "SLOW MOTION", "SEE-THROUGH"]) expect(at(seconds)).toContain(need);
+  });
+  it.each([[[12, 18]], [[30, 60]]] as [[number, number]][])("a ladder of %j seconds is unchanged", (seconds) => {
+    expect(at(seconds)).not.toContain("comparisons from home");
+  });
+  it("only a ladder gets them", () => {
+    expect(at([60, 90], "explain")).not.toContain("comparisons from home");
+  });
+  it("the drawing run knows the marked shots, and see-through stays banned elsewhere", () => {
+    const p = PROMPTS.build(false, "anything-3d");
+    expect(p).toContain("marks SEE-THROUGH");
+    expect(p).toContain("never a see-through shell that hides the parts");
+    expect(p).toContain("marks COMPARISON");
+  });
+});
