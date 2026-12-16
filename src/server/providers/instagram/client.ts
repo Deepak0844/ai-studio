@@ -69,9 +69,18 @@ export function createInstagramClient(http: MetaHttp = defaultMetaHttp): Instagr
       const why = `${e instanceof Error ? e.message : String(e)}${cause ? ` (${cause.code ?? cause.message ?? "no detail"})` : ""}`;
       throw new InstagramApiError(`Could not reach Instagram: ${scrub(why, a.token)}`, null);
     }
-    const json = (await res.json().catch(() => ({}))) as { error?: { message?: string; code?: number; error_subcode?: number; error_user_msg?: string } } & Record<string, unknown>;
+    const raw = await res.text().catch(() => "");
+    const json = (() => {
+      try {
+        return (JSON.parse(raw) ?? {}) as { error?: { message?: string; code?: number; error_subcode?: number; error_user_msg?: string } } & Record<string, unknown>;
+      } catch {
+        return {} as { error?: { message?: string; code?: number; error_subcode?: number; error_user_msg?: string } } & Record<string, unknown>;
+      }
+    })();
     if (!res.ok || json.error) {
-      const why = json.error?.error_user_msg ?? json.error?.message ?? `HTTP ${res.status}`;
+      // With no message from Instagram, keep what it did send (a short, token-free piece of the body) so the cause can be read later.
+      const body = raw.trim().replace(/\s+/g, " ").slice(0, 200);
+      const why = json.error?.error_user_msg ?? json.error?.message ?? `HTTP ${res.status}${body ? `: ${body}` : ""}`;
       throw new InstagramApiError(`Instagram refused: ${scrub(why, a.token)}`, json.error?.code ?? null, json.error?.error_subcode ?? null);
     }
     return json as T;
@@ -108,7 +117,7 @@ export function createInstagramClient(http: MetaHttp = defaultMetaHttp): Instagr
       await call(
         a,
         uploadUri,
-        { method: "POST", headers: { authorization: `OAuth ${a.token}`, offset: "0", file_size: String(bytes) }, body: file as unknown as BodyInit, signal, duplex: "half" } as RequestInit,
+        { method: "POST", headers: { authorization: `OAuth ${a.token}`, offset: "0", file_size: String(bytes), "content-length": String(bytes) }, body: file as unknown as BodyInit, signal, duplex: "half" } as RequestInit,
         { timeoutMs: UPLOAD_TIMEOUT_MS },
       );
     },

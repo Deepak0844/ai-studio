@@ -18,10 +18,35 @@ const URL_RE = /https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/;
 const READY_RE = /Registered tunnel connection/;
 export const TUNNEL_FAILED = "Could not open the public link for Instagram";
 
-export async function openPublicFile(
-  files: { path: string; contentType: string }[],
-  opts: { spawn?: SpawnFn; maxMs?: number; urlTimeoutMs?: number; bin?: string; probe?: (url: string) => Promise<boolean> } = {},
-): Promise<PublicFiles> {
+type Opts = { spawn?: SpawnFn; maxMs?: number; urlTimeoutMs?: number; bin?: string; probe?: (url: string) => Promise<boolean>; dnsTimeoutMs?: number; tries?: number; pollMs?: number; settleMs?: number; retryWaitMs?: number };
+
+/** Asks Cloudflare's public resolver directly (over HTTPS), so this computer's own cached "no such name" cannot hide a name Instagram can already see. */
+async function resolvesPublicly(url: string): Promise<boolean> {
+  const host = new URL(url).hostname;
+  const r = await fetch(`https://1.1.1.1/dns-query?name=${encodeURIComponent(host)}&type=A`, { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(5_000) });
+  const j = (await r.json()) as { Status?: number; Answer?: { type: number }[] };
+  return j.Status === 0 && (j.Answer ?? []).some((a) => a.type === 1);
+}
+
+/**
+ * Opens the link, and only hands it out once its name resolves on public DNS: Instagram fetches the video the moment the
+ * post is created, and a name that is "registered" but not yet public makes it fail with "Media upload has failed" (2207077).
+ * A tunnel whose name never appears is closed and a fresh one is tried.
+ */
+export async function openPublicFile(files: { path: string; contentType: string }[], opts: Opts = {}): Promise<PublicFiles> {
+  const tries = opts.tries ?? (opts.spawn ? 1 : 3);
+  for (let i = 1; ; i++) {
+    try {
+      return await openOnce(files, opts);
+    } catch (e) {
+      if (i >= tries) throw e;
+      // Cloudflare's free tunnels refuse (429) when asked too often: give it a pause before asking again.
+      await new Promise((r) => setTimeout(r, opts.retryWaitMs ?? 20_000));
+    }
+  }
+}
+
+async function openOnce(files: { path: string; contentType: string }[], opts: Opts): Promise<PublicFiles> {
   const token = randomToken();
   const routes = new Map(files.map((f, i) => [`/${token}/${i}`, f]));
   const server = createServer((req, res) => {
@@ -99,13 +124,15 @@ export async function openPublicFile(
       p.on("exit", fail);
       p.on("error", fail); // e.g. cloudflared is not installed
     });
-    // "Registered" does not mean the public name resolves yet. Give it a moment, and check if we can, but never fail on our
-    // own check: this computer's DNS can cache "no such name" from an early look while Instagram's servers resolve it fine.
-    const probe = opts.probe ?? (opts.spawn ? null : async (u: string) => (await fetch(u, { method: "HEAD", signal: AbortSignal.timeout(5_000) })).ok);
+    // "Registered" does not mean the public name exists yet (it can take a minute or more). Wait until public DNS has it.
+    // Asked of 1.1.1.1 directly: this computer's resolver may cache an early "no such name". A name that never appears is a dead tunnel.
+    const probe = opts.probe ?? (opts.spawn ? null : resolvesPublicly);
     if (probe) {
-      await new Promise((r) => setTimeout(r, 5_000));
-      const until = Date.now() + 20_000;
-      while (Date.now() < until && !(await probe(`${base}/${token}/0`).catch(() => false))) await new Promise((r) => setTimeout(r, 3_000));
+      const until = Date.now() + (opts.dnsTimeoutMs ?? 150_000);
+      let seen = false;
+      while (!(seen = await probe(`${base}/${token}/0`).catch(() => false)) && Date.now() < until) await new Promise((r) => setTimeout(r, opts.pollMs ?? 3_000));
+      if (!seen) throw new Error(TUNNEL_FAILED);
+      await new Promise((r) => setTimeout(r, opts.settleMs ?? 3_000)); // the edge needs a moment after the name appears
     }
     timer = setTimeout(() => void close(), opts.maxMs ?? TUNNEL_MAX_MS);
     timer.unref?.();
