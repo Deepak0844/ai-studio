@@ -25,6 +25,7 @@ describe("instagram client", () => {
     expect(r.calls[0]!.url).toBe("https://graph.facebook.com/v27.0/17841/media");
     const b = body(r.calls[0]!.init);
     expect(b.get("media_type")).toBe("REELS");
+    expect(b.get("share_to_feed")).toBe("true");
     expect(b.get("upload_type")).toBe("resumable");
     expect(b.get("caption")).toBe("hi #a");
     expect(b.get("cover_url")).toBe("https://x.trycloudflare.com/t/1");

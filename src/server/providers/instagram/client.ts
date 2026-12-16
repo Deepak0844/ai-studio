@@ -103,7 +103,7 @@ export function createInstagramClient(http: MetaHttp = defaultMetaHttp): Instagr
       return Math.max(0, d.config.quota_total - (d.quota_usage ?? 0));
     },
     async createContainer(a, reel) {
-      const form: Record<string, string> = { media_type: "REELS", caption: reel.caption };
+      const form: Record<string, string> = { media_type: "REELS", caption: reel.caption, share_to_feed: "true" };
       if ("videoUrl" in reel) form.video_url = reel.videoUrl;
       else form.upload_type = "resumable";
       if (reel.coverUrl) form.cover_url = reel.coverUrl;
