@@ -129,6 +129,7 @@ Check all of these:
 6. A line that lists again what was already said (a recap) is cut.
 7. Any line a 12-year-old would not follow on first hearing is said more simply.
 8. The treatment: a number shown on screen that is not in facts.md is made up, so it goes; and an end card that ticks, lights or reveals one answer to a question meant for the comments answers it for the viewer, so both choices stay equal. Report these with the line they are shown under.
+9. Every spoken claim: is it true as said? A line that says never, always, only, nobody, "doesn't" or "isn't" about something that sometimes does (a chatbot "isn't looking anything up", when many can search the web), or says more than facts.md supports, gets corrected to what is true, in a line just as short and as strong. Line 1 is checked too: a hook does not excuse a false claim.
 Rules for your replacements: use only what facts.md supports and invent no fact, number or event. Keep the topic, the person, the place and the language. Where the owner's notes in the brief ask for something, the notes win. Do not rewrite a line that already works: a good script gets an empty list.
 Answer with JSON only, at most 8 items, the most important first: [{"line":"n02","wrong":"why a viewer leaves or is misled","show":"the replacement line in full, or: cut, or for the treatment what to draw instead"}], or [] if the script is ready.`;
 
