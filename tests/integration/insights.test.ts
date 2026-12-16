@@ -183,9 +183,17 @@ describe("optimizer", () => {
   });
 });
 
+describe("re-uploaded videos", () => {
+  it("leaves_a_video_out_of_the_review_until_its_new_upload_has_a_snapshot", async () => {
+    const [id] = await shorts(2);
+    await db.ownerPool.query("update uploads set youtube_id = 'ytnewupload' where video_id = $1", [id]);
+    expect((await loadInsightShorts(db.pool)).map((s) => s.topic)).toEqual(["topic 1"]);
+  });
+});
+
 describe("title experiments", () => {
   const snap = (id: string, day: string, views: number) =>
-    db.ownerPool.query("insert into video_analytics (video_id, youtube_id, day, views) values ($1, 'ytxxxxxxxxx', $2, $3) on conflict (video_id, day) do update set views = excluded.views", [id, day, views]);
+    db.ownerPool.query("insert into video_analytics (video_id, youtube_id, day, views) values ($1, $4, $2, $3) on conflict (video_id, day) do update set views = excluded.views", [id, day, views, "yt000000000"]);
 
   it("plans_records_two_windows_from_saved_snapshots_and_concludes", async () => {
     const [id] = await shorts(1);
@@ -200,6 +208,15 @@ describe("title experiments", () => {
     const r = await evaluateTitleTest(db.pool, eid);
     expect(r).toMatchObject({ ok: true, result: { verdict: "b_better", confounded: true } });
     expect((await db.ownerPool.query("select status from title_experiments")).rows[0].status).toBe("concluded");
+  });
+
+  it("does_not_use_snapshots_of_a_replaced_upload", async () => {
+    const [id] = await shorts(1);
+    await db.ownerPool.query("delete from video_analytics");
+    for (const [d, v] of [["2026-10-01", 100], ["2026-10-08", 400]] as const) await snap(id!, d, v);
+    await db.ownerPool.query("update uploads set youtube_id = 'ytnewupload' where video_id = $1", [id]);
+    const p = (await planTitleTest(db.pool, { videoId: id!, titleA: "Title one here", titleB: "Title two here", windowDays: 7 })) as { id: string };
+    expect((await recordTitleWindow(db.pool, p.id, "A", "2026-10-01", "2026-10-08")).ok).toBe(false);
   });
 
   it("refuses_a_video_that_is_not_uploaded_equal_titles_and_a_window_with_no_snapshot", async () => {
