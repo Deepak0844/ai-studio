@@ -455,7 +455,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const seeds = picked ? { ...seeded, refDirs: [...(seeded.refDirs ?? []), { from: path.join(scratch, "subject"), to: "subject" }] } : seeded;
         const engine: EngineDeps = { db, config: ctx.config.engine, seeds, tools: judging ? () => [] : tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine, root: judging ? path.join(engineRoot, "review") : engineRoot };
         const res = await runEngine(engine, {
-          videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), model: engineModel(r.model ? { ...ctx.config.engine, model: r.model } : ctx.config.engine), inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
+          videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), model: engineModel(ctx.config.engine), inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
           watch: (m) => {
             if (!m.searches) progress.writing(m.id, m.chars); // moves the bar while the AI writes for minutes with no tool call
             const stop = meter.watch(m);

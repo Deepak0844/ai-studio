@@ -32,8 +32,6 @@ export interface AiRequest {
   search: boolean;
   inputs: Record<string, string>;
   keepWork: boolean;
-  /** This run's own model, in place of the one in the engine settings. */
-  model?: "opus";
 }
 /** `reloadUsd`: what reopening the run's saved chat can cost, as of its last reply. */
 export type AiOutcome = { reloadUsd?: number } & (
@@ -263,12 +261,12 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     const found = r.ok ? parseFindings(r.text) : null;
     return found && dropMotionOnly(found);
   };
-  /** The script agent: Opus rewrites the narration, a fresh Opus viewer tries to explain the thing back from the lines alone,
-   *  and one more Opus run answers what the viewer could not follow. Null when no narration came of it. */
+  /** The script agent: a writer rewrites the narration, a fresh viewer tries to explain the thing back from the lines alone,
+   *  and one more writer run answers what the viewer could not follow. Null when no narration came of it. */
   const scriptAgent = async (): Promise<string[] | null> => {
     const ask = async (prompt: string, inputs: Record<string, string>): Promise<string | null> => {
       const from = deps.now();
-      const r = await deps.ai({ step: "review", model: "opus", prompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
+      const r = await deps.ai({ step: "review", prompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
       s.spentUsd += r.usd;
       const u = r.usage;
       if (r.usd || u) s.rows.push({ step: "script agent", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });

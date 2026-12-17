@@ -3,7 +3,7 @@ import { lengthProblems, wordBudget } from "./length-check";
 import type { FilmBrief } from "./prompts";
 import type { FilmLine } from "./voice";
 
-// The script agent: an Opus writer that rewrites an explainer's narration as one chain of how, and a fresh Opus viewer who
+// The script agent: a writer that rewrites an explainer's narration as one chain of how, and a fresh viewer who
 // hears only the spoken lines and says where they could not explain the thing back. Prompts and parsers only; steps.ts runs
 // them. The writer owns the length: a script that reaches the length check too long is cut by another model, and what it
 // cuts is the explanation.

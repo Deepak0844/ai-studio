@@ -847,12 +847,11 @@ describe("the script agent", () => {
     return w;
   };
 
-  it("writes on Opus, is tested by a viewer who hears only the lines, and the film's session applies it", async () => {
+  it("rewrites the script, is tested by a viewer who hears only the lines, and the film's session applies it", async () => {
     const w = agent([ok(script("So it turns.")), ok("[]")]);
     const s = newFilmState(brief);
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
     expect(steps(w.runs)).toEqual(["treatment", "review", "review", "treatment"]);
-    expect(w.runs.map((r) => r.model)).toEqual([undefined, "opus", "opus", undefined]);
     expect(Object.keys(w.runs[1]!.inputs).sort()).toEqual(["brief.md", "facts.md", "lines.json"]);
     expect(Object.keys(w.runs[2]!.inputs)).toEqual(["lines.txt"]);
     expect(w.runs[2]!.inputs["lines.txt"]).toContain("So it turns.");
@@ -880,7 +879,7 @@ describe("the script agent", () => {
     const w = agent([ok("sorry"), ok("[]")]);
     await runFilm(w.deps, newFilmState(brief));
     expect(steps(w.runs)).toEqual(["treatment", "review", "review"]);
-    expect(w.runs[2]!.model).toBeUndefined();
+    expect(w.runs[2]!.inputs["treatment.md"]).toBeDefined();
   });
 
   it("a usage limit inside the agent resumes it without researching again", async () => {
