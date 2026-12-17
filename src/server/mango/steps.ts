@@ -1,4 +1,5 @@
 import { isCartoonWorld, isOpen3d } from "@/server/core/film-form";
+import { AGENT_MIN_SECONDS, applyPrompt, overLength, parseGaps, parseScript, repairPrompt, viewerInput, viewerPrompt, writerPrompt } from "./script-agent";
 import { dropMotionOnly, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor } from "./ladder";
@@ -31,6 +32,8 @@ export interface AiRequest {
   search: boolean;
   inputs: Record<string, string>;
   keepWork: boolean;
+  /** This run's own model, in place of the one in the engine settings. */
+  model?: "opus";
 }
 /** `reloadUsd`: what reopening the run's saved chat can cost, as of its last reply. */
 export type AiOutcome = { reloadUsd?: number } & (
@@ -101,6 +104,10 @@ export interface FilmState {
   checks: string[] | null;
   /** The script editor, once a film: the edits still to be applied, or done. */
   scriptEdit?: Finding[] | "done";
+  /** The script agent's narration, waiting for the film's session to put it into the files. */
+  scriptLines?: string[];
+  /** The plan is written and its script is being worked on: a pause in the script agent does not research again. */
+  scriptDrafted?: true;
   fixed: boolean;
   /** What the owner should check before publishing (a downloaded file with an unclear source). */
   warnings?: string[];
@@ -256,6 +263,25 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     const found = r.ok ? parseFindings(r.text) : null;
     return found && dropMotionOnly(found);
   };
+  /** The script agent: Opus rewrites the narration, a fresh Opus viewer tries to explain the thing back from the lines alone,
+   *  and one more Opus run answers what the viewer could not follow. Null when no narration came of it. */
+  const scriptAgent = async (): Promise<string[] | null> => {
+    const ask = async (prompt: string, inputs: Record<string, string>): Promise<string | null> => {
+      const from = deps.now();
+      const r = await deps.ai({ step: "review", model: "opus", prompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
+      s.spentUsd += r.usd;
+      const u = r.usage;
+      if (r.usd || u) s.rows.push({ step: "script agent", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
+      if (!r.ok && r.limit) throw new Stop({ status: "paused", until: r.resumeAt });
+      return r.ok ? (r.text ?? "") : null;
+    };
+    const given = { "brief.md": briefText(s.brief), "lines.json": await need("film/lines.json"), "facts.md": await need("film/FACTS.md") };
+    const first = parseScript(await ask(writerPrompt(s.brief), given));
+    if (!first) return null;
+    const problems = [...parseGaps(await ask(viewerPrompt, { "lines.txt": viewerInput(s.brief.topic, first) })), ...overLength(s.brief, first)];
+    if (!problems.length) return first;
+    return parseScript(await ask(repairPrompt(s.brief, first, problems), given)) ?? first;
+  };
   /** One read of the script by a fresh AI, outside the film's session. Anything that goes wrong means no edits, never a failed film. */
   const critique = async (): Promise<Finding[]> => {
     const from = deps.now();
@@ -375,7 +401,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       // repair per try, and never researches again.
       if (!s.shapeFix) {
         // Edits waiting to be applied mean the plan is already written: a Retry or a pause does not research again.
-        if (!Array.isArray(s.scriptEdit)) {
+        if (!Array.isArray(s.scriptEdit) && !s.scriptLines && !s.scriptDrafted) {
           await ai("treatment", PROMPTS.treatment(s.brief.style, s.brief));
           await need("film/FACTS.md");
           await need("film/TREATMENT.md");
@@ -383,9 +409,23 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         }
         // Explainers and ladders only (a riddle, story or tale has its own form), and never over the owner's own send-back.
         if (deps.editScript && !animi && s.scriptEdit !== "done" && (!s.brief.shape || s.brief.shape === "explain" || s.brief.shape === "ladder")) {
-          if (!Array.isArray(s.scriptEdit)) {
-            const found = s.notes ? [] : await critique();
-            s.scriptEdit = found.length ? found : "done";
+          if (!Array.isArray(s.scriptEdit) && !s.scriptLines) {
+            s.scriptDrafted = true;
+            await deps.save(s);
+            // An explainer with room to explain goes to the script agent; the line-by-line editor is for short films, and for when the agent gives nothing.
+            const rewritten = !s.notes && s.brief.seconds[0] >= AGENT_MIN_SECONDS ? await scriptAgent() : null;
+            if (rewritten) s.scriptLines = rewritten;
+            else {
+              const found = s.notes ? [] : await critique();
+              s.scriptEdit = found.length ? found : "done";
+            }
+            delete s.scriptDrafted;
+            await deps.save(s);
+          }
+          if (s.scriptLines) {
+            const applied = () => { s.scriptEdit = "done"; delete s.scriptLines; };
+            await ai("treatment", applyPrompt(s.scriptLines), { search: false, optional: true, saved: applied });
+            applied();
             await deps.save(s);
           }
           if (Array.isArray(s.scriptEdit)) {
