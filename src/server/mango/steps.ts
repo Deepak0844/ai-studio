@@ -95,7 +95,7 @@ export interface FilmState {
   appliedSendBack?: string;
   /** The same for the test pictures of a 3D film. */
   appliedLookSendBack?: string;
-  /** Stop at three sample frames before the build. Off by default. */
+  /** Stop at six sample frames before the build. Off by default. */
   reviewFrames: boolean;
   /** Anything in 3D: the kit version the film started with (2 = bright look, models, action). Absent: an older film, kit 1. */
   kit?: 2 | 3;
