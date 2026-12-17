@@ -33,8 +33,8 @@ The studio runs in Docker on **macOS, Linux and Windows**. Pick your system, do 
 ### 2. Get the code and start
 
 ```
-git clone https://github.com/Deepak0844/youtube-agent.git
-cd youtube-agent
+git clone https://github.com/Deepak0844/ai-studio.git
+cd ai-studio
 npm install
 npm run compose:up
 ```

@@ -56,7 +56,7 @@ targets() { # a function: macOS bash 3.2 cannot parse `case` inside $( )
   # every address of this computer: LAN IPv4, and global or unique-local IPv6
   node -e 'for (const [n, l] of Object.entries(require("os").networkInterfaces())) for (const a of l) if (!a.internal && !a.address.startsWith("fe80")) console.log(`host-address:${n}:${a.address} ${a.address} '"$PORT"'`)'
   # the studio running on this computer, if it is
-  for c in $(docker ps --format '{{.Names}}' | grep '^youtube-agent-' || true); do
+  for c in $(docker ps --format '{{.Names}}' | grep '^ai-studio-' || true); do
     case "$c" in *web*) p=3000 ;; *postgres*) p=5432 ;; *redis*) p=6379 ;; *searxng*) p=8080 ;; *render-runner*) p=4100 ;; *) continue ;; esac
     for ip in $(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$c"); do echo "studio:$c $ip $p"; done
     echo "studio-name:$c $c.orb.local $p"

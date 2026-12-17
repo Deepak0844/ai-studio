@@ -6,7 +6,7 @@
 <plist version="1.0">
 <dict>
   <key>Label</key><string>com.aistudio.auth-purge</string>
-  <key>WorkingDirectory</key><string>/PATH/TO/youtube-agent</string>
+  <key>WorkingDirectory</key><string>/PATH/TO/ai-studio</string>
   <key>ProgramArguments</key>
   <array><string>/usr/local/bin/npm</string><string>run</string><string>auth:purge</string></array>
   <key>EnvironmentVariables</key>
