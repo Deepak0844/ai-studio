@@ -402,7 +402,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         const check = async (): Promise<string[]> => {
           const lines = parseLines(await need("film/lines.json"));
           return [
-            ...(shape ? shapeProblems(shape, await deps.readWork(SIDECAR[shape]), lines, s.brief.hook, minTurnsFor(s.brief.seconds[1])) : []),
+            ...(shape ? shapeProblems(shape, await deps.readWork(SIDECAR[shape]), lines, { lang: s.brief.lang, ...(s.brief.hook && { hook: s.brief.hook }), minTurns: minTurnsFor(s.brief.seconds[1]) }) : []),
             ...lengthProblems({ lines, seconds: s.brief.seconds, lang: s.brief.lang, ...(s.brief.slowerPct && { slowerPct: s.brief.slowerPct }) }),
           ];
         };

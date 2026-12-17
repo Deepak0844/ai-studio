@@ -127,7 +127,7 @@ describe("ladder shape prompts", () => {
   it("swaps the 'not a problem story' rule for the ladder rules, for every style", () => {
     for (const style of [undefined, "blender-3d", "whiteboard"] as const) {
       const p = PROMPTS.treatment(style, { shape: "ladder", niche: "objects" });
-      for (const need of ["This film is a LADDER", "\"If you", "But [one concrete problem", "5 to 8 turns", "film/TURNS.json", "Opening hook", "never ask to subscribe", "12 words or fewer"]) expect(p).toContain(need);
+      for (const need of ["This film is a LADDER", "Now the main problem", "3 to 6 of them", "film/TURNS.json", "Opening hook", "\"answer\"", "3 to 8 spoken words", "never ask to subscribe"]) expect(p).toContain(need);
       expect(p).not.toContain("Do not turn it into a problem story");
     }
   });

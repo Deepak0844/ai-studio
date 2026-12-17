@@ -269,7 +269,7 @@ describe("runFilm when Claude has no saved session", () => {
 
 describe("runFilm: ladder shape", () => {
   const ladder: FilmBrief = { ...brief, shape: "ladder", niche: "objects" };
-  const turns = (n: number) => JSON.stringify({ turns: Array.from({ length: n }, (_, i) => ({ line: `n0${i + 2}`, problem: `p${i}`, fix: `f${i}` })), payoff: "A lock." });
+  const turns = (n: number) => JSON.stringify({ turns: Array.from({ length: n }, (_, i) => ({ line: `n0${i + 2}`, problem: `p${i}`, fix: `f${i}` })), payoff: "A lock.", answer: "n07", main: "n05" });
   const narration = JSON.stringify(Array.from({ length: 7 }, (_, i) => ({ id: `n0${i + 1}`, text: `Line ${i + 1}.` })));
   const world5 = () => world({ files: { "film/lines.json": narration } });
 
@@ -290,13 +290,13 @@ describe("runFilm: ladder shape", () => {
     })(w.deps.ai);
     expect(await runFilm(w.deps, newFilmState(ladder))).toMatchObject({ status: "waiting", gate: "treatment" });
     expect(steps(w.runs)).toEqual(["treatment", "treatment"]);
-    expect(w.runs[1]!.prompt).toContain("at least 4 turns");
+    expect(w.runs[1]!.prompt).toContain("at least 3 turns");
   });
 
   it("fails after one repair that still fails", async () => {
     const bad = world5();
     bad.files["film/TURNS.json"] = turns(2);
-    expect(await runFilm(bad.deps, newFilmState(ladder))).toMatchObject({ status: "failed", message: expect.stringContaining("at least 4 turns") });
+    expect(await runFilm(bad.deps, newFilmState(ladder))).toMatchObject({ status: "failed", message: expect.stringContaining("at least 3 turns") });
     expect(steps(bad.runs)).toEqual(["treatment", "treatment"]);
   });
 
@@ -305,7 +305,7 @@ describe("runFilm: ladder shape", () => {
     w.files["film/TURNS.json"] = turns(2);
     const s = newFilmState(ladder);
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "failed" });
-    expect(s.shapeFix?.[0]).toContain("at least 4 turns");
+    expect(s.shapeFix?.[0]).toContain("at least 3 turns");
     w.files["film/TURNS.json"] = turns(5); // fixed by hand between the tries
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
     expect(steps(w.runs)).toEqual(["treatment", "treatment"]); // no research again and no paid repair
@@ -326,7 +326,7 @@ describe("runFilm: ladder shape", () => {
     w.deps.ai = async (r) => (++n === 2 ? ({ ok: false, usd: 0, limit: true, resumeAt: "later", message: "limit" } as never) : orig(r));
     const s = newFilmState(ladder);
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "paused" });
-    expect(s.shapeFix?.[0]).toContain("at least 4 turns");
+    expect(s.shapeFix?.[0]).toContain("at least 3 turns");
     w.files["film/TURNS.json"] = turns(5);
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
     // the stopped repair call is not recorded by the fake; what ran after the pause is the repair, resumed, and no second research
