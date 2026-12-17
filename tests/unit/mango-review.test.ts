@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropMotionOnly, findingsNotes, kitBypass, lineTimes, lookTimes, noProgress, parseFindings, redrawPrompt, reviewPrompt } from "@/server/mango/review";
+import { dropMotionOnly, findingsNotes, kitBypass, lineTimes, lookTimes, noProgress, parseFindings, redrawPrompt, reviewPrompt, scriptReviewPrompt } from "@/server/mango/review";
 
 describe("director check helpers", () => {
   const L = lineTimes({ n02: 5, n01: 0 }, { n01: 4, n02: 3 });
@@ -111,5 +111,13 @@ describe("redraw cost rules", () => {
   });
   it("drops faults that only say two stills look alike", () => {
     expect(dropMotionOnly([f("n05", "The barrel looks the same in both pictures"), f("n06")])).toEqual([f("n06")]);
+  });
+});
+
+describe("the script editor", () => {
+  it("the script editor checks the hook is answered late and never pads", () => {
+    for (const re of [/answered/, /which question/, /But.*So/, /Series.*tease|tease/, /ceiling/]) expect(scriptReviewPrompt).toMatch(re);
+    expect(scriptReviewPrompt).not.toMatch(/aim at the middle|closing question|worse or closer/);
+    expect(scriptReviewPrompt).not.toContain("60 seconds or more");
   });
 });
