@@ -1,54 +1,74 @@
 import type { LadderNiche } from "./prompts";
-import { SETUP_MAX_WORDS } from "./ladder";
 
 // What the treatment run is told for the ladder shape (the shape the owner's winning Shorts share), and one short
 // rule per topic area. Prompt text only: it goes into PROMPTS.treatment when the brief asks for a ladder.
 
-export const LADDER_RULES = `This film is a LADDER, not a plain explainer. Build the whole narration as one chain:
-- Line 1 is the hook: the build challenge (\"Can you build a borewell from scratch?\") or the surprising end result in plain words, without how or why it happens (\"Your borewell water comes out of a crack in solid rock. How?\"), saying the topic's common name; never a setup or a negation. Line 2 then sets up the simplest version in ${SETUP_MAX_WORDS} words or fewer: "If you [do one trivial everyday thing], you have a [rough version of the thing]." Viewers leave during a slow setup, so the picture under line 1 already shows that simple version in the worst trouble it will meet later in the film (a flash-forward, before the fix is seen) and line 3 is the first "But". If input/brief.md gives an Opening hook, line 1 of film/lines.json is exactly that text; if that text is not itself the "If you..." setup, the setup comes right after it.
-- Then 5 to 8 turns. Each turn is "But [one concrete problem with the version so far]." then "So [one fix]." The fix must cause or reveal the next problem. One or two short lines per turn.
-- Make it matter to the viewer within 5 seconds: the first "But" is a loss they would feel (their photos, money, time, safety), said in everyday words, not a part failing.
-- Every problem is something that can be drawn happening (it burns, floods, goes dark, snaps, vanishes), and the picture shows it happening.
-- A real documented event is optional. Use one, late in the chain, only if it happened to the viewer's kind of person, its source says the very problem the line says, and the line still reads as the next step in the same person's story; say what it meant for people, only as far as the source supports, with that source in film/FACTS.md. Never join the event to a claim its source does not make, and never move the picture to another city for it. Add no sentence that only vouches for it, such as "That really happened." Otherwise leave it out: never invent or stretch one.
-- The payoff turns the viewer's view of something they already own or do (the app on their phone, the switch on their wall).
-- Keep one person and one place for the whole film. The same person takes the damage in the same spot, worse each time, and the picture returns there (a cut-open view of the same room or machine). Where the problems are caused by someone, such as a thief, keep that one character too.
-- One dry, plain joke about what just happened, drawn from this topic, never at a real person's or group's expense.
-- Just before the payoff, one surprising fact about the thing that most people do not know, with its source in film/FACTS.md. A well-known story with no reliable source is left out, however good it sounds.
-- Name each new part the moment it appears ("This is a jib."), and show it on screen at that moment, not later. Each line's picture shows the problem or the fix.
-- The last turn arrives at the real thing and says so, without listing the parts again. Then end with one short question the viewer can answer in a word or two, about this film (\"Would you have dropped the pump down the hole?\"). No intro, no "in this video", and never ask to subscribe, like, follow or ring the bell.
-- Keep the narration brisk: spoken fast and plain, within the length in the brief. Use only words a 12-year-old knows; name a real part once and say what it does in the same line.
+/** A worked ladder in the owner's reference style (2026-12-17), on a topic neither reference made: for its rhythm only. */
+const FAN_EXAMPLE = `Example of the voice (a different topic; take its rhythm, never its words or facts):
+The fan hums… but won't spin.
+Push one blade with a broom, and off it goes. Why?
+Let's build a fan from nothing.
+A flat stick, spinning on a nail. That's it.
+Spin it fast. You barely feel a breeze.
+It slices the air. It doesn't push it.
+So who sends the air down to you?
+Put your hand out of a bus window. Tilt it a little.
+The wind shoves it up.
+The same way, tilt each blade a little.
+Now every turn throws air down. That tilt is the blade's pitch.
+But your arm can't spin it all night.
+So, a motor. One thing to notice:
+the middle stays still. The whole outer body spins around it.
+Now the main problem.
+Home power swings back and forth, fifty times a second.
+The motor can't tell which way to turn. So it just shakes, and hums.
+Who picks the direction?
+A small can near the top. This is the capacitor.
+It makes a second coil push a moment late, so the push goes round one way.
+Last problem. Full speed is too cold at night.
+So the switch on your wall gives the motor less. That's the regulator.
+Now, that hum.
+When the capacitor wears out, nothing picks the direction.
+Your broom does that job. Once it turns, it keeps turning.
+That's why one push starts it.
+Tamil scripts take the rhythm, never these words.`;
+
+const COMPARISON = "- Before a fix that is hard to believe, one comparison from home: something the viewer has done or watched at home or in the street, doing the very same thing the part will do (burst a cracker under a cup and the cup flies up, so burning petrol can push a piston; squeeze a perfume spray and the liquid breaks into drops, so a carburettor sprays petrol). Find this topic's own. It must be true of how the part works and let the viewer guess the fix before it is said; one that only looks alike, or needs explaining itself, is left out, and a fix that is already obvious gets none. In film/TREATMENT.md mark its shot \"COMPARISON\": the picture leaves the main place for 4 to 6 seconds, shows the everyday thing really doing it, close and moving, then comes back to the same spot where the part does the same movement.";
+
+/** The ladder's rules; the 12 to 18 second film has no room for a comparison. */
+const ladderRules = (short: boolean): string => `This film is a LADDER: it builds the real thing up from its simplest form, one problem and one fix at a time.
+- The hook (the first ~8 seconds, one or several short lines) is a moment the viewer has lived or seen, and a who, why or how question about it, saying the thing's common name ("One kick, and the engine keeps spinning. Who keeps it going?"). It never says how or why. If input/brief.md gives an Opening hook, line 1 of film/lines.json is exactly that text.
+- Then, only if the film really builds it, one short promise line ("Let's build one from nothing.").
+- Start from the real simplest early form of the thing, or from what the viewer's body or home already does, said as fact in one to three tiny lines ("A wooden disc. A hole in the middle. That's it."). Never a made-up "If you…, you have a…" setup. The first problem comes within about 15 seconds.
+- Then 3 to 5 problems (up to 6 in a film of 120 seconds or more). Each is one a viewer would really ask about, felt or heard, and drawable as it happens (it slips, leaks, snaps, overheats, goes dark), and the picture shows it happening. Ask many of them as the viewer's own question ("So who pushes the piston down now?"). Each fix causes or reveals the next problem. Fewer problems understood beat more named: give each one room.
+- The fix is told as an action ("cut away the wood you don't need"), shown doing its job in everyday words, then named in two to four words ("This is a spoke."). Show it first, name it last.
+${short ? "" : `${COMPARISON}\n`}- Introduce the hardest problem with "Now the main problem" (about 60 to 75% into the film), and the final one with "Last problem". A tally ("Now you have spokes, an iron rim and height. But…") may launch a new problem, never end the film.
+- Keep one place for the whole film, the same machine or room cut open, and the picture returns there. COMPARISON shots are the one exception.
+- One surprising fact inside the chain that most people do not know ("the spoke at the bottom carries the whole cart"), with its source in film/FACTS.md. A well-known story with no reliable source is left out, however good it sounds.
+- A real documented event is optional. Use one only if its source says the very problem the line says; say what it meant for people, only as far as the source supports, with that source in film/FACTS.md. Add no sentence that only vouches for it, such as "That really happened." Otherwise leave it out: never invent or stretch one.
+- The ending: a line that answers the hook in the hook's own words ("That's why one kick is enough."), then, if it is true, one line that points at something the viewer owns ("Look at your cycle wheel…"). No recap of the parts.
+- Where what the line describes happens too fast to follow (a valve opening, a spark, blades spinning), mark the shot "SLOW MOTION" in the treatment: it is drawn slowed down, with a small "slow motion" tag.
+- Where the parts do their work inside a closed body and the viewer has to see them move together in their real places (an engine running, a motor turning), mark the shot "SEE-THROUGH" in the treatment: the outer body turns clear like glass and the working parts inside stay solid. Only for such shots.
 The owner should approve the narration the first time. Before you finish, check the narration once as a viewer who knows nothing about the topic and hears each line only once, and fix it yourself:
+- A line holds one idea, normally 3 to 8 spoken words.
 - Simple words that already mean something else are not used for the thing (a "water hole" is where animals drink; say "tiny well").
-- A line holds one idea. A line with two commas or more than about 18 words is split or cut down (the 12 to 18 second film keeps its own limit).
 - A fix and the next problem never share words that mean different things (a protector that "cuts the power", then "a power cut"): reword one.
-- Line 2 calls the simple version by a smaller, different word, never by the name of the payoff, and what it says is true.
-- Each "So" line answers the problem in the line just before it; nothing (a real event, a joke, a fact) stands between a problem and its fix.
-- No line only repeats the line before it, and the joke makes plain sense on first hearing.
-- A problem line says plainly what physically happened ("the water slid back down the pipe"); a joke is added to that fact, never put in its place.
-- Every line is one natural sentence a person would say aloud, and the payoff brings in no new comparison or object the film has not shown.
-- No line only vouches for another ("That really happened").
+- A problem line says plainly what physically happened ("the water slid back down the pipe").
+- Each fix answers the problem just before it; only its comparison may stand between them.
+- Every line is one natural sentence a person would say aloud, and the ending brings in no new comparison or object the film has not shown.
 Give the first line of film/lines.json a "headline": the words shown large on the first frame, for a viewer with the sound off. 3 to 6 words, at most 32 characters, in the film's language, a question or surprise about this thing that line 1 does not already say word for word (\"Why doesn't it explode?\"), true to the film.
-Also write film/TURNS.json beside lines.json: {"turns":[{"line":"n02","problem":"...","fix":"..."}],"payoff":"..."}, the same turns in the same order as the narration, 5 to 8 of them, "line" the id in lines.json of the line where that turn's problem is first said (a different line for each turn, never the first line), and the payoff the name of the real thing.`;
+Also write film/TURNS.json beside lines.json: {"turns":[{"line":"n05","problem":"...","fix":"..."}],"payoff":"...","answer":"n22","main":"n17"}, the same turns in the same order as the narration, 3 to 6 of them: "line" is the id in lines.json of the line where that turn's problem is first said (a different line for each turn, never the first line), "payoff" the name of the real thing, "answer" the id of the line that answers the hook (after at least half the lines) and "main" the id of the "Now the main problem" line (between half and 85% of the lines). If input/brief.md asks for a Series tease, also "next": the id of the last line, the tease.
+${FAN_EXAMPLE}`;
+export const LADDER_RULES = ladderRules(false);
 
 export const LADDER_PACKS: Record<LadderNiche, string> = {
-  objects: "Topic area: how a physical object works. Start from the simplest thing a person could make by hand (a rope over a branch, stones across a stream). Each problem is a real physical failure of the previous version (it tips, leaks, snaps, overheats). Each fix adds one part. Stop when the real object appears.",
+  objects: "Topic area: how a physical object works. Start from the real simplest early form of the thing, or from what the viewer's body or home already does (a wooden disc with a hole, a cycle pedal). Each problem is a real physical failure of the previous version (it tips, leaks, snaps, overheats). Each fix adds one part. Stop when the real object appears.",
   tech: "Topic area: how software or the internet works. Start from the simplest possible version (a postcard, one list in one file). Each problem must be a real failure of the previous version (anyone can read it, it is too slow, it breaks at scale), never trivia. Where a step is a simplification of how it really works, say \"roughly\".",
   "science-history": "Topic area: an invention or discovery. Each turn is a real problem the people of the time had and the fix they found, in the true order. Every date, name and number must be in film/FACTS.md with a source, or be left out. Say \"about\" where sources differ.",
   money: "Topic area: how a money system works (UPI, tax, loans). Explain how it works and give no advice: no \"you should\", no guaranteed returns. Every rule, rate or limit needs a source in film/FACTS.md and is stated as of its date. A legal or safety claim must be sourced from an official body.",
 };
 
-const SHORT_LADDER = "This film is only 12 to 18 seconds, which overrides the turn counts above: the hook line only as the opening (no separate \"If you...\" setup line), then exactly 2 turns, then a payoff of one short line. Keep the whole narration under about 40 spoken words. Leave out the real-event line, the joke and the surprising fact; keep the one person and place. film/TURNS.json has those 2 turns.";
-
-/** A ladder of a minute or more has room for what makes a viewer work the answer out: a comparison from home before a hard fix. */
-const COMPARE_LADDER = `This film is a minute or longer, so it explains with comparisons from home. These rules replace the ones above where they differ:
-- 4 to 6 turns, not 5 to 8: a comparison takes words, and fewer parts understood beat more parts named. film/TURNS.json has those turns.
-- Before each of the 3 or 4 fixes that are hardest to believe, put one comparison between the problem and its fix: something the viewer has done or watched at home or in the street, doing the very same thing the part will do (burst a cracker under a cup and the cup flies up, so burning petrol can push a piston; squeeze a perfume spray and the liquid breaks into drops, so a carburettor sprays petrol). Those are examples of the kind: find this topic's own.
-- The turn then runs: "But" the problem, asked as a question the viewer can try to answer ("So who pushes it down now?"), the comparison in one or two short lines, "So" the fix, in the same way. This is the one thing that may stand between a problem and its fix.
-- A comparison must be true of how the part works and must let the viewer guess the fix before it is said. One that only looks alike, or that needs explaining itself, is left out; a fix that is already obvious gets none.
-- Show it first, name it last: the part appears and does its job, in everyday words ("a metal block running in a pipe"), and only then is it named ("That's a piston."). This replaces naming a part the moment it appears.
-- In film/TREATMENT.md mark each comparison's shot "COMPARISON": the picture leaves the main place for 4 to 6 seconds, shows the everyday thing really doing it, close and moving, then comes back to the same spot where the part does the same movement. This is the one exception to one person and one place.
-- Where what the line describes happens too fast to follow (a valve opening, a spark, blades spinning), mark the shot "SLOW MOTION" in the treatment: it is drawn slowed down, with a small "slow motion" tag.
-- Where the parts do their work inside a closed body and the viewer has to see them move together in their real places (an engine running, a motor turning), mark the shot "SEE-THROUGH" in the treatment: the outer body turns clear like glass and the working parts inside stay solid. Only for such shots.`;
+const SHORT_LADDER = "This film is only 12 to 18 seconds, which overrides the counts above: the hook only as the opening (no promise line, no separate start line), then exactly 2 turns, then one short line that answers the hook. Keep the whole narration under about 40 spoken words. Leave out comparisons, the real event, the surprising fact and the main-problem and last-problem signposts. film/TURNS.json has those 2 turns and \"answer\", and no \"main\".";
 
 /** The build rule for a ladder film's burned captions: a few words at a time, on the voice. */
 export const WORD_CAPTIONS = `Captions: this film is a ladder Short, so its burned captions are word captions, which replace the style's caption box and any caption design in the treatment.
@@ -63,4 +83,4 @@ const TECH_PICTURES = `How a tech film is drawn. These rules replace any above, 
 - One set, built once and reused for the whole film: a desk with the phone or laptop the topic is about. A new idea is shown on its screen, or on one card, paper or everyday object on the same desk. No second world, machine hall or new room. A shot marked COMPARISON is drawn on this desk or its screen too.
 - At most about 8 camera shots in a film up to a minute, and about one more for each 10 seconds beyond that. Several lines share a shot, and what changes is on the screen or the desk. Count them in film/TREATMENT.md before you finish.`;
 
-export const ladderBlock = (niche?: LadderNiche, short = false, compare = false): string => [LADDER_RULES, niche ? LADDER_PACKS[niche] : "", short ? SHORT_LADDER : "", compare ? COMPARE_LADDER : "", niche === "tech" ? TECH_PICTURES : ""].filter(Boolean).join("\n");
+export const ladderBlock = (niche?: LadderNiche, short = false): string => [ladderRules(short), niche ? LADDER_PACKS[niche] : "", short ? SHORT_LADDER : "", niche === "tech" ? TECH_PICTURES : ""].filter(Boolean).join("\n");

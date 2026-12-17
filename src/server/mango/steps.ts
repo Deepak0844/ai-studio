@@ -7,6 +7,7 @@ import { KnownFailure } from "@/server/core/paid-call";
 import { castTask } from "./cast";
 import { shapeProblems, SIDECAR } from "./shape-check";
 import { lengthProblems } from "./length-check";
+import { lineProblems } from "./script-lines";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
 import { isAnimiStyle } from "@/server/animi/jobs";
 import { briefText, PROMPTS as MANGO_PROMPTS, type FilmBrief } from "./prompts";
@@ -14,6 +15,9 @@ import type { FilmSeed } from "@/server/db/films";
 import { parseLabels, translationProblems } from "./translation-check";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
 import type { Subject } from "@/server/models/subject";
+
+/** The longest a language version may be spoken: under the final check's 180 s, with room for the pictures' own pauses. */
+export const VERSION_MAX_S = 170;
 
 // The order of a film: research and treatment (owner), voice, sample frames (owner, only if asked for), build, render and
 // check, one fix round. All AI steps are one session, as the terminal's film was (plan 2026-11-30, option A). Everything it
@@ -358,7 +362,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const check = async (): Promise<string[]> => {
         const labels = parseLabels(await need("film/labels.json"));
         if (!labels) return ["film/labels.json must be an object of label id to words, each at most 200 characters."];
-        return translationProblems(parseLines(JSON.stringify(seed.lines)), parseLines(await need("film/lines.json")), seed.texts, labels);
+        const lines = parseLines(await need("film/lines.json"));
+        // A retelling runs longer than its main film; past VERSION_MAX_S the final check (at most 180 s) would refuse the film.
+        return [...translationProblems(parseLines(JSON.stringify(seed.lines)), lines, seed.texts, labels), ...lineProblems(lines, s.brief.lang), ...lengthProblems({ lines, seconds: [0, VERSION_MAX_S], lang: s.brief.lang, ...(s.brief.slowerPct && { slowerPct: s.brief.slowerPct }) })];
       };
       await ai("treatment", MANGO_PROMPTS.translate(s.brief), { search: false });
       let problems = await check();
@@ -402,7 +408,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         const check = async (): Promise<string[]> => {
           const lines = parseLines(await need("film/lines.json"));
           return [
-            ...(shape ? shapeProblems(shape, await deps.readWork(SIDECAR[shape]), lines, s.brief.hook, minTurnsFor(s.brief.seconds[1])) : []),
+            ...(shape
+              ? shapeProblems(shape, await deps.readWork(SIDECAR[shape]), lines, { lang: s.brief.lang, ...(s.brief.hook && { hook: s.brief.hook }), minTurns: minTurnsFor(s.brief.seconds[1]), ...(s.brief.tease && { tease: true }) })
+              : lineProblems(lines, s.brief.lang)),
             ...lengthProblems({ lines, seconds: s.brief.seconds, lang: s.brief.lang, ...(s.brief.slowerPct && { slowerPct: s.brief.slowerPct }) }),
           ];
         };

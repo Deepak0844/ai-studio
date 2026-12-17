@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_IDEAS_PER_RUN, channelLang, parseResearchIdeas, parseSeeds, researchDue, researchPrompt, seedsPrompt, typeRules } from "@/server/core/idea-research";
+import { LADDER_TOPICS, MAX_IDEAS_PER_RUN, MIN_CHAIN, channelLang, parseResearchIdeas, parseSeeds, researchDue, researchPrompt, seedsPrompt, typeRules } from "@/server/core/idea-research";
 import type { Evidence } from "@/server/core/idea-score";
 import { SCHEDULER_DEFAULTS, dueJobs } from "@/server/core/scheduler";
 
@@ -86,7 +86,7 @@ describe("researchPrompt", () => {
     expect(p).toContain("narrated in Hindi");
   });
   it("asks_for_the_ladder_only_from_an_explainer_channel", () => {
-    for (const need of ["LADDER video", "at least 5 separate, real ways", '"chain"', '"end"']) expect(p).toContain(need);
+    for (const need of ["LADDER video", "at least 3 separate, real ways", '"chain"', '"end"']) expect(p).toContain(need);
     const cooking = researchPrompt({ ...ctx, channel: { ...ctx.channel, type: "Cooking" } });
     expect(cooking).not.toContain("LADDER");
     expect(cooking).not.toContain('"chain"');
@@ -248,5 +248,13 @@ describe("reference channel style framing", () => {
     });
     const out = parseResearchIdeas(reply, [], [vid, web], "Explainer", ["How a Garden Hose Becomes Scuba Gear #shorts"]);
     expect(out.map((i) => i.topic)).toEqual(["How a browser tab turns into a live page"]);
+  });
+});
+
+describe("ladder idea topics", () => {
+  it("ideas prefer things viewers use every day, with 3 or more real failures", () => {
+    expect(MIN_CHAIN).toBe(3);
+    expect(LADDER_TOPICS).toMatch(/use or see every day/);
+    expect(LADDER_TOPICS).toMatch(/kitchen|two-wheeler/);
   });
 });

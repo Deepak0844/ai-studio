@@ -164,6 +164,12 @@ describe("startFilm", () => {
     expect(await startFilm(db.pool, queue(), OWNER, { ...asked, hook: { ...hook, formula: "the-question" } }, ready)).toMatchObject({ ok: false, message: expect.stringContaining("already used") });
   });
 
+  it("the same form with Series changed is a different request", async () => {
+    const asked = request({ shape: "ladder" });
+    const r = await startFilm(db.pool, queue(), OWNER, asked, ready);
+    if (!r.ok) throw new Error(r.message);
+    expect(await startFilm(db.pool, queue(), OWNER, { ...asked, tease: true }, ready)).toMatchObject({ ok: false, message: expect.stringContaining("This form was already used for another film.") });
+  });
   it("a style that is not in the list starts nothing", async () => {
     expect(await startFilm(db.pool, queue(), OWNER, request({ style: "claymation" as never }), ready)).toMatchObject({ ok: false, message: "Pick a style from the list." });
     expect(await counts()).toEqual(none);

@@ -20,7 +20,7 @@ test("New video offers the film form, says the cost, and explains why a film can
   await expect(page.getByTestId("film-blocker")).toContainText("switched off");
   await expect(page.getByRole("radiogroup", { name: "Length" }).getByRole("radio")).toHaveCount(5);
   await expect(page.getByRole("radio", { name: "12 to 18 seconds (a quick hook)" })).toHaveCount(1);
-  await expect(page.getByRole("radio", { name: "30 to 60 seconds" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "90 to 120 seconds" })).toBeChecked(); // an English explainer defaults to 90 to 120
   await expect(page.getByRole("radio", { name: "60 to 90 seconds" })).toHaveCount(1);
   await expect(page.getByRole("radio", { name: "120 to 150 seconds" })).toHaveCount(1); // the default look is 2D
   await expect(page.locator('input[name="style"]')).toHaveCount(39);

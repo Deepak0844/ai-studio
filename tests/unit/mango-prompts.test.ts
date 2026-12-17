@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FONT_FAMILIES } from "@/server/mango/fonts";
-import { ANSWER_RULE, briefText, OPENING_SHOT, PROMPTS, SOUND_REFERENCE, THING_FOCUS } from "@/server/mango/prompts";
+import { ANSWER_RULE, briefText, EXPLAINER_EXAMPLE, holdRules, OLD_ENGAGE_RULES, OPENING_SHOT, PROMPTS, SOUND_REFERENCE, THING_FOCUS, TRUTH_RULES } from "@/server/mango/prompts";
 
 // The film works the way the terminal's did (plan 2026-11-30, option A): one director who reads the guide, searches for what
 // the film can show, writes a short treatment and draws the whole film in one go.
@@ -95,7 +95,7 @@ describe("film styles", () => {
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");
   const brief = { topic: "T", size: "1080x1920" as const, seconds: [60, 90] as [number, number], lang: "en" as const };
   it("isometric prompts are pinned byte for byte", () => {
-    const pinned = ["5d54e3ca3feb5b2fa579b63402f5de4d185572cd323dc6f8dbcef1a5cca19c93", "1148ac3baa39f7ead32d06ce9e837de3b1451c48c5bd77e839fff4e7b183cdb3", "c75cf7b518449d986ba51596c5c97a05adacd9845bd0b4914bf8183eb8998fa5", "7e894e72a0cc74eeccbd2142c84587fe5a8b32fdc92c73edbda583e8088b1a62", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "57be0657886ee9255ed21820a240c724409df1017fdc04653bde865d70ae7d13"];
+    const pinned = ["c46a83f9020b5ed023a5b7df7766db05a52f565bdefacb3891854aa4932313cc", "1148ac3baa39f7ead32d06ce9e837de3b1451c48c5bd77e839fff4e7b183cdb3", "c75cf7b518449d986ba51596c5c97a05adacd9845bd0b4914bf8183eb8998fa5", "7e894e72a0cc74eeccbd2142c84587fe5a8b32fdc92c73edbda583e8088b1a62", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "bec5ae01d5914829f853adde44b8d491b7a768091ba8c2b38b93298779681e04"];
     for (const style of [undefined, "iso-infographic"] as const) {
       expect([PROMPTS.treatment(), PROMPTS.look(style), PROMPTS.build(true, style), PROMPTS.build(false, style), PROMPTS.fix(), briefText({ ...brief, ...(style && { style }) })].map(hash)).toEqual(pinned);
     }
@@ -127,7 +127,7 @@ describe("ladder shape prompts", () => {
   it("swaps the 'not a problem story' rule for the ladder rules, for every style", () => {
     for (const style of [undefined, "blender-3d", "whiteboard"] as const) {
       const p = PROMPTS.treatment(style, { shape: "ladder", niche: "objects" });
-      for (const need of ["This film is a LADDER", "\"If you", "But [one concrete problem", "5 to 8 turns", "film/TURNS.json", "Opening hook", "never ask to subscribe", "12 words or fewer"]) expect(p).toContain(need);
+      for (const need of ["This film is a LADDER", "Now the main problem", "3 to 6 of them", "film/TURNS.json", "Opening hook", "\"answer\"", "3 to 8 spoken words", "never ask to subscribe"]) expect(p).toContain(need);
       expect(p).not.toContain("Do not turn it into a problem story");
     }
   });
@@ -348,5 +348,46 @@ describe("answer the opening question", () => {
 describe("the engagement rules", () => {
   it("are in every script step, stories included, on any topic", () => {
     for (const p of [PROMPTS.treatment(), PROMPTS.treatment("anything-3d"), PROMPTS.treatment(undefined, { shape: "story" })]) expect(p).toContain("whatever the topic");
+  });
+});
+
+// The owner's reference channels (plan 2026-12-17): a hook answered late, a question open at every moment, no forced danger or quiz.
+describe("hold-the-viewer rules", () => {
+  const b = { topic: "T", size: "1080x1920" as const, seconds: [90, 120] as [number, number], lang: "en" as const };
+  it("explainers and ladders get the truth rules and the hold rules, never the old danger or quiz rules", () => {
+    for (const p of [PROMPTS.treatment(undefined, { shape: "explain" }), PROMPTS.treatment(undefined, { shape: "ladder", niche: "objects" }), PROMPTS.treatment()]) {
+      expect(p).toContain(TRUTH_RULES);
+      expect(p).toContain(holdRules("en"));
+      expect(p).not.toMatch(/stuck, hurt, broke|closing question/);
+    }
+  });
+  it("riddles, stories and tales keep the old engagement rules", () => {
+    for (const shape of ["riddle", "story"] as const) expect(PROMPTS.treatment(undefined, { shape })).toContain(OLD_ENGAGE_RULES);
+    expect(PROMPTS.treatment(undefined, { shape: "tale", genre: "horror" })).toContain(OLD_ENGAGE_RULES);
+  });
+  it("the hold rules use the film language's pace", () => {
+    expect(holdRules("ta")).toContain("about 2 words a second");
+    expect(holdRules("en")).toContain("about 2.7 words a second");
+    expect(PROMPTS.treatment(undefined, { shape: "explain", lang: "ta" })).toContain(holdRules("ta"));
+  });
+  it("the explainer gets the worked example, the ladder does not", () => {
+    expect(PROMPTS.treatment(undefined, { shape: "explain" })).toContain(EXPLAINER_EXAMPLE);
+    expect(PROMPTS.treatment(undefined, { shape: "ladder", niche: "objects" })).not.toContain(EXPLAINER_EXAMPLE);
+  });
+  it("an explainer or ladder opens with the hook; the common name comes in the first two lines", () => {
+    for (const shape of ["explain", "ladder"] as const) {
+      expect(briefText({ ...b, shape })).toContain("common name is said in the first two lines");
+      expect(briefText({ ...b, shape })).not.toContain("within the first 3 seconds");
+    }
+    expect(briefText({ ...b, shape: "riddle" })).toContain("within the first 3 seconds");
+  });
+});
+
+describe("language versions", () => {
+  it("a version is retold, line for line, with the hook and its answer echoing", () => {
+    const p = PROMPTS.translate({ topic: "t", size: "1080x1920", seconds: [60, 90], lang: "ta", source: { videoId: "v" } });
+    expect(p).toMatch(/retell/);
+    expect(p).toMatch(/same id/);
+    expect(p).toMatch(/hook.*answer|answer.*hook/);
   });
 });

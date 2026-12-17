@@ -27,7 +27,7 @@ export const FILM_LENGTHS = [
   { id: "12-18", label: "12 to 18 seconds (a quick hook)", seconds: [12, 18] },
   /** Kids stories only. */
   { id: "15-30", label: "15 to 30 seconds (kids story)", seconds: [15, 30] },
-  /** Over 90 seconds: 2D looks only (see lengthsFor). */
+  /** Over 90 seconds: not stop-motion, not kids stories (see lengthsFor). */
   { id: "90-120", label: "90 to 120 seconds", seconds: [90, 120] },
   { id: "120-150", label: "120 to 150 seconds", seconds: [120, 150] },
 ] as const;
@@ -90,9 +90,19 @@ export const isOpen3d = (style: string | undefined): boolean => style === "anyth
 export const versionOk = (style: string | undefined): boolean => isCartoonWorld(style) || isOpen3d(style);
 /** Films over 90 seconds are for the looks drawn in the browser as flat pictures: not 3D, not paid stop-motion. */
 export const longLook = (style: string | undefined): boolean => !is3d(style) && !isOpen3d(style) && !isAnimiStyle(style);
+/** The longest Blender film: its render job refuses longer (MAX_SECONDS in mango/blender-jobs.ts, pinned by a test). */
+export const BLENDER_MAX_S = 120;
 /** The lengths the form offers for a look and script type. The schema refuses the same ones. */
 export const lengthsFor = (style: string, shape: ScriptShape) =>
-  FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" && shape !== "tale" : l.seconds[1] <= 90 || (shape !== "story" && (longLook(style) || isOpen3d(style)))));
+  FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" && shape !== "tale" : l.seconds[1] <= 90 || (shape !== "story" && !isAnimiStyle(style) && (!isBlender(style) || l.seconds[1] <= BLENDER_MAX_S))));
+/**
+ * The length the form picks until the owner picks one. The reference films that held viewers ran 90 to 165 seconds; Tamil
+ * speech is slower, so a Tamil explainer or ladder gets the longer slot. Length is a ceiling: the script is never padded to it.
+ */
+export function defaultLength(lang: "en" | "ta", shape: ScriptShape, style: string): string {
+  const want = shape === "explain" || shape === "ladder" ? (lang === "ta" ? "120-150" : "90-120") : "60-90";
+  return lengthsFor(style, shape).some((l) => l.id === want) ? want : "60-90";
+}
 /** Whether the film stops for the owner at test pictures: a Blender film always, a browser 3D film when asked. */
 export const hasLookGate = (brief: { style?: string; checkPictures?: boolean } | undefined): boolean => isBlender(brief?.style) || ((isCartoonWorld(brief?.style) || isOpen3d(brief?.style)) && brief?.checkPictures === true);
 /**
@@ -166,6 +176,8 @@ export const filmRequestSchema = z.object({
   style: z.enum(FILM_STYLES.map((s) => s.id) as [FilmStyle, ...FilmStyle[]], "Pick a style from the list.").optional(),
   /** "Show me test pictures first": read only for the browser cartoon world. */
   checkPictures: z.boolean().optional(),
+  /** Series: the film ends by teasing the next part. Nothing makes that part. */
+  tease: z.boolean().optional(),
   slowerPct: z.literal(FILM_PACES, "Pick a voice pace from the list.").optional(),
   shape: z.enum(["explain", "ladder", "story", "tale", "riddle"], "Pick a script shape from the list.").optional(),
   genre: z.enum(GENRES.map((g) => g.id) as [GenreId, ...GenreId[]], "Pick a genre from the list.").optional(),
@@ -183,12 +195,14 @@ export const filmRequestSchema = z.object({
   .refine((f) => isAnimiStyle(f.style) || f.pictureBudgetInr === undefined, "Only a stop-motion film has a picture budget.")
   .refine((f) => !isAnimiStyle(f.style) || f.lang === "en", "Stop-motion films are English only for now.")
   .refine((f) => (!f.hook && !f.niche) || f.shape === "ladder", "A topic area or a hook needs the ladder shape.")
+  .refine((f) => !f.tease || f.shape === undefined || f.shape === "explain" || f.shape === "ladder", "A series tease needs an explainer or ladder.")
   .refine((f) => !f.also?.length || versionOk(f.style), "An extra language is only available for 3D Cartoon World and Anything in 3D films yet.")
   .refine((f) => !f.also?.some((a) => a.lang === f.lang), "Pick the other language for the extra film.")
   .refine((f) => !f.theme || f.shape === "story", "A story theme needs the kids story shape.")
   .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.")
   .refine((f) => f.seconds[0] !== 12 || f.shape !== "story", "A 12 to 18 second film cannot be a kids story.")
-  .refine((f) => f.seconds[1] <= 90 || longLook(f.style) || isOpen3d(f.style), "Films over 90 seconds are for 2D looks only.")
+  .refine((f) => f.seconds[1] <= 90 || !isAnimiStyle(f.style), "Films over 90 seconds are not available for stop-motion.")
+  .refine((f) => !isBlender(f.style) || f.seconds[1] <= BLENDER_MAX_S, `A Blender film is at most ${BLENDER_MAX_S} seconds.`)
   .refine((f) => f.seconds[1] <= 90 || f.shape !== "story", "A kids story is at most 90 seconds.")
   .refine((f) => f.shape !== "tale" || f.genre !== undefined, "Pick a genre for the story.")
   .refine((f) => !f.genre || f.shape === "tale", "A genre needs the story script type.")
@@ -199,8 +213,8 @@ export type FilmRequest = FilmBrief & { channelId: string | null; requestId: str
 export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest } | { ok: false; message: string } {
   const r = filmRequestSchema.safeParse(raw);
   if (!r.success) return { ok: false, message: r.error.issues[0]?.message ?? "Check the form and try again." };
-  const { notes, seconds, checkPictures, also, ...rest } = r.data;
-  return { ok: true, value: { ...rest, seconds: [seconds[0], seconds[1]], ...(notes ? { notes } : {}), ...(checkPictures && (isCartoonWorld(rest.style) || isOpen3d(rest.style)) ? { checkPictures } : {}), ...(also?.length ? { also } : {}) } };
+  const { notes, seconds, checkPictures, also, tease, ...rest } = r.data;
+  return { ok: true, value: { ...rest, ...(tease ? { tease } : {}), seconds: [seconds[0], seconds[1]], ...(notes ? { notes } : {}), ...(checkPictures && (isCartoonWorld(rest.style) || isOpen3d(rest.style)) ? { checkPictures } : {}), ...(also?.length ? { also } : {}) } };
 }
 
 export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } | { ok: false; message: string } {
@@ -213,5 +227,5 @@ export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } 
       return { ok: false, message: "The extra language did not arrive. Reload the page and try again." };
     }
   }
-  return parseFilmRequest({ also, topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, checkPictures: g("checkPictures") ? true : undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, pictureBudgetInr: g("pictureBudgetInr") ? Number(g("pictureBudgetInr")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, genre: g("genre") || undefined, voice: g("voice") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
+  return parseFilmRequest({ also, topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, checkPictures: g("checkPictures") ? true : undefined, tease: g("tease") ? true : undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, pictureBudgetInr: g("pictureBudgetInr") ? Number(g("pictureBudgetInr")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, genre: g("genre") || undefined, voice: g("voice") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
 }

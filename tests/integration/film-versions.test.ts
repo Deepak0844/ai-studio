@@ -96,6 +96,13 @@ describe("approving a finished film that asked for another language", () => {
     expect(needsSubject(film)).toBe(false);
   });
 
+  it("a version copies the tease", async () => {
+    const main = await finishedFilm();
+    await db.pool.query("update films set brief = brief || '{\"tease\": true}'::jsonb where video_id = $1", [main]);
+    expect(await approve(main)).toMatchObject({ ok: true });
+    const [made] = await versions(main);
+    expect((await loadFilm(db.pool, made!.video_id))!.brief).toMatchObject({ tease: true });
+  });
   it("makes it once, however many times the approval is sent", async () => {
     const main = await finishedFilm();
     await approve(main);

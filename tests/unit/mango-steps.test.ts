@@ -214,6 +214,21 @@ describe("runFilm", () => {
   });
 });
 
+describe("runFilm: spoken-line checks on an explainer", () => {
+  it("an explainer with a 17-word line gets one fix round with that problem", async () => {
+    const long = Array.from({ length: 17 }, (_, i) => `w${i}`).join(" ") + ".";
+    const w = world({ files: { "film/lines.json": JSON.stringify([{ id: "n01", text: "Hi." }, { id: "n02", text: long }]) } });
+    w.deps.ai = ((orig) => async (r: AiRequest) => {
+      if (r.prompt.includes("found problems")) w.files["film/lines.json"] = JSON.stringify([{ id: "n01", text: "Hi." }, { id: "n02", text: "Short now." }]);
+      return orig(r);
+    })(w.deps.ai);
+    expect(await runFilm(w.deps, newFilmState(brief))).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(steps(w.runs)).toEqual(["treatment", "treatment"]);
+    expect(w.runs[1]!.prompt).toContain("n02");
+    expect(w.runs[1]!.prompt).toContain("14 or fewer");
+  });
+});
+
 describe("runFilm: films started before the fresh drawing session", () => {
   it("a film whose sample frames were already approved builds in that same session", async () => {
     const w = world();
@@ -269,7 +284,7 @@ describe("runFilm when Claude has no saved session", () => {
 
 describe("runFilm: ladder shape", () => {
   const ladder: FilmBrief = { ...brief, shape: "ladder", niche: "objects" };
-  const turns = (n: number) => JSON.stringify({ turns: Array.from({ length: n }, (_, i) => ({ line: `n0${i + 2}`, problem: `p${i}`, fix: `f${i}` })), payoff: "A lock." });
+  const turns = (n: number) => JSON.stringify({ turns: Array.from({ length: n }, (_, i) => ({ line: `n0${i + 2}`, problem: `p${i}`, fix: `f${i}` })), payoff: "A lock.", answer: "n07", main: "n05" });
   const narration = JSON.stringify(Array.from({ length: 7 }, (_, i) => ({ id: `n0${i + 1}`, text: `Line ${i + 1}.` })));
   const world5 = () => world({ files: { "film/lines.json": narration } });
 
@@ -290,13 +305,13 @@ describe("runFilm: ladder shape", () => {
     })(w.deps.ai);
     expect(await runFilm(w.deps, newFilmState(ladder))).toMatchObject({ status: "waiting", gate: "treatment" });
     expect(steps(w.runs)).toEqual(["treatment", "treatment"]);
-    expect(w.runs[1]!.prompt).toContain("at least 4 turns");
+    expect(w.runs[1]!.prompt).toContain("at least 3 turns");
   });
 
   it("fails after one repair that still fails", async () => {
     const bad = world5();
     bad.files["film/TURNS.json"] = turns(2);
-    expect(await runFilm(bad.deps, newFilmState(ladder))).toMatchObject({ status: "failed", message: expect.stringContaining("at least 4 turns") });
+    expect(await runFilm(bad.deps, newFilmState(ladder))).toMatchObject({ status: "failed", message: expect.stringContaining("at least 3 turns") });
     expect(steps(bad.runs)).toEqual(["treatment", "treatment"]);
   });
 
@@ -305,7 +320,7 @@ describe("runFilm: ladder shape", () => {
     w.files["film/TURNS.json"] = turns(2);
     const s = newFilmState(ladder);
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "failed" });
-    expect(s.shapeFix?.[0]).toContain("at least 4 turns");
+    expect(s.shapeFix?.[0]).toContain("at least 3 turns");
     w.files["film/TURNS.json"] = turns(5); // fixed by hand between the tries
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
     expect(steps(w.runs)).toEqual(["treatment", "treatment"]); // no research again and no paid repair
@@ -326,13 +341,20 @@ describe("runFilm: ladder shape", () => {
     w.deps.ai = async (r) => (++n === 2 ? ({ ok: false, usd: 0, limit: true, resumeAt: "later", message: "limit" } as never) : orig(r));
     const s = newFilmState(ladder);
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "paused" });
-    expect(s.shapeFix?.[0]).toContain("at least 4 turns");
+    expect(s.shapeFix?.[0]).toContain("at least 3 turns");
     w.files["film/TURNS.json"] = turns(5);
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
     // the stopped repair call is not recorded by the fake; what ran after the pause is the repair, resumed, and no second research
     expect(w.runs.map((r) => r.prompt.includes("found problems"))).toEqual([false, true]);
     expect(w.runs[1]!.prompt).toContain("You were stopped part way");
     expect(s.shapeFix).toBeUndefined();
+  });
+
+  it("a ladder passes tease and lang to the shape check", async () => {
+    const w = world5();
+    w.files["film/TURNS.json"] = turns(5);
+    expect(await runFilm(w.deps, newFilmState({ ...ladder, tease: true }))).toMatchObject({ status: "failed" });
+    expect(w.runs[1]!.prompt).toContain('"next"');
   });
 
   it("an explainer never reads TURNS.json", async () => {
@@ -414,6 +436,27 @@ describe("runFilm: a language version", () => {
     await runFilm(w.deps, s);
     expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "done", failures: ["too quiet: -20 LUFS"] });
     expect(steps(w.runs)).toEqual(["treatment"]);
+  });
+
+  it("a language version with a 13-word Tamil line is sent back in the translateFix round", async () => {
+    const long = Array.from({ length: 13 }, () => "சொல்").join(" ") + ".";
+    const w = version({ "film/lines.json": JSON.stringify([{ id: "n01", text: long }]) });
+    w.deps.ai = ((orig) => async (r: AiRequest) => {
+      if (r.prompt.includes("checked your translation")) w.files["film/lines.json"] = '[{"id":"n01","text":"வணக்கம்."}]';
+      return orig(r);
+    })(w.deps.ai);
+    expect(await runFilm(w.deps, newFilmState(sibling))).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(steps(w.runs)).toEqual(["treatment", "treatment"]);
+    expect(w.runs[1]!.prompt).toContain("11 or fewer");
+  });
+
+  it("a retelling too long for the 180 s final check is sent back in the translateFix round", async () => {
+    const lines = Array.from({ length: 40 }, (_, i) => ({ id: `n${String(i + 1).padStart(2, "0")}`, text: Array.from({ length: 10 }, () => "சொல்").join(" ") + "." }));
+    const w = version({ "film/lines.json": JSON.stringify(lines) });
+    const s = newFilmState({ ...sibling, seconds: [120, 150] });
+    await runFilm(w.deps, s);
+    expect(steps(w.runs)).toEqual(["treatment", "treatment"]);
+    expect(w.runs[1]!.prompt).toContain("at most 170 s");
   });
 
   it("asks once for a repair when a line or label id is not kept, then fails if it is still wrong", async () => {

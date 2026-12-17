@@ -15,8 +15,11 @@ export const HOOKS_SHOWN = 4;
 /** Fewer usable hooks than this and the form says so and offers "write again". */
 export const HOOKS_MIN_USABLE = 2;
 
-/** A ladder film allows only these: the others assert a number, a result or advice that no research has backed yet. */
-const LADDER_FORMULAS = new Set(["invention-ladder", "the-question", "the-direct-address"]);
+/**
+ * A ladder film allows only these: the others assert a number, a result or advice that no research has backed yet, and
+ * invention-ladder is the made-up "If you..., you have a..." setup the ladder rules now forbid.
+ */
+const LADDER_FORMULAS = new Set(["the-question", "the-direct-address"]);
 
 export interface HookOption { text: string; textEn: string; formula: string }
 export interface HookChoice extends HookOption { formulaName: string; score: number; belowFloor: boolean }
@@ -27,13 +30,11 @@ export function hookPrompt(i: { topic: string; lang: Lang; niche?: LadderNiche; 
   const user = [
     `Write ${HOOKS_WANTED} different opening lines (the first spoken sentence) for ONE short video, ${i.niche ? "each built on a formula from the list." : "each built on a DIFFERENT formula from the list."} The video is narrated in ${langName(i.lang)}.`,
     "The opening line names the topic within its first few words (the first 3 seconds), using the common name a viewer would type to search for it: Instagram and YouTube read the spoken words for search.",
-    "The opening line is built to stop a thumb in 2 to 3 seconds: it gives the surprising end result or a question about something the viewer uses every day that says the topic's common name (\"Your borewell water comes out of a crack in solid rock. How?\"), so the viewer wants the answer. Never open with a negation (\"No X?\"), a setup, or a definition.",
+    "The opening line is built to stop a thumb in 2 to 3 seconds: a moment the viewer has lived or seen, then a who, why or how question about it, saying the topic's common name. Use the four kinds: a \"you\" moment in the present (\"You press the switch and the fan starts at once. How?\"); a number that clashes with what the viewer expects, only if the topic or the owner's notes give it; a thing everyone has seen, then a question (\"Every escalator step folds flat at the top. Where does it go?\"); a clock, only when the topic really has one. Each line ends with the question and never says how or why, so the viewer stays for the answer. Never open with a negation (\"No X?\"), a setup, or a definition.",
     "The surprise itself lands in the first 8 words, and no word in it sounds like it contradicts another to someone who does not know the answer yet.",
     "It holds one idea, is specific rather than big, never starts with who the speaker is, and never says \"in this video\".",
     "Nothing has been researched yet: state no number, date, statistic, named person or result unless the topic or the owner's notes give it.",
     i.niche ? `Topic area rule, which the line must obey. ${LADDER_PACKS[i.niche]}` : "",
-    i.niche ? "At least 2 of the lines put the build challenge first, in the viewer's words, with the thing's common name: a question (\"Can you build a borewell from scratch?\") or a plan (\"Let's build a tower crane from one rope.\"). The film then really builds it up from nothing, so this is true." : "",
-    i.niche ? "This is an invention-ladder video: every line teases the real thing at the end, so build them on the-question or the-direct-address. Do not use invention-ladder for a line: the film's second line is the \"If you [trivial thing], you have a [rough version]...\" setup, so the opening line must not be it." : "",
     `Each line is at most ${max} spoken words.`,
     i.lang === "en" ? `"text" and "textEn" are the same English line. ${SPOKEN_ENGLISH}` : `"text" is in ${langName(i.lang)}; "textEn" is the same line in English.${i.lang === "ta" ? ` ${SPOKEN_TAMIL}` : ""}`,
     `Formulas (use the id):\n${formulas}`,
