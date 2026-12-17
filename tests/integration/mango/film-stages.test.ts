@@ -28,7 +28,7 @@ import { withTestDb, type TestDb } from "../../support/db";
 const FAKE = path.resolve("tests/fixtures/fake-film-claude.mjs");
 const brief: FilmBrief = { topic: "How a microwave heats food", size: "1080x1920", seconds: [30, 60], lang: "en" };
 const LINES: FilmLine[] = [{ id: "n01", text: "No flame here." }, { id: "n02", text: "It runs at 12 cm.", say: "It runs at twelve centimetres." }];
-const PLAN_FILES = { "film/FACTS.md": "- Waves heat water | sourced | https://a.example/x | a maker says so\n- bad line", "film/TREATMENT.md": "# Treatment", "film/lines.json": JSON.stringify(LINES) };
+const PLAN_FILES = { "film/FACTS.md": "- Waves heat water | sourced | https://a.example/x | a maker says so\n- bad line", "film/TREATMENT.md": "# Treatment", "film/lines.json": JSON.stringify(LINES), "film/ANSWER.json": JSON.stringify({ answer: LINES.at(-1)!.id }) };
 const PLAN = { write: PLAN_FILES };
 const BUILD = { write: { "film/TIMING.md": "shot 1: 0 to 3", "film/index.html": "<p>film</p>", "film/mix.py": "x" } };
 

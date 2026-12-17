@@ -5,7 +5,7 @@ import { minTurnsFor } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
 import { KnownFailure } from "@/server/core/paid-call";
 import { castTask } from "./cast";
-import { shapeProblems, SIDECAR } from "./shape-check";
+import { ANSWER_FILE, answerProblems, shapeProblems, SIDECAR } from "./shape-check";
 import { lengthProblems } from "./length-check";
 import { lineProblems } from "./script-lines";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
@@ -410,7 +410,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
           return [
             ...(shape
               ? shapeProblems(shape, await deps.readWork(SIDECAR[shape]), lines, { lang: s.brief.lang, ...(s.brief.hook && { hook: s.brief.hook }), minTurns: minTurnsFor(s.brief.seconds[1]), ...(s.brief.tease && { tease: true }) })
-              : lineProblems(lines, s.brief.lang)),
+              : [...lineProblems(lines, s.brief.lang), ...(animi ? [] : answerProblems(await deps.readWork(ANSWER_FILE), lines))]),
             ...lengthProblems({ lines, seconds: s.brief.seconds, lang: s.brief.lang, ...(s.brief.slowerPct && { slowerPct: s.brief.slowerPct }) }),
           ];
         };
@@ -420,7 +420,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         if (problems.length) {
           s.shapeFix = problems;
           await deps.save(s);
-          await ai("treatment", PROMPTS.shapeFix(problems, shape ? SIDECAR[shape] : null));
+          await ai("treatment", PROMPTS.shapeFix(problems, shape ? SIDECAR[shape] : animi ? null : ANSWER_FILE));
           problems = await check();
         }
         if (problems.length) s.shapeFix = problems;

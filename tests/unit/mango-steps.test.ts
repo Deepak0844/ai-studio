@@ -11,7 +11,7 @@ function world(o: { failRender?: number; ai?: (r: AiRequest, n: number) => Await
   const saved: FilmState[] = [];
   let renders = 0;
   let ids = 0;
-  const files: Record<string, string> = { "film/FACTS.md": "- fact | sourced | https://x", "film/TREATMENT.md": "# T", "film/lines.json": '[{"id":"n01","text":"Hi."}]', "film/FRAMES.json": "[1, 5, 9]", ...o.files };
+  const files: Record<string, string> = { "film/FACTS.md": "- fact | sourced | https://x", "film/TREATMENT.md": "# T", "film/lines.json": '[{"id":"n01","text":"Hi."}]', "film/FRAMES.json": "[1, 5, 9]", "film/ANSWER.json": '{"answer":"n01"}', ...o.files };
   const deps: FilmDeps = {
     async ai(r) {
       runs.push(structuredClone({ ...r }));
@@ -226,6 +226,40 @@ describe("runFilm: spoken-line checks on an explainer", () => {
     expect(steps(w.runs)).toEqual(["treatment", "treatment"]);
     expect(w.runs[1]!.prompt).toContain("n02");
     expect(w.runs[1]!.prompt).toContain("14 or fewer");
+  });
+});
+
+describe("runFilm: an explainer answers its hook late", () => {
+  const lines = JSON.stringify(Array.from({ length: 10 }, (_, i) => ({ id: `n${String(i + 1).padStart(2, "0")}`, text: `Line ${i + 1}.` })));
+  const answered = (id: string) => JSON.stringify({ answer: id });
+  const make = (answer: string) => world({ files: { "film/lines.json": lines, "film/ANSWER.json": answer } });
+
+  it("passes when the answer is in the second half", async () => {
+    const w = make(answered("n08"));
+    expect(await runFilm(w.deps, newFilmState(brief))).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(steps(w.runs)).toEqual(["treatment"]);
+  });
+  it("sends an early answer back once, naming the line and the file", async () => {
+    const w = make(answered("n03"));
+    w.deps.ai = ((orig) => async (r: AiRequest) => {
+      if (r.prompt.includes("found problems")) w.files["film/ANSWER.json"] = answered("n09");
+      return orig(r);
+    })(w.deps.ai);
+    expect(await runFilm(w.deps, newFilmState({ ...brief, shape: "explain" }))).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(steps(w.runs)).toEqual(["treatment", "treatment"]);
+    expect(w.runs[1]!.prompt).toContain('line "n03", too early');
+    expect(w.runs[1]!.prompt).toContain("film/ANSWER.json");
+    expect(w.runs[1]!.prompt).toContain("film/TREATMENT.md");
+  });
+  it.each(["", "not json", "{}", answered("n99")])("asks for the file when it is %j", async (raw) => {
+    const w = make(raw);
+    expect(await runFilm(w.deps, newFilmState(brief))).toMatchObject({ status: "failed", message: expect.stringContaining("film/ANSWER.json") });
+    expect(steps(w.runs)).toEqual(["treatment", "treatment"]);
+  });
+  it("a ladder is not asked for it", async () => {
+    const w = world({ files: { "film/ANSWER.json": "" } });
+    await runFilm(w.deps, newFilmState({ ...brief, shape: "ladder" }));
+    expect(w.runs.map((r) => r.prompt).join("\n")).not.toContain("ANSWER.json");
   });
 });
 

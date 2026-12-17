@@ -1,4 +1,4 @@
-import { ladderProblems, parseTurns } from "./ladder";
+import { ANSWER_FROM, ladderProblems, parseTurns } from "./ladder";
 import { parseRiddle, riddleProblems } from "./riddle";
 import { parseStory, storyProblems } from "./story";
 import { taleProblems } from "./tale";
@@ -8,6 +8,23 @@ import type { Lang } from "@/server/core/lang";
 
 /** The file the AI writes beside lines.json for each script shape that has one. */
 export const SIDECAR = { ladder: "film/TURNS.json", story: "film/STORY.json", tale: "film/STORY.json", riddle: "film/RIDDLE.json" } as const;
+
+/** The file an explainer's writer puts beside lines.json: which line answers the hook. */
+export const ANSWER_FILE = "film/ANSWER.json";
+
+/** An explainer that answers its hook early is a list of parts for the rest of the film, so it gets the ladder's late-answer check. */
+export function answerProblems(raw: string | null, lines: readonly FilmLine[]): string[] {
+  let answer: unknown;
+  try {
+    answer = (JSON.parse(raw ?? "") as { answer?: unknown } | null)?.answer;
+  } catch {
+    answer = undefined;
+  }
+  const at = lines.findIndex((l) => l.id === answer);
+  if (at < 0) return [`${ANSWER_FILE} must be {"answer": "<id>"}, the id of the line in lines.json that answers the hook.`];
+  if ((at + 1) / lines.length < ANSWER_FROM) return [`The hook is answered on line "${String(answer)}", too early: the viewer can leave there. Move the answer to the second half, let each step before it open the next question, and update ${ANSWER_FILE}.`];
+  return [];
+}
 
 /** Problems with a shape's sidecar file against the narration; empty = it passes. A missing file is a problem the repair run can fix. */
 /** What the shape checks need from the brief. tease is only read for a ladder. */
