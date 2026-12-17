@@ -27,7 +27,7 @@ export const FILM_LENGTHS = [
   { id: "12-18", label: "12 to 18 seconds (a quick hook)", seconds: [12, 18] },
   /** Kids stories only. */
   { id: "15-30", label: "15 to 30 seconds (kids story)", seconds: [15, 30] },
-  /** Over 90 seconds: 2D looks only (see lengthsFor). */
+  /** Over 90 seconds: not stop-motion, not kids stories (see lengthsFor). */
   { id: "90-120", label: "90 to 120 seconds", seconds: [90, 120] },
   { id: "120-150", label: "120 to 150 seconds", seconds: [120, 150] },
 ] as const;
@@ -92,7 +92,15 @@ export const versionOk = (style: string | undefined): boolean => isCartoonWorld(
 export const longLook = (style: string | undefined): boolean => !is3d(style) && !isOpen3d(style) && !isAnimiStyle(style);
 /** The lengths the form offers for a look and script type. The schema refuses the same ones. */
 export const lengthsFor = (style: string, shape: ScriptShape) =>
-  FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" && shape !== "tale" : l.seconds[1] <= 90 || (shape !== "story" && (longLook(style) || isOpen3d(style)))));
+  FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" && shape !== "tale" : l.seconds[1] <= 90 || (shape !== "story" && !isAnimiStyle(style))));
+/**
+ * The length the form picks until the owner picks one. The reference films that held viewers ran 90 to 165 seconds; Tamil
+ * speech is slower, so a Tamil explainer or ladder gets the longer slot. Length is a ceiling: the script is never padded to it.
+ */
+export function defaultLength(lang: "en" | "ta", shape: ScriptShape, style: string): string {
+  const want = shape === "explain" || shape === "ladder" ? (lang === "ta" ? "120-150" : "90-120") : "60-90";
+  return lengthsFor(style, shape).some((l) => l.id === want) ? want : "60-90";
+}
 /** Whether the film stops for the owner at test pictures: a Blender film always, a browser 3D film when asked. */
 export const hasLookGate = (brief: { style?: string; checkPictures?: boolean } | undefined): boolean => isBlender(brief?.style) || ((isCartoonWorld(brief?.style) || isOpen3d(brief?.style)) && brief?.checkPictures === true);
 /**
@@ -191,7 +199,7 @@ export const filmRequestSchema = z.object({
   .refine((f) => !f.theme || f.shape === "story", "A story theme needs the kids story shape.")
   .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.")
   .refine((f) => f.seconds[0] !== 12 || f.shape !== "story", "A 12 to 18 second film cannot be a kids story.")
-  .refine((f) => f.seconds[1] <= 90 || longLook(f.style) || isOpen3d(f.style), "Films over 90 seconds are for 2D looks only.")
+  .refine((f) => f.seconds[1] <= 90 || !isAnimiStyle(f.style), "Films over 90 seconds are not available for stop-motion.")
   .refine((f) => f.seconds[1] <= 90 || f.shape !== "story", "A kids story is at most 90 seconds.")
   .refine((f) => f.shape !== "tale" || f.genre !== undefined, "Pick a genre for the story.")
   .refine((f) => !f.genre || f.shape === "tale", "A genre needs the story script type.")

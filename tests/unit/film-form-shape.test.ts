@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lengthsFor, parseFilmForm, parseFilmRequest } from "@/server/core/film-form";
+import { defaultLength, lengthsFor, parseFilmForm, parseFilmRequest } from "@/server/core/film-form";
 import { briefText, type FilmBrief } from "@/server/mango/prompts";
 
 const asked = { topic: "How a lock works", size: "1080x1920", seconds: [60, 90], lang: "en", channelId: null, requestId: "0198f2a0-0000-7000-8000-000000000001" };
@@ -108,25 +108,29 @@ describe("film form: an extra language", () => {
   });
 });
 
-describe("film form: long 2D lengths", () => {
+describe("film form: long lengths", () => {
   const ids = (style: string, shape: "explain" | "ladder" | "story") => lengthsFor(style, shape).map((l) => l.id);
 
-  it("offers 90 to 150 seconds for 2D looks and Anything in 3D, never for a kids story", () => {
+  it("3D looks offer up to 150 s", () => {
     expect(ids("whiteboard", "explain")).toEqual(["30-60", "60-90", "12-18", "90-120", "120-150"]);
-    expect(ids("anything-3d", "ladder")).toEqual(expect.arrayContaining(["90-120", "120-150"]));
-    for (const style of ["cartoon-world", "blender-3d", "clay"]) expect(ids(style, "explain")).toEqual(["30-60", "60-90", "12-18"]);
+    for (const [style, shape] of [["cartoon-world", "ladder"], ["realistic-3d", "explain"], ["blender-3d", "ladder"], ["anything-3d", "ladder"]] as const) expect(ids(style, shape)).toEqual(expect.arrayContaining(["90-120", "120-150"]));
+    expect(ids("clay", "explain")).toEqual(["30-60", "60-90", "12-18"]);
     expect(ids("whiteboard", "story")).toEqual(["30-60", "60-90", "15-30"]);
   });
-  it("takes a long 2D or Anything in 3D film and refuses a long kit, stop-motion or kids story one", () => {
+  it("the schema accepts a 150 s Cartoon World ladder and still refuses a long stop-motion or kids story film", () => {
     for (const seconds of [[90, 120], [120, 150]]) {
-      expect(parseFilmRequest({ ...asked, style: "whiteboard", seconds })).toMatchObject({ ok: true, value: { seconds } });
-      expect(parseFilmRequest({ ...asked, style: "anything-3d", seconds })).toMatchObject({ ok: true, value: { seconds } });
+      for (const style of ["whiteboard", "anything-3d", "cartoon-world", "blender-3d"]) expect(parseFilmRequest({ ...asked, style, shape: "ladder", seconds }), style).toMatchObject({ ok: true, value: { seconds } });
     }
     const long = { ...asked, seconds: [120, 150] };
-    expect(parseFilmRequest({ ...long, style: "cartoon-world" })).toEqual({ ok: false, message: "Films over 90 seconds are for 2D looks only." });
-    expect(parseFilmRequest({ ...long, style: "blender-3d" })).toEqual({ ok: false, message: "Films over 90 seconds are for 2D looks only." });
-    expect(parseFilmRequest({ ...long, style: "clay", pictureBudgetInr: 600 })).toEqual({ ok: false, message: "Films over 90 seconds are for 2D looks only." });
+    expect(parseFilmRequest({ ...long, style: "clay", pictureBudgetInr: 600 })).toEqual({ ok: false, message: "Films over 90 seconds are not available for stop-motion." });
     expect(parseFilmRequest({ ...long, shape: "story" })).toEqual({ ok: false, message: "A kids story is at most 90 seconds." });
+  });
+  it("defaultLength: Tamil 120 to 150, English 90 to 120, for explainers and ladders where the look offers it", () => {
+    expect(defaultLength("ta", "ladder", "cartoon-world")).toBe("120-150");
+    expect(defaultLength("en", "explain", "anything-3d")).toBe("90-120");
+    expect(defaultLength("en", "riddle", "cartoon-world")).toBe("60-90");
+    expect(defaultLength("ta", "explain", "clay")).toBe("60-90");
+    expect(defaultLength("en", "story", "whiteboard")).toBe("60-90");
   });
 });
 

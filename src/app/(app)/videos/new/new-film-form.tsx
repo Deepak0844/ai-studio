@@ -2,7 +2,7 @@
 
 import { useActionState, startTransition, useRef, useState } from "react";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { type FilmSize, FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, GENRES, is3d, lengthsFor, longLook, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, isOpen3d, matchesLook, versionOk, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX, type ScriptShape } from "@/server/core/film-form";
+import { defaultLength, type FilmSize, FILM_LANGUAGES, FILM_PACES, FILM_SIZES, FILM_STYLES, GENRES, is3d, lengthsFor, longLook, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, isOpen3d, matchesLook, versionOk, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX, type ScriptShape } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
@@ -66,7 +66,8 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const [tease, setTease] = useState(false);
   const [shape, setShape] = useState<Shape>(lock?.shape ?? (series?.genre ? "tale" : (prefill?.shape ?? "explain")));
   const [niche, setNiche] = useState<string>("objects");
-  const [length, setLength] = useState<string>(FILM_LENGTHS[0].id);
+  /** Set only by the owner's own pick: until then the length follows the language, script type and look. */
+  const [pickedLength, setPickedLength] = useState<string | null>(null);
   const [orient, setOrient] = useState<"tall" | "wide">("tall");
   const [quality, setQuality] = useState<"1080" | "720">(lock?.size?.startsWith("720") ? "720" : "1080");
   const [hooks, setHooks] = useState<HookChoice[]>([]);
@@ -146,7 +147,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const lengths = lengthsFor(style, shape);
   const orientNow = three ? "tall" : orient; // 3D is tall only
   const sizeNow = (orientNow === "tall" ? (quality === "720" ? "720x1280" : "1080x1920") : quality === "720" ? "1280x720" : "1920x1080") as FilmSize;
-  const lengthNow = lengths.some((l) => l.id === length) ? length : FILM_LENGTHS[0].id;
+  const lengthNow = pickedLength && lengths.some((l) => l.id === pickedLength) ? pickedLength : defaultLength(lang === "ta" ? "ta" : "en", shape, style);
   // A story and a series need a 2D look; a later part keeps Part 1's.
   const ordered = stylesFor(shape).filter((s) => (lock ? s.id === lock.style : (shape !== "tale" && !series) || longLook(s.id)));
   const shown = ordered.filter((s) => matchesLook(s, search)).length;
@@ -329,7 +330,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           <div className="flex flex-col gap-2">
             <span id="film-length-label" className="text-small font-medium">Length</span>
             <div role="radiogroup" aria-labelledby="film-length-label" className="flex flex-wrap gap-2">
-              {lengths.map((l) => <Choice key={l.id} name="length" value={l.id} checked={lengthNow === l.id} onChange={() => setLength(l.id)} className="items-center px-3">{l.label}</Choice>)}
+              {lengths.map((l) => <Choice key={l.id} name="length" value={l.id} checked={lengthNow === l.id} onChange={() => setPickedLength(l.id)} className="items-center px-3">{l.label}</Choice>)}
             </div>
           </div>
 
