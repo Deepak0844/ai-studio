@@ -38,6 +38,14 @@ describe("film prompts", () => {
     }
   });
   // The terminal's guides check sample frames before the whole film; the app skipped that and shipped cropped scenes.
+  it("the owner gets 6 test pictures to judge, in every style that has the step", () => {
+    for (const style of [undefined, "cartoon-world", "blender-3d", "anything-3d"] as const) {
+      const p = PROMPTS.look(style, undefined, 3);
+      expect(p).toContain("Choose 6 style frames");
+      expect(p).toContain("[t1, t2, t3, t4, t5, t6]");
+    }
+  });
+
   it("the build checks 3 sample frames against the style first, and the whole film before finishing", () => {
     const p = PROMPTS.build(false);
     for (const need of ["3 style frames", "one of them the signature shot", "cropped, oversized or empty", "continue without stopping", "Before you finish, one contact sheet over the whole film"]) expect(p).toContain(need);
@@ -95,7 +103,7 @@ describe("film styles", () => {
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");
   const brief = { topic: "T", size: "1080x1920" as const, seconds: [60, 90] as [number, number], lang: "en" as const };
   it("isometric prompts are pinned byte for byte", () => {
-    const pinned = ["a436d77cd759762e8c624f804d7d625b34e1d3bdb11a256db58e39958787efd4", "1148ac3baa39f7ead32d06ce9e837de3b1451c48c5bd77e839fff4e7b183cdb3", "c75cf7b518449d986ba51596c5c97a05adacd9845bd0b4914bf8183eb8998fa5", "7e894e72a0cc74eeccbd2142c84587fe5a8b32fdc92c73edbda583e8088b1a62", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "bec5ae01d5914829f853adde44b8d491b7a768091ba8c2b38b93298779681e04"];
+    const pinned = ["a436d77cd759762e8c624f804d7d625b34e1d3bdb11a256db58e39958787efd4", "2d5ebd03af632cefd6e4944042ae2d74625021de852107e2319e1138bf393412", "c75cf7b518449d986ba51596c5c97a05adacd9845bd0b4914bf8183eb8998fa5", "7e894e72a0cc74eeccbd2142c84587fe5a8b32fdc92c73edbda583e8088b1a62", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "bec5ae01d5914829f853adde44b8d491b7a768091ba8c2b38b93298779681e04"];
     for (const style of [undefined, "iso-infographic"] as const) {
       expect([PROMPTS.treatment(), PROMPTS.look(style), PROMPTS.build(true, style), PROMPTS.build(false, style), PROMPTS.fix(), briefText({ ...brief, ...(style && { style }) })].map(hash)).toEqual(pinned);
     }

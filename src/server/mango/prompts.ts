@@ -280,7 +280,7 @@ ${TIMING_3D}${isCartoonWorld(style) ? `\n${REAL_LOOK}` : ""}`;
 
 const look3d = (style?: FilmStyle) => `Your task now: prove the look (DIRECTOR.md section 5). Web search is over.
 ${firstDrawing3d(style)}
-Write the drawing code of the whole film in one go (${write3d(style).code}). Choose 3 style frames, one of them the signature shot, fix what does not match STYLE.md, and write their times to film/FRAMES.json as [t1, t2, t3]. Before you stop, check your pictures against "Before the owner sees it" in ref/guides/TECHNIQUE.md. ${BATCH} Then stop.
+Write the drawing code of the whole film in one go (${write3d(style).code}). Choose 6 style frames for the owner to judge, each a different shot, spread from the opening to the last shot, one of them the signature shot (6 replaces the guide's three); fix what does not match STYLE.md, and write their times to film/FRAMES.json as [t1, t2, t3, t4, t5, t6]. Before you stop, check your pictures against "Before the owner sees it" in ref/guides/TECHNIQUE.md. ${BATCH} Then stop.
 If input/notes.md exists, the owner sent the frames back: follow the notes. They may be new since your last reply, so read input/notes.md in full again, compare each point with a fresh still, and edit film/film.js for every point not yet met. Never answer that they are already applied without a new still that shows it; a point you cannot meet, say so.`;
 
 const build3d = (reviewed: boolean, style?: FilmStyle) => `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot. Keep the approved look.` : `Your task now: the whole film, picture and sound. There is no separate sample-frame step, and web search is over.
@@ -319,7 +319,7 @@ ${RULES_3D}`;
 
 const lookOpen = (kit?: 1 | 2 | 3) => `Your task now: prove the look (DIRECTOR.md section 5). Web search is over; your box has internet for files and tools.
 ${firstOpen(kit)}
-Choose 3 style frames, one of them the signature shot, fix what does not match STYLE.md or the picture rules, and write their times to film/FRAMES.json as [t1, t2, t3]. Look at overview contact sheets first, then fix everything you found in one reply before you look again. Every picture stays in what you re-read: look as few times as these checks need, and again only to confirm a real fix. Make all the edits one look asks for in the same reply. Call events and readcheck together (bed.py is written in the build step). Then stop.
+Choose 6 style frames for the owner to judge, each a different shot, spread from the opening to the last shot, one of them the signature shot (6 replaces the guide's three); fix what does not match STYLE.md or the picture rules, and write their times to film/FRAMES.json as [t1, t2, t3, t4, t5, t6]. Look at overview contact sheets first, then fix everything you found in one reply before you look again. Every picture stays in what you re-read: look as few times as these checks need, and again only to confirm a real fix. Make all the edits one look asks for in the same reply. Call events and readcheck together (bed.py is written in the build step). Then stop.
 If input/notes.md exists, the owner sent the frames back: read it in full, change every point and show it with a fresh still. End with one or two plain sentences telling the owner what you changed.`;
 
 const buildOpen = (reviewed: boolean, kit?: 1 | 2 | 3) => `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot. Keep the approved look.
@@ -432,7 +432,7 @@ If input/notes.md exists, the owner sent the last version back: follow the notes
 ${firstDrawing(style as WebStyle | undefined)}
 ${DRAW_IN_PARTS}
 ${pictureRules()}
-Choose 3 style frames, one of them the signature shot, fix what does not match STYLE.md or the picture rules, and write their times to film/FRAMES.json as [t1, t2, t3]. ${BATCH} Then stop.
+Choose 6 style frames for the owner to judge, each a different shot, spread from the opening to the last shot, one of them the signature shot (6 replaces the guide's three); fix what does not match STYLE.md or the picture rules, and write their times to film/FRAMES.json as [t1, t2, t3, t4, t5, t6]. ${BATCH} Then stop.
 If input/notes.md exists, the owner sent the frames back: follow the notes.`,
   change: () => "The owner watched the finished film and sent it back: read input/notes.md in full. Change only what the note names, in picture or sound, and keep everything else. Never change the lines or the voice. Confirm each point with a fresh still or sound_check; a point you cannot meet, say so. End with one or two plain sentences telling the owner what you changed.",
   build: (reviewed: boolean, style?: FilmStyle, shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => is3d(style) ? build3d(reviewed, style) : isOpen3d(style) ? openWords(buildOpen(reviewed, kit), style) : `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot.
