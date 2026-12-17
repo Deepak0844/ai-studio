@@ -4,7 +4,7 @@
 
 - Stack: Next.js + TypeScript app (`src/`), background worker (`src/worker/index.ts`, run with tsx), Docker compose stack, Vitest + Playwright tests.
 - Dev: `npm run dev:all` (web + worker)
-- Checks before any PR: `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:integration`
+- Checks before any PR: `npm run typecheck`, `npm run lint`, `npm test`. Integration tests run only in CI; do not run them locally.
 - Build: `npm run build`
 - Subagents: do not use unless the owner asks in that chat. Work inline. (Owner rule; overrides "max two agents" in AGENTS.md.)
 

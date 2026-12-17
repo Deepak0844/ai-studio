@@ -15,7 +15,6 @@ Full handoff (current status, task list, owner rules) is in `docs/HANDOFF.md`. T
 - Branch and PR only, squash merge. Never push to `develop`.
 - Never commit `docs/` or `.taste-skill/`.
 - No AI co-author or "generated with" lines in commits or PR bodies.
-- CI quota is out: run typecheck, lint, unit and full integration locally first, and say so in the PR body.
 - Unclear paid-call outcomes are never auto-retried.
 - Max two agents at once, each in its own git worktree.
 - Keep answers and reports short.
