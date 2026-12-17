@@ -450,6 +450,15 @@ describe("runFilm: a language version", () => {
     expect(w.runs[1]!.prompt).toContain("11 or fewer");
   });
 
+  it("a retelling too long for the 180 s final check is sent back in the translateFix round", async () => {
+    const lines = Array.from({ length: 40 }, (_, i) => ({ id: `n${String(i + 1).padStart(2, "0")}`, text: Array.from({ length: 10 }, () => "சொல்").join(" ") + "." }));
+    const w = version({ "film/lines.json": JSON.stringify(lines) });
+    const s = newFilmState({ ...sibling, seconds: [120, 150] });
+    await runFilm(w.deps, s);
+    expect(steps(w.runs)).toEqual(["treatment", "treatment"]);
+    expect(w.runs[1]!.prompt).toContain("at most 170 s");
+  });
+
   it("asks once for a repair when a line or label id is not kept, then fails if it is still wrong", async () => {
     const w = version({ "film/lines.json": '[{"id":"n09","text":"x"}]' });
     const s = newFilmState(sibling);

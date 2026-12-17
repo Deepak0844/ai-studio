@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { defaultLength, lengthsFor, parseFilmForm, parseFilmRequest } from "@/server/core/film-form";
+import { BLENDER_MAX_S, defaultLength, lengthsFor, parseFilmForm, parseFilmRequest } from "@/server/core/film-form";
+import { MAX_SECONDS } from "@/server/mango/blender-jobs";
 import { briefText, type FilmBrief } from "@/server/mango/prompts";
 
 const asked = { topic: "How a lock works", size: "1080x1920", seconds: [60, 90], lang: "en", channelId: null, requestId: "0198f2a0-0000-7000-8000-000000000001" };
@@ -113,17 +114,24 @@ describe("film form: long lengths", () => {
 
   it("3D looks offer up to 150 s", () => {
     expect(ids("whiteboard", "explain")).toEqual(["30-60", "60-90", "12-18", "90-120", "120-150"]);
-    for (const [style, shape] of [["cartoon-world", "ladder"], ["realistic-3d", "explain"], ["blender-3d", "ladder"], ["anything-3d", "ladder"]] as const) expect(ids(style, shape)).toEqual(expect.arrayContaining(["90-120", "120-150"]));
+    for (const [style, shape] of [["cartoon-world", "ladder"], ["realistic-3d", "explain"], ["anything-3d", "ladder"]] as const) expect(ids(style, shape)).toEqual(expect.arrayContaining(["90-120", "120-150"]));
     expect(ids("clay", "explain")).toEqual(["30-60", "60-90", "12-18"]);
     expect(ids("whiteboard", "story")).toEqual(["30-60", "60-90", "15-30"]);
   });
   it("the schema accepts a 150 s Cartoon World ladder and still refuses a long stop-motion or kids story film", () => {
     for (const seconds of [[90, 120], [120, 150]]) {
-      for (const style of ["whiteboard", "anything-3d", "cartoon-world", "blender-3d"]) expect(parseFilmRequest({ ...asked, style, shape: "ladder", seconds }), style).toMatchObject({ ok: true, value: { seconds } });
+      for (const style of ["whiteboard", "anything-3d", "cartoon-world"]) expect(parseFilmRequest({ ...asked, style, shape: "ladder", seconds }), style).toMatchObject({ ok: true, value: { seconds } });
     }
     const long = { ...asked, seconds: [120, 150] };
     expect(parseFilmRequest({ ...long, style: "clay", pictureBudgetInr: 600 })).toEqual({ ok: false, message: "Films over 90 seconds are not available for stop-motion." });
     expect(parseFilmRequest({ ...long, shape: "story" })).toEqual({ ok: false, message: "A kids story is at most 90 seconds." });
+  });
+  it("a Blender film stops at 120 s, the most its render job takes", () => {
+    expect(ids("blender-3d", "ladder")).toContain("90-120");
+    expect(ids("blender-3d", "ladder")).not.toContain("120-150");
+    expect(parseFilmRequest({ ...asked, style: "blender-3d", seconds: [120, 150] })).toEqual({ ok: false, message: "A Blender film is at most 120 seconds." });
+    expect(defaultLength("ta", "ladder", "blender-3d")).toBe("60-90");
+    expect(BLENDER_MAX_S).toBe(MAX_SECONDS);
   });
   it("defaultLength: Tamil 120 to 150, English 90 to 120, for explainers and ladders where the look offers it", () => {
     expect(defaultLength("ta", "ladder", "cartoon-world")).toBe("120-150");

@@ -16,6 +16,9 @@ import { parseLabels, translationProblems } from "./translation-check";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
 import type { Subject } from "@/server/models/subject";
 
+/** The longest a language version may be spoken: under the final check's 180 s, with room for the pictures' own pauses. */
+export const VERSION_MAX_S = 170;
+
 // The order of a film: research and treatment (owner), voice, sample frames (owner, only if asked for), build, render and
 // check, one fix round. All AI steps are one session, as the terminal's film was (plan 2026-11-30, option A). Everything it
 // touches is handed in, and its whole progress is one plain record that is saved after every change, so a film continues
@@ -360,7 +363,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         const labels = parseLabels(await need("film/labels.json"));
         if (!labels) return ["film/labels.json must be an object of label id to words, each at most 200 characters."];
         const lines = parseLines(await need("film/lines.json"));
-        return [...translationProblems(parseLines(JSON.stringify(seed.lines)), lines, seed.texts, labels), ...lineProblems(lines, s.brief.lang)];
+        // A retelling runs longer than its main film; past VERSION_MAX_S the final check (at most 180 s) would refuse the film.
+        return [...translationProblems(parseLines(JSON.stringify(seed.lines)), lines, seed.texts, labels), ...lineProblems(lines, s.brief.lang), ...lengthProblems({ lines, seconds: [0, VERSION_MAX_S], lang: s.brief.lang, ...(s.brief.slowerPct && { slowerPct: s.brief.slowerPct }) })];
       };
       await ai("treatment", MANGO_PROMPTS.translate(s.brief), { search: false });
       let problems = await check();

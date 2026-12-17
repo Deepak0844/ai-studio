@@ -90,9 +90,11 @@ export const isOpen3d = (style: string | undefined): boolean => style === "anyth
 export const versionOk = (style: string | undefined): boolean => isCartoonWorld(style) || isOpen3d(style);
 /** Films over 90 seconds are for the looks drawn in the browser as flat pictures: not 3D, not paid stop-motion. */
 export const longLook = (style: string | undefined): boolean => !is3d(style) && !isOpen3d(style) && !isAnimiStyle(style);
+/** The longest Blender film: its render job refuses longer (MAX_SECONDS in mango/blender-jobs.ts, pinned by a test). */
+export const BLENDER_MAX_S = 120;
 /** The lengths the form offers for a look and script type. The schema refuses the same ones. */
 export const lengthsFor = (style: string, shape: ScriptShape) =>
-  FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" && shape !== "tale" : l.seconds[1] <= 90 || (shape !== "story" && !isAnimiStyle(style))));
+  FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" && shape !== "tale" : l.seconds[1] <= 90 || (shape !== "story" && !isAnimiStyle(style) && (!isBlender(style) || l.seconds[1] <= BLENDER_MAX_S))));
 /**
  * The length the form picks until the owner picks one. The reference films that held viewers ran 90 to 165 seconds; Tamil
  * speech is slower, so a Tamil explainer or ladder gets the longer slot. Length is a ceiling: the script is never padded to it.
@@ -200,6 +202,7 @@ export const filmRequestSchema = z.object({
   .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.")
   .refine((f) => f.seconds[0] !== 12 || f.shape !== "story", "A 12 to 18 second film cannot be a kids story.")
   .refine((f) => f.seconds[1] <= 90 || !isAnimiStyle(f.style), "Films over 90 seconds are not available for stop-motion.")
+  .refine((f) => !isBlender(f.style) || f.seconds[1] <= BLENDER_MAX_S, `A Blender film is at most ${BLENDER_MAX_S} seconds.`)
   .refine((f) => f.seconds[1] <= 90 || f.shape !== "story", "A kids story is at most 90 seconds.")
   .refine((f) => f.shape !== "tale" || f.genre !== undefined, "Pick a genre for the story.")
   .refine((f) => !f.genre || f.shape === "tale", "A genre needs the story script type.")
