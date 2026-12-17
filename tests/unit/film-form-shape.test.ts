@@ -129,3 +129,26 @@ describe("film form: long 2D lengths", () => {
     expect(parseFilmRequest({ ...long, shape: "story" })).toEqual({ ok: false, message: "A kids story is at most 90 seconds." });
   });
 });
+
+describe("film form: Series tease", () => {
+  it("tease is allowed on explain and ladder only", () => {
+    expect(parseFilmRequest({ ...asked, shape: "ladder", tease: true })).toMatchObject({ ok: true, value: { tease: true } });
+    expect(parseFilmRequest({ ...asked, tease: true })).toMatchObject({ ok: true, value: { tease: true } });
+    expect(parseFilmRequest({ ...asked, shape: "riddle", tease: true })).toEqual({ ok: false, message: "A series tease needs an explainer or ladder." });
+  });
+  it("the form's Series box sets tease", () => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries({ topic: "How a lock works", size: "1080x1920", length: "60-90", lang: "en", requestId: asked.requestId, shape: "ladder", tease: "1" })) f.set(k, v);
+    const r = parseFilmForm(f);
+    expect(r).toMatchObject({ ok: true, value: { tease: true } });
+    f.delete("tease");
+    expect(parseFilmForm(f)).toMatchObject({ ok: true });
+    expect((parseFilmForm(f) as { value: FilmBrief }).value).not.toHaveProperty("tease");
+  });
+  it("the brief tells the writer to tease the next part", () => {
+    const b: FilmBrief = { topic: "t", size: "1080x1920", seconds: [60, 90], lang: "en", shape: "ladder" };
+    const line = "End with one line that teases the next part of the same topic as a question the viewer now has. Do not make or promise a date for it.";
+    expect(briefText({ ...b, tease: true })).toContain(line);
+    expect(briefText(b)).not.toContain(line);
+  });
+});

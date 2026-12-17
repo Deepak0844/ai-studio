@@ -63,6 +63,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const stopMotion = isAnimiStyle(style);
   const styleNote = threeDProblem !== null || three;
   const formRef = useRef<HTMLFormElement>(null);
+  const [tease, setTease] = useState(false);
   const [shape, setShape] = useState<Shape>(lock?.shape ?? (series?.genre ? "tale" : (prefill?.shape ?? "explain")));
   const [niche, setNiche] = useState<string>("objects");
   const [length, setLength] = useState<string>(FILM_LENGTHS[0].id);
@@ -175,6 +176,12 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
               ))}
             </div>
             <p className="m-0 text-small text-muted">{shapeNow.line} <span className="text-faint">· {shapeNow.best}</span></p>
+            {shape === "explain" || shape === "ladder" ? (
+              <label className="flex min-h-11 items-center gap-2 text-body sm:min-h-8">
+                <input type="checkbox" name="tease" value="1" data-testid="film-tease" checked={tease} onChange={(e) => setTease(e.target.checked)} className={cn("size-5 shrink-0 accent-[var(--text)]", focusRing)} />
+                Series: end by teasing the next part
+              </label>
+            ) : null}
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="film-topic">Topic</Label>
