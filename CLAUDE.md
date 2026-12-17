@@ -46,6 +46,8 @@ Before answering, check whether a skill matches the prompt and invoke it via the
 - .docx → `docx`; .pdf → `pdf`; .xlsx/.csv → `xlsx`; docs/specs → `doc-coauthoring`
 
 ## Codebase questions
+- Updating the graph after code changes → run `graphify update .` in Bash (no LLM; add `--force` after big deletions). Never use the `graphify` skill for this. Use `/graphify . --update` only when the user wants changed docs/images in the graph.
+- Don't read `graphify-out/GRAPH_REPORT.md` (~20k tokens); use `graphify query`.
 - Architecture, file relationships, "how does X work here" → `graphify` first (query `graphify-out/` if it exists)
 - Broad search across many files → `caveman-explore` / `cavecrew`
 
