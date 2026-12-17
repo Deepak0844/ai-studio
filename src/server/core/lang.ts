@@ -39,7 +39,7 @@ export function wordRange(lang: Lang, speakingRate: number = INFO[lang].wps): { 
 export const SPOKEN_TAMIL =
   "Write Tamil as people talk today at home (பேச்சுத் தமிழ்), never formal written Tamil (செந்தமிழ்). " +
   "Use spoken endings: இருந்துச்சு not இருந்தது, போயிட்டாரு not சென்றார், பாத்தான் not பார்த்தான், காலைல not காலையில், வீட்டுக்குள்ள not வீட்டிற்குள். " +
-  "Use simple everyday Tamil words (உதவி, not ஹெல்ப்). Use an English word, in Tamil script, only where people really say it instead of the Tamil one (வெயிட், ஜாலி, ஆஃப் பண்ணு). " +
+  "Keep the English word, in Tamil script, wherever Tamil people really say it in English: technical parts and machines (engine, piston, motor: இன்ஜின், பிஸ்டன், மோட்டார்), and everyday words like ப்ராப்ளம், பில்ட், சோ. Use the Tamil word where people really say that one. " +
   "This applies to the narration, the captions and the moral.";
 
 /** The same for English: without it the AI writes essay sentences, which sound read out rather than told. */

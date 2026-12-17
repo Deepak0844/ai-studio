@@ -382,3 +382,12 @@ describe("hold-the-viewer rules", () => {
     expect(briefText({ ...b, shape: "riddle" })).toContain("within the first 3 seconds");
   });
 });
+
+describe("language versions", () => {
+  it("a version is retold, line for line, with the hook and its answer echoing", () => {
+    const p = PROMPTS.translate({ topic: "t", size: "1080x1920", seconds: [60, 90], lang: "ta", source: { videoId: "v" } });
+    expect(p).toMatch(/retell/);
+    expect(p).toMatch(/same id/);
+    expect(p).toMatch(/hook.*answer|answer.*hook/);
+  });
+});

@@ -53,3 +53,12 @@ describe("spokenRule", () => {
     expect(draftInstruction("ta")).toContain(SPOKEN_TAMIL);
   });
 });
+
+describe("spoken Tamil", () => {
+  it("spoken Tamil keeps English words people really say", () => {
+    expect(SPOKEN_TAMIL).toMatch(/engine|piston/);
+    expect(SPOKEN_TAMIL).toMatch(/technical part/);
+    expect(SPOKEN_TAMIL).toContain("இருந்துச்சு");
+    expect(SPOKEN_TAMIL).not.toContain("(உதவி, not ஹெல்ப்)");
+  });
+});
