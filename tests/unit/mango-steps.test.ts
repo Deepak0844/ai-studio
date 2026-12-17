@@ -534,17 +534,16 @@ describe("the director check", () => {
     expect(steps(w.runs)).toEqual(["treatment", "look", "review"]);
     expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
   });
-  it("redraws twice at most, in the drawing session, when the faults change", async () => {
+  it("redraws once at most, in the drawing session, even when the faults change", async () => {
     const { w, s } = await drawn((n) => says(`[{"line":"n0${n}","wrong":"no ferry","show":"a ferry"}]`));
-    expect(steps(w.runs)).toEqual(["treatment", "look", "review", "look", "review", "look", "review"]);
-    expect(w.runs[5]!.prompt).toContain("still there after one fix");
+    expect(steps(w.runs)).toEqual(["treatment", "look", "review", "look", "review"]);
     const [, draw, check, redraw] = w.runs;
     expect(redraw!.session).toEqual({ id: draw!.session.id, resume: true });
     expect(check!.session.id).not.toBe(draw!.session.id);
     expect(check).toMatchObject({ seed: "review", keepWork: false, inputs: {} });
     expect(redraw!.prompt).toContain("no ferry");
     expect(s.review!.open).toHaveLength(1);
-    expect(s.spentUsd).toBeCloseTo(0.5 * 4 + 0.3);
+    expect(s.spentUsd).toBeCloseTo(0.5 * 3 + 0.2);
   });
   it("checks Anything in 3D pictures too, with the realism checklist", async () => {
     const { w, s } = await drawn(() => says("[]"), { ...brief, style: "anything-3d" });
@@ -573,7 +572,7 @@ describe("the director check", () => {
     const s = newFilmState({ ...brief, style: "anything-3d" }, { reviewFrames: true });
     await runFilm(w.deps, s);
     await runFilm(w.deps, s, { approve: true });
-    expect(steps(w.runs)).toEqual(["treatment", "look", "look", "review", "look", "review"]); // a second try at the kit finding
+    expect(steps(w.runs)).toEqual(["treatment", "look", "look", "review"]); // no second paid try at the kit finding
     expect(s.review).toEqual({ stage: "done", checked: true, open: [bypass] });
   });
   it("preserves the treatment session into drawing for Anything in 3D and checks kitBypass after build too", async () => {

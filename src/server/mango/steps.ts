@@ -126,7 +126,7 @@ export interface FilmState {
   rows: ReportRow[];
 }
 /** How often the director check may send a drawing back before the owner sees it. */
-const FIX_ROUNDS = 2;
+const FIX_ROUNDS = 1;
 export const newFilmState = (brief: FilmBrief, o: { reviewFrames?: boolean } = {}): FilmState => ({ brief, done: [], gate: null, notes: null, reviewFrames: o.reviewFrames ?? false, open: null, voice: null, checks: null, fixed: false, finalPath: null, spentUsd: 0, rows: [], ...(isOpen3d(brief.style) && { kit: 3 as const }) });
 
 export type FilmOutcome =
