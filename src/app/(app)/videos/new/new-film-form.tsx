@@ -61,7 +61,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const three = is3d(style) || isOpen3d(style); // all tall only
   const [pictureBudget, setPictureBudget] = useState<number>(PICTURE_BUDGET_INR.usual);
   const stopMotion = isAnimiStyle(style);
-  const styleNote = threeDProblem !== null || three;
+  const styleNote = three;
   const formRef = useRef<HTMLFormElement>(null);
   const [tease, setTease] = useState(false);
   const [shape, setShape] = useState<Shape>(lock?.shape ?? (series?.genre ? "tale" : (prefill?.shape ?? "explain")));
@@ -149,7 +149,9 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const sizeNow = (orientNow === "tall" ? (quality === "720" ? "720x1280" : "1080x1920") : quality === "720" ? "1280x720" : "1920x1080") as FilmSize;
   const lengthNow = pickedLength && lengths.some((l) => l.id === pickedLength) ? pickedLength : defaultLength(lang === "ta" ? "ta" : "en", shape, style);
   // A story and a series need a 2D look; a later part keeps Part 1's.
-  const ordered = stylesFor(shape).filter((s) => (lock ? s.id === lock.style : (shape !== "tale" && !series) || longLook(s.id)));
+  // Blender is hidden from new films for now; films already made in it still run.
+  const offered = FILM_STYLES.filter((s) => !isBlender(s.id)).length;
+  const ordered = stylesFor(shape).filter((s) => !isBlender(s.id) && (lock ? s.id === lock.style : (shape !== "tale" && !series) || longLook(s.id)));
   const shown = ordered.filter((s) => matchesLook(s, search)).length;
   const current = FILM_STYLES.find((s) => s.id === style)!;
   const shapeNow = SHAPES.find((s) => s.id === shape)!;
@@ -282,7 +284,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             <div className="min-w-[12rem] flex-1">
               <Input id="film-look-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Try cartoon, sketch, picture book or 3D" autoComplete="off" />
             </div>
-            <span className="shrink-0 text-small tabular-nums text-muted" aria-live="polite">{search.trim() ? `${shown} of ${FILM_STYLES.length} looks` : `${FILM_STYLES.length} looks`}</span>
+            <span className="shrink-0 text-small tabular-nums text-muted" aria-live="polite">{search.trim() ? `${shown} of ${offered} looks` : `${offered} looks`}</span>
           </div>
           {shown === 0 ? <p data-testid="film-look-empty" className="m-0 rounded-control border border-dashed border-control p-4 text-body text-muted">No look matches that search. Try a shorter word, such as &quot;sketch&quot; or &quot;cartoon&quot;.</p> : null}
           <div role="radiogroup" aria-label="Look" aria-describedby={styleNote ? "film-style-note" : undefined} tabIndex={0} className={cn("grid max-h-32 grid-cols-[repeat(auto-fill,minmax(7.2rem,1fr))] content-start gap-2 overflow-y-auto rounded-control border border-border bg-page p-2", focusRing)}>
@@ -297,7 +299,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             ))}
           </div>
           {shape !== "explain" && !suitsShape(style, shape) ? <p data-testid="film-style-fit" className="m-0 text-small text-muted">This look is not built for this script type. It still works, but may look odd; the ones marked &quot;suits this script type&quot; are safer.</p> : null}
-          {threeDProblem !== null && !isCartoonWorld(style) && !isOpen3d(style) ? <p id="film-style-note" data-testid="film-3d-problem" className="m-0 text-small text-muted [overflow-wrap:anywhere]">{threeDProblem}</p> : null}
+          {threeDProblem !== null && isBlender(style) ? <p id="film-style-note" data-testid="film-3d-problem" className="m-0 text-small text-muted [overflow-wrap:anywhere]">{threeDProblem}</p> : null}
           {isBlender(style) && threeDProblem === null ? <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">Stops for you at the plan and at test pictures. Rendering takes about 45 to 80 minutes on this Mac.</p> : null}
           {isOpen3d(style) ? (
             <div className="flex flex-col gap-2">

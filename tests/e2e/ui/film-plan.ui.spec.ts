@@ -165,24 +165,10 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(card).toHaveCount(0);
     });
 
-    test("New video offers 3D only when the worker says this computer can draw it", async ({ page }) => {
-      await saveFilm3dCheck(db(), "3D films need the Mac render helper with Blender: the render helper does not answer.");
+    test("New video does not offer the Blender look", async ({ page }) => {
       await page.goto("/videos/new");
-      await expect(page.getByTestId("film-3d-problem")).toContainText("does not answer");
-      await expect(page.locator('input[name="style"][value="blender-3d"]')).toBeDisabled();
-
-      await saveFilm3dCheck(db(), null);
-      await page.goto("/videos/new");
-      await page.getByRole("radiogroup", { name: "Look" }).getByText("3D Cartoon World (Blender)", { exact: true }).click();
-      await expect(page.getByTestId("film-3d-note")).toContainText("Rendering takes about 45 to 80 minutes");
-      // tall only: Long video is off; 1080p is chosen and 720p can be picked
-      await expect(page.locator("#film-orient")).toHaveValue("tall");
-      await expect(page.locator('#film-orient option[value="wide"]')).toBeDisabled();
-      await expect(page.locator('input[name="size"]')).toHaveValue("1080x1920");
-      await page.locator("#film-quality").selectOption("720");
-      await expect(page.locator('input[name="size"]')).toHaveValue("720x1280");
-      await page.locator("#film-quality").selectOption("1080");
-      await look(page, `new-3d-${scheme}`);
+      await expect(page.locator('input[name="style"][value="cartoon-world"]')).toHaveCount(1);
+      await expect(page.locator('input[name="style"][value="blender-3d"]')).toHaveCount(0);
     });
 
     test("the browser cartoon world is always offered, is tall only and asks about test pictures", async ({ page }) => {
