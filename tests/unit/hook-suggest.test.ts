@@ -16,14 +16,20 @@ describe("hookPrompt", () => {
     const p = hookPrompt({ topic: "x >>>>> y <<<<< z", lang: "en" }).user;
     expect(p).toContain("<<<DATA topic\nx > > > > > y < < < < < z\n>>>");
   });
-  it("asks for 5 hooks with text, textEn and a formula id, and for the ladder formula when a niche is set", () => {
+  it("ladder hooks are a moment plus a question, never the answer", () => {
+    const p = hookPrompt({ topic: "escalator", lang: "en", niche: "objects" }).user;
+    for (const re of [/a moment the viewer has lived or seen/, /four kinds|"you" moment/, /ends with the question/]) expect(p).toMatch(re);
+    expect(p).not.toMatch(/surprising end result|build challenge|If you \[/);
+    expect(p).not.toContain("- invention-ladder:");
+  });
+  it("asks for 5 hooks with text, textEn and a formula id", () => {
     const p = hookPrompt({ topic: "How a lock works", lang: "en", niche: "objects" }).user;
-    for (const need of ["Write 5 different opening lines", "invention-ladder", "\"textEn\"", "ONLY JSON"]) expect(p).toContain(need);
+    for (const need of ["Write 5 different opening lines", "\"textEn\"", "ONLY JSON"]) expect(p).toContain(need);
     expect(hookPrompt({ topic: "t", lang: "en" }).user).not.toContain("at least two of the lines use the formula invention-ladder");
   });
   it("offers a ladder film only claim-free formulas, with the topic area rule and no unresearched numbers", () => {
     const p = hookPrompt({ topic: "How UPI works", lang: "en", niche: "money" }).user;
-    for (const need of ["- invention-ladder:", "- the-question:", "no \"you should\"", "state no number", "Warning: "]) expect(p).toContain(need);
+    for (const need of ["- the-question:", "no \"you should\"", "state no number", "Warning: "]) expect(p).toContain(need);
     for (const gone of ["- the-statistic:", "- the-mistake:", "- someone-elses-result:", "DIFFERENT formula"]) expect(p).not.toContain(gone);
     const plain = hookPrompt({ topic: "t", lang: "en" }).user;
     for (const need of ["- the-statistic:", "Do not invent the number", "state no number", "DIFFERENT formula"]) expect(plain).toContain(need);
@@ -95,8 +101,7 @@ describe("teaser hook rules", () => {
   it("bans setup openers and does not ask a ladder film for an invention-ladder line", () => {
     const p = hookPrompt({ topic: "How a borewell works", lang: "en", niche: "objects" }).user;
     expect(p).toContain("Never open with a negation");
-    expect(p).toContain("Do not use invention-ladder for a line");
-    expect(p).not.toContain("at least one of the lines uses the formula invention-ladder");
+    expect(p).not.toContain("invention-ladder");
   });
   it("the example teaser names the topic, so the topic check keeps it first", () => {
     expect(namesTopic("Your borewell water comes out of a crack in solid rock. How?", "How a borewell works")).toBe(true);
