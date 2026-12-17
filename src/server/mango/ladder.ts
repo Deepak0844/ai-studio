@@ -1,6 +1,9 @@
 import { z } from "zod";
 import type { FilmHook } from "./prompts";
 import type { FilmLine } from "./voice";
+import { callToAction } from "./script-lines";
+
+export { callToAction };
 
 // The ladder shape's structure check. The AI writes film/TURNS.json beside lines.json, so the check reads fields and
 // does not depend on English words (Tamil films pass the same way).
@@ -19,14 +22,8 @@ export const minTurnsFor = (maxSeconds: number): number => (maxSeconds <= SHORT_
  * tunnel Short lost a quarter of its viewers there), so it is kept short and alone.
  */
 export const SETUP_MAX_WORDS = 12;
-/** English call-to-action phrases only, checked line by line: Tamil lines are covered by the structured turns. One closing
- * question for the comments is allowed; asking to subscribe, like or follow is not. */
-const CTA = [/\bsubscribe\b/i, /\bfollow (me |us )?for (more|part|updates)\b/i, /\blike (and|&) (subscribe|share|follow)\b/i, /\bhit the bell\b/i, /\bsmash the like\b/i];
-/** Case, quotes, punctuation and spacing do not count as a different opening line. */
 const fold = (s: string): string => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 
-/** The first narration line that asks the viewer to subscribe, comment or follow, or undefined. */
-export const callToAction = (lines: readonly FilmLine[]): string | undefined => lines.find((l) => CTA.some((re) => re.test(l.text)))?.text;
 
 export function parseTurns(raw: string): { ok: true; value: Turns } | { ok: false; problem: string } {
   let json: unknown;
