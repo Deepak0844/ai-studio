@@ -7,6 +7,7 @@ import { KnownFailure } from "@/server/core/paid-call";
 import { castTask } from "./cast";
 import { shapeProblems, SIDECAR } from "./shape-check";
 import { lengthProblems } from "./length-check";
+import { lineProblems } from "./script-lines";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
 import { isAnimiStyle } from "@/server/animi/jobs";
 import { briefText, PROMPTS as MANGO_PROMPTS, type FilmBrief } from "./prompts";
@@ -358,7 +359,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const check = async (): Promise<string[]> => {
         const labels = parseLabels(await need("film/labels.json"));
         if (!labels) return ["film/labels.json must be an object of label id to words, each at most 200 characters."];
-        return translationProblems(parseLines(JSON.stringify(seed.lines)), parseLines(await need("film/lines.json")), seed.texts, labels);
+        const lines = parseLines(await need("film/lines.json"));
+        return [...translationProblems(parseLines(JSON.stringify(seed.lines)), lines, seed.texts, labels), ...lineProblems(lines, s.brief.lang)];
       };
       await ai("treatment", MANGO_PROMPTS.translate(s.brief), { search: false });
       let problems = await check();
@@ -402,7 +404,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         const check = async (): Promise<string[]> => {
           const lines = parseLines(await need("film/lines.json"));
           return [
-            ...(shape ? shapeProblems(shape, await deps.readWork(SIDECAR[shape]), lines, { lang: s.brief.lang, ...(s.brief.hook && { hook: s.brief.hook }), minTurns: minTurnsFor(s.brief.seconds[1]) }) : []),
+            ...(shape
+              ? shapeProblems(shape, await deps.readWork(SIDECAR[shape]), lines, { lang: s.brief.lang, ...(s.brief.hook && { hook: s.brief.hook }), minTurns: minTurnsFor(s.brief.seconds[1]), ...(s.brief.tease && { tease: true }) })
+              : lineProblems(lines, s.brief.lang)),
             ...lengthProblems({ lines, seconds: s.brief.seconds, lang: s.brief.lang, ...(s.brief.slowerPct && { slowerPct: s.brief.slowerPct }) }),
           ];
         };

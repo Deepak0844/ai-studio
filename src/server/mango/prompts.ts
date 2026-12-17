@@ -50,6 +50,8 @@ export interface FilmBrief {
   /** A VoiceStudio profile for this film's narration. Absent: the default voice route. Not shown to the drawing AI. */
   voice?: string;
   hook?: FilmHook;
+  /** Series: the last line teases the next part. Nothing makes or saves that part. */
+  tease?: boolean;
   /** A language version: the film it is the same film as. Set only by the app, never from the form. */
   source?: { videoId: string };
 }
@@ -443,7 +445,7 @@ input/durations.json holds the voice's real line lengths.`,
 Your task now: write film/lines.json: the same lines, with the same "id" in the same order, each said the way a ${brief.lang === "ta" ? "Tamil" : "English"} speaker would tell it, not translated word for word: ${spokenRule(brief.lang)} Keep every fact and number as it is. A line may be a little longer or shorter than the original. Add "say" to a line only when what is spoken must differ from what is shown (numbers, hard names).
 Then write film/labels.json: an object of every label id in input/source-texts.json to its words in ${brief.lang === "ta" ? "Tamil" : "English"}, short enough to fit where the original did. If there are no labels, write {}.
 If input/notes.md exists, the owner sent the last version back: follow the notes. Then stop.`,
-  translateFix: (problems: readonly string[]): string => `The app checked your translation and found problems:\n${problems.map((p) => `- ${p}`).join("\n")}\nFix film/lines.json and film/labels.json in this one round so every line id and label id is kept, then stop.`,
+  translateFix: (problems: readonly string[]): string => `The app checked your translation and found problems:\n${problems.map((p) => `- ${p}`).join("\n")}\nFix film/lines.json and film/labels.json in this one round so every line id and label id is kept (shorten a line that is too long; never split or add lines), then stop.`,
   /** Said to a session that replaces a lost one: the task speaks of files "already read", and it has read none. */
   reread: "This is a new session and you have read nothing yet: first read ref/guides/DIRECTOR.md, ref/style/STYLE.md, input/brief.md, film/TREATMENT.md, film/FACTS.md and film/lines.json (and film/TURNS.json, film/STORY.json or film/RIDDLE.json if the film has one), even where the task below says you have read them.",
   scriptEdit: (found: ReadonlyArray<{ line: string; wrong: string; show: string }>) => `Before the owner sees the script, an editor who did not write it read it as a viewer. Make these changes:\n${found.map((f) => `- ${f.line}: ${f.wrong} -> ${f.show}`).join("\n")}\nApply them to film/lines.json (keep the ids of the lines that stay, and the first line's headline true to it), and update film/TREATMENT.md (and film/TURNS.json if the film has one) so shots, timings and turns match the new lines. State nothing that is not in film/FACTS.md, and where a change goes against the owner's notes, the notes win. Then stop. No searches.`,
