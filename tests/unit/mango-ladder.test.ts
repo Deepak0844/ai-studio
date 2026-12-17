@@ -145,3 +145,19 @@ describe("home comparisons", () => {
     expect(p).toContain("marks COMPARISON");
   });
 });
+
+describe("tech films are cheap to draw", () => {
+  it("have no people, one set and few shots, said after the rules they replace", () => {
+    for (const t of [ladderBlock("tech"), ladderBlock("tech", true), ladderBlock("tech", false, true)]) {
+      expect(t).toContain("No people in the picture");
+      expect(t).toContain("unless the topic is about a person or the body");
+      expect(t).toContain("One set, built once");
+      expect(t).toContain("about 8 camera shots");
+    }
+    const long = ladderBlock("tech", false, true);
+    expect(long.indexOf("No people in the picture")).toBeGreaterThan(long.indexOf("the one exception to one person and one place"));
+  });
+  it("leaves the other topic areas as they were", () => {
+    for (const n of [undefined, "objects", "science-history", "money"] as const) expect(ladderBlock(n, false, true)).not.toContain("No people in the picture");
+  });
+});

@@ -57,4 +57,10 @@ export const WORD_CAPTIONS = `Captions: this film is a ladder Short, so its burn
 - In window.TEXTS give each group an id starting "word-" and pass: true. They follow the voice, so the reading-time rule is not for them.
 - film/cues.json still holds the whole narration lines, for the subtitle file.`;
 
-export const ladderBlock = (niche?: LadderNiche, short = false, compare = false): string => [LADDER_RULES, niche ? LADDER_PACKS[niche] : "", short ? SHORT_LADDER : "", compare ? COMPARE_LADDER : ""].filter(Boolean).join("\n");
+/** A tech idea has nothing a person adds, and people, hands and second worlds are what made these films dear to draw and redraw. */
+const TECH_PICTURES = `How a tech film is drawn. These rules replace any above, and in the style's guides, that ask for a person, a hero or another place:
+- No people in the picture: no person, face, hands or character in any shot, unless the topic is about a person or the body. The viewer is the person: the lines say "you", and the trouble happens to the thing on screen. What a hand would do happens by itself (text types itself, a button presses itself, ink writes itself). Write "NO PEOPLE" at the top of film/TREATMENT.md, so the drawing follows it.
+- One set, built once and reused for the whole film: a desk with the phone or laptop the topic is about. A new idea is shown on its screen, or on one card, paper or everyday object on the same desk. No second world, machine hall or new room. A shot marked COMPARISON is drawn on this desk or its screen too.
+- At most about 8 camera shots in a film up to a minute, and about one more for each 10 seconds beyond that. Several lines share a shot, and what changes is on the screen or the desk. Count them in film/TREATMENT.md before you finish.`;
+
+export const ladderBlock = (niche?: LadderNiche, short = false, compare = false): string => [LADDER_RULES, niche ? LADDER_PACKS[niche] : "", short ? SHORT_LADDER : "", compare ? COMPARE_LADDER : "", niche === "tech" ? TECH_PICTURES : ""].filter(Boolean).join("\n");
