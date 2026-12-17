@@ -1,8 +1,8 @@
 import { isCartoonWorld, isOpen3d } from "@/server/core/film-form";
-import { AGENT_MIN_SECONDS, applyPrompt, overLength, parseGaps, parseScript, repairPrompt, viewerInput, viewerPrompt, writerPrompt } from "./script-agent";
+import { agentMode, applyPrompt, overLength, parseGaps, parseScript, repairPrompt, viewerInput, viewerPrompt, writerPrompt } from "./script-agent";
 import { dropMotionOnly, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
-import { minTurnsFor } from "./ladder";
+import { minTurnsFor, SHORT_TURNS } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
 import { KnownFailure } from "@/server/core/paid-call";
 import { castTask } from "./cast";
@@ -106,6 +106,8 @@ export interface FilmState {
   scriptLines?: string[];
   /** The plan is written and its script is being worked on: a pause in the script agent does not research again. */
   scriptDrafted?: true;
+  /** The script agent wrote this short film as one question answered, which has fewer turns than a ladder of parts. */
+  oneQuestion?: true;
   fixed: boolean;
   /** What the owner should check before publishing (a downloaded file with an unclear source). */
   warnings?: string[];
@@ -276,7 +278,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     const given = { "brief.md": briefText(s.brief), "lines.json": await need("film/lines.json"), "facts.md": await need("film/FACTS.md") };
     const first = parseScript(await ask(writerPrompt(s.brief), given));
     if (!first) return null;
-    const problems = [...parseGaps(await ask(viewerPrompt, { "lines.txt": viewerInput(s.brief.topic, first) })), ...overLength(s.brief, first)];
+    const problems = [...parseGaps(await ask(viewerPrompt(s.brief), { "lines.txt": viewerInput(s.brief.topic, first) })), ...overLength(s.brief, first)];
     if (!problems.length) return first;
     return parseScript(await ask(repairPrompt(s.brief, first, problems), given)) ?? first;
   };
@@ -411,8 +413,11 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
             s.scriptDrafted = true;
             await deps.save(s);
             // An explainer with room to explain goes to the script agent; the line-by-line editor is for short films, and for when the agent gives nothing.
-            const rewritten = !s.notes && s.brief.seconds[0] >= AGENT_MIN_SECONDS ? await scriptAgent() : null;
-            if (rewritten) s.scriptLines = rewritten;
+            const rewritten = !s.notes && agentMode(s.brief) ? await scriptAgent() : null;
+            if (rewritten) {
+              s.scriptLines = rewritten;
+              if (agentMode(s.brief) === "one") s.oneQuestion = true;
+            }
             else {
               const found = s.notes ? [] : await critique();
               s.scriptEdit = found.length ? found : "done";
@@ -440,7 +445,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         const check = async (): Promise<string[]> => {
           const lines = parseLines(await need("film/lines.json"));
           return [
-            ...(shape ? shapeProblems(shape, await deps.readWork(SIDECAR[shape]), lines, s.brief.hook, minTurnsFor(s.brief.seconds[1])) : []),
+            ...(shape ? shapeProblems(shape, await deps.readWork(SIDECAR[shape]), lines, s.brief.hook, s.oneQuestion ? SHORT_TURNS : minTurnsFor(s.brief.seconds[1])) : []),
             ...lengthProblems({ lines, seconds: s.brief.seconds, lang: s.brief.lang, ...(s.brief.slowerPct && { slowerPct: s.brief.slowerPct }) }),
           ];
         };

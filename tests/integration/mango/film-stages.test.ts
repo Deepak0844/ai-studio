@@ -178,9 +178,9 @@ describe("the plan stage", () => {
     const w = await world([PLAN]);
     await w.next("draft");
     const checks = readFileSync(path.join(root, "bin", "script-checks.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { args: string[]; inputs: Record<string, string> });
-    expect(checks).toHaveLength(1);
-    expect(Object.keys(checks[0]!.inputs).sort()).toEqual(["brief.md", "facts.md", "lines.json", "treatment.md"]);
-    expect(checks[0]!.args).not.toContain("--resume");
+    // The script agent first (the fake gives it no narration), then the line-by-line editor.
+    expect(checks.map((c) => Object.keys(c.inputs).sort())).toEqual([["brief.md", "facts.md", "lines.json"], ["brief.md", "facts.md", "lines.json", "treatment.md"]]);
+    for (const c of checks) expect(c.args).not.toContain("--resume");
     expect((await w.film()).state.scriptEdit).toBe("done");
   }, 60_000);
 

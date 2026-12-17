@@ -786,7 +786,7 @@ describe("a big saved chat starts a fresh session", () => {
 });
 
 describe("the script editor", () => {
-  const short: FilmBrief = { ...brief, seconds: [30, 45] }; // under a minute: the line-by-line editor, not the script agent
+  const short: FilmBrief = { ...brief, seconds: [12, 18] }; // a quick-hook film: the line-by-line editor, not the script agent
   const found = [{ line: "n01", wrong: "nothing to wait for", show: "This man is about to swallow both." }];
   const ok = (text?: string) => ({ ok: true as const, usd: 0.1, usage: { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheCreationTokens: 4, costUsdEquiv: 0.1 }, turns: 1, ...(text !== undefined && { text }) });
   const edited = (ai: Parameters<typeof world>[0] extends infer O ? O extends { ai?: infer F } ? F : never : never) => {
@@ -873,6 +873,24 @@ describe("the script agent", () => {
     const w = agent([ok(script(Array(400).fill("go").join(" ").slice(0, 590))), ok("[]"), ok(script("Short."))]);
     await runFilm(w.deps, newFilmState({ ...brief, seconds: [60, 60] }));
     expect(w.runs[3]!.prompt).toMatch(/the limit is \d+/);
+  });
+
+  it("a film under a minute gets the one-question writer and viewer, and its ladder may have two turns", async () => {
+    const lines = ["Where do the steps go?", "The step has its own wheels.", "But the rails go flat.", "So it becomes floor."].map((text, i) => ({ id: `n0${i + 1}`, text }));
+    const turns = { turns: [{ line: "n02", problem: "p", fix: "f" }, { line: "n03", problem: "p", fix: "f" }], payoff: "escalator" };
+    const w = world({ files: { "film/lines.json": JSON.stringify(lines), "film/TURNS.json": JSON.stringify(turns) }, ai: (r) => (r.step !== "review" ? undefined : ok(r.inputs["lines.txt"] ? "[]" : script("So it becomes floor."))) });
+    w.deps.editScript = true;
+    const s = newFilmState({ ...brief, seconds: [30, 50], shape: "ladder" });
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(steps(w.runs)).toEqual(["treatment", "review", "review", "treatment"]);
+    expect(w.runs[1]!.prompt).toContain("answer only that, all the way down");
+    expect(w.runs[2]!.prompt).toContain("answer one question only");
+  });
+
+  it("a film of a minute or longer is not held to one question", async () => {
+    const w = agent([ok(script("So it turns.")), ok("[]")]);
+    await runFilm(w.deps, newFilmState(brief));
+    expect(w.runs[1]!.prompt).not.toContain("answer only that, all the way down");
   });
 
   it("an agent that writes nothing usable leaves the script to the line-by-line editor", async () => {

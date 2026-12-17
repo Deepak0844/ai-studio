@@ -1,5 +1,6 @@
 import { wordCount } from "@/server/core/lang";
 import { lengthProblems, wordBudget } from "./length-check";
+import { SHORT_MAX_S } from "./ladder";
 import type { FilmBrief } from "./prompts";
 import type { FilmLine } from "./voice";
 
@@ -8,8 +9,22 @@ import type { FilmLine } from "./voice";
 // them. The writer owns the length: a script that reaches the length check too long is cut by another model, and what it
 // cuts is the explanation.
 
-/** A film of a minute or longer (the same line as the home comparisons) has room to explain how; a shorter one keeps the line-by-line script editor. */
-export const AGENT_MIN_SECONDS = 60;
+/** A film of a minute or longer (the same line as the home comparisons) has room to build the whole thing part by part. */
+const FULL_MIN_SECONDS = 60;
+/** How deep the agent explains: the whole thing, or only the hook's one question. Null: a quick-hook film, which keeps the line-by-line script editor. */
+export function agentMode(b: FilmBrief): "full" | "one" | null {
+  if (b.seconds[0] >= FULL_MIN_SECONDS) return "full";
+  return b.seconds[1] > SHORT_MAX_S ? "one" : null;
+}
+
+const ONE_QUESTION = `This film is under a minute, which changes the method above in these ways:
+- Do not build the whole thing. Take the ONE question the hook asks, or the one thing a viewer most wonders about this topic if the hook asks none, and answer only that, all the way down.
+- Every line is a step of that one answer. A part, problem or fact that is not needed for it is left out entirely, however good it is: no tour of the parts.
+- This replaces "4 to 7 parts" and "at least 4 turns": 2 or 3 turns, where a turn's problem may simply be the next "but how?". At most one comparison. A part needs a name only if the answer needs it.
+- The second line is where the trouble or the puzzle is first met.
+- By the last lines the viewer hears the hook's question answered outright, then the short closing question.`;
+
+const ONE_QUESTION_VIEWER = `This video is under a minute and sets out to answer one question only, the one its first line raises. Report only what stops you explaining the answer to that question. A part or topic it chose not to cover is not a failure.`;
 
 const WRITER = `You write the narration for 3D "how it works" videos for Instagram Reels and YouTube Shorts. Someone else researched this topic and wrote a draft. You rewrite the whole narration. Read input/brief.md, input/lines.json (the draft) and input/facts.md. Write no file.
 
@@ -60,9 +75,9 @@ Answer with JSON only, at most 6 items, the worst first: [{"after":"the spoken l
 
 const budgetOf = (b: FilmBrief): number => wordBudget(b.seconds[1], b.lang, b.slowerPct);
 
-export const writerPrompt = (b: FilmBrief): string => `${WRITER}\n\nWord limit: at most ${budgetOf(b)} words.`;
+export const writerPrompt = (b: FilmBrief): string => `${WRITER}${agentMode(b) === "one" ? `\n\n${ONE_QUESTION}` : ""}\n\nWord limit: at most ${budgetOf(b)} words.`;
 
-export const viewerPrompt = VIEWER;
+export const viewerPrompt = (b: FilmBrief): string => (agentMode(b) === "one" ? `${VIEWER}\n${ONE_QUESTION_VIEWER}` : VIEWER);
 export const viewerInput = (topic: string, lines: readonly string[]): string => `Topic: ${topic}\nLines:\n${lines.join("\n")}`;
 
 export const repairPrompt = (b: FilmBrief, lines: readonly string[], problems: readonly string[]): string => `${writerPrompt(b)}\n\nYou already wrote this narration:\n${lines.join("\n")}\n\nIt is not ready yet:\n${problems.map((p) => `- ${p}`).join("\n")}\nRewrite it so each of these is fixed, a "but how?" being answered at the point where it arises, and stay under the word limit. Keep what already works. Same JSON answer.`;
@@ -103,4 +118,4 @@ export function overLength(b: FilmBrief, lines: readonly string[]): string[] {
 /** Told to the film's own session, which puts the agent's narration into the files. */
 export const applyPrompt = (lines: readonly string[]): string => `Before the owner sees the script, the script agent rewrote the narration so it explains how the thing works step by step. This is the narration now, one line per row:
 ${lines.map((l, i) => `n${String(i + 1).padStart(2, "0")}: ${l}`).join("\n")}
-Replace film/lines.json with exactly these lines, with these ids, in this order, and give n01 a "headline" as before (true to the film). Do not reword, merge, cut or add any line: each step of the explanation is needed, and these rows replace any earlier rule about how many words or turns a line or part may take. Then rewrite film/TREATMENT.md so its shots, comparisons, beat sheet and timings follow these lines, with the close-up on the lines that answer the opening question, and film/TURNS.json if the film has one so each turn points at the line where its problem is first met, the first turn at n02 or n03. State nothing on screen that is not in film/FACTS.md. Where the owner's notes say otherwise, the notes win. Then stop. No searches.`;
+Replace film/lines.json with exactly these lines, with these ids, in this order, and give n01 a "headline" as before (true to the film). Do not reword, merge, cut or add any line: each step of the explanation is needed, and these rows replace any earlier rule about how many words or turns a line or part may take. Then rewrite film/TREATMENT.md so its shots, comparisons, beat sheet and timings follow these lines, with the close-up on the lines that answer the opening question, and film/TURNS.json if the film has one so each turn points at the line where its problem is first met, the first turn at n02. State nothing on screen that is not in film/FACTS.md. Where the owner's notes say otherwise, the notes win. Then stop. No searches.`;
