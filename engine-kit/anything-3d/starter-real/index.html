@@ -1,9 +1,9 @@
 <!doctype html><meta charset="utf-8">
 <style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:system-ui,sans-serif}canvas{display:block;width:100%;height:100%}
-.head{position:fixed;left:5%;right:5%;top:8%;text-align:center;color:#fff;font-weight:800;font-size:8.5vmin;line-height:1.08;text-shadow:0 .4vmin 2.8vmin rgba(0,0,0,.75)}
-.tag{position:fixed;transform:translate(-50%,-50%);white-space:nowrap;background:#fff;color:#221a33;font-weight:800;font-size:4.2vmin;padding:.22em .55em;border-radius:1.1vmin;box-shadow:0 .6vmin 2vmin rgba(0,0,0,.4)}
-.plate{position:fixed;transform:translate(0,-50%);white-space:nowrap;background:rgba(12,14,20,.82);color:#fff;font-weight:800;font-size:3.5vmin;padding:.25em .55em;border-radius:1vmin;border-left:1.2vmin solid}
+.head{z-index:2;position:fixed;left:5%;right:5%;top:8%;text-align:center;color:#fff;font-weight:800;font-size:8.5vmin;line-height:1.08;text-shadow:0 .4vmin 2.8vmin rgba(0,0,0,.75)}
+.tag{z-index:2;position:fixed;transform:translate(-50%,-50%);white-space:nowrap;background:#fff;color:#221a33;font-weight:800;font-size:4.2vmin;padding:.22em .55em;border-radius:1.1vmin;box-shadow:0 .6vmin 2vmin rgba(0,0,0,.4)}
+.plate{z-index:2;position:fixed;transform:translate(0,-50%);white-space:nowrap;background:rgba(12,14,20,.82);color:#fff;font-weight:800;font-size:3.5vmin;padding:.25em .55em;border-radius:1vmin;border-left:1.2vmin solid}
 </style>
 <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
 <script type="module">
@@ -17,6 +17,7 @@ import * as THREE from "three";
 import { drawCaption } from "./app/captions.js";
 import { finish } from "./app/look.js";
 import { makeWorld, flight, around } from "./app/world.js";
+import { makeCard } from "./app/card.js";
 // import { makePerson } from "./app/people.js";   // await makePerson(scene, { who: "man1" })
 
 const W = innerWidth, H = innerHeight;
@@ -48,6 +49,9 @@ function place(model, width, at) {
   scene.add(model);
   return model;
 }
+
+// A rule, a comparison or a step to take is a flat card over the blurred world (app/card.js says how).
+const card = makeCard(renderer.domElement);
 
 // Words over the picture. headline("") and ..show(false) hide them.
 const make = (name, words) => document.body.appendChild(Object.assign(document.createElement("div"), { className: name, textContent: words }));
@@ -98,14 +102,14 @@ const waves = world.signal(0.8, 0.95, 0.3, 0x3fdcff, 1.6);
 // Wide over the place, dive to the subject, circle it, and glide back so the last frame meets the first.
 const wide = around(home, camera, { yaw: 0.6, lift: 0.4, fill: 0.8 });
 const near = around(subject, camera, { yaw: 0.45, lift: 0.22, fill: 0.5 });
-const fly = flight(camera, [{ t: 0, ...wide }, { t: 0.6, ...wide }, { t: 2.4, ...near }, { t: 3.2, ...near, yaw: 0.85 }, { t: 4, ...wide }], { world });
+const fly = flight(camera, [{ t: 0, ...wide }, { t: 0.6, ...wide }, { t: 2.4, ...near }, { t: 3.2, ...near, yaw: 0.85 }, { t: 4, ...wide }, { t: 6, ...wide }], { world });
 fly(0);
 
 headline("What this shot shows");
 const name = tag("a part", 0.22, 0.3);
 const label = plate("a layer", new THREE.Vector3(0.95, 1.05, 0.4), "#e8704a");
 
-window.DUR = 4;
+window.DUR = 6;
 window.EV = [{ type: "line", id: "l1", t: 0.2 }];
 window.render = (t) => {
   fly(t);
@@ -113,6 +117,13 @@ window.render = (t) => {
   name.show(t > 0.4 && t < 3.6);
   label.put();
   label.show(t > 2.4 && t < 3.2);
+  const g = card.show(Math.min((t - 4) * 4, (5.6 - t) * 4));
+  if (g) { // the right way and the wrong way, side by side
+    for (const [x, colour] of [[300, "#3fdcff"], [780, "#e8704a"]]) { g.fillStyle = colour; g.fillRect(x - 170, 620, 340, 340); }
+    card.tick(300, 1120);
+    card.cross(780, 1120);
+  }
+  headline(g ? "Right and wrong" : "What this shot shows");
   drawCaption(t);
   renderer.render(scene, camera);
 };

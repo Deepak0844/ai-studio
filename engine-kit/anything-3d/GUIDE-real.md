@@ -28,7 +28,7 @@ Every film looks different, whatever the topic: a machine, food, the body, money
 - **The signature moment:** one view the viewer has not seen, that makes the explanation click: a wall taken away, a ride along the pipe, something unseen made visible as it crosses from one place to another.
 - **The mood:** time of day, ground, and 3 or 4 main colours taken from the topic. Not the colours and layout of the last film or of the demo.
 
-Then build it as one open, continuous 3D world with things near and far that the camera moves through. Never a backdrop behind a prop, never flat 2D panels, never one isometric corner view all film. Show who or what the line is about where it is: a neighbour means a second home, a queue means people waiting, millions means a whole city.
+Then build it as one open, continuous 3D world with things near and far that the camera moves through. Never a backdrop behind a prop, never one isometric corner view all film. Show who or what the line is about where it is: a neighbour means a second home, a queue means people waiting, millions means a whole city.
 
 ## The picture changes with the story
 One world is not one view. Something new comes on screen every 2 to 4 seconds, and each step of the explanation gets the kind of picture that shows it best. Mark each shot in film/TREATMENT.md with its kind:
@@ -36,11 +36,26 @@ One world is not one view. Something new comes on screen every 2 to 4 seconds, a
 - **Inside:** a wall, a shell or a skin taken away, or the camera going in: the pump, the artery, the chip.
 - **The unseen made visible:** air as moving dots, force as arrows, signal as rings, heat as glow, money as coins.
 - **Like something you know:** one short visit to another place that does the very same thing (treading water for lift), then back.
-- **A test or a diagram:** the real experiment staged plainly, or a simple chart or track built in 3D, when a number or a comparison is the point. A flat card is rare and short.
+- **A test:** the real experiment staged plainly in the world.
+- **A flat card:** a rule, a comparison, a chart or a step to take (next section).
 - **The big number:** large in the upper part of the frame at the moment the voice says it, a unit beside it; a countdown or a counter that runs when time or amount matters. Only numbers from FACTS.md.
 
 The colour and light of the world **changes with the story**: calm for the opening, darker or hotter when the problem bites, clear again for the fix. The part that matters is the one bright colour in that shot.
 The first frame shows the thing with a headline whose key words are in that bright colour; the last frames come back to the same view, changed by what was learned.
+
+## 3D or a flat card
+Choose for each step by what the viewer has to see, and write the choice in film/TREATMENT.md:
+- **3D** for where something is, what it looks like inside and how it moves: waves crossing a wall, a message leaving one person and reaching another, a pump pushing.
+- **A flat card** for what has no shape: a rule (with the key it opens, without it it does not), before and after, right and wrong, numbers side by side, the setting to press. A phone screen or a chart drawn small inside the 3D world cannot be read: put it on a card.
+- The card lies over the same world, blurred and darkened, with `makeCard()` from `./app/card.js` (the demo does): the film stays one piece. It fades in, stays as long as the line that needs it, and goes. Never a plain full screen.
+- One idea on a card, drawn large: the same things and colours the 3D shot showed, arrows from cause to result, `tick` and `cross` for right and wrong.
+
+## Understood with the sound off
+The picture explains; the voice and captions only add to it.
+- Cover the captions and mute it: a stranger can still say what each step shows. Look at your stills with `?clean` (no captions) and fix every step that needs the words.
+- A headline of up to 5 words and at most two short labels. No sentences on screen.
+- Direction is an arrow or something travelling. Right and wrong are a tick and a cross. Each person or side keeps one colour all film.
+- The thing that matters carries into the next shot (the same message, coin or drop), so the steps read as one chain.
 
 ## World and camera
 - `./app/world.js` (its top lines say how): `makeWorld` gives sky, ground, sun and haze for day, dusk or night, with ready trees, cars, roads, lamps, a town, cut-open rooms and visible waves; `flight` and `around` move the camera. Use what fits and build everything else yourself: the ready things are only a start, and a world made only of them looks like every other.
@@ -61,7 +76,7 @@ The first frame shows the thing with a headline whose key words are in that brig
 
 ## The frame
 - What the line is about is large and in the middle of the frame, turned to show its depth: when the voice is on a thing, it fills most of the width.
-- A headline of 3 to 6 words at the top of each main shot, with the demo's `headline()`.
+- A headline of up to 5 words at the top of each main shot, with the demo's `headline()`.
 - At most two white tags at once, with `tag()`, right beside the thing each names, with no pointer lines.
 - A diagram may also name each of its parts with `plate()` (the outlets of a tower, the layers of a battery): small, at the part, all inside the frame.
 - The captions own the frame from 74% down: tags, the parts that matter, and any words or numbers in the scene (a phone screen, a printed label) stay above it.
