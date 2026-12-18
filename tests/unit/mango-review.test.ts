@@ -137,3 +137,15 @@ describe("what the USB-C script got wrong", () => {
     expect(p).toContain("A later line that only repeats the answer does not count");
   });
 });
+
+describe("one question, one answer", () => {
+  it("the editor wants one hook question and no repeated answer", () => {
+    expect(scriptReviewPrompt).toContain("asks one question only");
+    expect(scriptReviewPrompt).toContain("says the answer again is cut");
+  });
+  it.each([undefined, "ladder"] as const)("the writer is told both, shape %s", (shape) => {
+    const p = PROMPTS.treatment(undefined, shape ? { shape, niche: "tech" } : undefined);
+    expect(p).toContain("The hook asks one question only");
+    expect(p).toContain("Say the answer once");
+  });
+});
