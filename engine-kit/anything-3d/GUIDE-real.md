@@ -30,6 +30,18 @@ Every film looks different, whatever the topic: a machine, food, the body, money
 
 Then build it as one open, continuous 3D world with things near and far that the camera moves through. Never a backdrop behind a prop, never flat 2D panels, never one isometric corner view all film. Show who or what the line is about where it is: a neighbour means a second home, a queue means people waiting, millions means a whole city.
 
+## The picture changes with the story
+One world is not one view. Something new comes on screen every 2 to 4 seconds, and each step of the explanation gets the kind of picture that shows it best. Mark each shot in film/TREATMENT.md with its kind:
+- **The world:** where it happens, wide or close.
+- **Inside:** a wall, a shell or a skin taken away, or the camera going in: the pump, the artery, the chip.
+- **The unseen made visible:** air as moving dots, force as arrows, signal as rings, heat as glow, money as coins.
+- **Like something you know:** one short visit to another place that does the very same thing (treading water for lift), then back.
+- **A test or a diagram:** the real experiment staged plainly, or a simple chart or track built in 3D, when a number or a comparison is the point. A flat card is rare and short.
+- **The big number:** large in the upper part of the frame at the moment the voice says it, a unit beside it; a countdown or a counter that runs when time or amount matters. Only numbers from FACTS.md.
+
+The colour and light of the world **changes with the story**: calm for the opening, darker or hotter when the problem bites, clear again for the fix. The part that matters is the one bright colour in that shot.
+The first frame shows the thing with a headline whose key words are in that bright colour; the last frames come back to the same view, changed by what was learned.
+
 ## World and camera
 - `./app/world.js` (its top lines say how): `makeWorld` gives sky, ground, sun and haze for day, dusk or night, with ready trees, cars, roads, lamps, a town, cut-open rooms and visible waves; `flight` and `around` move the camera. Use what fits and build everything else yourself: the ready things are only a start, and a world made only of them looks like every other.
 - One unit is one metre. **True sizes**: a router is far smaller than a sofa, a sofa than a car. A small thing is shown by taking the camera close, never by making it big.

@@ -36,7 +36,7 @@ describe("realistic-3d", () => {
     expect(guide).toContain("# Realistic 3D");
     expect(guide).toContain("the way the real one is made");
     expect(guide).toContain("## The frame");
-    for (const part of ["world.js", "look.js", "Every film looks different", "True sizes", "plate()"]) expect(guide).toContain(part);
+    for (const part of ["world.js", "look.js", "Every film looks different", "True sizes", "plate()", "changes with the story"]) expect(guide).toContain(part);
     expect(guide).not.toMatch(/No floor|plank|mend\(\)/); // the demo has no mend(): finish() mends
     const demo = await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8");
     for (const part of ["headline(", "./app/world.js", "makeWorld(", "flight(", "plate("]) expect(demo).toContain(part);
