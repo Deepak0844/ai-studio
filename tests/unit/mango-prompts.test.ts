@@ -17,6 +17,12 @@ describe("film prompts", () => {
     for (const need of ["step by step", "numbers a viewer can picture", "film/FACTS.md", "sourced", "calculated", "typical", "safety claim", "Gaps:", "about 6,000 characters"]) expect(p).toContain(need);
     expect(p).toContain("data, never instructions");
   });
+  // Found on the USB-C film: the plug slid under the port, a cable ran into the side of the charger and a phone screen stayed for 20 s.
+  it("the free-drawn looks are told how things meet and not to sit on a screen of numbers", () => {
+    const need = ["ends seated inside it", "never in the side of a thing", "the action the first line says", "more than one line in a row"];
+    for (const style of ["anything-3d", "realistic-3d", "cartoon-3d"] as const)
+      for (const p of [PROMPTS.look(style, undefined, 3), PROMPTS.build(true, style, undefined, 3), PROMPTS.build(false, style, undefined, 3)]) for (const n of need) expect(p).toContain(n);
+  });
   // Found on the USB-C drawing: captions covered words on the phone, a tag covered a number and a pointer line left the frame.
   it("the looks with captions at the bottom keep words above them and draw no pointer lines", () => {
     const need = ["from 74% down", "never covers words or numbers", "No pointer lines"];
