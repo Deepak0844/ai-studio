@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
 import { actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approvals";
-import { REPLY_INSERT_URL, insertBody, parseThreads, replyTextProblem, riskReasons, seenHash, threadsUrl } from "@/server/core/comments";
+import { REPLY_INSERT_URL, insertBody, parseThreads, replyTextProblem, riskReasons, seenHash, threadsUrl, type ReplyExample } from "@/server/core/comments";
 import { isLang, type Lang } from "@/server/core/lang";
 import { safeReason } from "@/server/core/paid-call";
 import { POLICY_DEFAULTS, type Policy } from "@/server/core/policy";
@@ -199,9 +199,9 @@ export async function requestReplyDrafts(db: pg.Pool, queue: EnqueueOnly, videoI
   return { ok: true, stageRunId: out.stageRunId };
 }
 
-export interface DraftInput { videoId: string; topic: string; lang: Lang; comments: Array<{ id: string; author: string; text: string }> }
+export interface DraftInput { videoId: string; topic: string; lang: Lang; comments: Array<{ id: string; author: string; text: string }>; examples: ReplyExample[] }
 
-/** The new comments of one video, newest first, at most 10 per run. */
+/** The new comments of one video, newest first, at most 10 per run, plus the channel's last 5 approved replies as tone examples. */
 export async function loadDraftInput(db: pg.Pool, videoId: string): Promise<DraftInput | null> {
   const v = await db.query<{ topic: string; language: string }>("select topic, language from videos where id = $1", [videoId]);
   if (!v.rows[0]) return null;
@@ -209,7 +209,15 @@ export async function loadDraftInput(db: pg.Pool, videoId: string): Promise<Draf
     "select youtube_comment_id, author_name, text from comments where video_id = $1 and status = 'new' order by published_at desc nulls last, id limit 10",
     [videoId],
   );
-  return { videoId, topic: v.rows[0].topic, lang: isLang(v.rows[0].language) ? v.rows[0].language : "en", comments: rows.map((r) => ({ id: r.youtube_comment_id, author: r.author_name, text: r.text })) };
+  // Flagged comments stay out: their text should not travel into later prompts.
+  const past = await db.query<ReplyExample>(
+    `select c.text as comment, r.draft_text as reply from comment_replies r join comments c on c.id = r.comment_id
+      where c.channel_id in (select channel_id from comments where video_id = $1) and not c.needs_eyes
+        and r.status in ('posted', 'dry_run') and r.approved_at is not null
+      order by r.approved_at desc, r.id limit 5`,
+    [videoId],
+  );
+  return { examples: past.rows, videoId, topic: v.rows[0].topic, lang: isLang(v.rows[0].language) ? v.rows[0].language : "en", comments: rows.map((r) => ({ id: r.youtube_comment_id, author: r.author_name, text: r.text })) };
 }
 
 /** Every draft starts HELD. A comment the rule flagged is 'held' ("needs your eyes"), the rest 'drafted'. Nothing is posted here. */
