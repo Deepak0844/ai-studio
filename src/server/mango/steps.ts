@@ -473,14 +473,14 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       await finish("build");
     }
     if (s.changing === "drawing") {
-      await ai("change", MANGO_PROMPTS.change() + cast);
+      await ai("change", MANGO_PROMPTS.change(s.brief.style) + cast);
       s.changing = "rendering";
       await deps.save(s);
     }
     if (!s.done.includes("render")) {
       if (s.checks === null) await render();
       if (s.checks!.length > 0 && !s.fixed && !version) {
-        await ai("fix", PROMPTS.fix() + cast);
+        await ai("fix", PROMPTS.fix(s.brief.style) + cast);
         s.fixed = true;
         await deps.save(s);
         await render();

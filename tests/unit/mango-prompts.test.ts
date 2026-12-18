@@ -23,6 +23,13 @@ describe("film prompts", () => {
     for (const style of ["anything-3d", "realistic-3d", "cartoon-3d"] as const)
       for (const p of [PROMPTS.look(style, undefined, 3), PROMPTS.build(true, style, undefined, 3), PROMPTS.build(false, style, undefined, 3)]) for (const n of need) expect(p).toContain(n);
   });
+  // Found on the sent-back USB-C film: the round never read the rules, a plug stayed loose, a tag covered it and the loop swung over bare table.
+  it("a send-back and a fix round of a free-drawn film read the same rules", () => {
+    const need = ["in every shot that shows it", "never covers the thing it names", "never crosses empty picture", "a still for every second"];
+    for (const style of ["anything-3d", "realistic-3d", "cartoon-3d"] as const)
+      for (const p of [PROMPTS.build(false, style, undefined, 3), PROMPTS.change(style), PROMPTS.fix(style)]) for (const n of need) expect(p).toContain(n);
+    for (const p of [PROMPTS.change(), PROMPTS.fix(), PROMPTS.change("iso-infographic"), PROMPTS.fix("blender-3d")]) expect(p).not.toContain("never crosses empty picture");
+  });
   // Found on the USB-C drawing: captions covered words on the phone, a tag covered a number and a pointer line left the frame.
   it("the looks with captions at the bottom keep words above them and draw no pointer lines", () => {
     const need = ["from 74% down", "never covers words or numbers", "No pointer lines"];
