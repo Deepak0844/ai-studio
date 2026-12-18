@@ -7,56 +7,29 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:system-ui,
 </style>
 <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
 <script type="module">
-// A working start for the realistic look: one large subject standing in a real place, true materials, soft shadows, a
-// headline above and white tags beside it. Keep this set-up and put your own subject in place of `standIn`.
-// app/look.js gives the places ("kitchen", "study", "industry") and the materials: pick the place that suits the topic.
+// A working start for the realistic look: an open 3D world, a camera that flies in and circles, true materials, a headline
+// above and white tags. Keep this set-up, and build the world YOUR topic happens in (a street, a factory, a farm, the
+// inside of a machine, the sea bed): the home below is only an example. app/world.js says what is ready made.
 // Contract: DUR (seconds), EV (a {type:"line", id, t} for every line of lines.json, and your sound events), TEXTS(t),
 // render(t) draws the whole frame from t alone, READY is set last.
 import * as THREE from "three";
 // import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";   // for the .glb files Sculta writes
 import { drawCaption } from "./app/captions.js";
-import { photo, makeSetting, finish } from "./app/look.js";
+import { finish } from "./app/look.js";
+import { makeWorld, flight, around } from "./app/world.js";
 // import { makePerson } from "./app/people.js";   // await makePerson(scene, { who: "man1" })
 
 const W = innerWidth, H = innerHeight;
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); // see-through: the setting is behind it
+const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(W, H);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.append(renderer.domElement);
 
-const scene = new THREE.Scene(); // no background: it would hide the setting
-scene.environment = photo;
-scene.environmentIntensity = 0.85;
-scene.environmentRotation.y = 1.9;
-
-const key = new THREE.DirectionalLight(0xfff6ea, 2.4);
-key.position.set(-7, 9, 6);
-key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
-key.shadow.normalBias = 0.02;
-key.shadow.radius = 7;
-Object.assign(key.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, far: 40 });
-const rim = new THREE.DirectionalLight(0xcfe4ff, 1.4);
-rim.position.set(8, 5, -4);
-scene.add(key, rim);
-
-// A soft shade where the subject meets the ground.
-function shade(box) {
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d"), fade = g.createRadialGradient(128, 128, 20, 128, 128, 126);
-  fade.addColorStop(0, "rgba(0,0,0,.7)");
-  fade.addColorStop(1, "rgba(0,0,0,0)");
-  g.fillStyle = fade;
-  g.fillRect(0, 0, 256, 256);
-  const size = box.getSize(new THREE.Vector3());
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(size.x * 1.15, size.z * 1.25), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
-  m.rotation.x = -Math.PI / 2;
-  m.position.y = 0.012;
-  scene.add(m);
-}
+const scene = new THREE.Scene();
+const world = makeWorld(scene, { time: "dusk", ground: "grass" });
+const camera = new THREE.PerspectiveCamera(32, W / H, 0.1, 400);
 
 // The box of the subject itself: a part named cord... or cable... trails away and must not make the subject small.
 function bulk(model) {
@@ -66,30 +39,14 @@ function bulk(model) {
   return box.isEmpty() ? box.setFromObject(model) : box;
 }
 
-// Gives a model its materials, scales it to fit 4 units wide and 5 tall, and stands it on the ground at the middle.
-function place(model) {
+// Gives a model its materials, scales it to its true width in metres, and stands it on `at` (the top of a table, the floor).
+function place(model, width, at) {
   finish(model);
-  let box = bulk(model);
-  const size = box.getSize(new THREE.Vector3());
-  model.scale.multiplyScalar(Math.min(4 / size.x, 5 / size.y));
-  box = bulk(model);
-  const at = box.getCenter(new THREE.Vector3()), floor = new THREE.Box3().setFromObject(model).min.y;
-  model.position.add(new THREE.Vector3(-at.x, -floor, -at.z));
+  model.scale.multiplyScalar(width / bulk(model).getSize(new THREE.Vector3()).x);
+  const box = bulk(model), middle = box.getCenter(new THREE.Vector3()), floor = new THREE.Box3().setFromObject(model).min.y;
+  model.position.add(new THREE.Vector3(at.x - middle.x, at.y - floor, at.z - middle.z));
   scene.add(model);
-  box = bulk(model);
-  shade(box);
-  return box;
-}
-
-// Stands the camera a little above, so the box fills most of the middle of the frame, between headline and caption.
-const camera = new THREE.PerspectiveCamera(27, W / H, 0.1, 300);
-function frame(box, yaw = 0, lift = 0.2) {
-  const size = box.getSize(new THREE.Vector3()), at = box.getCenter(new THREE.Vector3());
-  const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const d = Math.max(size.x / (1.5 * tan * camera.aspect), size.y / (1.05 * tan)) + size.z / 2;
-  camera.position.set(Math.sin(yaw) * Math.cos(lift), Math.sin(lift), Math.cos(yaw) * Math.cos(lift)).multiplyScalar(d).add(at);
-  camera.lookAt(at.x, at.y + 0.06 * d * tan, at.z);
-  camera.updateMatrixWorld();
+  return model;
 }
 
 // Words over the picture. headline("") and ..show(false) hide them.
@@ -122,25 +79,40 @@ window.TEXTS = () => [...document.querySelectorAll(".head, .tag, .plate")].flatM
   return [{ id: `${el.className}-${i}`, text: el.textContent, x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }];
 });
 
+// The example world: a home cut open on a street, in a town.
+const home = world.room({ w: 6, d: 5, h: 2.9 });
+world.sofa(0x2f4d8f, home).position.set(-1.6, 0, -1.6);
+world.table(1.2, 0.7, 0.75, home).position.set(0.8, 0, 0.3);
+world.road(0, 8);
+for (const [x, z] of [[-6, 3], [6.5, -1], [-7, -6]]) world.tree(x, z, 1.2);
+world.lamp(4.5, 4);
+world.car(-3, 8, 0xe8b23a);
+world.town({ clear: 14 });
+world.bake();
+
 const standIn = new THREE.Mesh(new THREE.TorusKnotGeometry(1, 0.34, 200, 32), new THREE.MeshStandardMaterial({ name: "plastic", color: 0xe8704a, roughness: 0.4 }));
 standIn.rotation.y = 0.55; // three quarters on, so the subject shows its depth
-const subject = place(standIn);
-frame(subject);
-const setting = await makeSetting("kitchen", { camera }); // after the first frame(): it is laid out as this camera sees it
-scene.add(setting.ground);
+const subject = place(standIn, 0.45, new THREE.Vector3(0.8, 0.75, 0.3)); // true size: the camera comes to it
+const waves = world.signal(0.8, 0.95, 0.3, 0x3fdcff, 1.6);
+
+// Wide over the place, dive to the subject, circle it, and glide back so the last frame meets the first.
+const wide = around(home, camera, { yaw: 0.6, lift: 0.4, fill: 0.8 });
+const near = around(subject, camera, { yaw: 0.45, lift: 0.22, fill: 0.5 });
+const fly = flight(camera, [{ t: 0, ...wide }, { t: 0.6, ...wide }, { t: 2.4, ...near }, { t: 3.2, ...near, yaw: 0.85 }, { t: 4, ...wide }], { world });
+fly(0);
 
 headline("What this shot shows");
 const name = tag("a part", 0.22, 0.3);
-const label = plate("a layer", new THREE.Vector3(1.2, 1.4, 0.6), "#e8704a");
+const label = plate("a layer", new THREE.Vector3(0.95, 1.05, 0.4), "#e8704a");
 
 window.DUR = 4;
 window.EV = [{ type: "line", id: "l1", t: 0.2 }];
 window.render = (t) => {
-  frame(subject, Math.sin(t * 0.3) * 0.1);
-  setting.draw();
-  name.show(t > 0.4);
+  fly(t);
+  waves.update(t);
+  name.show(t > 0.4 && t < 3.6);
   label.put();
-  label.show(t > 0.8);
+  label.show(t > 2.4 && t < 3.2);
   drawCaption(t);
   renderer.render(scene, camera);
 };

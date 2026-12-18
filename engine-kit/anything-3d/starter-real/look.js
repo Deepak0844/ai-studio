@@ -310,10 +310,34 @@ const SETTINGS = {
   industry: { build: industry, ground: "concrete", depth: FAR, light: 0.25, sun: [0xffa25e, 2.2] },
 };
 
+// A camera that looks down steeply sees only the surface, and the setting stands behind it: holds the camera at most this
+// far above what it looks at, with the same distance and turn.
+const LIFT = 0.21;
+function level(camera, target) {
+  const v = camera.position.clone().sub(target), d = v.length();
+  if (!(Math.asin(v.y / d) > LIFT)) return;
+  const flat = Math.hypot(v.x, v.z) || 1;
+  camera.position.set(target.x + (v.x / flat) * Math.cos(LIFT) * d, target.y + Math.sin(LIFT) * d, target.z + (v.z / flat) * Math.cos(LIFT) * d);
+}
+function keepLevel(camera) {
+  const look = camera.lookAt.bind(camera);
+  camera.lookAt = (x, y, z) => {
+    const target = x?.isVector3 ? x.clone() : new THREE.Vector3(x, y, z);
+    level(camera, target);
+    look(target);
+  };
+  const ahead = camera.getWorldDirection(new THREE.Vector3()); // and the view it has now
+  const reach = ahead.z < -0.01 ? -camera.position.z / ahead.z : camera.position.length();
+  camera.lookAt(camera.position.clone().addScaledVector(ahead, reach));
+  camera.updateMatrixWorld();
+}
+
 /** A real place behind the subject. Returns { ground, draw }: add `ground` to your scene and call `draw()` each frame. */
 export async function makeSetting(name, { camera }) {
   const set = SETTINGS[name];
   if (!set) throw new Error(`no setting "${name}": use ${Object.keys(SETTINGS).join(", ")}, or build your own`);
+  for (const el of [document.documentElement, document.body]) el.style.background = "none"; // a page colour would cover the setting
+  keepLevel(camera);
   const canvas = document.body.appendChild(document.createElement("canvas"));
   canvas.style.cssText = "position:fixed;left:0;top:0;width:100%;height:100%;z-index:-1;filter:blur(4px);transform:scale(1.03)";
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
