@@ -44,7 +44,7 @@ You have a free hand. Write any code. Install anything you need in your box (pip
 ## Materials and light
 - MeshPhysicalMaterial: roughness, metalness, clearcoat, sheen for cloth. Make wear and grain with canvas textures (map, bumpMap). Bevel hard edges.
 - Soft key light with shadows, a fill, `photo` from `./app/look.js` for reflections, filmic tone mapping. The blurred setting gives the depth; gentle bloom on lamps only.
-- Keep `mend()` from the demo and call it on everything you load: one zero-length normal blanks the whole frame.
+- Call `finish()` on everything you load, downloaded models too: it mends zero-length normals, and one of those blanks the whole frame.
 - Every frame is drawn without a graphics card at times: keep it under a few hundred thousand triangles, and at most three lights that cast shadows.
 
 ## The world and the mechanics

@@ -37,7 +37,7 @@ describe("realistic-3d", () => {
     expect(guide).toContain("the way the real one is made");
     expect(guide).toContain("## The frame");
     for (const part of ["look.js", "never a blank wall", "plate()"]) expect(guide).toContain(part);
-    expect(guide).not.toMatch(/No floor|plank/);
+    expect(guide).not.toMatch(/No floor|plank|mend\(\)/); // the demo has no mend(): finish() mends
     const demo = await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8");
     for (const part of ["headline(", "./app/look.js", "makeSetting(", "plate("]) expect(demo).toContain(part);
     expect(demo).not.toContain("planks(");
