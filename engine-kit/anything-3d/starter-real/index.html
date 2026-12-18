@@ -1,120 +1,146 @@
 <!doctype html><meta charset="utf-8">
 <style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:system-ui,sans-serif}canvas{display:block;width:100%;height:100%}
-.head{position:fixed;left:5%;right:5%;top:8%;text-align:center;color:#fff;font-weight:800;font-size:8.5vmin;line-height:1.08;text-shadow:0 .4vmin 2.8vmin rgba(0,0,0,.65)}
+.head{position:fixed;left:5%;right:5%;top:8%;text-align:center;color:#fff;font-weight:800;font-size:8.5vmin;line-height:1.08;text-shadow:0 .4vmin 2.8vmin rgba(0,0,0,.75)}
 .tag{position:fixed;transform:translate(-50%,-50%);white-space:nowrap;background:#fff;color:#221a33;font-weight:800;font-size:4.2vmin;padding:.22em .55em;border-radius:1.1vmin;box-shadow:0 .6vmin 2vmin rgba(0,0,0,.4)}
+.plate{position:fixed;transform:translate(0,-50%);white-space:nowrap;background:rgba(12,14,20,.82);color:#fff;font-weight:800;font-size:3.5vmin;padding:.25em .55em;border-radius:1vmin;border-left:1.2vmin solid}
 </style>
 <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
 <script type="module">
-// A working start for the realistic look: one large subject in front of a dark plank wall, room reflections, soft
-// shadows, a headline above and white tags beside it. Keep this set-up and put your own subject in place of `standIn`.
+// A working start for the realistic look: one large subject standing in a real place, true materials, soft shadows, a
+// headline above and white tags beside it. Keep this set-up and put your own subject in place of `standIn`.
+// app/look.js gives the places ("kitchen", "study", "industry") and the materials: pick the place that suits the topic.
 // Contract: DUR (seconds), EV (a {type:"line", id, t} for every line of lines.json, and your sound events), TEXTS(t),
 // render(t) draws the whole frame from t alone, READY is set last.
 import * as THREE from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 // import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";   // for the .glb files Sculta writes
 import { drawCaption } from "./app/captions.js";
+import { photo, makeSetting, finish } from "./app/look.js";
 // import { makePerson } from "./app/people.js";   // await makePerson(scene, { who: "man1" })
 
 const W = innerWidth, H = innerHeight;
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); // see-through: the setting is behind it
 renderer.setSize(W, H);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.append(renderer.domElement);
 
-const scene = new THREE.Scene();
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.55;
+const scene = new THREE.Scene(); // no background: it would hide the setting
+scene.environment = photo;
+scene.environmentIntensity = 0.85;
+scene.environmentRotation.y = 1.9;
 
-// Backdrop: a dark plank wall close behind the subject, so it catches the subject's shadow.
-function planks() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 1024;
-  const g = c.getContext("2d");
-  for (let i = 0; i < 9; i++) {
-    g.fillStyle = i % 2 ? "#7d5030" : "#96643d";
-    g.fillRect((i * 1024) / 9, 0, 1024 / 9 + 1, 1024);
-    g.fillStyle = "#5f3b22";
-    g.fillRect((i * 1024) / 9, 0, 6, 1024);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-const wall = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshPhysicalMaterial({ map: planks(), roughness: 0.5 }));
-wall.receiveShadow = true;
-scene.add(wall);
-
-const key = new THREE.DirectionalLight(0xfff2de, 2.2);
-key.position.set(-6, 9, 9);
+const key = new THREE.DirectionalLight(0xfff6ea, 2.4);
+key.position.set(-7, 9, 6);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
 key.shadow.normalBias = 0.02;
 key.shadow.radius = 7;
-Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
-const rim = new THREE.DirectionalLight(0xbfe0ff, 0.6);
-rim.position.set(7, 4, 2);
-scene.add(key, rim, new THREE.HemisphereLight(0xffffff, 0x6b4a32, 0.35));
+Object.assign(key.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, far: 40 });
+const rim = new THREE.DirectionalLight(0xcfe4ff, 1.4);
+rim.position.set(8, 5, -4);
+scene.add(key, rim);
 
-// A zero-length normal (bevels, models built by code) turns into a blank frame. Called on everything placed.
-function mend(root) {
-  root.traverse((o) => {
-    const n = o.geometry?.attributes.normal;
-    if (!n) return;
-    for (let i = 0; i < n.count; i++) if (!(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) > 0.01)) n.setXYZ(i, 0, 1, 0);
-  });
+// A soft shade where the subject meets the ground.
+function shade(box) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d"), fade = g.createRadialGradient(128, 128, 20, 128, 128, 126);
+  fade.addColorStop(0, "rgba(0,0,0,.7)");
+  fade.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = fade;
+  g.fillRect(0, 0, 256, 256);
+  const size = box.getSize(new THREE.Vector3());
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size.x * 1.15, size.z * 1.25), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = 0.012;
+  scene.add(m);
 }
 
-// Scales a model to fit 4 units wide and 5 tall, centres it just in front of the wall and gives it shadows. Sculta's
-// colours and metalness come through in the .glb: metal parts roughness about 0.25, plastic about 0.5 with clearcoat.
+// The box of the subject itself: a part named cord... or cable... trails away and must not make the subject small.
+function bulk(model) {
+  model.updateWorldMatrix(true, true);
+  const box = new THREE.Box3();
+  model.traverse((o) => { if (o.isMesh && !/^(cord|cable)/i.test(o.name)) box.expandByObject(o); });
+  return box.isEmpty() ? box.setFromObject(model) : box;
+}
+
+// Gives a model its materials, scales it to fit 4 units wide and 5 tall, and stands it on the ground at the middle.
 function place(model) {
-  mend(model);
-  model.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = !o.material.transparent; });
-  let box = new THREE.Box3().setFromObject(model);
+  finish(model);
+  let box = bulk(model);
   const size = box.getSize(new THREE.Vector3());
   model.scale.multiplyScalar(Math.min(4 / size.x, 5 / size.y));
-  box.setFromObject(model);
-  model.position.sub(box.getCenter(new THREE.Vector3()));
+  box = bulk(model);
+  const at = box.getCenter(new THREE.Vector3()), floor = new THREE.Box3().setFromObject(model).min.y;
+  model.position.add(new THREE.Vector3(-at.x, -floor, -at.z));
   scene.add(model);
-  box = new THREE.Box3().setFromObject(model);
-  wall.position.z = box.min.z - 0.9;
+  box = bulk(model);
+  shade(box);
   return box;
 }
 
 // Stands the camera a little above, so the box fills most of the middle of the frame, between headline and caption.
-const camera = new THREE.PerspectiveCamera(33, W / H, 0.05, 200);
-function frame(box, yaw = 0.05, lift = 0.2) {
+const camera = new THREE.PerspectiveCamera(27, W / H, 0.1, 300);
+function frame(box, yaw = 0, lift = 0.2) {
   const size = box.getSize(new THREE.Vector3()), at = box.getCenter(new THREE.Vector3());
   const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   const d = Math.max(size.x / (1.5 * tan * camera.aspect), size.y / (1.05 * tan)) + size.z / 2;
   camera.position.set(Math.sin(yaw) * Math.cos(lift), Math.sin(lift), Math.cos(yaw) * Math.cos(lift)).multiplyScalar(d).add(at);
   camera.lookAt(at.x, at.y + 0.06 * d * tan, at.z);
+  camera.updateMatrixWorld();
 }
 
-// Words over the picture. headline("") and tag(..).show(false) hide them; list what is visible in TEXTS.
-const head = document.body.appendChild(Object.assign(document.createElement("div"), { className: "head" }));
+// Words over the picture. headline("") and ..show(false) hide them.
+const make = (name, words) => document.body.appendChild(Object.assign(document.createElement("div"), { className: name, textContent: words }));
+const head = make("head", "");
 const headline = (words) => { head.textContent = words; };
-function tag(words, x, y) { // x, y: centre of the tag as a share of the frame (0 to 1)
-  const el = document.body.appendChild(Object.assign(document.createElement("div"), { className: "tag", textContent: words }));
+function tag(words, x, y) { // x, y: centre of the tag as a share of the frame (0 to 1). At most two at once.
+  const el = make("tag", words);
   el.style.left = `${x * 100}%`;
   el.style.top = `${y * 100}%`;
   return { show: (on) => { el.style.display = on ? "" : "none"; } };
 }
+// A name on one part of a diagram (an outlet, a layer): it starts at the point and follows it. Call put() after frame().
+function plate(words, point, colour) {
+  const el = make("plate", words);
+  el.style.borderColor = colour;
+  return {
+    show: (on) => { el.style.display = on ? "" : "none"; },
+    put: () => {
+      const p = point.clone().project(camera);
+      el.style.left = `${(p.x + 1) * 50}%`;
+      el.style.top = `${(1 - p.y) * 50}%`;
+    },
+  };
+}
+// Every word now on screen with its box, for the app's reading check.
+window.TEXTS = () => [...document.querySelectorAll(".head, .tag, .plate")].flatMap((el, i) => {
+  if (!el.textContent || el.style.display === "none") return [];
+  const r = el.getBoundingClientRect();
+  return [{ id: `${el.className}-${i}`, text: el.textContent, x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }];
+});
 
-const standIn = new THREE.Mesh(new THREE.TorusKnotGeometry(1, 0.34, 200, 32), new THREE.MeshPhysicalMaterial({ color: 0xe8704a, roughness: 0.4, clearcoat: 0.25 }));
+const standIn = new THREE.Mesh(new THREE.TorusKnotGeometry(1, 0.34, 200, 32), new THREE.MeshStandardMaterial({ name: "plastic", color: 0xe8704a, roughness: 0.4 }));
 standIn.rotation.y = 0.55; // three quarters on, so the subject shows its depth
 const subject = place(standIn);
+frame(subject);
+const setting = await makeSetting("kitchen", { camera }); // after the first frame(): it is laid out as this camera sees it
+scene.add(setting.ground);
+
 headline("What this shot shows");
-const name = tag("a part", 0.22, 0.27);
+const name = tag("a part", 0.22, 0.3);
+const label = plate("a layer", new THREE.Vector3(1.2, 1.4, 0.6), "#e8704a");
 
 window.DUR = 4;
 window.EV = [{ type: "line", id: "l1", t: 0.2 }];
-window.TEXTS = () => [];
 window.render = (t) => {
-  frame(subject, 0.05 + Math.sin(t * 0.3) * 0.1);
+  frame(subject, Math.sin(t * 0.3) * 0.1);
+  setting.draw();
   name.show(t > 0.4);
+  label.put();
+  label.show(t > 0.8);
   drawCaption(t);
   renderer.render(scene, camera);
 };

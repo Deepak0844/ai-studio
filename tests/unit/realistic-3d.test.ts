@@ -36,7 +36,11 @@ describe("realistic-3d", () => {
     expect(guide).toContain("# Realistic 3D");
     expect(guide).toContain("the way the real one is made");
     expect(guide).toContain("## The frame");
-    expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("headline(");
+    for (const part of ["look.js", "never a blank wall", "plate()"]) expect(guide).toContain(part);
+    expect(guide).not.toMatch(/No floor|plank|mend\(\)/); // the demo has no mend(): finish() mends
+    const demo = await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8");
+    for (const part of ["headline(", "./app/look.js", "makeSetting(", "plate("]) expect(demo).toContain(part);
+    expect(demo).not.toContain("planks(");
     expect(await readdir(path.join(scratch, "style"))).toEqual(expect.arrayContaining(["STYLE.md", "demo"]));
   });
 
@@ -48,7 +52,7 @@ describe("realistic-3d", () => {
     let laid: string[] = [];
     const inner = { run: async () => { laid = await readdir(path.join(film, "app")); throw new Error("stop here"); }, finish: async () => { throw new Error("unused"); } };
     await expect(anythingRenderer({ root, helper: null, runner: {} as never, inner, kitVersion: 3, real: true }).run({} as never, { videoId: id, size: "1080x1920", job: { kind: "events" } })).rejects.toThrow("stop here");
-    expect(laid).toContain("room.hdr");
+    expect(laid).toEqual(expect.arrayContaining(["room.hdr", "look.js"]));
     expect(await readFile(path.join(film, "app", "captions.js"), "utf8")).toContain("bottom:13%");
   });
 
