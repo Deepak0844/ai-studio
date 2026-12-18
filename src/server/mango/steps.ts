@@ -382,7 +382,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       if (!s.shapeFix) {
         // Edits waiting to be applied mean the plan is already written: a Retry or a pause does not research again.
         if (!Array.isArray(s.scriptEdit)) {
-          await ai("treatment", PROMPTS.treatment(s.brief.style, s.brief));
+          // A note on a script already written goes to its own task (stop-motion keeps its own words).
+          await ai("treatment", s.notes && s.session && !animi ? MANGO_PROMPTS.scriptSentBack : PROMPTS.treatment(s.brief.style, s.brief));
           await need("film/FACTS.md");
           await need("film/TREATMENT.md");
           parseLines(await need("film/lines.json"));
