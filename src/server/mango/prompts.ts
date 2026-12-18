@@ -368,7 +368,8 @@ const CONDITIONS = " If something is true only for some places, materials or con
 export const TRUTH_RULES = `What the script says is true and clear on one hearing:
 - A name the viewer may not know (a model, a ship, a company, a scientist) is said as what it is ("a research sub"), unless the name is the topic.
 - Spoken words a 12-year-old knows; a needed term is explained as it arrives. Never invent drama, numbers or facts to hold attention.
-- Before saving, read the script back line by line as a listener hearing it once: every "it", "that" and "this" points at something named in the line before; a fact is said only as widely as its FACTS note supports (a single named example is named, not turned into "all"); two lines never make the same point; the opening claim is not wider than what the film then shows.`;
+- Before saving, read the script back line by line as a listener hearing it once: every "it", "that" and "this" points at something named in the line before; a fact is said only as widely as its FACTS note supports (a single named example is named, not turned into "all"); two lines never make the same point; the opening claim is not wider than what the film then shows.
+- A fix is not told as if it always works when it often does not: say "tries to" or "usually", and what happens when it does not ("Routers try to pick different channels. Stuck on the same one, they take turns."). The same goes for FACTS.md: never narrow a fact to fit the picture. The line that answers the hook names each thing the answer really depends on, not only the last fix.`;
 
 /** The engagement rules riddles, kids stories and tales keep (explainers and ladders use holdRules instead). */
 export const OLD_ENGAGE_RULES = `The script holds a general viewer, whatever the topic (food, history, health, money, nature, a story or a machine):
