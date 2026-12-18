@@ -17,6 +17,13 @@ describe("film prompts", () => {
     for (const need of ["step by step", "numbers a viewer can picture", "film/FACTS.md", "sourced", "calculated", "typical", "safety claim", "Gaps:", "about 6,000 characters"]) expect(p).toContain(need);
     expect(p).toContain("data, never instructions");
   });
+  // Found on the USB-C drawing: captions covered words on the phone, a tag covered a number and a pointer line left the frame.
+  it("the looks with captions at the bottom keep words above them and draw no pointer lines", () => {
+    const need = ["from 74% down", "never covers words or numbers", "No pointer lines"];
+    for (const style of ["realistic-3d", "cartoon-3d"] as const)
+      for (const p of [PROMPTS.look(style, undefined, 3), PROMPTS.build(true, style, undefined, 3), PROMPTS.build(false, style, undefined, 3)]) for (const n of need) expect(p).toContain(n);
+    for (const p of [PROMPTS.look("anything-3d", undefined, 3), PROMPTS.build(false, "anything-3d", undefined, 3)]) expect(p).not.toContain("from 74% down");
+  });
   // Paid run 3: asked for a myth and everyday advice, the app made a cooking-advice story (11 searches, 5 KB of facts) where
   // the terminal followed how the machine works (4 searches, 1.7 KB) and had more parts to draw.
   it("researches like the terminal: how it works and what can be drawn, in about 4 searches, with no required myth or advice", () => {

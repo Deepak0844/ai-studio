@@ -33,7 +33,8 @@ You have a free hand. Write any code. Install anything you need in your box (pip
 - One subject upright in the middle of the frame, large: it fills most of the width, seen from slightly above and turned enough to show its depth.
 - A headline of 3 to 6 words at the top of each main shot, with the demo's `headline()`.
 - At most two white tags at once, with `tag()`, right beside the thing each names, with no pointer lines.
-- The bottom is the caption's: keep tags and the parts that matter above it.
+- The captions own the frame from 74% down: tags, the parts that matter, and any words or numbers in the scene (a phone screen, a printed label) stay above it.
+- A tag never covers words or numbers in the scene. When the scene already says it, add no tag.
 
 ## Materials and light
 - MeshPhysicalMaterial: roughness, metalness, clearcoat, sheen for cloth. Make wear and grain with canvas textures (map, bumpMap). Bevel hard edges.

@@ -32,7 +32,7 @@ You have a free hand. Write any code. Install anything you need in your box (pip
 ## The frame
 - One subject, and what it connects to, large: it fills most of the width.
 - A short headline (3 to 6 words) at the top of each main shot, with the demo's `headline()`. It sits above the captions.
-- At most two white tags at once, with `tag()`, below the captions, each beside the thing it names. No pointer lines across the subject.
+- At most two white tags at once, with `tag()`, above the captions, each beside the thing it names. No pointer lines across the subject.
 - No flat diagrams, floating question marks or panels of text in place of the thing itself.
 
 ## The world and the mechanics

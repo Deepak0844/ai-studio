@@ -312,6 +312,12 @@ const TOON_WORDS: ReadonlyArray<readonly [real: string, toon: string]> = [
   ["The ready things are lifelike people", "The ready things are people"],
   ["people are the lifelike ones from ./app/people.js, and nothing looks like a toy.", "people are the ones from ./app/people.js in the same flat paint, and nothing is a bare box."],
 ];
+/** Said last to the drawing runs of the two looks whose captions the app puts at the bottom: the shared rules above assume captions at the top. */
+const BOTTOM_CAPTIONS = `In this look the app's captions are at the bottom of the frame, not the top. Where a line above says otherwise about captions, where labels go, or a line or arrow from a label, this wins:
+- The captions own the frame from 74% down. Nothing to be read goes there: tags, and the words and numbers that are part of the scene (a phone screen, a printed label), stay above it.
+- A tag never covers words or numbers in the scene. When the scene already says it, add no tag.
+- No pointer lines, leader lines or dots from a tag: the tag sits right beside the thing it names, wholly inside the frame.`;
+const bottomCaptions = (text: string, style?: FilmStyle): string => (isReal3d(style) ? `${text}\n${BOTTOM_CAPTIONS}` : text);
 const swap = (text: string, words: ReadonlyArray<readonly [string, string]>): string => words.reduce((s, [from, to]) => s.replace(from, to), text);
 const openWords = (text: string, style?: FilmStyle): string => (isToon3d(style) ? swap(swap(text, REAL_WORDS), TOON_WORDS) : isReal3d(style) ? swap(text, REAL_WORDS) : text);
 const firstOpen = (kit?: 1 | 2 | 3) => `Read in full: ${kit === 3 ? OPEN_READ.free : OPEN_READ.kit}input/durations.json and input/words.json (the real voice: time the film to it). Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation.${kit === 3 ? ` Write the whole scene yourself in Three.js, as STYLE.md says: there is no ready kit or set. The one ready thing is the kit people: when the story needs a person, import { makePerson } from ./app/hero.js (its top lines say how) and never build one from shapes. A film that needs no person has none.\n${MODELS_KIT3}` : " ref/style/demo/index.html is an optional start: copy index.html with copy_from_ref if you want it."}
@@ -435,14 +441,14 @@ ${TRUTH_RULES}
 ${holds(shape?.shape) ? `${holdRules(shape?.lang)}${shape?.shape === "ladder" ? "" : `\n${ANSWER_FILE_RULE}\n${EXPLAINER_EXAMPLE}`}` : OLD_ENGAGE_RULES}
 If input/notes.md exists, the owner sent the last version back: follow the notes.`);
   },
-  look: (style?: FilmStyle, _shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => is3d(style) ? look3d(style) : isOpen3d(style) ? openWords(lookOpen(kit), style) : `Your task now: prove the look (DIRECTOR.md section 5). Web search is over.
+  look: (style?: FilmStyle, _shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => is3d(style) ? look3d(style) : isOpen3d(style) ? bottomCaptions(openWords(lookOpen(kit), style), style) : `Your task now: prove the look (DIRECTOR.md section 5). Web search is over.
 ${firstDrawing(style as WebStyle | undefined)}
 ${DRAW_IN_PARTS}
 ${pictureRules()}
 Choose 6 style frames for the owner to judge, each a different shot, spread from the opening to the last shot, one of them the signature shot (6 replaces the guide's three); fix what does not match STYLE.md or the picture rules, and write their times to film/FRAMES.json as [t1, t2, t3, t4, t5, t6]. ${BATCH} Then stop.
 If input/notes.md exists, the owner sent the frames back: follow the notes.`,
   change: () => "The owner watched the finished film and sent it back: read input/notes.md in full. Change only what the note names, in picture or sound, and keep everything else. Never change the lines or the voice. Confirm each point with a fresh still or sound_check; a point you cannot meet, say so. End with one or two plain sentences telling the owner what you changed.",
-  build: (reviewed: boolean, style?: FilmStyle, shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => is3d(style) ? build3d(reviewed, style) : isOpen3d(style) ? openWords(buildOpen(reviewed, kit), style) : `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot.
+  build: (reviewed: boolean, style?: FilmStyle, shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => is3d(style) ? build3d(reviewed, style) : isOpen3d(style) ? bottomCaptions(openWords(buildOpen(reviewed, kit), style), style) : `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot.
 ${pictureRules()}` : `Your task now: the whole film, picture and sound. There is no separate sample-frame step, and web search is over.
 ${firstDrawing(style as WebStyle | undefined)}
 ${DRAW_IN_PARTS}
