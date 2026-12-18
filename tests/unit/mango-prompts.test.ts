@@ -39,7 +39,7 @@ describe("film prompts", () => {
   });
   // Found on the owner's approved frames: the drawing run was told to read the Realistic 3D starter for its contract only.
   it("Realistic 3D is told to build on its starter and ready settings, the other looks are not", () => {
-    const only = ["start the film from it: keep its set-up", "the ready settings and materials are in ./app/look.js"];
+    const only = ["start the film from it: keep its camera", "./app/world.js and ./app/look.js"];
     const p = PROMPTS.look("realistic-3d", undefined, 3);
     for (const n of only) expect(p).toContain(n);
     expect(p).not.toMatch(/page's contract only|there is no ready kit or set/);

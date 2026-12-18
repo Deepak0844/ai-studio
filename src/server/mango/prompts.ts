@@ -306,10 +306,10 @@ const REAL_WORDS: ReadonlyArray<readonly [free: string, real: string]> = [
   ["people stay cartoon and the rest can be simple.", "people are the lifelike ones from ./app/people.js, and nothing looks like a toy."],
   ["(hero.js has reach for this)", "(people.js has arm and leg for this)"],
 ];
-/** Realistic 3D alone has a starter to build on and ready settings; its cartoon sibling and free-form 3D do not. */
+/** Realistic 3D alone has a starter to build on and a ready open world; its cartoon sibling and free-form 3D do not. */
 const REALISTIC_ONLY: ReadonlyArray<readonly [free: string, real: string]> = [
-  ["ref/style/demo/index.html (the page's contract only)", "ref/style/demo/index.html (start the film from it: keep its set-up)"],
-  ["there is no ready kit or set", "the ready settings and materials are in ./app/look.js"],
+  ["ref/style/demo/index.html (the page's contract only)", "ref/style/demo/index.html (start the film from it: keep its camera, headline and tags, and build this topic's own world)"],
+  ["there is no ready kit or set", "the ready world, camera and materials are in ./app/world.js and ./app/look.js"],
 ];
 /** The cartoon sibling swaps what asks for photographs and lifelike people. */
 const TOON_WORDS: ReadonlyArray<readonly [real: string, toon: string]> = [

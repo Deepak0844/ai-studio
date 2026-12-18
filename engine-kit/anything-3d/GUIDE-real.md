@@ -2,7 +2,7 @@
 
 A film that looks like a well-lit 3D animation of the real world: real proportions, real materials, lifelike people. Never a toy: no plain primary-colour blocks, no ball heads, no stick limbs, no object that is a bare box standing in for a thing.
 
-You have a free hand. Write any code. Install anything you need in your box (pip, npm). Build models with any tool. Choose your own shots, lighting and effects. Start every film from `ref/style/demo/index.html`: keep its set-up (the setting, lights, materials, headline, tags, framing) and build your subject into it; the page contract must always stay.
+You have a free hand. Write any code. Install anything you need in your box (pip, npm). Build models with any tool. Choose your own shots, lighting and effects. Start every film from `ref/style/demo/index.html`: keep its camera, headline, tags and page contract, and replace its world with the one your topic happens in. The demo's home and table are an example, not the look.
 
 ## People
 - `./app/people.js` gives four lifelike people with full skeletons, fingers and faces. Its top lines say how to pose them. Use them whenever the story has a person; never build one from shapes. Different roles get different people.
@@ -21,10 +21,23 @@ You have a free hand. Write any code. Install anything you need in your box (pip
 - Never move a part, add one or make one solid to make it easier to see. To show the inside, look into its opening or cut it away.
 - When two things fit together, model both, each with its own side of the fit.
 
-## The look: the real thing in its real place
-- Behind the subject is a real place that suits the topic, softly blurred, never a blank wall or a plain gradient. `./app/look.js` has `makeSetting("kitchen" | "study" | "industry", { camera })` (its top lines say how): a kitchen for food and appliances, a study for gadgets and ideas, industry for plants and heavy machines.
-- A topic none of them suit: build its own setting the same way, on its own canvas behind the page, with real things a viewer would find there.
-- The subject stands on a surface of that place and casts its shadow on it.
+## Design this film's own world first
+Every film looks different, whatever the topic: a machine, food, the body, money, history, software, nature, space. Before drawing, decide these from the topic and the script, and write them into film/TREATMENT.md:
+- **The place** where this really happens: a street, a farm, a factory floor, the sea bed, inside a pipe, inside the body, inside a chip, orbit. A home only when the topic is at home. For a topic with no place of its own (interest on a loan, how memory works), build one that stands for it and can be walked through: a town where the money moves, a warehouse of shelves.
+- **The journey of scale:** the widest view that sets the scene, the thing, the smallest detail that explains it, and how the camera travels between them.
+- **The signature moment:** one view the viewer has not seen, that makes the explanation click: a wall taken away, a ride along the pipe, something unseen made visible as it crosses from one place to another.
+- **The mood:** time of day, ground, and 3 or 4 main colours taken from the topic. Not the colours and layout of the last film or of the demo.
+
+Then build it as one open, continuous 3D world with things near and far that the camera moves through. Never a backdrop behind a prop, never flat 2D panels, never one isometric corner view all film. Show who or what the line is about where it is: a neighbour means a second home, a queue means people waiting, millions means a whole city.
+
+## World and camera
+- `./app/world.js` (its top lines say how): `makeWorld` gives sky, ground, sun and haze for day, dusk or night, with ready trees, cars, roads, lamps, a town, cut-open rooms and visible waves; `flight` and `around` move the camera. Use what fits and build everything else yourself: the ready things are only a start, and a world made only of them looks like every other.
+- One unit is one metre. **True sizes**: a router is far smaller than a sofa, a sofa than a car. A small thing is shown by taking the camera close, never by making it big.
+- The camera flies: wide, dive in, circle the thing, pull back. Each shot has a new angle and height; it eases, and never passes through a wall or under the ground. Get wide views from high and to one side, close views low.
+- Something in the world is always moving: the thing that works, and life around it (cars, people, water, smoke).
+- Call `world.bake()` once after the still things are added.
+
+## The look
 - One clear colour per part, so parts are told apart on a phone: the part the voice is on gets a colour nothing else has. Never two dark parts against each other or against what is behind them.
 - Lay things out to be read: parts the voice counts stand in clean, evenly spaced rows, facing the camera. To show what is inside or behind, lift it out and set it above, in full view.
 - Each surface behaves like its material. Glass and clear plastic use `transmission` and `thickness`; anything inside them shows only with `depthWrite: false`.
@@ -32,9 +45,10 @@ You have a free hand. Write any code. Install anything you need in your box (pip
 - Model what makes the real thing look real: seams, vents, switches, screws, contacts, a cord, a rim. Name a trailing lead `cord` or `cable`, so it does not make the subject small in the frame.
 - Call `finish(model)` from `./app/look.js` and name each Sculta material so it knows it: chrome, steel (brushed), plastic_red (any name starting plastic), paint, gold, aluminium, rubber, blade, lid_clear.
 - The subject itself is yours to build for each topic; nothing is ready made for it.
+- `makeSetting` in `./app/look.js` (a soft-blurred kitchen, study or works behind one object) is only for a film that is one object on one table from start to end.
 
 ## The frame
-- One subject upright in the middle of the frame, large: it fills most of the width, seen from slightly above and turned enough to show its depth.
+- What the line is about is large and in the middle of the frame, turned to show its depth: when the voice is on a thing, it fills most of the width.
 - A headline of 3 to 6 words at the top of each main shot, with the demo's `headline()`.
 - At most two white tags at once, with `tag()`, right beside the thing each names, with no pointer lines.
 - A diagram may also name each of its parts with `plate()` (the outlets of a tower, the layers of a battery): small, at the part, all inside the frame.
@@ -43,7 +57,7 @@ You have a free hand. Write any code. Install anything you need in your box (pip
 
 ## Materials and light
 - MeshPhysicalMaterial: roughness, metalness, clearcoat, sheen for cloth. Make wear and grain with canvas textures (map, bumpMap). Bevel hard edges.
-- Soft key light with shadows, a fill, `photo` from `./app/look.js` for reflections, filmic tone mapping. The blurred setting gives the depth; gentle bloom on lamps only.
+- The world gives the sun, fill, reflections and haze; keep filmic tone mapping. Near and far things give the depth; gentle bloom on lamps only.
 - Call `finish()` on everything you load, downloaded models too: it mends zero-length normals, and one of those blanks the whole frame.
 - Every frame is drawn without a graphics card at times: keep it under a few hundred thousand triangles, and at most three lights that cast shadows.
 
