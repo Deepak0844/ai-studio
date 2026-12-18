@@ -130,15 +130,16 @@ describe("film form: long lengths", () => {
     expect(ids("blender-3d", "ladder")).toContain("90-120");
     expect(ids("blender-3d", "ladder")).not.toContain("120-150");
     expect(parseFilmRequest({ ...asked, style: "blender-3d", seconds: [120, 150] })).toEqual({ ok: false, message: "A Blender film is at most 120 seconds." });
-    expect(defaultLength("ta", "ladder", "blender-3d")).toBe("60-90");
+    expect(defaultLength("ta", "ladder", "blender-3d", "1080x1920")).toBe("30-60");
     expect(BLENDER_MAX_S).toBe(MAX_SECONDS);
   });
-  it("defaultLength: Tamil 120 to 150, English 90 to 120, for explainers and ladders where the look offers it", () => {
-    expect(defaultLength("ta", "ladder", "cartoon-world")).toBe("120-150");
-    expect(defaultLength("en", "explain", "anything-3d")).toBe("90-120");
-    expect(defaultLength("en", "riddle", "cartoon-world")).toBe("60-90");
-    expect(defaultLength("ta", "explain", "clay")).toBe("60-90");
-    expect(defaultLength("en", "story", "whiteboard")).toBe("60-90");
+  it("defaultLength: 30 to 60 for a tall explainer or ladder, the long slots for a wide one", () => {
+    expect(defaultLength("ta", "ladder", "cartoon-world", "1080x1920")).toBe("30-60");
+    expect(defaultLength("en", "explain", "anything-3d", "720x1280")).toBe("30-60");
+    expect(defaultLength("ta", "ladder", "whiteboard", "1920x1080")).toBe("120-150");
+    expect(defaultLength("en", "explain", "whiteboard", "1280x720")).toBe("90-120");
+    expect(defaultLength("en", "riddle", "cartoon-world", "1080x1920")).toBe("60-90");
+    expect(defaultLength("en", "story", "whiteboard", "1920x1080")).toBe("60-90");
   });
 });
 

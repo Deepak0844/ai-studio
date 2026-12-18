@@ -147,7 +147,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const lengths = lengthsFor(style, shape);
   const orientNow = three ? "tall" : orient; // 3D is tall only
   const sizeNow = (orientNow === "tall" ? (quality === "720" ? "720x1280" : "1080x1920") : quality === "720" ? "1280x720" : "1920x1080") as FilmSize;
-  const lengthNow = pickedLength && lengths.some((l) => l.id === pickedLength) ? pickedLength : defaultLength(lang === "ta" ? "ta" : "en", shape, style);
+  const lengthNow = pickedLength && lengths.some((l) => l.id === pickedLength) ? pickedLength : defaultLength(lang === "ta" ? "ta" : "en", shape, style, sizeNow);
   // A story and a series need a 2D look; a later part keeps Part 1's.
   // Blender is hidden from new films for now; films already made in it still run.
   const offered = FILM_STYLES.filter((s) => !isBlender(s.id)).length;

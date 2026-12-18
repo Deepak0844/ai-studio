@@ -152,7 +152,7 @@ describe("validateSeo: instagram", () => {
     expect(bad({ caption: "See www.example.com" })).toContain("instagram caption");
     expect(bad({ caption: "This is guaranteed to work." })).toContain("instagram caption");
     expect(bad({ caption: "Binary search #extra" })).toContain("instagram caption");
-    expect(bad({ caption: "x".repeat(2200) })).toContain("2200");
+    expect(bad({ caption: "x".repeat(400) })).toContain("400");
   });
   it("rejects engagement bait but allows a soft save or send ask", () => {
     for (const c of ["Tag a friend who needs this", "Tag 3 friends!", "Like if you learned something", "Comment YES below", "Follow for more"]) expect(bad({ caption: c })).toContain("engagement bait");
