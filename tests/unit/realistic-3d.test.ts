@@ -48,7 +48,7 @@ describe("realistic-3d", () => {
     let laid: string[] = [];
     const inner = { run: async () => { laid = await readdir(path.join(film, "app")); throw new Error("stop here"); }, finish: async () => { throw new Error("unused"); } };
     await expect(anythingRenderer({ root, helper: null, runner: {} as never, inner, kitVersion: 3, real: true }).run({} as never, { videoId: id, size: "1080x1920", job: { kind: "events" } })).rejects.toThrow("stop here");
-    expect(laid).toContain("room.hdr");
+    expect(laid).toEqual(expect.arrayContaining(["room.hdr", "look.js"]));
     expect(await readFile(path.join(film, "app", "captions.js"), "utf8")).toContain("bottom:13%");
   });
 
