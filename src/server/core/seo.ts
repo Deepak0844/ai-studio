@@ -17,6 +17,8 @@ export const HASHTAGS_MAX = 3;
 export const IG_TITLE_MAX = 125;
 /** the whole pasted text: title, caption and hashtags */
 export const IG_CAPTION_MAX = 2200;
+/** What the model may write: Facebook marked a longer Reel caption "needs improvement". The owner's own edit may go to IG_CAPTION_MAX. */
+export const IG_WRITE_MAX = 400;
 export const IG_TAGS_MIN = 3;
 export const IG_TAGS_MAX = 5;
 /** Instagram's custom alt text box; search reads it too */
@@ -180,7 +182,7 @@ function validateInstagram(raw: unknown, keyword: string): { text?: InstagramTex
   if (lower.some((h) => IG_GENERIC.has(h))) problems.push(`instagram hashtags: no generic ones (${[...IG_GENERIC].map((g) => `#${g}`).join(", ")})`);
   if (hashtags.some((h) => !/^[\p{L}\p{M}\p{N}_]+$/u.test(h))) problems.push("instagram hashtags: letters, numbers and _ only");
   const text: InstagramText = { title, caption, hashtags: hashtags.map((h) => `#${h}`), altText };
-  if ([...instagramFull(text)].length > IG_CAPTION_MAX) problems.push(`instagram caption: title, caption and hashtags together must be ${IG_CAPTION_MAX} characters or fewer`);
+  if ([...instagramFull(text)].length > IG_WRITE_MAX) problems.push(`instagram caption: title, caption and hashtags together must be ${IG_WRITE_MAX} characters or fewer`);
   return { text, problems };
 }
 
@@ -260,10 +262,10 @@ export function seoMessages(ctx: SeoContext, topic: string): Message[] {
     ? `
 - "instagram": text for the same video posted as an Instagram Reel, written for Instagram search with the words a viewer would type. Do not copy the YouTube description. Only say what the script says.
   - "title": the caption's first line, ${IG_TITLE_MAX} characters or fewer, containing the search phrase. No ALL CAPS words or unsupported claims.
-  - "caption": a few short natural lines that use the words people would search for. The first line is a hook that makes a stranger keep reading. End on exactly ONE short line, the only ask in the caption: "Send this to someone ..." finished with an everyday situation from this topic that a real person is in ("Send this to someone stuck behind a mixer truck", "Send this to someone who has a borewell at home"). No separate question, and no "save" or "follow". Never "tag a friend", "like if", "comment X below" or similar bait.
+  - "caption": 2 short lines in all. The first line is a hook that makes a stranger keep reading and uses the plain words people would search for; do not retell the script or use jargon. End on exactly ONE short line, the only ask in the caption: "Send this to someone ..." finished with an everyday situation from this topic that a real person is in ("Send this to someone stuck behind a mixer truck", "Send this to someone who has a borewell at home"). No separate question, and no "save" or "follow". Never "tag a friend", "like if", "comment X below" or similar bait.
   - "alt_text": one plain line, ${IG_ALT_MAX} characters or fewer, saying what the video shows, with the search phrase. No hashtags or links.
   - "hashtags": ${IG_TAGS_MIN}-${IG_TAGS_MAX} different hashtags specific to this topic, built from words in the search phrases and the topic area. Never ${[...IG_GENERIC].map((g) => `#${g}`).join(", ")}. Letters, numbers and _ only.
-  - No links, and no hashtags inside "title" or "caption". All three together: ${IG_CAPTION_MAX} characters or fewer.`
+  - No links, and no hashtags inside "title" or "caption". All three together: ${IG_WRITE_MAX} characters or fewer.`
     : "";
   const igShape = short ? `,"instagram":{"title":"...","caption":"...","hashtags":["#..."],"alt_text":"..."}` : "";
   return [

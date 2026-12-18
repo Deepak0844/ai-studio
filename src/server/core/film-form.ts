@@ -99,11 +99,12 @@ export const BLENDER_MAX_S = 120;
 export const lengthsFor = (style: string, shape: ScriptShape) =>
   FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" && shape !== "tale" : l.seconds[1] <= 90 || (shape !== "story" && !isAnimiStyle(style) && (!isBlender(style) || l.seconds[1] <= BLENDER_MAX_S))));
 /**
- * The length the form picks until the owner picks one. The reference films that held viewers ran 90 to 165 seconds; Tamil
- * speech is slower, so a Tamil explainer or ladder gets the longer slot. Length is a ceiling: the script is never padded to it.
+ * The length the form picks until the owner picks one. A tall explainer or ladder is a Short or Reel for people who do not
+ * know the channel: the owner's 91 s reel was watched 11 s on average (2026-12), so it gets 30 to 60. A wide one keeps the
+ * long slots (Tamil speech is slower). Length is a ceiling: the script is never padded to it.
  */
-export function defaultLength(lang: "en" | "ta", shape: ScriptShape, style: string): string {
-  const want = shape === "explain" || shape === "ladder" ? (lang === "ta" ? "120-150" : "90-120") : "60-90";
+export function defaultLength(lang: "en" | "ta", shape: ScriptShape, style: string, size: FilmSize): string {
+  const want = shape !== "explain" && shape !== "ladder" ? "60-90" : !isWide(size) ? "30-60" : lang === "ta" ? "120-150" : "90-120";
   return lengthsFor(style, shape).some((l) => l.id === want) ? want : "60-90";
 }
 /** Whether the film stops for the owner at test pictures: a Blender film always, a browser 3D film when asked. */
