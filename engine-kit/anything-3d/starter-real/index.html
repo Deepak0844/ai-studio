@@ -58,17 +58,25 @@ function shade(box) {
   scene.add(m);
 }
 
+// The box of the subject itself: a part named cord... or cable... trails away and must not make the subject small.
+function bulk(model) {
+  model.updateWorldMatrix(true, true);
+  const box = new THREE.Box3();
+  model.traverse((o) => { if (o.isMesh && !/^(cord|cable)/i.test(o.name)) box.expandByObject(o); });
+  return box.isEmpty() ? box.setFromObject(model) : box;
+}
+
 // Gives a model its materials, scales it to fit 4 units wide and 5 tall, and stands it on the ground at the middle.
 function place(model) {
   finish(model);
-  let box = new THREE.Box3().setFromObject(model);
+  let box = bulk(model);
   const size = box.getSize(new THREE.Vector3());
   model.scale.multiplyScalar(Math.min(4 / size.x, 5 / size.y));
-  box.setFromObject(model);
-  const at = box.getCenter(new THREE.Vector3());
-  model.position.add(new THREE.Vector3(-at.x, -box.min.y, -at.z));
+  box = bulk(model);
+  const at = box.getCenter(new THREE.Vector3()), floor = new THREE.Box3().setFromObject(model).min.y;
+  model.position.add(new THREE.Vector3(-at.x, -floor, -at.z));
   scene.add(model);
-  box = new THREE.Box3().setFromObject(model);
+  box = bulk(model);
   shade(box);
   return box;
 }
