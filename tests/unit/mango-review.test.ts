@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dropMotionOnly, findingsNotes, kitBypass, lineTimes, lookTimes, noProgress, parseFindings, redrawPrompt, reviewPrompt, scriptReviewPrompt } from "@/server/mango/review";
+import { PROMPTS } from "@/server/mango/prompts";
 
 describe("director check helpers", () => {
   const L = lineTimes({ n02: 5, n01: 0 }, { n01: 4, n02: 3 });
@@ -119,5 +120,32 @@ describe("the script editor", () => {
     for (const re of [/answered/, /which question/, /But.*So/, /Series.*tease|tease/, /ceiling/]) expect(scriptReviewPrompt).toMatch(re);
     expect(scriptReviewPrompt).not.toMatch(/aim at the middle|closing question|worse or closer/);
     expect(scriptReviewPrompt).not.toContain("60 seconds or more");
+  });
+});
+
+describe("what the USB-C script got wrong", () => {
+  it("the editor judges where the answer is first given, not where it is repeated", () => {
+    expect(scriptReviewPrompt).toContain("the FIRST line after which a viewer knows the answer");
+  });
+  it("the editor wants the moment before the question, and cuts a claim with no source", () => {
+    expect(scriptReviewPrompt).toContain("A bare question with no moment before it");
+    expect(scriptReviewPrompt).toContain("lists under Gaps");
+  });
+  it.each([undefined, "ladder"] as const)("the writer is told both, shape %s", (shape) => {
+    const p = PROMPTS.treatment(undefined, shape ? { shape, niche: "tech" } : undefined);
+    expect(p).toContain("A bare question is not a hook");
+    expect(p).toContain("A later line that only repeats the answer does not count");
+  });
+});
+
+describe("one question, one answer", () => {
+  it("the editor wants one hook question and no repeated answer", () => {
+    expect(scriptReviewPrompt).toContain("asks one question only");
+    expect(scriptReviewPrompt).toContain("says the answer again is cut");
+  });
+  it.each([undefined, "ladder"] as const)("the writer is told both, shape %s", (shape) => {
+    const p = PROMPTS.treatment(undefined, shape ? { shape, niche: "tech" } : undefined);
+    expect(p).toContain("The hook asks one question only");
+    expect(p).toContain("Say the answer once");
   });
 });

@@ -1,8 +1,9 @@
-import { mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { isOpen3d, isReal3d, versionOk } from "@/server/core/film-form";
+import { anythingRenderer } from "@/server/mango/anything-renderer";
 import { builtHere } from "@/server/mango/credits";
 import { PROMPTS } from "@/server/mango/prompts";
 import { seedsFor } from "@/server/mango/seeds";
@@ -31,9 +32,24 @@ describe("realistic-3d", () => {
   it("gives the AI its own guide and demo", async () => {
     const scratch = await mkdtemp(path.join(tmpdir(), "seed-"));
     await seedsFor("film", scratch, "realistic-3d", undefined, 3);
-    expect(await readFile(path.join(scratch, "style", "STYLE.md"), "utf8")).toContain("# Realistic 3D");
-    expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("RoomEnvironment");
+    const guide = await readFile(path.join(scratch, "style", "STYLE.md"), "utf8");
+    expect(guide).toContain("# Realistic 3D");
+    expect(guide).toContain("the way the real one is made");
+    expect(guide).toContain("## The frame");
+    expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("headline(");
     expect(await readdir(path.join(scratch, "style"))).toEqual(expect.arrayContaining(["STYLE.md", "demo"]));
+  });
+
+  it("puts the room photo beside the page of a realistic film", async () => {
+    const root = await realpath(await mkdtemp(path.join(tmpdir(), "lay-")));
+    const id = "00000000-0000-0000-0000-000000000001";
+    const film = path.join(root, "videos", id, "mango");
+    await mkdir(film, { recursive: true });
+    let laid: string[] = [];
+    const inner = { run: async () => { laid = await readdir(path.join(film, "app")); throw new Error("stop here"); }, finish: async () => { throw new Error("unused"); } };
+    await expect(anythingRenderer({ root, helper: null, runner: {} as never, inner, kitVersion: 3, real: true }).run({} as never, { videoId: id, size: "1080x1920", job: { kind: "events" } })).rejects.toThrow("stop here");
+    expect(laid).toContain("room.hdr");
+    expect(await readFile(path.join(film, "app", "captions.js"), "utf8")).toContain("bottom:13%");
   });
 
   it("speaks of the lifelike people, not the cartoon kit", () => {
@@ -52,5 +68,17 @@ describe("realistic-3d", () => {
     expect(await builtHere(await glb({ asset: { generator: "Sketchfab" } }))).toBe(false);
     expect(await builtHere(await glb({ asset: { generator: "sculta-core" }, images: [{}] }))).toBe(false);
     expect(await builtHere(await glb({ asset: { generator: "sculta-core" }, buffers: [{ uri: "x.bin" }] }))).toBe(false);
+  });
+
+  it("has a cartoon sibling: the same Sculta models, its own guide and starter", async () => {
+    expect([isOpen3d("cartoon-3d"), isReal3d("cartoon-3d")]).toEqual([true, true]);
+    const scratch = await mkdtemp(path.join(tmpdir(), "seed-"));
+    await seedsFor("film", scratch, "cartoon-3d", undefined, 3);
+    expect(await readFile(path.join(scratch, "style", "STYLE.md"), "utf8")).toContain("# 3D Cartoon Explainer");
+    expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("OutlineEffect");
+    const all = [PROMPTS.here("cartoon-3d", 3), PROMPTS.look("cartoon-3d", undefined, 3), PROMPTS.build(false, "cartoon-3d", undefined, 3)].join("\n");
+    expect(all).toContain("yourself with Sculta in your box");
+    expect(all).toContain("reads as a clean cartoon");
+    expect(all).not.toMatch(/photograph|lifelike/);
   });
 });

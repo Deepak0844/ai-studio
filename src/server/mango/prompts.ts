@@ -1,7 +1,7 @@
 import { RIDDLE_BRIEF, RIDDLE_RULES } from "./riddle";
 import { type Lang, SPOKEN_ENGLISH, SPOKEN_TAMIL, speakingRate, spokenRule } from "@/server/core/lang";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { filmStyle, is720, type FilmSize, type FilmStyle, type SlowerPct, type StoryTheme, type GenreId, GENRES, is3d, isOpen3d, isBlender, isCartoonWorld, isReal3d } from "@/server/core/film-form";
+import { filmStyle, is720, type FilmSize, type FilmStyle, type SlowerPct, type StoryTheme, type GenreId, GENRES, is3d, isOpen3d, isBlender, isCartoonWorld, isReal3d, isToon3d } from "@/server/core/film-form";
 import type { AnimiStyleId } from "@/server/animi/jobs";
 import { SHORT_MAX_S } from "./ladder";
 import type { Subject } from "@/server/models/subject";
@@ -15,7 +15,7 @@ import world from "../../../engine-kit/cartoon-world/catalog.json";
 // step's task, what to read, and how this app's tools stand in for the guides' commands.
 
 /** The styles drawn as a page of the kit: not a 3D world, not a stop-motion film. */
-type WebStyle = Exclude<FilmStyle, "blender-3d" | "cartoon-world" | "anything-3d" | "realistic-3d" | AnimiStyleId>;
+type WebStyle = Exclude<FilmStyle, "blender-3d" | "cartoon-world" | "anything-3d" | "realistic-3d" | "cartoon-3d" | AnimiStyleId>;
 export type LadderNiche = "objects" | "tech" | "science-history" | "money";
 export interface FilmHook {
   text: string;
@@ -306,7 +306,29 @@ const REAL_WORDS: ReadonlyArray<readonly [free: string, real: string]> = [
   ["people stay cartoon and the rest can be simple.", "people are the lifelike ones from ./app/people.js, and nothing looks like a toy."],
   ["(hero.js has reach for this)", "(people.js has arm and leg for this)"],
 ];
-const openWords = (text: string, style?: FilmStyle): string => (isReal3d(style) ? REAL_WORDS.reduce((s, [free, real]) => s.replace(free, real), text) : text);
+/** The cartoon sibling swaps what asks for photographs and lifelike people. */
+const TOON_WORDS: ReadonlyArray<readonly [real: string, toon: string]> = [
+  ["until it could pass for a photograph", "until it reads as a clean cartoon at a glance"],
+  ["The ready things are lifelike people", "The ready things are people"],
+  ["people are the lifelike ones from ./app/people.js, and nothing looks like a toy.", "people are the ones from ./app/people.js in the same flat paint, and nothing is a bare box."],
+];
+/** Said last to the drawing runs of the two looks whose captions the app puts at the bottom: the shared rules above assume captions at the top. */
+const BOTTOM_CAPTIONS = `In this look the app's captions are at the bottom of the frame, not the top. Where a line above says otherwise about captions, where labels go, or a line or arrow from a label, this wins:
+- The captions own the frame from 74% down. Nothing to be read goes there: tags, and the words and numbers that are part of the scene (a phone screen, a printed label), stay above it.
+- A tag never covers words or numbers in the scene. When the scene already says it, add no tag.
+- No pointer lines, leader lines or dots from a tag: the tag sits right beside the thing it names, wholly inside the frame.`;
+/** Said to every free-drawn look, whatever the topic. */
+const HOW_THINGS_MEET = `How things meet and what stays on screen:
+- Two things that fit together (a plug and a port, a lid and a jar, a key and a lock) share one line of travel: the part goes straight into the opening and ends seated inside it. One that does not fit is seen touching the opening and stopping there. A cable or pipe ends in a fitting seated in its opening, never in the side of a thing or in thin air.
+- The opening shot shows the action the first line says, happening, whole and in frame, seen from where the contact is plain.
+- A screen, chart or list of numbers is never the picture for more than one line in a row: the next line shows the real things doing it.
+- A connection holds in every shot that shows it: once plugged, joined or fitted, it stays seated from every view and in every later shot until the story takes it apart. Show the moment two things meet from the side.
+- A tag never covers the thing it names or a part the line is about: it sits beside it, clear of its outline.
+- The camera never crosses empty picture: every frame of a move, the loop back to the start included, has the subject large in it. Where a move would pass over bare floor or wall, cut instead.
+- Before you stop, look at a still for every second of the film and at each moment two things meet: fix any frame that is mostly bare backdrop, any loose end and any covered part.`;
+const freeDrawn = (text: string, style?: FilmStyle): string => [text, HOW_THINGS_MEET, ...(isReal3d(style) ? [BOTTOM_CAPTIONS] : [])].join("\n");
+const swap = (text: string, words: ReadonlyArray<readonly [string, string]>): string => words.reduce((s, [from, to]) => s.replace(from, to), text);
+const openWords = (text: string, style?: FilmStyle): string => (isToon3d(style) ? swap(swap(text, REAL_WORDS), TOON_WORDS) : isReal3d(style) ? swap(text, REAL_WORDS) : text);
 const firstOpen = (kit?: 1 | 2 | 3) => `Read in full: ${kit === 3 ? OPEN_READ.free : OPEN_READ.kit}input/durations.json and input/words.json (the real voice: time the film to it). Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation.${kit === 3 ? ` Write the whole scene yourself in Three.js, as STYLE.md says: there is no ready kit or set. The one ready thing is the kit people: when the story needs a person, import { makePerson } from ./app/hero.js (its top lines say how) and never build one from shapes. A film that needs no person has none.\n${MODELS_KIT3}` : " ref/style/demo/index.html is an optional start: copy index.html with copy_from_ref if you want it."}
 ${SOUND_REFERENCE}
 The app writes mix.py and places the voice. You write film/bed.py only, not mix.py: def bed(dur) returns one mono float32 array at 48000 samples per second, the music and hits, with no narration in it.
@@ -360,14 +382,14 @@ export const OLD_ENGAGE_RULES = `The script holds a general viewer, whatever the
  * danger, a required joke or a quiz at the end.
  */
 export const holdRules = (lang: Lang = "en"): string => `The script holds a general viewer, whatever the topic (a machine, food, health, money, an app, code):
-- The hook is the first ~8 seconds, one or several short lines, and ends with its question said outright. It never says how or why: a viewer who hears only the hook cannot answer it. Use whichever kind is true for this topic: a "you" moment in the present ("Your app freezes for a second, then it's fine. Nothing crashed. So what happened?"); a number from FACTS.md that clashes with what the viewer expects; a thing everyone has seen, and a question about it; a clock, only when there really is one. No greeting, definition or "in this video". If input/brief.md gives an Opening hook, line 1 is exactly that text.
+- The hook is the first ~8 seconds, one or several short lines, and ends with its question said outright. It never says how or why: a viewer who hears only the hook cannot answer it. Say the moment first, as it happens (what the viewer does or sees, and what goes wrong or surprises), then ask. A bare question is not a hook. The hook asks one question only: with two, the easier one is answered early and the viewer leaves. Use whichever kind is true for this topic: a "you" moment in the present ("Your app freezes for a second, then it's fine. Nothing crashed. So what happened?"); a number from FACTS.md that clashes with what the viewer expects; a thing everyone has seen, and a question about it; a clock, only when there really is one. No greeting, definition or "in this video". If input/brief.md gives an Opening hook, line 1 is exactly that text.
 - One question is open at every moment: about every 10 to 15 seconds a line asks, or sets up, the question the viewer would ask next ("So how do you stop one?", "But why doesn't this happen on an empty road?"), and the next lines answer it. A stretch that answers a question nobody would ask is cut.
-- Answer the hook late, after at least half the film, in the hook's own words.
+- Answer the hook late, after at least half the film, in the hook's own words. The answer is given at the FIRST line after which a viewer knows it, and that line is in the second half. A later line that only repeats the answer does not count. If the middle of the film would give it away, ask a bigger question in the hook.
 - A myth turn only when a common belief is wrong and FACTS.md shows it ("The usual answer is… but…"). Never force one.
 - A real study or event may be told as a short story ("In 2008, researchers in Japan…"), with its source in FACTS.md.
 - Wit only where it is earned by what just happened; no required joke. No invented danger: a problem matters because the viewer would ask about it.
 - Vary the links between lines: a question, "now", "the same way", "one thing to notice". "But" and "So" are fine, at most about a third of lines.
-- The ending answers the hook, then gives something the viewer can now do or check, or a twist that pays off the hook. No quiz question, no recap of the parts, and never ask to subscribe, like or follow.
+- The ending answers the hook, then gives something the viewer can now do or check, or a twist that pays off the hook. Say the answer once: one line answers, then what the viewer can do, and no other line says it again. No quiz question, no recap of the parts, and never ask to subscribe, like or follow.
 - Lines are short spoken sentences, one idea each, 3 to 12 words.
 - Code or a screen may be shown, but the narration says what it does in plain words; say "roughly" where a step is simplified.
 - Length is a ceiling: the voice speaks about ${speakingRate(lang)} words a second, so the lines hold at most (longest length in seconds x ${speakingRate(lang)}) words, and the app rejects a script over its length before anything is drawn. Stop when the hook is answered, and never add a line to fill time.`;
@@ -393,7 +415,7 @@ So next time an app freezes, give it a few seconds. It's probably just stuck in 
 
 /** Whether a shape uses holdRules (no shape means the plain explainer). */
 /** The app checks this file (shape-check.ts): asking for a late answer in the prose alone did not get one. */
-export const ANSWER_FILE_RULE = `The hook's question is answered in the second half of the lines, never before: until then each step answers part of it and opens the next question ("Batteries take over. But they last only minutes."). Also write film/ANSWER.json beside lines.json: {"answer":"n18"}, the id of the line that answers the hook.`;
+export const ANSWER_FILE_RULE = `The hook's question is answered in the second half of the lines, never before: until then each step answers part of it and opens the next question. Also write film/ANSWER.json beside lines.json: {"answer":"n18"}, the id of the line that answers the hook.`;
 
 const holds = (shape?: FilmBrief["shape"]): boolean => !shape || shape === "explain" || shape === "ladder";
 
@@ -428,14 +450,14 @@ ${TRUTH_RULES}
 ${holds(shape?.shape) ? `${holdRules(shape?.lang)}${shape?.shape === "ladder" ? "" : `\n${ANSWER_FILE_RULE}\n${EXPLAINER_EXAMPLE}`}` : OLD_ENGAGE_RULES}
 If input/notes.md exists, the owner sent the last version back: follow the notes.`);
   },
-  look: (style?: FilmStyle, _shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => is3d(style) ? look3d(style) : isOpen3d(style) ? openWords(lookOpen(kit), style) : `Your task now: prove the look (DIRECTOR.md section 5). Web search is over.
+  look: (style?: FilmStyle, _shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => is3d(style) ? look3d(style) : isOpen3d(style) ? freeDrawn(openWords(lookOpen(kit), style), style) : `Your task now: prove the look (DIRECTOR.md section 5). Web search is over.
 ${firstDrawing(style as WebStyle | undefined)}
 ${DRAW_IN_PARTS}
 ${pictureRules()}
 Choose 6 style frames for the owner to judge, each a different shot, spread from the opening to the last shot, one of them the signature shot (6 replaces the guide's three); fix what does not match STYLE.md or the picture rules, and write their times to film/FRAMES.json as [t1, t2, t3, t4, t5, t6]. ${BATCH} Then stop.
 If input/notes.md exists, the owner sent the frames back: follow the notes.`,
-  change: () => "The owner watched the finished film and sent it back: read input/notes.md in full. Change only what the note names, in picture or sound, and keep everything else. Never change the lines or the voice. Confirm each point with a fresh still or sound_check; a point you cannot meet, say so. End with one or two plain sentences telling the owner what you changed.",
-  build: (reviewed: boolean, style?: FilmStyle, shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => is3d(style) ? build3d(reviewed, style) : isOpen3d(style) ? openWords(buildOpen(reviewed, kit), style) : `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot.
+  change: (style?: FilmStyle) => { const task = "The owner watched the finished film and sent it back: read input/notes.md in full. Change only what the note names, in picture or sound, and keep everything else. Never change the lines or the voice. Confirm each point with a fresh still or sound_check; a point you cannot meet, say so. End with one or two plain sentences telling the owner what you changed."; return isOpen3d(style) ? freeDrawn(task, style) : task; },
+  build: (reviewed: boolean, style?: FilmStyle, shape?: FilmBrief["shape"], kit?: 1 | 2 | 3) => is3d(style) ? build3d(reviewed, style) : isOpen3d(style) ? freeDrawn(openWords(buildOpen(reviewed, kit), style), style) : `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot.
 ${pictureRules()}` : `Your task now: the whole film, picture and sound. There is no separate sample-frame step, and web search is over.
 ${firstDrawing(style as WebStyle | undefined)}
 ${DRAW_IN_PARTS}
@@ -451,12 +473,14 @@ input/durations.json holds the voice's real line lengths.`,
 Your task now: write film/lines.json: retell each line the way a ${brief.lang === "ta" ? "Tamil" : "English"} speaker would tell it to a friend, not translated word for word, keeping the same id, order and meaning so the pictures still match. Keep the hook's question and the line that answers it in matching words, so the answer still echoes the hook. ${spokenRule(brief.lang)} Keep every fact and number as it is. A line may be a little longer or shorter than the original. Add "say" to a line only when what is spoken must differ from what is shown (numbers, hard names).
 Then write film/labels.json: an object of every label id in input/source-texts.json to its words in ${brief.lang === "ta" ? "Tamil" : "English"}, short enough to fit where the original did. If there are no labels, write {}.
 If input/notes.md exists, the owner sent the last version back: follow the notes. Then stop.`,
+  /** A script sent back goes to the session that wrote it. Given the first task again, it answered "already applied" unread. */
+  scriptSentBack: "The owner read the script and sent the script back. input/notes.md has been rewritten since you last read it: read it again now, in full. Apply every point to film/lines.json, and keep film/TREATMENT.md and the file beside lines.json (TURNS.json, ANSWER.json, STORY.json or RIDDLE.json) agreeing with the new lines. State nothing that is not in film/FACTS.md, adding a fact there first if the note asks for something new. Never answer that it is already done: compare each point with the lines as they are now, and say what you changed or why you could not.",
   translateFix: (problems: readonly string[]): string => `The app checked your translation and found problems:\n${problems.map((p) => `- ${p}`).join("\n")}\nFix film/lines.json and film/labels.json in this one round so every line id and label id is kept (shorten a line that is too long; never split or add lines), then stop.`,
   /** Said to a session that replaces a lost one: the task speaks of files "already read", and it has read none. */
   reread: "This is a new session and you have read nothing yet: first read ref/guides/DIRECTOR.md, ref/style/STYLE.md, input/brief.md, film/TREATMENT.md, film/FACTS.md and film/lines.json (and film/TURNS.json, film/ANSWER.json, film/STORY.json or film/RIDDLE.json if the film has one), even where the task below says you have read them.",
   scriptEdit: (found: ReadonlyArray<{ line: string; wrong: string; show: string }>) => `Before the owner sees the script, an editor who did not write it read it as a viewer. Make these changes:\n${found.map((f) => `- ${f.line}: ${f.wrong} -> ${f.show}`).join("\n")}\nApply them to film/lines.json (keep the ids of the lines that stay, and the first line's headline true to it), and update film/TREATMENT.md (and film/TURNS.json or film/ANSWER.json if the film has one) so shots, timings and turns match the new lines. State nothing that is not in film/FACTS.md, and where a change goes against the owner's notes, the notes win. Then stop. No searches.`,
   shapeFix: (problems: readonly string[], sidecar: string | null) => `The app checked the script and found problems:\n${problems.map((p) => `- ${p}`).join("\n")}\nFix film/lines.json${sidecar ? ` and ${sidecar}` : ""} in this one round so they agree${sidecar && sidecar !== "film/ANSWER.json" ? "" : " with film/TREATMENT.md (update its shot list and beat sheet if lines were moved, cut or merged)"}, then stop. No more searches.`,
-  fix: () => `The app rendered the film and these checks failed (input/checks.md). Fix them all in this one round, check with your tools, then stop. ${BATCH}`,
+  fix: (style?: FilmStyle) => { const task = `The app rendered the film and these checks failed (input/checks.md). Fix them all in this one round, check with your tools, then stop. ${BATCH}`; return isOpen3d(style) ? freeDrawn(task, style) : task; },
   /** Said after `reread` when a drawing carries on in a new session because its saved chat was too big to reopen. */
   handoff: "You are carrying on a film you already started drawing, in a new session (the old chat was too big to reopen). Everything you made is in film/: the page and the files beside it, with the owner's notes in input/notes.md and the checks in input/checks.md when they exist. Do not draw finished shots again. Read what you need in one reply (read them together), then look once at the page as it is now (a contact sheet or one still) so you see what is on screen, then do the task below.",
   /** Said instead of the task when a run was stopped part way (usage limit, restart) and its session goes on. */

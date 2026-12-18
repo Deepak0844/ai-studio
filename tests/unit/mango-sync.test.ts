@@ -110,6 +110,13 @@ describe("syncFilm for a free-form 3D film", () => {
     }
   });
 
+  it("copies a Sculta source left beside the scene, only for a free-form 3D film", async () => {
+    put("props.sculta", "a = box(1,1,1)");
+    await expect(syncFilm(work, film)).rejects.toThrow(/file type/);
+    await syncFilm(work, film, ANYTHING_SYNC);
+    expect(existsSync(path.join(film, "props.sculta"))).toBe(true);
+  });
+
   it("refuses a file over its size limit by name", async () => {
     put("assets/big.bin", "12345");
     await expect(syncFilm(work, film, { ...ANYTHING_SYNC, maxFileBytes: 4 })).rejects.toThrow(/assets\/big\.bin is too big/);

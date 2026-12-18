@@ -93,5 +93,5 @@ test("AI source switch needs the tick, says which stages stay on their API model
   await box.getByRole("radio", { name: "API keys" }).check();
   await box.getByRole("button", { name: "Switch" }).click();
   await expect(box.getByRole("status").first()).toHaveText("Switched.");
-  await expect(box.getByText("Disabled", { exact: true })).toBeVisible();
+  await expect(box.getByText("Disabled", { exact: true })).toHaveCount(2); // both programs, once the page has refreshed
 });

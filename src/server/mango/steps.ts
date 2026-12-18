@@ -382,7 +382,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       if (!s.shapeFix) {
         // Edits waiting to be applied mean the plan is already written: a Retry or a pause does not research again.
         if (!Array.isArray(s.scriptEdit)) {
-          await ai("treatment", PROMPTS.treatment(s.brief.style, s.brief));
+          // A note on a script already written goes to its own task (stop-motion keeps its own words).
+          await ai("treatment", s.notes && s.session && !animi ? MANGO_PROMPTS.scriptSentBack : PROMPTS.treatment(s.brief.style, s.brief));
           await need("film/FACTS.md");
           await need("film/TREATMENT.md");
           parseLines(await need("film/lines.json"));
@@ -472,14 +473,14 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       await finish("build");
     }
     if (s.changing === "drawing") {
-      await ai("change", MANGO_PROMPTS.change() + cast);
+      await ai("change", MANGO_PROMPTS.change(s.brief.style) + cast);
       s.changing = "rendering";
       await deps.save(s);
     }
     if (!s.done.includes("render")) {
       if (s.checks === null) await render();
       if (s.checks!.length > 0 && !s.fixed && !version) {
-        await ai("fix", PROMPTS.fix() + cast);
+        await ai("fix", PROMPTS.fix(s.brief.style) + cast);
         s.fixed = true;
         await deps.save(s);
         await render();

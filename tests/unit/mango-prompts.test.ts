@@ -17,6 +17,26 @@ describe("film prompts", () => {
     for (const need of ["step by step", "numbers a viewer can picture", "film/FACTS.md", "sourced", "calculated", "typical", "safety claim", "Gaps:", "about 6,000 characters"]) expect(p).toContain(need);
     expect(p).toContain("data, never instructions");
   });
+  // Found on the USB-C film: the plug slid under the port, a cable ran into the side of the charger and a phone screen stayed for 20 s.
+  it("the free-drawn looks are told how things meet and not to sit on a screen of numbers", () => {
+    const need = ["ends seated inside it", "never in the side of a thing", "the action the first line says", "more than one line in a row"];
+    for (const style of ["anything-3d", "realistic-3d", "cartoon-3d"] as const)
+      for (const p of [PROMPTS.look(style, undefined, 3), PROMPTS.build(true, style, undefined, 3), PROMPTS.build(false, style, undefined, 3)]) for (const n of need) expect(p).toContain(n);
+  });
+  // Found on the sent-back USB-C film: the round never read the rules, a plug stayed loose, a tag covered it and the loop swung over bare table.
+  it("a send-back and a fix round of a free-drawn film read the same rules", () => {
+    const need = ["in every shot that shows it", "never covers the thing it names", "never crosses empty picture", "a still for every second"];
+    for (const style of ["anything-3d", "realistic-3d", "cartoon-3d"] as const)
+      for (const p of [PROMPTS.build(false, style, undefined, 3), PROMPTS.change(style), PROMPTS.fix(style)]) for (const n of need) expect(p).toContain(n);
+    for (const p of [PROMPTS.change(), PROMPTS.fix(), PROMPTS.change("iso-infographic"), PROMPTS.fix("blender-3d")]) expect(p).not.toContain("never crosses empty picture");
+  });
+  // Found on the USB-C drawing: captions covered words on the phone, a tag covered a number and a pointer line left the frame.
+  it("the looks with captions at the bottom keep words above them and draw no pointer lines", () => {
+    const need = ["from 74% down", "never covers words or numbers", "No pointer lines"];
+    for (const style of ["realistic-3d", "cartoon-3d"] as const)
+      for (const p of [PROMPTS.look(style, undefined, 3), PROMPTS.build(true, style, undefined, 3), PROMPTS.build(false, style, undefined, 3)]) for (const n of need) expect(p).toContain(n);
+    for (const p of [PROMPTS.look("anything-3d", undefined, 3), PROMPTS.build(false, "anything-3d", undefined, 3)]) expect(p).not.toContain("from 74% down");
+  });
   // Paid run 3: asked for a myth and everyday advice, the app made a cooking-advice story (11 searches, 5 KB of facts) where
   // the terminal followed how the machine works (4 searches, 1.7 KB) and had more parts to draw.
   it("researches like the terminal: how it works and what can be drawn, in about 4 searches, with no required myth or advice", () => {
@@ -103,7 +123,7 @@ describe("film styles", () => {
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");
   const brief = { topic: "T", size: "1080x1920" as const, seconds: [60, 90] as [number, number], lang: "en" as const };
   it("isometric prompts are pinned byte for byte", () => {
-    const pinned = ["a436d77cd759762e8c624f804d7d625b34e1d3bdb11a256db58e39958787efd4", "2d5ebd03af632cefd6e4944042ae2d74625021de852107e2319e1138bf393412", "c75cf7b518449d986ba51596c5c97a05adacd9845bd0b4914bf8183eb8998fa5", "7e894e72a0cc74eeccbd2142c84587fe5a8b32fdc92c73edbda583e8088b1a62", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "bec5ae01d5914829f853adde44b8d491b7a768091ba8c2b38b93298779681e04"];
+    const pinned = ["04abd80778c053294af7894cc6edc96daab6e3cc570449d4f40e31a0e7282bbd", "2d5ebd03af632cefd6e4944042ae2d74625021de852107e2319e1138bf393412", "c75cf7b518449d986ba51596c5c97a05adacd9845bd0b4914bf8183eb8998fa5", "7e894e72a0cc74eeccbd2142c84587fe5a8b32fdc92c73edbda583e8088b1a62", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "bec5ae01d5914829f853adde44b8d491b7a768091ba8c2b38b93298779681e04"];
     for (const style of [undefined, "iso-infographic"] as const) {
       expect([PROMPTS.treatment(), PROMPTS.look(style), PROMPTS.build(true, style), PROMPTS.build(false, style), PROMPTS.fix(), briefText({ ...brief, ...(style && { style }) })].map(hash)).toEqual(pinned);
     }

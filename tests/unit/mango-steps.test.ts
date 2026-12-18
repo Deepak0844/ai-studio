@@ -263,6 +263,22 @@ describe("runFilm: an explainer answers its hook late", () => {
   });
 });
 
+describe("runFilm: a script sent back", () => {
+  it("is asked to read the new note, not given the first task again, every time", async () => {
+    const w = world();
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    for (const [n, note] of ["First note.", "Second note."].entries()) {
+      expect(await runFilm(w.deps, s, { notes: note })).toMatchObject({ status: "waiting", gate: "treatment" });
+      const run = w.runs.filter((r) => r.step === "treatment")[n + 1]!;
+      expect(run.inputs["notes.md"]).toBe(note);
+      expect(run.prompt).toContain("sent the script back");
+      expect(run.prompt).toContain("Never answer that it is already done");
+      expect(run.prompt).not.toContain("You are making one film");
+    }
+  });
+});
+
 describe("runFilm: films started before the fresh drawing session", () => {
   it("a film whose sample frames were already approved builds in that same session", async () => {
     const w = world();
