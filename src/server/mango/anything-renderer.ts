@@ -44,7 +44,7 @@ async function lay(filmDir: string, version: KitVersion, real = false): Promise<
     await cp(path.join(REAL, "people.js"), path.join(app, "people.js"));
     await cp(path.join(REAL, "captions.js"), path.join(app, "captions.js")); // over the usual one: these looks caption low
     await cp(path.join(REAL, "room.hdr"), path.join(app, "room.hdr"));
-    for (const f of ["look.js", "world.js", "flight.js"]) await cp(path.join(REAL, f), path.join(app, f)); // materials, the open world, the camera
+    for (const f of ["look.js", "world.js", "flight.js", "card.js"]) await cp(path.join(REAL, f), path.join(app, f)); // materials, the open world, the camera, flat cards
     for (const who of REAL_PEOPLE) await cp(path.join(REAL, "models", `${who}.glb`), path.join(app, "models", `${who}.glb`));
     return;
   }
