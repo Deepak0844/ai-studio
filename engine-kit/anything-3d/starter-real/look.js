@@ -286,7 +286,7 @@ function industry(t, room) {
   const bulb = new THREE.MeshBasicMaterial({ color: 0xffe6a0, toneMapped: false });
   const lamp = (x, y, z) => put(new THREE.SphereGeometry(0.09 * s, 8, 6), bulb, x, y, z, false);
   put(new THREE.PlaneGeometry(200, 60), deep, 0, -30, FAR - 1, false);
-  for (const [u, v, w] of [[0.07, 0.3, 0.7], [0.17, 0.4, 0.5], [0.83, 0.36, 0.6], [0.93, 0.27, 0.55], [0.72, 0.47, 0.4], [0.29, 0.5, 0.35]]) {
+  for (const [u, v, w] of [[0.07, 0.2, 0.7], [0.17, 0.23, 0.5], [0.83, 0.19, 0.6], [0.93, 0.1, 0.55], [0.72, 0.29, 0.4], [0.29, 0.32, 0.35]]) {
     const x = at(u, 0.5).x, top = Math.max(2, at(u, v).y);
     put(new THREE.CylinderGeometry(w * s, w * s * 1.08, top, 24), far, x, top / 2, FAR);
     for (let k = 1; k < 5; k++) {

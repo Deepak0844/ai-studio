@@ -36,7 +36,9 @@ describe("realistic-3d", () => {
     expect(guide).toContain("# Realistic 3D");
     expect(guide).toContain("the way the real one is made");
     expect(guide).toContain("## The frame");
-    expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("headline(");
+    const demo = await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8");
+    for (const part of ["headline(", "./app/look.js", "makeSetting(", "plate("]) expect(demo).toContain(part);
+    expect(demo).not.toContain("planks(");
     expect(await readdir(path.join(scratch, "style"))).toEqual(expect.arrayContaining(["STYLE.md", "demo"]));
   });
 
