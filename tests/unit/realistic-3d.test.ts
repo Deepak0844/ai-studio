@@ -1,8 +1,9 @@
-import { mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { isOpen3d, isReal3d, versionOk } from "@/server/core/film-form";
+import { anythingRenderer } from "@/server/mango/anything-renderer";
 import { builtHere } from "@/server/mango/credits";
 import { PROMPTS } from "@/server/mango/prompts";
 import { seedsFor } from "@/server/mango/seeds";
@@ -35,8 +36,19 @@ describe("realistic-3d", () => {
     expect(guide).toContain("# Realistic 3D");
     expect(guide).toContain("the way the real one is made");
     expect(guide).toContain("## The frame");
-    expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("RoomEnvironment");
+    expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("./app/room.hdr");
     expect(await readdir(path.join(scratch, "style"))).toEqual(expect.arrayContaining(["STYLE.md", "demo"]));
+  });
+
+  it("puts the room photo beside the page of a realistic film", async () => {
+    const root = await realpath(await mkdtemp(path.join(tmpdir(), "lay-")));
+    const id = "00000000-0000-0000-0000-000000000001";
+    const film = path.join(root, "videos", id, "mango");
+    await mkdir(film, { recursive: true });
+    let laid: string[] = [];
+    const inner = { run: async () => { laid = await readdir(path.join(film, "app")); throw new Error("stop here"); }, finish: async () => { throw new Error("unused"); } };
+    await expect(anythingRenderer({ root, helper: null, runner: {} as never, inner, kitVersion: 3, real: true }).run({} as never, { videoId: id, size: "1080x1920", job: { kind: "events" } })).rejects.toThrow("stop here");
+    expect(laid).toContain("room.hdr");
   });
 
   it("speaks of the lifelike people, not the cartoon kit", () => {

@@ -2,16 +2,13 @@
 <style>html,body{margin:0;width:100%;height:100%;overflow:hidden}canvas{display:block;width:100%;height:100%}</style>
 <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
 <script type="module">
-// A working start for the realistic look: studio-soft light, soft shadows, depth of field and a little bloom. Replace the
-// floor and add your own world. Contract: DUR (seconds), EV (a {type:"line", id, t} for every line of lines.json, and
+// A working start for the realistic look: a real room softly blurred behind, a wooden surface, one large subject framed
+// clear of the captions, soft shadows. Keep this set-up (renderer, background, lights, surface, framing) and put your own
+// subject in place of `standIn`. Contract: DUR (seconds), EV (a {type:"line", id, t} for every line of lines.json, and
 // your sound events), TEXTS(t), render(t) draws the whole frame from t alone, READY is set last.
 import * as THREE from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+// import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";   // for the .glb files Sculta writes
 import { drawCaption } from "./app/captions.js";
 // import { makePerson } from "./app/people.js";   // await makePerson(scene, { who: "man1" })
 
@@ -21,33 +18,58 @@ renderer.setSize(W, H);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.9;
 document.body.append(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x8fa3b5);
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.02).texture;
-scene.environmentIntensity = 0.45;
-const sun = new THREE.DirectionalLight(0xfff0dd, 2.6);
-sun.position.set(3, 6, 4);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.normalBias = 0.02;
-Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 });
-scene.add(sun, new THREE.HemisphereLight(0xdfe9ff, 0x4a4038, 0.6));
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshPhysicalMaterial({ color: 0x8b8880, roughness: 0.5, clearcoat: 0.3 }));
-floor.rotation.x = -Math.PI / 2;
-floor.receiveShadow = true;
-scene.add(floor);
+const room = await new RGBELoader().loadAsync("./app/room.hdr"); // CC0 room photo; swap it only if the story is elsewhere
+room.mapping = THREE.EquirectangularReflectionMapping;
+scene.background = scene.environment = room;
+scene.backgroundBlurriness = 0.14;
+scene.backgroundIntensity = 0.3; // darker than the subject, so the subject stands out
+scene.environmentIntensity = 0.75;
+scene.backgroundRotation.y = scene.environmentRotation.y = 4.4;
 
-const camera = new THREE.PerspectiveCamera(32, W / H, 0.05, 200);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { samples: 4, type: THREE.HalfFloatType }));
-composer.addPass(new RenderPass(scene, camera));
-const bokeh = new BokehPass(scene, camera, { focus: 4, aperture: 0.004, maxblur: 0.009 });
-composer.addPass(bokeh);
-composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.18, 0.4, 1.3));
-composer.addPass(new OutputPass());
+const key = new THREE.DirectionalLight(0xfff0dc, 2.4);
+key.position.set(-5, 8, 7);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.normalBias = 0.02;
+key.shadow.radius = 6;
+Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
+const fill = new THREE.DirectionalLight(0xcfe2ff, 0.7);
+fill.position.set(6, 2, 3);
+scene.add(key, fill);
 
-// A zero-length normal (bevels, models built by code) turns into a blank frame under bloom. Call after loading models.
+let seed = 11;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+function wood() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 1024;
+  const g = c.getContext("2d");
+  g.fillStyle = "#8b5e3c";
+  g.fillRect(0, 0, 1024, 1024);
+  g.strokeStyle = "#3a2413";
+  for (let i = 0; i < 2600; i++) {
+    g.globalAlpha = 0.05 + rnd() * 0.14;
+    g.lineWidth = 0.5 + rnd() * 2.5;
+    const x = rnd() * 1024, y = rnd() * 1024;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.bezierCurveTo(x + 150, y + rnd() * 6 - 3, x + 300, y + rnd() * 6 - 3, x + 500, y + rnd() * 8 - 4);
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+const desk = new THREE.Mesh(new THREE.BoxGeometry(22, 0.4, 14), new THREE.MeshPhysicalMaterial({ map: wood(), roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.35 }));
+desk.position.y = -0.2;
+desk.receiveShadow = true;
+scene.add(desk);
+
+// A zero-length normal (bevels, models built by code) turns into a blank frame. Call on everything you load.
 function mend(root) {
   root.traverse((o) => {
     const n = o.geometry?.attributes.normal;
@@ -55,18 +77,42 @@ function mend(root) {
     for (let i = 0; i < n.count; i++) if (!(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) > 0.01)) n.setXYZ(i, 0, 1, 0);
   });
 }
-mend(scene);
 
-const look = new THREE.Vector3();
+// Makes a model `width` units across, standing on the desk at the centre, with shadows. Sculta's colours and
+// metalness come through in the .glb; change a part's material only where the real thing looks different.
+function place(model, width = 4) {
+  mend(model);
+  model.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  const box = new THREE.Box3().setFromObject(model);
+  const size = box.getSize(new THREE.Vector3());
+  model.scale.multiplyScalar(width / Math.max(size.x, size.z));
+  box.setFromObject(model);
+  const mid = box.getCenter(new THREE.Vector3());
+  model.position.sub(new THREE.Vector3(mid.x, box.min.y, mid.z));
+  scene.add(model);
+  return new THREE.Box3().setFromObject(model);
+}
+
+// Stands the camera so the box fills most of the width, a little below the middle of the frame (captions sit above).
+const camera = new THREE.PerspectiveCamera(32, W / H, 0.05, 200);
+function frame(box, yaw = 0.35, lift = 0.32) {
+  const size = box.getSize(new THREE.Vector3()), at = box.getCenter(new THREE.Vector3());
+  const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const d = Math.max(size.x / (1.6 * tan * camera.aspect), size.y / (0.9 * tan)) + size.z / 2;
+  camera.position.set(Math.sin(yaw) * Math.cos(lift), Math.sin(lift), Math.cos(yaw) * Math.cos(lift)).multiplyScalar(d).add(at);
+  camera.lookAt(at.x, at.y + 0.1 * d * tan, at.z);
+}
+
+const standIn = new THREE.Mesh(new THREE.TorusKnotGeometry(1, 0.34, 200, 32), new THREE.MeshPhysicalMaterial({ color: 0xc9ccd2, metalness: 1, roughness: 0.27 }));
+const subject = place(standIn);
+
 window.DUR = 4;
 window.EV = [{ type: "line", id: "l1", t: 0.2 }];
 window.TEXTS = () => [];
 window.render = (t) => {
-  camera.position.set(Math.sin(t * 0.15) * 1.5, 1.7, 5);
-  camera.lookAt(look.set(0, 1.1, 0));
-  bokeh.uniforms.focus.value = camera.position.distanceTo(look);
+  frame(subject, 0.35 + Math.sin(t * 0.3) * 0.12);
   drawCaption(t);
-  composer.render();
+  renderer.render(scene, camera);
 };
 window.render(0);
 window.READY = true;

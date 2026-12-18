@@ -2,7 +2,7 @@
 
 A film that looks like a well-lit 3D animation of the real world: real proportions, real materials, lifelike people. Never a toy: no plain primary-colour blocks, no ball heads, no stick limbs, no object that is a bare box standing in for a thing.
 
-You have a free hand. Write any code. Install anything you need in your box (pip, npm). Build models with any tool. Choose your own shots, lighting and effects. `ref/style/demo/index.html` is a working start you may keep, change or throw away; only the page contract in it must stay.
+You have a free hand. Write any code. Install anything you need in your box (pip, npm). Build models with any tool. Choose your own shots, lighting and effects. Start every film from `ref/style/demo/index.html`: keep its set-up (the real room behind, the wooden surface, lights, materials, the framing) and build your subject into it. Change the surface or the room only when the story happens somewhere else; the page contract must always stay.
 
 ## People
 - `./app/people.js` gives four lifelike people with full skeletons, fingers and faces. Its top lines say how to pose them. Use them whenever the story has a person; never build one from shapes. Different roles get different people.
