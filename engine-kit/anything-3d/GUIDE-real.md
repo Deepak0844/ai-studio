@@ -16,6 +16,11 @@ You have a free hand. Write any code. Install anything you need in your box (pip
 - Sculta does not take a list inside a list: write two unions instead.
 - find_model and get_model are only for other real things around the subject. A model you download any other way is not allowed.
 
+## Build it the way the real one is made
+- Before modelling, settle how the real thing is put together: its proportions, what is hollow, which part is inside which, what belongs to this object and what belongs to the thing it connects to, and how many there are of anything the voice counts.
+- Never move a part, add one or make one solid to make it easier to see. To show the inside, look into its opening or cut it away.
+- When two things fit together, model both, each with its own side of the fit.
+
 ## The look: a photograph, not a toy
 - Behind the subject is a real place, softly blurred, that also gives the reflections: a CC0 sky or room photo (.hdr) downloaded in your box, brought in with box_get and listed in assets.json. Never a flat colour, a drawn tile wall or a world of simple shapes.
 - Each surface behaves like its material. Glass and clear plastic use `transmission` and `thickness`, never plain `opacity`; anything inside them shows only with `depthWrite: false`. Metal, wood, stone and cloth have their own roughness and grain.
@@ -25,6 +30,12 @@ You have a free hand. Write any code. Install anything you need in your box (pip
 - Set dressing that would look like a toy is left out.
 - Build what each topic needs; nothing is ready made for it.
 
+## The frame
+- One subject, and what it connects to, large and sharp: it fills most of the width, and a viewer on a phone sees what it is at once.
+- A simple setting: the surface it rests on and the softly blurred real photo behind. Nothing else unless the line needs it.
+- Keep the background darker and quieter than the subject, so the edges and colours of the subject stand out. Never a washed-out or near-white background.
+- At most two short labels on screen at once.
+
 ## Materials and light
 - MeshPhysicalMaterial: roughness, metalness, clearcoat, sheen for cloth. Make wear and grain with canvas textures (map, bumpMap). Bevel hard edges.
 - Soft key light with shadows, a fill, an environment map for reflections, filmic tone mapping. The blurred room gives the depth; gentle bloom on lamps only.
@@ -32,7 +43,7 @@ You have a free hand. Write any code. Install anything you need in your box (pip
 - Every frame is drawn without a graphics card at times: keep it under a few hundred thousand triangles, and at most three lights that cast shadows.
 
 ## The world and the mechanics
-- A full place around the subject, never an empty colour. Change the place when the story's time or place changes.
+- A real place around the subject, never an empty colour. Change the place when the story's time or place changes.
 - Movement follows the real rule: steps on one closed loop, wheels turn by the distance rolled, gears by their tooth ratio. A number on screen matches the spoken one.
 
 ## Screen text and camera

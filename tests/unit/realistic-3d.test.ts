@@ -31,7 +31,10 @@ describe("realistic-3d", () => {
   it("gives the AI its own guide and demo", async () => {
     const scratch = await mkdtemp(path.join(tmpdir(), "seed-"));
     await seedsFor("film", scratch, "realistic-3d", undefined, 3);
-    expect(await readFile(path.join(scratch, "style", "STYLE.md"), "utf8")).toContain("# Realistic 3D");
+    const guide = await readFile(path.join(scratch, "style", "STYLE.md"), "utf8");
+    expect(guide).toContain("# Realistic 3D");
+    expect(guide).toContain("the way the real one is made");
+    expect(guide).toContain("## The frame");
     expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("RoomEnvironment");
     expect(await readdir(path.join(scratch, "style"))).toEqual(expect.arrayContaining(["STYLE.md", "demo"]));
   });
