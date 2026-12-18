@@ -21,10 +21,10 @@ export function replyDraftsAttempt(deps: StageDeps): AttemptHandler {
     const asked = new Set(input.comments.map((c) => c.id));
     const llm = deps.makeLlm(await videoMoneyScopes(deps.db, video));
     const ask = async (messages: Message[]) => (await llm.agent(ctx, { stage: "comment_replies", tools: [], messages, maxSteps: 1, maxOutputTokens: 2500 })).text;
-    const res = await withRetries(ask, replyMessages({ langName: langName(input.lang), topic: input.topic, comments: input.comments }), (text) => {
+    const res = await withRetries(ask, replyMessages({ langName: langName(input.lang), topic: input.topic, comments: input.comments, examples: input.examples }), (text) => {
       const raw = parseJson(text);
       if (raw === undefined) return { ok: false, errors: ["The answer was not valid JSON."] };
-      const v = validateReplies(raw, asked, input.lang);
+      const v = validateReplies(raw, asked, input.lang, new Map(input.comments.map((c) => [c.id, c.text])));
       return v.ok ? { ok: true, value: v.replies } : { ok: false, errors: v.errors };
     });
     if ("errors" in res) throw new KnownFailure(`reply_drafts_invalid: ${res.errors.join("; ")}`.slice(0, 600));

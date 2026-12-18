@@ -92,6 +92,18 @@ describe("reply drafts", () => {
     expect(sent).toContain("UNTRUSTED");
   });
 
+  it("shows the model replies the owner approved before, but not held or flagged ones", async () => {
+    const { vid } = await seed();
+    const first = JSON.stringify({ replies: [{ id: "Ugx1", reply: "Approved one!" }, { id: "Ugx2", reply: "Flagged one." }] });
+    await run(vid, [first]);
+    await db.ownerPool.query("update comment_replies set status = 'dry_run', approved_at = now()");
+    await db.ownerPool.query("insert into comments (youtube_comment_id, video_id, channel_id, text) select 'Ugx3', video_id, channel_id, 'wrong side' from comments limit 1");
+    const seen: string[] = [];
+    await run(vid, [JSON.stringify({ replies: [{ id: "Ugx3", reply: "No wrong side!" }] })], seen);
+    expect(seen.join("")).toContain("Approved one!");
+    expect(seen.join("")).not.toContain("Flagged one.");
+  });
+
   it("an answer with a link in a reply is rejected and nothing is saved", async () => {
     const { vid } = await seed();
     const bad = JSON.stringify({ replies: [{ id: "Ugx1", reply: "see https://x.example" }] });
