@@ -1,0 +1,120 @@
+<!doctype html><meta charset="utf-8">
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:system-ui,sans-serif}canvas{display:block;width:100%;height:100%}
+.head{position:fixed;left:5%;right:5%;top:5%;text-align:center;color:#fff;font-weight:900;font-size:7.6vmin;line-height:1.08;text-shadow:0 .4vmin 2.8vmin rgba(0,0,0,.65)}
+.tag{position:fixed;transform:translate(-50%,-50%);white-space:nowrap;background:#fff;color:#221a33;font-weight:800;font-size:4.2vmin;padding:.2em .6em;border-radius:1em;border:.5vmin solid #221a33}
+</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// A working start for the cartoon explainer: warm plank backdrop, flat paint, thin outlines, a headline and white tags.
+// Keep this set-up and put your own subject in place of `standIn`. Contract: DUR (seconds), EV (a {type:"line", id, t}
+// for every line of lines.json, and your sound events), TEXTS(t), render(t) draws the whole frame from t alone, READY last.
+import * as THREE from "three";
+import { OutlineEffect } from "three/addons/effects/OutlineEffect.js";
+// import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";   // for the .glb files Sculta writes
+import { drawCaption } from "./app/captions.js";
+// import { makePerson } from "./app/people.js";   // await makePerson(scene, { who: "man1" })
+
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(W, H);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+document.body.append(renderer.domElement);
+const effect = new OutlineEffect(renderer, { defaultThickness: 0.0045, defaultColor: [0.12, 0.09, 0.16] });
+const scene = new THREE.Scene();
+
+// The paint: four flat bands of light. toon(model) repaints a loaded .glb and keeps each part's colour.
+const bands = new THREE.DataTexture(new Uint8Array([110, 175, 225, 255]), 4, 1, THREE.RedFormat);
+bands.needsUpdate = true;
+const paint = (color, more = {}) => new THREE.MeshToonMaterial({ gradientMap: bands, color, ...more });
+function toon(model) {
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    const was = o.material;
+    o.material = paint(was.color.clone(), { transparent: was.transparent, opacity: was.opacity, depthWrite: !was.transparent });
+    if (was.transparent) o.material.userData.outlineParameters = { visible: false };
+    o.castShadow = o.receiveShadow = !was.transparent;
+  });
+  return model;
+}
+
+// Backdrop: bright wooden planks just behind the subject.
+function planks() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 1024;
+  const g = c.getContext("2d");
+  for (let i = 0; i < 9; i++) {
+    g.fillStyle = i % 2 ? "#d8934e" : "#e8ab68";
+    g.fillRect((i * 1024) / 9, 0, 1024 / 9 + 1, 1024);
+    g.fillStyle = "#b9763a";
+    g.fillRect((i * 1024) / 9, 0, 6, 1024);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const wall = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), paint(0xffffff, { map: planks() }));
+wall.position.z = -3.2;
+wall.receiveShadow = true;
+scene.add(wall);
+
+const key = new THREE.DirectionalLight(0xfff2de, 2.2);
+key.position.set(-6, 9, 9);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.radius = 7;
+Object.assign(key.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10 });
+const rim = new THREE.DirectionalLight(0xbfe0ff, 0.6);
+rim.position.set(7, 4, 2);
+scene.add(key, rim, new THREE.HemisphereLight(0xffffff, 0xc9925e, 1.3));
+
+// Words over the picture. headline("") and tag(..).show(false) hide them; list what is visible in TEXTS.
+const head = document.body.appendChild(Object.assign(document.createElement("div"), { className: "head" }));
+const headline = (words) => { head.textContent = words; };
+function tag(words, x, y) { // x, y: centre of the tag as a share of the frame (0 to 1)
+  const el = document.body.appendChild(Object.assign(document.createElement("div"), { className: "tag", textContent: words }));
+  el.style.left = `${x * 100}%`;
+  el.style.top = `${y * 100}%`;
+  return { el, show: (on) => { el.style.display = on ? "" : "none"; } };
+}
+
+// Scales a model to `width` units across, centres it and paints it.
+function place(model, width = 4) {
+  toon(model);
+  const box = new THREE.Box3().setFromObject(model);
+  const size = box.getSize(new THREE.Vector3());
+  model.scale.multiplyScalar(width / Math.max(size.x, size.z));
+  box.setFromObject(model);
+  model.position.sub(box.getCenter(new THREE.Vector3()));
+  scene.add(model);
+  return new THREE.Box3().setFromObject(model);
+}
+
+// Stands the camera so the box fills most of the width, a little below the middle of the frame (words sit above).
+const camera = new THREE.PerspectiveCamera(33, W / H, 0.05, 200);
+function frame(box, yaw = 0.2, lift = 0.18) {
+  const size = box.getSize(new THREE.Vector3()), at = box.getCenter(new THREE.Vector3());
+  const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const d = Math.max(size.x / (1.6 * tan * camera.aspect), size.y / (0.9 * tan)) + size.z / 2;
+  camera.position.set(Math.sin(yaw) * Math.cos(lift), Math.sin(lift), Math.cos(yaw) * Math.cos(lift)).multiplyScalar(d).add(at);
+  camera.lookAt(at.x, at.y + 0.1 * d * tan, at.z);
+}
+
+const standIn = new THREE.Mesh(new THREE.TorusKnotGeometry(1, 0.34, 200, 32), new THREE.MeshStandardMaterial({ color: 0xff6b4a }));
+const subject = place(standIn);
+headline("What this film shows");
+const name = tag("a part", 0.22, 0.34);
+
+window.DUR = 4;
+window.EV = [{ type: "line", id: "l1", t: 0.2 }];
+window.TEXTS = () => [];
+window.render = (t) => {
+  frame(subject, 0.2 + Math.sin(t * 0.3) * 0.12);
+  name.show(t > 0.4);
+  drawCaption(t);
+  effect.render(scene, camera);
+};
+window.render(0);
+window.READY = true;
+</script>

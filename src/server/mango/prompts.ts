@@ -1,7 +1,7 @@
 import { RIDDLE_BRIEF, RIDDLE_RULES } from "./riddle";
 import { type Lang, SPOKEN_ENGLISH, SPOKEN_TAMIL, speakingRate, spokenRule } from "@/server/core/lang";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { filmStyle, is720, type FilmSize, type FilmStyle, type SlowerPct, type StoryTheme, type GenreId, GENRES, is3d, isOpen3d, isBlender, isCartoonWorld, isReal3d } from "@/server/core/film-form";
+import { filmStyle, is720, type FilmSize, type FilmStyle, type SlowerPct, type StoryTheme, type GenreId, GENRES, is3d, isOpen3d, isBlender, isCartoonWorld, isReal3d, isToon3d } from "@/server/core/film-form";
 import type { AnimiStyleId } from "@/server/animi/jobs";
 import { SHORT_MAX_S } from "./ladder";
 import type { Subject } from "@/server/models/subject";
@@ -15,7 +15,7 @@ import world from "../../../engine-kit/cartoon-world/catalog.json";
 // step's task, what to read, and how this app's tools stand in for the guides' commands.
 
 /** The styles drawn as a page of the kit: not a 3D world, not a stop-motion film. */
-type WebStyle = Exclude<FilmStyle, "blender-3d" | "cartoon-world" | "anything-3d" | "realistic-3d" | AnimiStyleId>;
+type WebStyle = Exclude<FilmStyle, "blender-3d" | "cartoon-world" | "anything-3d" | "realistic-3d" | "cartoon-3d" | AnimiStyleId>;
 export type LadderNiche = "objects" | "tech" | "science-history" | "money";
 export interface FilmHook {
   text: string;
@@ -306,7 +306,14 @@ const REAL_WORDS: ReadonlyArray<readonly [free: string, real: string]> = [
   ["people stay cartoon and the rest can be simple.", "people are the lifelike ones from ./app/people.js, and nothing looks like a toy."],
   ["(hero.js has reach for this)", "(people.js has arm and leg for this)"],
 ];
-const openWords = (text: string, style?: FilmStyle): string => (isReal3d(style) ? REAL_WORDS.reduce((s, [free, real]) => s.replace(free, real), text) : text);
+/** The cartoon sibling swaps what asks for photographs and lifelike people. */
+const TOON_WORDS: ReadonlyArray<readonly [real: string, toon: string]> = [
+  ["until it could pass for a photograph", "until it reads as a clean cartoon at a glance"],
+  ["The ready things are lifelike people", "The ready things are people"],
+  ["people are the lifelike ones from ./app/people.js, and nothing looks like a toy.", "people are the ones from ./app/people.js in the same flat paint, and nothing is a bare box."],
+];
+const swap = (text: string, words: ReadonlyArray<readonly [string, string]>): string => words.reduce((s, [from, to]) => s.replace(from, to), text);
+const openWords = (text: string, style?: FilmStyle): string => (isToon3d(style) ? swap(swap(text, REAL_WORDS), TOON_WORDS) : isReal3d(style) ? swap(text, REAL_WORDS) : text);
 const firstOpen = (kit?: 1 | 2 | 3) => `Read in full: ${kit === 3 ? OPEN_READ.free : OPEN_READ.kit}input/durations.json and input/words.json (the real voice: time the film to it). Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation.${kit === 3 ? ` Write the whole scene yourself in Three.js, as STYLE.md says: there is no ready kit or set. The one ready thing is the kit people: when the story needs a person, import { makePerson } from ./app/hero.js (its top lines say how) and never build one from shapes. A film that needs no person has none.\n${MODELS_KIT3}` : " ref/style/demo/index.html is an optional start: copy index.html with copy_from_ref if you want it."}
 ${SOUND_REFERENCE}
 The app writes mix.py and places the voice. You write film/bed.py only, not mix.py: def bed(dur) returns one mono float32 array at 48000 samples per second, the music and hits, with no narration in it.

@@ -1,6 +1,6 @@
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { is3d, isCartoonWorld, isOpen3d, isReal3d, type FilmStyle } from "@/server/core/film-form";
+import { is3d, isCartoonWorld, isOpen3d, isReal3d, isToon3d, type FilmStyle } from "@/server/core/film-form";
 import type { WorkspaceSeeds } from "@/server/engine/workspace";
 import { kitDirs, type KitVersion } from "./anything-renderer";
 import type { AiRequest } from "./steps";
@@ -21,7 +21,7 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
     const styleDir = path.join(scratch, "style");
     await mkdir(styleDir, { recursive: true });
     const open = kitDirs(kitVersion, isReal3d(style));
-    await cp(open.guide, path.join(styleDir, "STYLE.md"));
+    await cp(isToon3d(style) ? path.join(KIT_OPEN, "GUIDE-toon.md") : open.guide, path.join(styleDir, "STYLE.md"));
     if (seed !== "film") {
       const guides = path.join(scratch, "guides");
       await cp(path.join(KIT, "guides", "DIRECTOR.md"), path.join(guides, "DIRECTOR.md"));
@@ -31,7 +31,7 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
     if (kitVersion === 1) await cp(path.join(open.kit, "demo-index.html"), path.join(styleDir, "demo", "index.html"));
     // The free drawing: the guide, the bare page contract and the sound library. No kit, no ready world.
     if (kitVersion === 3) {
-      await cp(path.join(KIT_OPEN, isReal3d(style) ? "starter-real" : "starter-free", "index.html"), path.join(styleDir, "demo", "index.html"));
+      await cp(path.join(KIT_OPEN, isToon3d(style) ? "starter-toon" : isReal3d(style) ? "starter-real" : "starter-free", "index.html"), path.join(styleDir, "demo", "index.html"));
       return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: styleDir, to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };
     }
     const kitDir = path.join(scratch, "kit");

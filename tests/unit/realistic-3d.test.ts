@@ -68,4 +68,16 @@ describe("realistic-3d", () => {
     expect(await builtHere(await glb({ asset: { generator: "sculta-core" }, images: [{}] }))).toBe(false);
     expect(await builtHere(await glb({ asset: { generator: "sculta-core" }, buffers: [{ uri: "x.bin" }] }))).toBe(false);
   });
+
+  it("has a cartoon sibling: the same Sculta models, its own guide and starter", async () => {
+    expect([isOpen3d("cartoon-3d"), isReal3d("cartoon-3d")]).toEqual([true, true]);
+    const scratch = await mkdtemp(path.join(tmpdir(), "seed-"));
+    await seedsFor("film", scratch, "cartoon-3d", undefined, 3);
+    expect(await readFile(path.join(scratch, "style", "STYLE.md"), "utf8")).toContain("# 3D Cartoon Explainer");
+    expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("OutlineEffect");
+    const all = [PROMPTS.here("cartoon-3d", 3), PROMPTS.look("cartoon-3d", undefined, 3), PROMPTS.build(false, "cartoon-3d", undefined, 3)].join("\n");
+    expect(all).toContain("yourself with Sculta in your box");
+    expect(all).toContain("reads as a clean cartoon");
+    expect(all).not.toMatch(/photograph|lifelike/);
+  });
 });

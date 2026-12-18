@@ -40,6 +40,7 @@ export const FILM_STYLES = [
   { id: "cartoon-world", label: "3D Cartoon World (Mango)", note: "People and places, tall only, quicker than Blender" },
   { id: "anything-3d", label: "Anything in 3D", note: "The AI builds any scene itself and can use the internet; tall only" },
   { id: "realistic-3d", label: "Realistic 3D", note: "Lifelike people and real materials; the AI writes any code in its sealed terminal; tall only" },
+  { id: "cartoon-3d", label: "3D Cartoon Explainer", note: "Bright flat colours, thin outlines, big headlines and tags; tall only" },
   { id: "scifi-toon", label: "Sci-Fi Sitcom Toon", note: "Cartoon comedy with a cast" },
   { id: "isometric-picture-book", label: "Isometric People Scene", note: "Isometric picture book of everyday rules and queues" },
   { id: "rubber-hose", label: "1930s Rubber Hose Cartoon", note: "Cartoon where everything swings" },
@@ -82,8 +83,10 @@ export const PICTURE_BUDGET_INR = { min: 100, max: 1500, usual: 600 } as const;
 export const isBlender = (style: string | undefined): boolean => style === "blender-3d";
 export const isCartoonWorld = (style: string | undefined): boolean => style === "cartoon-world";
 export const is3d = (style: string | undefined): boolean => isBlender(style) || isCartoonWorld(style);
-/** The free-form look with lifelike people and its own guide. Everything else about it is free-form 3D. */
-export const isReal3d = (style: string | undefined): boolean => style === "realistic-3d";
+/** The cartoon sibling of Realistic 3D: the same Sculta models and box, painted flat with outlines. */
+export const isToon3d = (style: string | undefined): boolean => style === "cartoon-3d";
+/** The free-form looks whose subject the AI models with Sculta, each with its own guide. Everything else about them is free-form 3D. */
+export const isReal3d = (style: string | undefined): boolean => style === "realistic-3d" || isToon3d(style);
 /** Free-form 3D: the AI writes the whole page and has a sealed terminal. Not one of the two kit looks. */
 export const isOpen3d = (style: string | undefined): boolean => style === "anything-3d" || isReal3d(style);
 /** The looks a film can also be made in the other language: the pictures are kept, only the words and voice change. */
@@ -110,7 +113,7 @@ export const hasLookGate = (brief: { style?: string; checkPictures?: boolean } |
  * is for) and unproven until a film is made in it. A style not listed suits no script type but the plain explainer.
  */
 export const STYLE_SUITS: Partial<Record<FilmStyle, readonly Exclude<ScriptShape, "explain">[]>> = {
-  "iso-infographic": ["ladder"], whiteboard: ["ladder"], "blender-3d": ["ladder"], "cartoon-world": ["ladder"], "anything-3d": ["ladder"], "realistic-3d": ["ladder"], "isometric-picture-book": ["ladder"],
+  "iso-infographic": ["ladder"], whiteboard: ["ladder"], "blender-3d": ["ladder"], "cartoon-world": ["ladder"], "anything-3d": ["ladder"], "realistic-3d": ["ladder"], "cartoon-3d": ["ladder"], "isometric-picture-book": ["ladder"],
   sketchnote: ["ladder"], "stick-explainer": ["ladder"], "flat-space-explainer": ["ladder"],
   "crayon-book": ["story", "tale"], "rubber-hose": ["story", "tale"], "scifi-toon": ["story", "tale"],
   "shadow-puppet": ["tale"], "ink-wash": ["tale"], "papercut-red": ["tale"], "paper-lantern": ["tale"], "cel-anime-80s": ["tale"],
