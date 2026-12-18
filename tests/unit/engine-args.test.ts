@@ -118,7 +118,7 @@ describe("film runs", () => {
 
 describe("engine settings", () => {
   it("settings_defaults_match_spec", () => {
-    expect(buildEngineConfig(new Map()).engine).toEqual({ enabled: false, buildTimeoutS: 2700, longBuildTimeoutS: 5400, maxTurns: 150, limitRetryS: 1800, model: "sonnet", runner: "claude_code", tokenLimit: 3_000_000 });
+    expect(buildEngineConfig(new Map()).engine).toEqual({ enabled: false, buildTimeoutS: 4500, longBuildTimeoutS: 5400, maxTurns: 150, limitRetryS: 1800, model: "sonnet", runner: "claude_code", tokenLimit: 3_000_000 });
     for (const k of ["engine.enabled", "engine.build_timeout_s", "engine.long_build_timeout_s", "engine.max_turns", "engine.limit_retry_s", "engine.model"]) {
       expect(Object.hasOwn(SETTINGS, k), k).toBe(true);
       expect(SAFETY_KEYS as string[], k).toContain(k);

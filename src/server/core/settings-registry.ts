@@ -72,7 +72,7 @@ export const SETTINGS = {
   "engine.timeout_author_s": { schema: posInt.min(10).max(86_400), default: 2400, safety: true, label: "Author stage timeout, seconds (config.py:58)" },
   // The new video engine (ADR 0015): Claude Code with tools in a locked per-video folder. Off until the owner turns it on.
   "engine.enabled": { schema: z.boolean(), default: false, safety: true, label: "New video engine (Claude Code with tools)" },
-  "engine.build_timeout_s": { schema: posInt.min(60).max(14_400), default: 2700, safety: true, label: "Engine build run limit for a Short, seconds" },
+  "engine.build_timeout_s": { schema: posInt.min(60).max(14_400), default: 4500, safety: true, label: "Engine build run limit for a Short, seconds" },
   "engine.film3d_render_timeout_s": { schema: posInt.min(3600).max(86_400), default: 25_200, safety: true, label: "3D film render step limit, seconds (default 7 h)" },
   "engine.long_build_timeout_s": { schema: posInt.min(60).max(28_800), default: 5400, safety: true, label: "Engine build run limit for a long video, seconds" },
   "engine.max_turns": { schema: posInt.max(500), default: 150, safety: true, label: "Engine run turn limit (150: room to draw and redraw objects; owner 2026-11-14)" },

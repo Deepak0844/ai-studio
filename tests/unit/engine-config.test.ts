@@ -39,7 +39,7 @@ describe("engine numbers", () => {
       },
       render: { timeoutS: 600, cpus: 4, memoryMb: 4096, pids: 512 },
       film3dRenderTimeoutS: 25_200,
-      engine: { enabled: false, buildTimeoutS: 2700, longBuildTimeoutS: 5400, maxTurns: 150, limitRetryS: 1800, model: "sonnet", runner: "claude_code", tokenLimit: 3_000_000 },
+      engine: { enabled: false, buildTimeoutS: 4500, longBuildTimeoutS: 5400, maxTurns: 150, limitRetryS: 1800, model: "sonnet", runner: "claude_code", tokenLimit: 3_000_000 },
     });
     expect(d("engine.retry_backoff_seconds")).toEqual([30, 120, 480]);
   });
@@ -78,15 +78,15 @@ describe("stageTimeoutS", () => {
     expect(stageTimeoutS(off, "tsx_author")).toBe(1800);
     expect(stageTimeoutS(on, "tsx_author")).toBe(5400 + 900); // a long video draws all its chapters in this one step
     expect(stageTimeoutS(off, "render")).toBe(1800);
-    expect(stageTimeoutS(on, "render")).toBe(2 * 2700 + 2 * 600); // making a film: the build and fix runs, and two renders
+    expect(stageTimeoutS(on, "render")).toBe(2 * 4500 + 2 * 600); // making a film: the build and fix runs, and two renders
     expect(stageTimeoutS(off, "draft")).toBe(1800);
     // a 3D film's render draws frame by frame: its own, much longer limit; a web film keeps the rule above
     expect(stageTimeoutS(on, "render", { film3d: true })).toBe(25_200);
-    expect(stageTimeoutS(on, "draft", { film3d: true })).toBe(2700 + 300);
+    expect(stageTimeoutS(on, "draft", { film3d: true })).toBe(4500 + 300);
     expect(stageTimeoutS(buildEngineConfig(new Map<string, unknown>([["engine.enabled", true], ["engine.film3d_render_timeout_s", 30_000]])), "render", { film3d: true })).toBe(30_000);
-    expect(stageTimeoutS(on, "look")).toBe(2700 + 900);
-    expect(stageTimeoutS(on, "look", { film3d: true })).toBe(2 * 2700 + 900);
-    expect(stageTimeoutS(on, "draft")).toBe(2700 + 300); // the research run's limit plus a little to judge and save
+    expect(stageTimeoutS(on, "look")).toBe(4500 + 900);
+    expect(stageTimeoutS(on, "look", { film3d: true })).toBe(2 * 4500 + 900);
+    expect(stageTimeoutS(on, "draft")).toBe(4500 + 300); // the research run's limit plus a little to judge and save
     expect(stageTimeoutS(buildEngineConfig(new Map<string, unknown>([["engine.enabled", true], ["engine.build_timeout_s", 600], ["engine.long_build_timeout_s", 600]])), "tsx_author")).toBe(1800); // never shorter than the stage limit
   });
 });
