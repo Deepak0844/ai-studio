@@ -306,6 +306,11 @@ const REAL_WORDS: ReadonlyArray<readonly [free: string, real: string]> = [
   ["people stay cartoon and the rest can be simple.", "people are the lifelike ones from ./app/people.js, and nothing looks like a toy."],
   ["(hero.js has reach for this)", "(people.js has arm and leg for this)"],
 ];
+/** Realistic 3D alone has a starter to build on and ready settings; its cartoon sibling and free-form 3D do not. */
+const REALISTIC_ONLY: ReadonlyArray<readonly [free: string, real: string]> = [
+  ["ref/style/demo/index.html (the page's contract only)", "ref/style/demo/index.html (start the film from it: keep its set-up)"],
+  ["there is no ready kit or set", "the ready settings and materials are in ./app/look.js"],
+];
 /** The cartoon sibling swaps what asks for photographs and lifelike people. */
 const TOON_WORDS: ReadonlyArray<readonly [real: string, toon: string]> = [
   ["until it could pass for a photograph", "until it reads as a clean cartoon at a glance"],
@@ -328,7 +333,7 @@ const HOW_THINGS_MEET = `How things meet and what stays on screen:
 - Before you stop, look at a still for every second of the film and at each moment two things meet: fix any frame that is mostly bare backdrop, any loose end and any covered part.`;
 const freeDrawn = (text: string, style?: FilmStyle): string => [text, HOW_THINGS_MEET, ...(isReal3d(style) ? [BOTTOM_CAPTIONS] : [])].join("\n");
 const swap = (text: string, words: ReadonlyArray<readonly [string, string]>): string => words.reduce((s, [from, to]) => s.replace(from, to), text);
-const openWords = (text: string, style?: FilmStyle): string => (isToon3d(style) ? swap(swap(text, REAL_WORDS), TOON_WORDS) : isReal3d(style) ? swap(text, REAL_WORDS) : text);
+const openWords = (text: string, style?: FilmStyle): string => (isToon3d(style) ? swap(swap(text, REAL_WORDS), TOON_WORDS) : isReal3d(style) ? swap(swap(text, REAL_WORDS), REALISTIC_ONLY) : text);
 const firstOpen = (kit?: 1 | 2 | 3) => `Read in full: ${kit === 3 ? OPEN_READ.free : OPEN_READ.kit}input/durations.json and input/words.json (the real voice: time the film to it). Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation.${kit === 3 ? ` Write the whole scene yourself in Three.js, as STYLE.md says: there is no ready kit or set. The one ready thing is the kit people: when the story needs a person, import { makePerson } from ./app/hero.js (its top lines say how) and never build one from shapes. A film that needs no person has none.\n${MODELS_KIT3}` : " ref/style/demo/index.html is an optional start: copy index.html with copy_from_ref if you want it."}
 ${SOUND_REFERENCE}
 The app writes mix.py and places the voice. You write film/bed.py only, not mix.py: def bed(dur) returns one mono float32 array at 48000 samples per second, the music and hits, with no narration in it.

@@ -37,6 +37,18 @@ describe("film prompts", () => {
       for (const p of [PROMPTS.look(style, undefined, 3), PROMPTS.build(true, style, undefined, 3), PROMPTS.build(false, style, undefined, 3)]) for (const n of need) expect(p).toContain(n);
     for (const p of [PROMPTS.look("anything-3d", undefined, 3), PROMPTS.build(false, "anything-3d", undefined, 3)]) expect(p).not.toContain("from 74% down");
   });
+  // Found on the owner's approved frames: the drawing run was told to read the Realistic 3D starter for its contract only.
+  it("Realistic 3D is told to build on its starter and ready settings, the other looks are not", () => {
+    const only = ["start the film from it: keep its set-up", "the ready settings and materials are in ./app/look.js"];
+    const p = PROMPTS.look("realistic-3d", undefined, 3);
+    for (const n of only) expect(p).toContain(n);
+    expect(p).not.toMatch(/page's contract only|there is no ready kit or set/);
+    for (const style of ["anything-3d", "cartoon-3d"] as const) {
+      const other = PROMPTS.look(style, undefined, 3);
+      expect(other).toContain("(the page's contract only)");
+      for (const n of only) expect(other).not.toContain(n);
+    }
+  });
   // Paid run 3: asked for a myth and everyday advice, the app made a cooking-advice story (11 searches, 5 KB of facts) where
   // the terminal followed how the machine works (4 searches, 1.7 KB) and had more parts to draw.
   it("researches like the terminal: how it works and what can be drawn, in about 4 searches, with no required myth or advice", () => {
