@@ -149,3 +149,17 @@ describe("one question, one answer", () => {
     expect(p).toContain("Say the answer once");
   });
 });
+
+// Found on a Wi-Fi script: "each router takes its own channel", though neighbours often share one; the fact sheet had already
+// narrowed it, so the editor passed it.
+describe("a fix told as if it always works", () => {
+  it("the editor judges against the real world, not only the fact sheet", () => {
+    expect(scriptReviewPrompt).toContain("facts.md can be too narrow itself");
+    expect(scriptReviewPrompt).toContain("what happens when it does not");
+  });
+  it.each([undefined, "ladder"] as const)("the writer is told too, shape %s", (shape) => {
+    const p = PROMPTS.treatment(undefined, shape ? { shape, niche: "tech" } : undefined);
+    expect(p).toContain("what happens when it does not");
+    expect(p).toContain("never narrow a fact to fit the picture");
+  });
+});
