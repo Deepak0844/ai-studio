@@ -2,7 +2,7 @@
 
 A film that looks like a well-lit 3D animation of the real world: real proportions, real materials, lifelike people. Never a toy: no plain primary-colour blocks, no ball heads, no stick limbs, no object that is a bare box standing in for a thing.
 
-You have a free hand. Write any code. Install anything you need in your box (pip, npm). Build models with any tool. Choose your own shots, lighting and effects. Start every film from `ref/style/demo/index.html`: keep its set-up (the real room behind, the wooden surface, lights, materials, the framing) and build your subject into it. Change the surface or the room only when the story happens somewhere else; the page contract must always stay.
+You have a free hand. Write any code. Install anything you need in your box (pip, npm). Build models with any tool. Choose your own shots, lighting and effects. Start every film from `ref/style/demo/index.html`: keep its set-up (the plank wall, lights, materials, headline, tags, framing) and build your subject into it; the page contract must always stay.
 
 ## People
 - `./app/people.js` gives four lifelike people with full skeletons, fingers and faces. Its top lines say how to pose them. Use them whenever the story has a person; never build one from shapes. Different roles get different people.
@@ -21,20 +21,19 @@ You have a free hand. Write any code. Install anything you need in your box (pip
 - Never move a part, add one or make one solid to make it easier to see. To show the inside, look into its opening or cut it away.
 - When two things fit together, model both, each with its own side of the fit.
 
-## The look: a photograph, not a toy
-- Behind the subject is a real place, softly blurred, that also gives the reflections: a CC0 sky or room photo (.hdr) downloaded in your box, brought in with box_get and listed in assets.json. Never a flat colour, a drawn tile wall or a world of simple shapes.
-- Each surface behaves like its material. Glass and clear plastic use `transmission` and `thickness`, never plain `opacity`; anything inside them shows only with `depthWrite: false`. Metal, wood, stone and cloth have their own roughness and grain.
-- What the line is about is visible at a glance without words: cold, hot, wet, heavy, fast. Choose the light, colour and signs that say it.
-- What cannot be seen (vapour, air, sound, current) is soft mist, fine particles or a glow, not balls or beads on sticks.
-- Small repeated things (drops, grains, leaves) are many, fine and varied, never a few large identical shapes.
-- Set dressing that would look like a toy is left out.
+## The look: a clean studio shot, not a toy
+- Every shot is the demo's shot: the plank wall close behind, the subject standing free in front of it and casting its shadow on it. No floor, no room, no furniture, unless the line is about one.
+- One clear colour per part, so parts are told apart on a phone: the part the voice is on gets a colour nothing else has. Never two dark parts against each other or against the wall.
+- Lay things out to be read: parts the voice counts stand in clean, evenly spaced rows, facing the camera. To show what is inside or behind, lift it out and set it above, in full view.
+- Each surface behaves like its material. Glass and clear plastic use `transmission` and `thickness`; anything inside them shows only with `depthWrite: false`.
+- What cannot be seen (vapour, air, sound, current) is soft mist, fine particles or a thin glow, never large balls.
 - Build what each topic needs; nothing is ready made for it.
 
 ## The frame
-- One subject, and what it connects to, large and sharp: it fills most of the width, and a viewer on a phone sees what it is at once.
-- A simple setting: the surface it rests on and the softly blurred real photo behind. Nothing else unless the line needs it.
-- Keep the background darker and quieter than the subject, so the edges and colours of the subject stand out. Never a washed-out or near-white background.
-- At most two short labels on screen at once.
+- One subject upright in the middle of the frame, large: it fills most of the width, seen from slightly above and turned enough to show its depth.
+- A headline of 3 to 6 words at the top of each main shot, with the demo's `headline()`.
+- At most two white tags at once, with `tag()`, right beside the thing each names, with no pointer lines.
+- The bottom is the caption's: keep tags and the parts that matter above it.
 
 ## Materials and light
 - MeshPhysicalMaterial: roughness, metalness, clearcoat, sheen for cloth. Make wear and grain with canvas textures (map, bumpMap). Bevel hard edges.
@@ -43,19 +42,18 @@ You have a free hand. Write any code. Install anything you need in your box (pip
 - Every frame is drawn without a graphics card at times: keep it under a few hundred thousand triangles, and at most three lights that cast shadows.
 
 ## The world and the mechanics
-- A real place around the subject, never an empty colour. Change the place when the story's time or place changes.
 - Movement follows the real rule: steps on one closed loop, wheels turn by the distance rolled, gears by their tooth ratio. A number on screen matches the spoken one.
 
 ## Screen text and camera
-- Captions are the app's (`drawCaption`). Never draw your own subtitles. Short part labels where the voice names them, returned from `window.TEXTS(t)`, never over each other, the subject or the captions.
+- Captions are the app's (`drawCaption`). Never draw your own subtitles. Return every headline and tag that is visible from `window.TEXTS(t)`; they never cover each other, the subject or the captions.
 - Wide, medium and close views; the camera keeps moving and reaches what the voice says.
 
 ## Look before you finish
-Draw stills and contact sheets and fix every one of these: a blank or frozen frame, a cropped head or subject, hands or feet off what they hold or stand on, an arm bent the wrong way, parts floating or passing through each other, a flat toy-like surface, an empty background.
+Draw stills and contact sheets and fix every one of these: a blank or frozen frame, a cropped head or subject, hands or feet off what they hold or stand on, an arm bent the wrong way, parts floating or passing through each other, a flat toy-like surface, a part hidden behind another.
 
 ## Seen on a phone (found in review of a finished film; fix these before you stop)
-- Loop: the last second glides the camera back to the first shot's framing and fades chips, labels and rings, so the first and last frames look alike. Rings, labels and the caption ease in from nothing at the start.
-- Nothing empty over the picture: no caption bar or label box without text. Labels sit below the captions and never touch a caption box; a pointer never crosses the subject.
+- Loop: the last second glides the camera back to the first shot's framing and fades chips, labels and rings, so the first and last frames look alike. Rings, tags and the caption ease in from nothing at the start.
+- Nothing empty over the picture: no caption bar or label box without text. Tags sit above the caption and never touch it; no pointer lines.
 - A "one cubic metre" cube, ruler or box is thin, light and see-through, fully in frame below the captions, never thick dark bars.
 - A cut-away is seen side-on with soft glows, never flat translucent rectangles head-on.
 - A closing choices card reveals the answer: the right chip grows, glows and gets a tick, the others dim.

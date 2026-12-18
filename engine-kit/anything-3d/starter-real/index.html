@@ -1,13 +1,17 @@
 <!doctype html><meta charset="utf-8">
-<style>html,body{margin:0;width:100%;height:100%;overflow:hidden}canvas{display:block;width:100%;height:100%}</style>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:system-ui,sans-serif}canvas{display:block;width:100%;height:100%}
+.head{position:fixed;left:5%;right:5%;top:8%;text-align:center;color:#fff;font-weight:800;font-size:8.5vmin;line-height:1.08;text-shadow:0 .4vmin 2.8vmin rgba(0,0,0,.65)}
+.tag{position:fixed;transform:translate(-50%,-50%);white-space:nowrap;background:#fff;color:#221a33;font-weight:800;font-size:4.2vmin;padding:.22em .55em;border-radius:1.1vmin;box-shadow:0 .6vmin 2vmin rgba(0,0,0,.4)}
+</style>
 <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
 <script type="module">
-// A working start for the realistic look: a real room softly blurred behind, a wooden surface, one large subject framed
-// clear of the captions, soft shadows. Keep this set-up (renderer, background, lights, surface, framing) and put your own
-// subject in place of `standIn`. Contract: DUR (seconds), EV (a {type:"line", id, t} for every line of lines.json, and
-// your sound events), TEXTS(t), render(t) draws the whole frame from t alone, READY is set last.
+// A working start for the realistic look: one large subject in front of a dark plank wall, room reflections, soft
+// shadows, a headline above and white tags beside it. Keep this set-up and put your own subject in place of `standIn`.
+// Contract: DUR (seconds), EV (a {type:"line", id, t} for every line of lines.json, and your sound events), TEXTS(t),
+// render(t) draws the whole frame from t alone, READY is set last.
 import * as THREE from "three";
-import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 // import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";   // for the .glb files Sculta writes
 import { drawCaption } from "./app/captions.js";
 // import { makePerson } from "./app/people.js";   // await makePerson(scene, { who: "man1" })
@@ -16,60 +20,45 @@ const W = innerWidth, H = innerHeight;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(W, H);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.9;
 document.body.append(renderer.domElement);
 
 const scene = new THREE.Scene();
-const room = await new RGBELoader().loadAsync("./app/room.hdr"); // CC0 room photo; swap it only if the story is elsewhere
-room.mapping = THREE.EquirectangularReflectionMapping;
-scene.background = scene.environment = room;
-scene.backgroundBlurriness = 0.14;
-scene.backgroundIntensity = 0.3; // darker than the subject, so the subject stands out
-scene.environmentIntensity = 0.75;
-scene.backgroundRotation.y = scene.environmentRotation.y = 4.4;
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.55;
 
-const key = new THREE.DirectionalLight(0xfff0dc, 2.4);
-key.position.set(-5, 8, 7);
-key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
-key.shadow.normalBias = 0.02;
-key.shadow.radius = 6;
-Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
-const fill = new THREE.DirectionalLight(0xcfe2ff, 0.7);
-fill.position.set(6, 2, 3);
-scene.add(key, fill);
-
-let seed = 11;
-const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-function wood() {
+// Backdrop: a dark plank wall close behind the subject, so it catches the subject's shadow.
+function planks() {
   const c = document.createElement("canvas");
   c.width = c.height = 1024;
   const g = c.getContext("2d");
-  g.fillStyle = "#8b5e3c";
-  g.fillRect(0, 0, 1024, 1024);
-  g.strokeStyle = "#3a2413";
-  for (let i = 0; i < 2600; i++) {
-    g.globalAlpha = 0.05 + rnd() * 0.14;
-    g.lineWidth = 0.5 + rnd() * 2.5;
-    const x = rnd() * 1024, y = rnd() * 1024;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.bezierCurveTo(x + 150, y + rnd() * 6 - 3, x + 300, y + rnd() * 6 - 3, x + 500, y + rnd() * 8 - 4);
-    g.stroke();
+  for (let i = 0; i < 9; i++) {
+    g.fillStyle = i % 2 ? "#7d5030" : "#96643d";
+    g.fillRect((i * 1024) / 9, 0, 1024 / 9 + 1, 1024);
+    g.fillStyle = "#5f3b22";
+    g.fillRect((i * 1024) / 9, 0, 6, 1024);
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
   return t;
 }
-const desk = new THREE.Mesh(new THREE.BoxGeometry(22, 0.4, 14), new THREE.MeshPhysicalMaterial({ map: wood(), roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.35 }));
-desk.position.y = -0.2;
-desk.receiveShadow = true;
-scene.add(desk);
+const wall = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshPhysicalMaterial({ map: planks(), roughness: 0.5 }));
+wall.receiveShadow = true;
+scene.add(wall);
 
-// A zero-length normal (bevels, models built by code) turns into a blank frame. Call on everything you load.
+const key = new THREE.DirectionalLight(0xfff2de, 2.2);
+key.position.set(-6, 9, 9);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.normalBias = 0.02;
+key.shadow.radius = 7;
+Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
+const rim = new THREE.DirectionalLight(0xbfe0ff, 0.6);
+rim.position.set(7, 4, 2);
+scene.add(key, rim, new THREE.HemisphereLight(0xffffff, 0x6b4a32, 0.35));
+
+// A zero-length normal (bevels, models built by code) turns into a blank frame. Called on everything placed.
 function mend(root) {
   root.traverse((o) => {
     const n = o.geometry?.attributes.normal;
@@ -78,39 +67,54 @@ function mend(root) {
   });
 }
 
-// Makes a model `width` units across, standing on the desk at the centre, with shadows. Sculta's colours and
-// metalness come through in the .glb; change a part's material only where the real thing looks different.
-function place(model, width = 4) {
+// Scales a model to fit 4 units wide and 5 tall, centres it just in front of the wall and gives it shadows. Sculta's
+// colours and metalness come through in the .glb: metal parts roughness about 0.25, plastic about 0.5 with clearcoat.
+function place(model) {
   mend(model);
-  model.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
-  const box = new THREE.Box3().setFromObject(model);
+  model.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = !o.material.transparent; });
+  let box = new THREE.Box3().setFromObject(model);
   const size = box.getSize(new THREE.Vector3());
-  model.scale.multiplyScalar(width / Math.max(size.x, size.z));
+  model.scale.multiplyScalar(Math.min(4 / size.x, 5 / size.y));
   box.setFromObject(model);
-  const mid = box.getCenter(new THREE.Vector3());
-  model.position.sub(new THREE.Vector3(mid.x, box.min.y, mid.z));
+  model.position.sub(box.getCenter(new THREE.Vector3()));
   scene.add(model);
-  return new THREE.Box3().setFromObject(model);
+  box = new THREE.Box3().setFromObject(model);
+  wall.position.z = box.min.z - 0.9;
+  return box;
 }
 
-// Stands the camera so the box fills most of the width, a little below the middle of the frame (captions sit above).
-const camera = new THREE.PerspectiveCamera(32, W / H, 0.05, 200);
-function frame(box, yaw = 0.35, lift = 0.32) {
+// Stands the camera a little above, so the box fills most of the middle of the frame, between headline and caption.
+const camera = new THREE.PerspectiveCamera(33, W / H, 0.05, 200);
+function frame(box, yaw = 0.05, lift = 0.2) {
   const size = box.getSize(new THREE.Vector3()), at = box.getCenter(new THREE.Vector3());
   const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const d = Math.max(size.x / (1.6 * tan * camera.aspect), size.y / (0.9 * tan)) + size.z / 2;
+  const d = Math.max(size.x / (1.5 * tan * camera.aspect), size.y / (1.05 * tan)) + size.z / 2;
   camera.position.set(Math.sin(yaw) * Math.cos(lift), Math.sin(lift), Math.cos(yaw) * Math.cos(lift)).multiplyScalar(d).add(at);
-  camera.lookAt(at.x, at.y + 0.1 * d * tan, at.z);
+  camera.lookAt(at.x, at.y + 0.06 * d * tan, at.z);
 }
 
-const standIn = new THREE.Mesh(new THREE.TorusKnotGeometry(1, 0.34, 200, 32), new THREE.MeshPhysicalMaterial({ color: 0xc9ccd2, metalness: 1, roughness: 0.27 }));
+// Words over the picture. headline("") and tag(..).show(false) hide them; list what is visible in TEXTS.
+const head = document.body.appendChild(Object.assign(document.createElement("div"), { className: "head" }));
+const headline = (words) => { head.textContent = words; };
+function tag(words, x, y) { // x, y: centre of the tag as a share of the frame (0 to 1)
+  const el = document.body.appendChild(Object.assign(document.createElement("div"), { className: "tag", textContent: words }));
+  el.style.left = `${x * 100}%`;
+  el.style.top = `${y * 100}%`;
+  return { show: (on) => { el.style.display = on ? "" : "none"; } };
+}
+
+const standIn = new THREE.Mesh(new THREE.TorusKnotGeometry(1, 0.34, 200, 32), new THREE.MeshPhysicalMaterial({ color: 0xe8704a, roughness: 0.4, clearcoat: 0.25 }));
+standIn.rotation.y = 0.55; // three quarters on, so the subject shows its depth
 const subject = place(standIn);
+headline("What this shot shows");
+const name = tag("a part", 0.22, 0.27);
 
 window.DUR = 4;
 window.EV = [{ type: "line", id: "l1", t: 0.2 }];
 window.TEXTS = () => [];
 window.render = (t) => {
-  frame(subject, 0.35 + Math.sin(t * 0.3) * 0.12);
+  frame(subject, 0.05 + Math.sin(t * 0.3) * 0.1);
+  name.show(t > 0.4);
   drawCaption(t);
   renderer.render(scene, camera);
 };

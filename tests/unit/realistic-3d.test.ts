@@ -36,7 +36,7 @@ describe("realistic-3d", () => {
     expect(guide).toContain("# Realistic 3D");
     expect(guide).toContain("the way the real one is made");
     expect(guide).toContain("## The frame");
-    expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("./app/room.hdr");
+    expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("headline(");
     expect(await readdir(path.join(scratch, "style"))).toEqual(expect.arrayContaining(["STYLE.md", "demo"]));
   });
 
@@ -49,6 +49,7 @@ describe("realistic-3d", () => {
     const inner = { run: async () => { laid = await readdir(path.join(film, "app")); throw new Error("stop here"); }, finish: async () => { throw new Error("unused"); } };
     await expect(anythingRenderer({ root, helper: null, runner: {} as never, inner, kitVersion: 3, real: true }).run({} as never, { videoId: id, size: "1080x1920", job: { kind: "events" } })).rejects.toThrow("stop here");
     expect(laid).toContain("room.hdr");
+    expect(await readFile(path.join(film, "app", "captions.js"), "utf8")).toContain("bottom:13%");
   });
 
   it("speaks of the lifelike people, not the cartoon kit", () => {
