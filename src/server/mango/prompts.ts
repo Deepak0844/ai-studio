@@ -7,6 +7,7 @@ import { SHORT_MAX_S } from "./ladder";
 import type { Subject } from "@/server/models/subject";
 import { subjectFile } from "./subject-place";
 import { ladderBlock, WORD_CAPTIONS } from "./ladder-packs";
+import { SEEN_FAULTS } from "./review";
 import { storyRules } from "./story";
 import { taleRules } from "./tale";
 import world from "../../../engine-kit/cartoon-world/catalog.json";
@@ -331,11 +332,26 @@ const HOW_THINGS_MEET = `How things meet and what stays on screen:
 - A tag never covers the thing it names or a part the line is about: it sits beside it, clear of its outline.
 - The camera never crosses empty picture: every frame of a move, the loop back to the start included, has the subject large in it. Where a move would pass over bare floor or wall, cut instead.
 - Before you stop, look at a still for every second of the film and at each moment two things meet: fix any frame that is mostly bare backdrop, any loose end and any covered part.`;
-const freeDrawn = (text: string, style?: FilmStyle): string => [text, HOW_THINGS_MEET, ...(isReal3d(style) ? [BOTTOM_CAPTIONS] : [])].join("\n");
+/** Owner rule (2026-12-19): a film came out with bare ground, plain drums and an empty sky behind everything. */
+const REAL_PLACES = `Where each shot is, whatever the topic (this wins over any line above that says a shot needs no place):
+- Every shot is in a real place a person would recognise: where the thing it shows is really found or used.
+- Build the place in three depths: things near the subject, the place's own structures behind it, and a far view (a skyline, trees, windows, clouds).
+- Never a bare ground or floor running to an empty sky, and never plain drums or boxes standing in for buildings or equipment: what stands behind has the detail that says what it is.
+- A close-up of a part or of the inside keeps the walls and fittings around it softly visible; a comparison from home is in a real room.
+- The place stays softer and dimmer than the subject and never competes with it.`;
+const freeDrawn = (text: string, style?: FilmStyle): string => [text, HOW_THINGS_MEET, REAL_PLACES, `A fresh checker fails a picture for any of these. Check every shot against every line before you stop, and fix each one you find:\n${SEEN_FAULTS}`, ...(isReal3d(style) ? [BOTTOM_CAPTIONS] : [])].join("\n");
 const swap = (text: string, words: ReadonlyArray<readonly [string, string]>): string => words.reduce((s, [from, to]) => s.replace(from, to), text);
 const openWords = (text: string, style?: FilmStyle): string => (isToon3d(style) ? swap(swap(text, REAL_WORDS), TOON_WORDS) : isReal3d(style) ? swap(swap(text, REAL_WORDS), REALISTIC_ONLY) : text);
+/** Owner rule (2026-12-18, "check the images from online and draw"): a shape drawn from memory came out as a toy. */
+const REFERENCE_PHOTOS = `Look at real photos before you draw. Write no drawing code until you have looked (this is allowed although web search is over). Skip it if film/assets/ already has ref- photos: open those instead.
+- Choose the at most 3 things a viewer has to recognise (the subject, its main place). In your box find one photo of each: curl "https://api.openverse.org/v1/images/?q=WORDS&license=cc0,by&page_size=5".
+- Download each result's thumbnail, keep it under 640 px wide, box_get it as ref-NAME.jpg, list it in film/assets.json with its url, license and author, and open it with Read once.
+- Before modelling, write in one line per thing what makes it recognisable: its outline, its main parts and their sizes against each other. Draw those. The photo itself never appears in the film.
+- No photo for a thing: try two other wordings. Only then draw it without one, and tell the owner which.
+- After drawing, look at a still of each of these things beside its photo and fix every difference in outline, parts or proportions. Do not stop while a stranger could take it for something else.`;
 const firstOpen = (kit?: 1 | 2 | 3) => `Read in full: ${kit === 3 ? OPEN_READ.free : OPEN_READ.kit}input/durations.json and input/words.json (the real voice: time the film to it). Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation.${kit === 3 ? ` Write the whole scene yourself in Three.js, as STYLE.md says: there is no ready kit or set. The one ready thing is the kit people: when the story needs a person, import { makePerson } from ./app/hero.js (its top lines say how) and never build one from shapes. A film that needs no person has none.\n${MODELS_KIT3}` : " ref/style/demo/index.html is an optional start: copy index.html with copy_from_ref if you want it."}
 ${SOUND_REFERENCE}
+${REFERENCE_PHOTOS}
 The app writes mix.py and places the voice. You write film/bed.py only, not mix.py: def bed(dur) returns one mono float32 array at 48000 samples per second, the music and hits, with no narration in it.
 Start from something the viewer already knows. Show that simple version failing. Add one part at a time until the real machine works. Cut it open when the inside is the point. One colour nothing else uses. An arrow on the part that moves. ${kit === 3 ? "A full world around it." : "A simple place around it."} People stay small.
 ${OPENING_SHOT}
@@ -347,7 +363,7 @@ ${RULES_3D}`;
 const lookOpen = (kit?: 1 | 2 | 3) => `Your task now: prove the look (DIRECTOR.md section 5). Web search is over; your box has internet for files and tools.
 ${firstOpen(kit)}
 Choose 6 style frames for the owner to judge, each a different shot, spread from the opening to the last shot, one of them the signature shot (6 replaces the guide's three); fix what does not match STYLE.md or the picture rules, and write their times to film/FRAMES.json as [t1, t2, t3, t4, t5, t6]. Look at overview contact sheets first, then fix everything you found in one reply before you look again. Every picture stays in what you re-read: look as few times as these checks need, and again only to confirm a real fix. Make all the edits one look asks for in the same reply. Call events and readcheck together (bed.py is written in the build step). Then stop.
-If input/notes.md exists, the owner sent the frames back: read it in full, change every point and show it with a fresh still. End with one or two plain sentences telling the owner what you changed.`;
+If input/notes.md exists, the owner sent the frames back. It may have been rewritten since you last read it: read it again now, in full, compare each point with a fresh still, and change the film's code for every point not yet met. Never answer that they are already applied without a new still that shows it; a point you cannot meet, say so. End with one or two plain sentences telling the owner what you changed.`;
 
 const buildOpen = (reviewed: boolean, kit?: 1 | 2 | 3) => `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot. Keep the approved look.
 ${pictureRules()}

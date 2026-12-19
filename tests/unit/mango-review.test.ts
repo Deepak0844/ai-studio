@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropMotionOnly, findingsNotes, kitBypass, lineTimes, lookTimes, noProgress, parseFindings, redrawPrompt, reviewPrompt, scriptReviewPrompt } from "@/server/mango/review";
+import { dropMotionOnly, findingsNotes, kitBypass, lineTimes, lookTimes, noProgress, parseFindings, redrawPrompt, reviewPrompt, scriptReviewPrompt, SEEN_FAULTS } from "@/server/mango/review";
 import { PROMPTS } from "@/server/mango/prompts";
 
 describe("director check helpers", () => {
@@ -130,6 +130,7 @@ describe("what the USB-C script got wrong", () => {
   it("the editor wants the moment before the question, and cuts a claim with no source", () => {
     expect(scriptReviewPrompt).toContain("A bare question with no moment before it");
     expect(scriptReviewPrompt).toContain("lists under Gaps");
+    for (const s of ["holds for only some", "a later line contradicts", "says whose", "what goes wrong for the person", "never built up to"]) expect(scriptReviewPrompt).toContain(s);
   });
   it.each([undefined, "ladder"] as const)("the writer is told both, shape %s", (shape) => {
     const p = PROMPTS.treatment(undefined, shape ? { shape, niche: "tech" } : undefined);
@@ -161,5 +162,12 @@ describe("a fix told as if it always works", () => {
     const p = PROMPTS.treatment(undefined, shape ? { shape, niche: "tech" } : undefined);
     expect(p).toContain("what happens when it does not");
     expect(p).toContain("never narrow a fact to fit the picture");
+  });
+});
+
+describe("faults the owner kept finding", () => {
+  it("are named to the checker and to the one who draws", () => {
+    for (const p of [reviewPrompt("x", "realistic-3d"), PROMPTS.look("realistic-3d", "ladder", 3)]) expect(p).toContain(SEEN_FAULTS);
+    expect(reviewPrompt("x", "realistic-3d")).toContain("input/notes.md");
   });
 });

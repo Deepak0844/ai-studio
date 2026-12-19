@@ -1,4 +1,5 @@
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { reviewPrompt } from "@/server/mango/review";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { seedsFor } from "@/server/mango/seeds";
@@ -429,5 +430,45 @@ describe("language versions", () => {
     expect(p).toMatch(/retell/);
     expect(p).toMatch(/same id/);
     expect(p).toMatch(/hook.*answer|answer.*hook/);
+  });
+});
+
+describe("open 3D pictures sent back", () => {
+  it.each([2, 3] as const)("kit %i reads the new note again instead of answering from memory", (kit) => {
+    const p = PROMPTS.look("realistic-3d", "ladder", kit);
+    expect(p).toContain("read it again now, in full");
+    expect(p).toContain("Never answer that they are already applied");
+  });
+});
+
+describe("open 3D places", () => {
+  it.each(["realistic-3d", "cartoon-3d", "anything-3d"] as const)("%s is told every shot sits in a real place, with no topic named", (style) => {
+    for (const p of [PROMPTS.look(style, "ladder", 3), PROMPTS.build(false, style, "ladder", 3)]) {
+      const rule = p.slice(p.indexOf("Where each shot is, whatever the topic"));
+      expect(rule).toContain("three depths");
+      expect(rule).toContain("Never a bare ground");
+      expect(rule).not.toMatch(/petrol|refinery|bunk/i);
+    }
+  });
+});
+
+describe("reference photos", () => {
+  it.each(["realistic-3d", "cartoon-3d", "anything-3d"] as const)("%s looks at licensed photos before it draws, a few small ones", (style) => {
+    for (const p of [PROMPTS.look(style, "ladder", 3), PROMPTS.build(false, style, "ladder", 3)]) {
+      for (const s of ["Look at real photos before you draw", "api.openverse.org", "license=cc0,by", "at most 3", "assets.json"]) expect(p).toContain(s);
+    }
+  });
+});
+
+describe("the drawing rules are orders, not advice", () => {
+  const p = () => PROMPTS.look("realistic-3d", "ladder", 3);
+  it("needs the photo before any code and a comparison after", () => {
+    for (const s of ["Write no drawing code until", "try two other wordings", "beside its photo", "Do not stop while"]) expect(p()).toContain(s);
+  });
+  it("holds every shot to the list, for drawer and checker alike", () => {
+    for (const s of ["defining parts", "whole before", "Check every shot against every line"]) {
+      expect(p()).toContain(s);
+    }
+    expect(reviewPrompt("x", "realistic-3d")).toContain("defining parts");
   });
 });
