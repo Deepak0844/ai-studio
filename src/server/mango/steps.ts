@@ -157,8 +157,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       s.notes = null;
     } else {
       s.notes = decision.notes.slice(0, 4000);
-      // The owner's redraw is not checked again, and the old faults are not shown beside it.
-      if (s.gate.id === "look" && s.review) s.review = { stage: "done", checked: false, open: [] };
+      // The owner's redraw is checked like the first drawing, so they are not the one who finds its faults.
+      if (s.gate.id === "look") delete s.review;
     }
     s.gate = null;
     await deps.save(s);
@@ -253,7 +253,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     const drawn = await deps.reviewSheet!(s.voice!.durations, only);
     if (!drawn) return null;
     const from = deps.now();
-    const r = await deps.ai({ step: "review", prompt: reviewPrompt(s.brief.topic, s.brief.style), session: { id: deps.newId(), resume: false }, seed: "review", search: false, inputs: {}, keepWork: false });
+    const r = await deps.ai({ step: "review", prompt: reviewPrompt(s.brief.topic, s.brief.style), session: { id: deps.newId(), resume: false }, seed: "review", search: false, inputs: s.notes ? { "notes.md": s.notes } : {}, keepWork: false });
     s.spentUsd += r.usd;
     const u = r.usage;
     if (r.usd || u) s.rows.push({ step: "review", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });

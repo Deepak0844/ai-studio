@@ -673,10 +673,13 @@ describe("the director check", () => {
     expect(w.runs).toHaveLength(before);
     expect(s.review.stage).toBe("done");
   });
-  it("shows the owner's redraw without the old faults beside it", async () => {
-    const { w, s } = await drawn(() => says(fault));
+  it("checks the owner's redraw too, against the note, before showing it", async () => {
+    const { w, s } = await drawn(() => says("[]"));
+    const before = w.runs.length;
     await runFilm(w.deps, s, { notes: "closer" });
-    expect(s.review).toEqual({ stage: "done", checked: false, open: [] });
+    expect(steps(w.runs.slice(before))).toEqual(["look", "review"]);
+    expect(w.runs.at(-1)!.inputs).toMatchObject({ "notes.md": "closer" });
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
   });
   it("shows the pictures when there is no room left for the redraw", async () => {
     let looks = 0;
