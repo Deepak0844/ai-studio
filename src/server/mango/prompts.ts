@@ -517,3 +517,51 @@ If input/notes.md exists, the owner sent the last version back: follow the notes
   /** Said instead of the task when a run was stopped part way (usage limit, restart) and its session goes on. */
   resume: (task: string) => `You were stopped part way. Continue where you left off and finish this task:\n\n${task}`,
 };
+
+// Storyboard films (new Cutaway 3D): each run is a new short chat with no "reread", so each task lists what it reads.
+const SHOT_READS = "Read first, all in one reply: ref/style/STYLE.md, ref/style/demo/index.html, ref/style/demo/look.js, ref/style/demo/shots/s01.js, ref/style/demo/app/ (stage.js, moves.js, kit.js, hero.js, parts/index.json) and film/lines.json.";
+
+export const storyboardTask = (): string => `Your task now: the storyboard. Draw nothing and write no drawing code. Web search is over.
+Read first, all in one reply: ref/style/STYLE.md, ref/style/demo/app/parts/index.json, film/lines.json and film/FACTS.md.
+Look at real pictures before you decide anything (this is allowed although web search is over):
+- Choose the at most 6 things and places a viewer has to recognise. In your box find one photo of each: curl "https://api.openverse.org/v1/images/?q=WORDS&license=cc0,by&page_size=5".
+- Download a result's thumbnail, keep it under 640 px wide, box_get it as ref-NAME.jpg, list it in film/assets.json with its url, license and author, and open it with Read once.
+- A photo counts only if it shows the thing or place itself, large enough to see its outline, parts and surroundings. Try at most two other wordings.
+Write film/REFS.md: per thing, what makes it recognisable (outline, main parts, sizes against each other); per place, what is around it and behind it. Where no photo counts, write "no photo" and what you took it from instead.
+Then write film/STORYBOARD.json (write it over if it exists):
+{"world":{"who":"...","start":"where the story starts","end":"where it ends","places":"what sits where in the real world"},
+"shots":[{"id":"s01","line":"n01","type":"cutaway|build-up|journey|people|card","place":"...","shows":"what is on screen","moves":["push-in|pull-out|orbit|follow|flow|grow|cut-open|highlight|fade|zoom-through|none"],"causes":"what that movement does to what","parts":["names from parts/index.json"],"newParts":["parts that have to be built"],"headline":"up to 5 words, or empty","labels":["at most 3"],"learns":"what a viewer with the sound off learns from this shot"}]}
+Rules:
+- Every line has at least one shot, shots run in the lines' order, ids s01, s02, ... and at most 24 shots. A long line may have two.
+- Every shot shows cause and effect: what does something, to what, and what changes. A shot that only names a thing teaches nothing.
+- The world is real: each thing is where it is in life (a phone in a hand on land, a cable on the seabed, a shore at both ends of the sea). Nothing floats.
+- Headlines and labels are in the film's language and short.
+Then stop.`;
+
+export const storyboardFix = (found: ReadonlyArray<{ line: string; wrong: string; show: string }>): string => `A viewer who only has the lines and the storyboard, and the app's own check, found these faults:
+${found.map((f) => `- ${f.line}: ${f.wrong}${f.show ? ` -> ${f.show}` : ""}`).join("\n")}
+Read film/STORYBOARD.json, film/lines.json and film/REFS.md, then fix every one in film/STORYBOARD.json in this one reply. Change a line in film/lines.json only where its shot cannot be made to show it, and state nothing that is not in film/FACTS.md. Then stop.`;
+
+export const stillsTask = (limits: ReadonlyArray<{ id: string; seconds: number; maxChars: number }>): string => `Your task now: one still picture for every shot of the storyboard, for the owner to approve.
+${SHOT_READS}
+Then read film/STORYBOARD.json, film/REFS.md and input/durations.json, and open the photos in film/assets/ that REFS.md names (no new search).
+Write film/look.js (the whole look: colours, sky, lens), film/shots/<id>.js for every shot, with the storyboard's ids, and film/index.html that joins them as ref/style/demo/index.html does. Copy a demo file with copy_from_ref when it serves as it is; never write under app/.
+- A shot file has place() only: no animate. Its camera is the view the owner approves, and every thing stands where it ends up.
+- Shots take every colour from look. Use the ready parts the storyboard names; build what it lists in newParts inside that shot's file.
+- DUR and the line starts in index.html come from input/durations.json: each line starts 0.3 s after the one before it ends.
+Text there is time to read (a headline or label longer than this fails the reading check):
+${limits.map((l) => (l.maxChars ? `- ${l.id}: at most ${l.maxChars} characters each` : `- ${l.id}: no headline and no label`)).join("\n")}
+A fresh checker fails a picture for any of these:
+${SEEN_FAULTS}
+${LOOK_FAULTS}
+If input/notes.md exists, the owner sent the pictures back: read it in full. A note that names a shot changes only that shot's file; a note about colour or light changes only film/look.js.
+Look at a still of each shot, fix what is wrong, run events once, then stop.`;
+
+export const animateTask = (): string => `The owner approved the stills (input/notes.md holds any notes). Your task now: the movement and the sound.
+${SHOT_READS}
+Then read film/STORYBOARD.json, film/look.js, film/index.html and every film/shots/ file.
+Add animate(u) to each shot with the named moves of ref/style/demo/app/moves.js, so that what the storyboard says moves is seen to move and to cause what it says. A viewer with the sound off must follow it.
+- The approved still is the shot from u = 0.85 on: every move ends there and holds. do not change film/look.js, the layout, the parts, the words or a shot's approved camera.
+${SOUND_REFERENCE}
+Write film/bed.py (not mix.py): def bed(dur) returns one mono float32 array at 48000 samples per second, the music and hits, with no narration in it. Write film/CREDITS.
+Then look at contact sheets over the whole film and close strips of the key actions, and run events, readcheck and sound_check. ${BATCH} Then stop.`;

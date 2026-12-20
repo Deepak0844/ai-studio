@@ -23,7 +23,10 @@ You have a free hand. Write any code and choose your own shots. Start every film
 - What cannot be seen (current, air, heat) is a glowing line, moving dots or `arrow()`.
 - A short headline (up to 5 words, in the film's language) at the top of each main shot, with `headline()`, as the starter does.
 - Words on screen are the kit's `headline()`, `label()` and `gauge()` only. Labels are kept in the frame and above the captions.
-- `shots()` moves the camera between a wide view and close ones. Every frame follows from t alone, and the last comes back to the first.
+- Every frame follows from t alone.
+
+## One file per shot
+`film/look.js` is the look; `film/shots/<id>.js` is one shot each; `film/index.html` only joins them with `./app/stage.js`, as the demo does. A shot file has `place(s)` returning `{ camera, headline, animate? }`: build into `s.group` (the place behind into `s.far`), take colours from `s.look`, and never call `f.headline` yourself. `./app/parts/` holds ready parts (`parts/index.json` lists them); `./app/moves.js` holds the named moves.
 
 ## People
 `./app/hero.js` gives ready people; its top lines say how. Use them when the story has a person; never build one from shapes.

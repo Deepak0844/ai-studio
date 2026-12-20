@@ -1,3 +1,5 @@
+import { animateTask, stillsTask, storyboardFix, storyboardTask } from "@/server/mango/prompts";
+import { stillsReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { reviewPrompt } from "@/server/mango/review";
 import { tmpdir } from "node:os";
@@ -484,5 +486,28 @@ describe("Cutaway 3D drawing instructions", () => {
       expect(p).not.toContain("find_model");
     }
     expect(PROMPTS.here("cutaway-3d", 3)).not.toContain("find_model");
+  });
+});
+
+describe("storyboard film prompts", () => {
+  const stills = stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }, { id: "s02", seconds: 1.2, maxChars: 0 }]);
+  it("has the storyboard run look at real pictures before it writes", () => {
+    const task = storyboardTask();
+    for (const said of ["film/REFS.md", "api.openverse.org", "no photo", "film/STORYBOARD.json", "ref/style/demo/app/parts/index.json", "film/lines.json"]) expect(task).toContain(said);
+    expect(task.indexOf("film/REFS.md")).toBeLessThan(task.indexOf("Then write film/STORYBOARD.json"));
+  });
+  it("draws stills with no movement, and a note on one shot changes that file only", () => {
+    for (const said of ["no animate", "only that shot's file", "no new search", "film/look.js", "s01: at most 22 characters", "s02: no headline and no label"]) expect(stills).toContain(said);
+  });
+  it("animates without touching the approved look", () => {
+    for (const said of ["do not change film/look.js", "film/bed.py", "film/STORYBOARD.json", "ref/style/demo/app/moves.js"]) expect(animateTask()).toContain(said);
+  });
+  it("has the checkers judge from the storyboard alone, never the treatment", () => {
+    for (const prompt of [storyboardReviewPrompt, stillsReviewPrompt]) {
+      expect(prompt).not.toMatch(/treatment/i);
+      expect(prompt).toContain('"line"');
+    }
+    expect(stillsReviewPrompt).toContain("Motion is added later");
+    expect(storyboardFix([{ line: "s02", wrong: "a phone under water", show: "put it on land" }])).toContain("a phone under water");
   });
 });

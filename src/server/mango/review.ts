@@ -171,3 +171,26 @@ Bring back what each approved picture showed, in the film's drawing code, at tho
 export const redrawPrompt = (f: Finding[], again = false): string => `${again ? "These faults are still there after one fix: rebuild those shots another way, do not only nudge them.\n" : ""}A viewer who has not seen your plan looked at two pictures of every line and could not see these:
 ${findingsNotes(f)}
 Fix every one in the drawing code. Work in as few replies as you can: read the files you need together, make all the fixes in one edit per file (several changes in one reply, never one edit per fault), then take a single still of only the flagged lines to confirm. Do not look at the whole film again. Keep the approved lines, the treatment's order and what already works.`;
+
+/** Before anything is drawn: the storyboard read as a silent film. */
+export const storyboardReviewPrompt = `Read input/lines.json and input/storyboard.json. Write no file.
+Someone else planned the pictures of a short explainer video; the pictures will be drawn exactly as written. Imagine watching it on a phone with the sound off, then read the lines.
+Report a shot when:
+- it cannot be true in real life (a phone under water, a thing floating, a part with nothing holding it, two places that cannot both be there);
+- a silent viewer would not learn from it what its "learns" says;
+- its line states a result and no shot shows the cause;
+- it does not follow on from the shot before it, so the viewer would not know where they are.
+Report only clear faults, never taste.
+Answer with JSON only, at most 12 items, the worst first: [{"line":"s02","wrong":"what is wrong","show":"what to show instead"}], or [] if it works.`;
+
+export const stillsReviewPrompt = `Read input/storyboard.json, ref/review/lines.txt and every picture ref/review/sheet-*.jpg. Write no file.
+There is one still picture per shot, left to right and top to bottom in the order of lines.txt, which names each picture's shot. Motion is added later: never report that nothing moves or that an action has not happened yet.
+Report a shot when its picture does not show what the storyboard's "shows", "place" and "parts" say, when a viewer could not name what they see, or for any of these:
+${SEEN_FAULTS}
+${LOOK_FAULTS}
+Report only clear faults, never taste.
+Answer with JSON only, at most 12 items: [{"line":"s02","wrong":"what is wrong in the picture","show":"what it should show"}], or [] if every picture is right. "line" is the shot id.`;
+
+export const stillsRedraw = (f: Finding[]): string => `A checker compared the stills with film/STORYBOARD.json and found these, by shot:
+${findingsNotes(f)}
+Fix each one in that shot's file under film/shots/ only (film/look.js only for a fault of colour or light). Add no animate. Take one still of only the fixed shots to confirm, then stop.`;
