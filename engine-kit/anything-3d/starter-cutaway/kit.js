@@ -11,7 +11,8 @@
 //   mats.paint("#128577"), mats.chrome, mats.brass, mats.copper, mats.dark, mats.ghost (see-through shell)
 //   const name = f.label("Lever", new THREE.Vector3(x, y, z), { dx: 200, dy: -120, alert: false });  name.show(true)
 //       dx, dy: where the label sits from the point, in pixels of a 1080-wide frame. It is kept in frame, above the captions.
-//   const g = f.gauge("Heat"); g.set(0.8); g.show(true)      // top right, 0 to 1
+//   f.headline("Why it turns")                            // big white words at the top, up to 5; "" hides them
+//   const g = f.gauge("Heat"); g.set(0.8); g.show(true)      // right, under the headline, 0 to 1
 //   const fly = f.shots([{ t: 0, pos: [0, 2, 24], look: [0, 0, 0] }, ...]);
 //   window.render = (t) => { fly(t); ...move things from t alone...; f.draw(); drawCaption(t); };
 // window.CLASHES() lists labels that cover each other: fix every one.
@@ -144,10 +145,15 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"] } = {}) {
     labels.push({ el, line, dot, point, dx: dx * px, dy: dy * px });
     return { show: set };
   }
+  // The big words at the top of a shot, as Realistic 3D has them. headline("") hides them.
+  const head = layer("div", "");
+  head.style.cssText = `position:fixed;z-index:2;left:5%;right:5%;top:8%;text-align:center;color:#fff;font-weight:800;font-size:8.5vmin;line-height:1.08;text-shadow:0 .4vmin 2.8vmin rgba(0,0,0,.75)`;
+  words.push(head);
+  const headline = (text) => { head.textContent = text; };
   function gauge(caption) {
     const size = 190 * px;
     const el = layer("div", "");
-    el.style.cssText = `position:fixed;z-index:2;right:${40 * px}px;top:${60 * px}px;width:${size}px;height:${size}px;border-radius:${42 * px}px;background:${PILL};border:${4 * px}px solid #d8b25a;box-shadow:0 ${8 * px}px ${22 * px}px rgba(0,0,0,.4)`;
+    el.style.cssText = `position:fixed;z-index:2;right:${40 * px}px;top:20%;width:${size}px;height:${size}px;border-radius:${42 * px}px;background:${PILL};border:${4 * px}px solid #d8b25a;box-shadow:0 ${8 * px}px ${22 * px}px rgba(0,0,0,.4)`;
     el.innerHTML = `<svg viewBox="0 0 132 132" width="100%" height="100%"><path d="M26 68A40 40 0 0 1 106 68" stroke="#2f6b63" stroke-width="10" fill="none" stroke-linecap="round"/><path stroke="#f2b51f" stroke-width="10" fill="none" stroke-linecap="round"/><line x1="66" y1="68" stroke="#fff" stroke-width="5" stroke-linecap="round"/><circle cx="66" cy="68" r="7" fill="#fff"/><text x="66" y="112" fill="#fff" font-size="21" font-weight="700" text-anchor="middle"></text></svg>`;
     const [, value] = el.querySelectorAll("path"), needle = el.querySelector("line"), name = el.querySelector("text");
     name.textContent = caption;
@@ -209,5 +215,5 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"] } = {}) {
     placeLabels();
   }
 
-  return { THREE, scene, camera, renderer, far, mats, box, cyl, disc, ring, ball, tube, gear, screw, arrow, outline, label, gauge, shots, draw };
+  return { THREE, scene, camera, renderer, far, mats, box, cyl, disc, ring, ball, tube, gear, screw, arrow, outline, headline, label, gauge, shots, draw };
 }

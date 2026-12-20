@@ -61,6 +61,8 @@ describe("realistic-3d", () => {
     await seedsFor("film", scratch, "cutaway-3d", undefined, 3);
     expect(await readFile(path.join(scratch, "style", "STYLE.md"), "utf8")).toContain("# Cutaway 3D");
     expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("./app/kit.js");
+    expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("f.headline(");
+    expect(await readFile(path.join(scratch, "style", "STYLE.md"), "utf8")).toContain("headline()");
   });
 
   it("lays the cutaway kit beside the page", async () => {

@@ -21,7 +21,8 @@ You have a free hand. Write any code and choose your own shots. Start every film
 - The subject goes into `scene`, sharp. Build it with the kit's shapes and plain Three.js.
 - To cut something open, leave the front off or give the shell `mats.ghost` and `outline()`.
 - What cannot be seen (current, air, heat) is a glowing line, moving dots or `arrow()`.
-- Words on screen are the kit's `label()` and `gauge()` only. It keeps them in the frame and above the captions.
+- A short headline (up to 5 words, in the film's language) at the top of each main shot, with `headline()`, as the starter does.
+- Words on screen are the kit's `headline()`, `label()` and `gauge()` only. Labels are kept in the frame and above the captions.
 - `shots()` moves the camera between a wide view and close ones. Every frame follows from t alone, and the last comes back to the first.
 
 ## People
