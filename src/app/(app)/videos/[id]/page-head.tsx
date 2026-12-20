@@ -54,7 +54,7 @@ export function PageHead({ p, cancel }: { p: VideoPage; cancel: boolean }) {
   const status = STATUS_WORDS[p.head.status === "waiting" && p.uploadStatus === "uploaded" ? (p.igPending ? "ig_pending" : "done") : p.head.status];
   const force = forceOffered(p);
   return (
-    <header className="vhead relative flex min-w-0 flex-col gap-2">
+    <header className="vhead relative flex min-w-0 flex-col gap-1.5">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2">
         <Link href="/videos" className="text-small text-muted hover:text-text">← Videos</Link>
         <h1 lang={p.head.language} className="m-0 min-w-0 text-page-title font-semibold tracking-tight [overflow-wrap:anywhere]">{p.head.topic}</h1>

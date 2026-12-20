@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isOpen3d, type FilmStyle } from "@/server/core/film-form";
+import { checksItsLook, isCutaway3d, isOpen3d, type FilmStyle } from "@/server/core/film-form";
 
 // The director check: a fresh AI that never saw the plan or the code looks at two pictures of every spoken line and says
 // what a first-time viewer cannot see. Pure helpers only; steps.ts runs it.
@@ -103,6 +103,17 @@ export const SEEN_FAULTS = `- Things that fit or touch (a nozzle in a tank, a ha
 - Hands and people are never bare sticks or pegs.
 - No shot has bare ground, an empty sky or a plain backdrop where the place should be.`;
 
+/** The look faults only the styles that check their look (up to 3 rounds) are held to; drawer and checker both read them. */
+export const LOOK_FAULTS = `- A part floats, hangs from its wires, or is not fixed to anything.
+- A part is the wrong length or size against the rest.
+- The thing being explained is too small to read on a phone.
+- Something that matters is cropped by the frame or hidden behind another part.
+- A label covers the thing, covers another label, or sits where captions go.
+- The place does not fit the topic, such as a table for a thing that is not used on a table.`;
+
+/** Cutaway 3D is flat bright paint by choice, so the real-material check would fail every picture. */
+const CUTAWAY_LOOK_CHECK = "This film is smooth, plain colours on purpose; that is not a fault. Call it a fault when a line's pictures show: something that takes more than one second to read; a tilted or cluttered picture; a brand logo or name; or no setting behind the subject.";
+
 /** What a real-look film is held to as well: a picture breaking any of these is a fault, as if the thing were not shown. */
 const REAL_LOOK_CHECK = "This film must show real detail in bright, clean light, never a toy of plain boxes. Also call it a fault when a line's pictures show: something that takes more than one second to read; a plain flat-colour box or sphere where a real material belongs; a one-colour blob or a close cartoon face for a person; no single bright standout; a dark block or large shape in the upper half, where the captions go; a visible brand logo or name on anything; a tilted or cluttered picture; or an animal, plant or organ built from spheres; or a flat plain colour backdrop with no setting (no room, cabin, ground or sky) in any picture.";
 
@@ -125,7 +136,7 @@ After the last line, could you say in one sentence what the film was for?
 Could you read every label at phone size without it covering a caption?
 Only two stills show each line, so never report that motion or a change over time cannot be seen between them. Report it only when the thing itself is missing or wrong in both.
 If input/notes.md exists, the owner asked for those changes: report every one the pictures do not show as done, under the line it concerns.
-Report only clear faults, never taste.${isOpen3d(style) ? `\n${REAL_LOOK_CHECK}\nEach of these is a fault too:\n${SEEN_FAULTS}` : ""}
+Report only clear faults, never taste.${isOpen3d(style) ? `\n${isCutaway3d(style) ? CUTAWAY_LOOK_CHECK : REAL_LOOK_CHECK}\nEach of these is a fault too:\n${SEEN_FAULTS}${checksItsLook(style) ? `\n${LOOK_FAULTS}` : ""}` : ""}
 Answer with JSON only: [{"line":"n03","wrong":"...","show":"..."}], or [] if none.`;
 
 /** A fresh AI that reads the script before the owner does. The writer grades its own work kindly, so it is not asked. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FILM_STYLES, matchesLook, parseFilmRequest, STYLE_SUITS, stylePoster, stylesFor, suitsShape, filmStyle, hasLookGate, is3d, isBlender, isCartoonWorld, isOpen3d, longLook } from "@/server/core/film-form";
+import { FILM_STYLES, matchesLook, parseFilmRequest, STYLE_SUITS, stylePoster, stylesFor, suitsShape, filmStyle, hasLookGate, is3d, isBlender, isCartoonWorld, isOpen3d, isReal3d, isCutaway3d, checksItsLook, longLook } from "@/server/core/film-form";
 import { existsSync } from "node:fs";
 import { isAnimiStyle } from "@/server/animi/jobs";
 import { briefText, PROMPTS } from "@/server/mango/prompts";
@@ -8,7 +8,7 @@ const asked = { topic: "How a lock works", size: "1080x1920", seconds: [60, 90],
 
 describe("film styles in the form", () => {
   it("lists the ten picture styles after the first three, in a stable order", () => {
-    expect(FILM_STYLES.map((s) => s.id)).toEqual(["iso-infographic", "whiteboard", "blender-3d", "cartoon-world", "anything-3d", "realistic-3d", "cartoon-3d", "scifi-toon", "isometric-picture-book", "rubber-hose", "crayon-book", "risograph", "urban-sketch", "watercolor", "sketchnote", "stick-explainer", "flat-space-explainer", "cel-anime-80s", "midcentury-toon", "crayon-world", "impasto", "colored-pencil", "paper-lantern", "paper-popup", "shadow-puppet", "ink-wash", "papercut-red", "brick-toy", "tilt-shift", "pixel-rpg", "hd-2d", "chalkboard", "clay", "papercraft", "tin", "felt", "cardboard", "wood", "crochet", "fabric"]);
+    expect(FILM_STYLES.map((s) => s.id)).toEqual(["iso-infographic", "whiteboard", "blender-3d", "cartoon-world", "anything-3d", "realistic-3d", "cartoon-3d", "cutaway-3d", "scifi-toon", "isometric-picture-book", "rubber-hose", "crayon-book", "risograph", "urban-sketch", "watercolor", "sketchnote", "stick-explainer", "flat-space-explainer", "cel-anime-80s", "midcentury-toon", "crayon-world", "impasto", "colored-pencil", "paper-lantern", "paper-popup", "shadow-puppet", "ink-wash", "papercut-red", "brick-toy", "tilt-shift", "pixel-rpg", "hd-2d", "chalkboard", "clay", "papercraft", "tin", "felt", "cardboard", "wood", "crochet", "fabric"]);
   });
   it("accepts every listed style and refuses an unknown one", () => {
     for (const s of FILM_STYLES) expect(parseFilmRequest({ ...asked, style: s.id, ...(isAnimiStyle(s.id) && { pictureBudgetInr: 600 }) }), s.id).toMatchObject({ ok: true });
@@ -64,7 +64,7 @@ describe("the look search", () => {
   it("matches words in the name or the description, ignoring case, and every word typed must be found", () => {
     expect(find("CARTOON")).toEqual(["blender-3d", "cartoon-world", "cartoon-3d", "scifi-toon", "rubber-hose", "midcentury-toon"]);
     expect(find("picture book")).toEqual(expect.arrayContaining(["crayon-book", "isometric-picture-book"]));
-    expect(find("3d")).toEqual(["blender-3d", "cartoon-world", "anything-3d", "realistic-3d", "cartoon-3d", "crayon-world"]);
+    expect(find("3d")).toEqual(["blender-3d", "cartoon-world", "anything-3d", "realistic-3d", "cartoon-3d", "cutaway-3d", "crayon-world"]);
     expect(find("blender")).toEqual(["blender-3d", "cartoon-world"]); // its note compares itself with Blender
     expect(find("sketch")).toEqual(expect.arrayContaining(["urban-sketch", "sketchnote"]));
     expect(find("cartoon zzzz")).toEqual([]);
@@ -137,6 +137,11 @@ describe("stop-motion looks in the form", () => {
     expect(parseFilmRequest({ ...clay, pictureBudgetInr: 99999 })).toMatchObject({ ok: false });
     expect(parseFilmRequest({ ...clay, pictureBudgetInr: 600, lang: "ta" })).toMatchObject({ ok: false, message: expect.stringMatching(/English only/) });
     expect(parseFilmRequest({ ...asked, style: "watercolor", pictureBudgetInr: 600 })).toMatchObject({ ok: false, message: expect.stringMatching(/Only a stop-motion/) });
+  });
+  it("Cutaway 3D is an open 3D look that does not model with Sculta first", () => {
+    expect([isOpen3d("cutaway-3d"), isReal3d("cutaway-3d"), isCutaway3d("cutaway-3d")]).toEqual([true, false, true]);
+    expect(["cutaway-3d", "realistic-3d", "cartoon-3d", "anything-3d"].map(checksItsLook)).toEqual([true, true, false, false]);
+    expect(existsSync(`public${stylePoster("cutaway-3d")}`)).toBe(true);
   });
   it("every one has a sample picture in public/film-styles", () => {
     for (const id of ["clay", "papercraft", "tin", "felt", "cardboard", "wood", "crochet", "fabric"]) expect(existsSync(`public${stylePoster(id)}`), id).toBe(true);

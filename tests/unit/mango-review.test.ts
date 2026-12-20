@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropMotionOnly, findingsNotes, kitBypass, lineTimes, lookTimes, noProgress, parseFindings, redrawPrompt, reviewPrompt, scriptReviewPrompt, SEEN_FAULTS } from "@/server/mango/review";
+import { dropMotionOnly, findingsNotes, kitBypass, lineTimes, LOOK_FAULTS, lookTimes, noProgress, parseFindings, redrawPrompt, reviewPrompt, scriptReviewPrompt, SEEN_FAULTS } from "@/server/mango/review";
 import { PROMPTS } from "@/server/mango/prompts";
 
 describe("director check helpers", () => {
@@ -169,5 +169,17 @@ describe("faults the owner kept finding", () => {
   it("are named to the checker and to the one who draws", () => {
     for (const p of [reviewPrompt("x", "realistic-3d"), PROMPTS.look("realistic-3d", "ladder", 3)]) expect(p).toContain(SEEN_FAULTS);
     expect(reviewPrompt("x", "realistic-3d")).toContain("input/notes.md");
+  });
+});
+
+describe("the look checklist", () => {
+  it("holds Cutaway 3D and Realistic 3D to the look checklist", () => {
+    for (const s of ["cutaway-3d", "realistic-3d"] as const) {
+      expect(reviewPrompt("fans", s)).toContain(LOOK_FAULTS);
+      expect(PROMPTS.build(false, s, undefined, 3)).toContain(LOOK_FAULTS);
+    }
+    expect(reviewPrompt("fans", "cartoon-3d")).not.toContain(LOOK_FAULTS);
+    expect(PROMPTS.build(false, "cartoon-3d", undefined, 3)).not.toContain(LOOK_FAULTS);
+    expect(reviewPrompt("fans", "cutaway-3d")).not.toMatch(/flat-colour box|close cartoon face/);
   });
 });

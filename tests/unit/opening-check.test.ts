@@ -7,6 +7,10 @@ describe("OpeningCheck", () => {
   it("shows the film at 0, 1 and 2 seconds with the three questions", () => {
     const html = renderToStaticMarkup(createElement(OpeningCheck, { src: "/media/film.mp4?sig=a" }));
     for (const t of ["0.01", "1", "2"]) expect(html).toContain(`film.mp4?sig=a#t=${t}"`);
+    expect(html).toContain("First 3 seconds");
+    expect(html).toContain("0s");
+    expect(html).toContain("1s");
+    expect(html).toContain("2s");
     expect(html).toContain("sound off");
     expect(html).toContain("moving");
     expect(html).toContain("surprise");

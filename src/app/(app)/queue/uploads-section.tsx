@@ -13,8 +13,8 @@ const watch = (id: string) => `https://www.youtube.com/watch?v=${encodeURICompon
 export function UploadsSection({ rows }: { rows: UploadListRow[] }) {
   if (rows.length === 0) return null;
   return (
-    <section aria-labelledby="uploads-h" data-testid="uploads-list" className="flex flex-col gap-3 rounded-card border border-border bg-surface p-pad">
-      <h2 id="uploads-h" className="border-b border-rule pb-2.5 text-title font-semibold">Uploads</h2>
+    <section aria-labelledby="uploads-h" data-testid="uploads-list" className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-pad">
+      <h2 id="uploads-h" className="border-b border-rule pb-2 text-section font-semibold">Uploads</h2>
       <ul className="m-0 flex list-none flex-col divide-y divide-rule p-0">
         {rows.map((u) => (
           <li key={u.id} data-testid="upload-row" data-status={u.status} className="flex min-w-0 flex-col gap-2 py-3 first:pt-0 last:pb-0">

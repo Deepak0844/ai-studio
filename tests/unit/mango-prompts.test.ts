@@ -472,3 +472,17 @@ describe("the drawing rules are orders, not advice", () => {
     expect(reviewPrompt("x", "realistic-3d")).toContain("defining parts");
   });
 });
+
+describe("Cutaway 3D drawing instructions", () => {
+  it("tells a Cutaway 3D film about its kit, its labels and no model downloads", () => {
+    for (const p of [PROMPTS.look("cutaway-3d", undefined, 3), PROMPTS.build(false, "cutaway-3d", undefined, 3)]) {
+      expect(p).toContain("./app/kit.js");
+      expect(p).toContain("from 74% down");
+      expect(p).toContain("a short line and a dot");
+      expect(p).not.toContain("No pointer lines");
+      expect(p).not.toContain("there is no ready kit or set");
+      expect(p).not.toContain("find_model");
+    }
+    expect(PROMPTS.here("cutaway-3d", 3)).not.toContain("find_model");
+  });
+});
