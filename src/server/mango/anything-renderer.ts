@@ -55,7 +55,9 @@ export async function lay(filmDir: string, version: KitVersion, real = false, cu
     if (!codeOnly) for (const who of PEOPLE) await cp(path.join(LIBRARY, "models", `person-${who}.glb`), path.join(app, "models", `person-${who}.glb`));
     if (cutaway) {
       await cp(path.join(REAL, "captions.js"), path.join(app, "captions.js")); // captions low: its labels stay above them
-      for (const f of ["kit.js", "layout.js"]) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));
+      for (const f of ["kit.js", "layout.js", "stage.js", "moves.js"]) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));
+      const parts = path.join(OPEN, "parts");
+      await cp(parts, path.join(app, "parts"), { recursive: true, filter: (from) => from === parts || from.endsWith(".js") || path.basename(from) === "index.json" });
     }
     return;
   }

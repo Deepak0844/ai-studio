@@ -24,3 +24,19 @@ export function poseAt(keys, t) {
   const mix = (p, q) => p.map((v, i) => v + (q[i] - v) * e);
   return { pos: mix(a.pos, b.pos), look: mix(a.look, b.look) };
 }
+
+/** Which shot is on screen at t and how far through it (0 to 1). A line runs from its start to the next line's start (the
+ * last to dur); the shots of one line split that evenly. The app times its stills by the same rule. */
+export function shotAt(shots, starts, dur, t) {
+  const begins = Object.values(starts).sort((a, b) => a - b);
+  const spans = shots.map((s) => {
+    const from = starts[s.line] ?? 0;
+    const mine = shots.filter((x) => x.line === s.line);
+    const each = ((begins.find((b) => b > from) ?? dur) - from) / mine.length;
+    return { from: from + each * mine.indexOf(s), each };
+  });
+  const next = spans.findIndex((x) => x.from > t);
+  const index = next < 0 ? spans.length - 1 : Math.max(0, next - 1);
+  const { from, each } = spans[index];
+  return { index, u: Math.max(0, Math.min(1, (t - from) / each)) };
+}

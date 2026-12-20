@@ -8,6 +8,7 @@
 //   f.cyl(r, h, mat, x, y, z, parent?)    f.disc(...)        // disc: a short cylinder facing the camera
 //   f.ring(r, tube, mat, x, y, z, parent?)   f.ball(r, mat, x, y, z, parent?)   f.tube([[x,y,z], ...], r, mat, parent?)
 //   f.gear(r, teeth, depth, mat, x, y, z, parent?)   f.screw(x, y, z, parent?)   f.arrow(points, mat?, r?)   f.outline(mesh)
+//   f.arrow(points, mat, r, parent)                        // parent defaults to scene
 //   mats.paint("#128577"), mats.chrome, mats.brass, mats.copper, mats.dark, mats.ghost (see-through shell)
 //   const name = f.label("Lever", new THREE.Vector3(x, y, z), { dx: 200, dy: -120, alert: false });  name.show(true)
 //       dx, dy: where the label sits from the point, in pixels of a 1080-wide frame. It is kept in frame, above the captions.
@@ -113,9 +114,9 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"] } = {}) {
     box(0.17, 0.035, 0.03, mats.dark, x, y, z + 0.06, 0.01, p).rotation.z = 0.6;
     return head;
   }
-  function arrow(points, m = paint("#f2b51f"), r = 0.06) {
+  function arrow(points, m = paint("#f2b51f"), r = 0.06, parent = scene) {
     const group = new THREE.Group();
-    scene.add(group);
+    parent.add(group);
     tube(points, r, m, group);
     const tip = V(points.at(-1));
     const head = add(new THREE.ConeGeometry(r * 3, r * 7, 24), m, tip.x, tip.y, tip.z, group);
@@ -215,5 +216,5 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"] } = {}) {
     placeLabels();
   }
 
-  return { THREE, scene, camera, renderer, far, mats, box, cyl, disc, ring, ball, tube, gear, screw, arrow, outline, headline, label, gauge, shots, draw };
+  return { THREE, scene, camera, renderer, far, mats, box, cyl, disc, ring, ball, tube, gear, screw, arrow, outline, headline, label, gauge, shots, draw, words, labels };
 }

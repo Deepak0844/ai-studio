@@ -36,6 +36,8 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
       // The page imports from ./app/, which only the drawing copy has: the AI reads this one (the code, not the models or photo).
       const demo = path.join(styleDir, "demo");
       await lay(demo, 3, isReal3d(style), isCutaway3d(style), true);
+      // The cutaway starter is a page, a look file and one file per shot.
+      if (isCutaway3d(style)) for (const f of ["look.js", "shots"]) await cp(path.join(KIT_OPEN, "starter-cutaway", f), path.join(demo, f), { recursive: true });
       return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: styleDir, to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };
     }
     const kitDir = path.join(scratch, "kit");

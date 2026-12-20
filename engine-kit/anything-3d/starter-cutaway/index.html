@@ -1,59 +1,25 @@
 <!doctype html><meta charset="utf-8">
 <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
 <script type="module">
-// A working start for Cutaway 3D: app/kit.js gives the look (its top lines say how). Keep this set-up and build YOUR
-// topic's subject and the place it really lives in (a car, a ceiling, a refinery yard): the workshop below is only an example.
+// A working start for Cutaway 3D. The page only joins things up: look.js is the look, shots/<id>.js is one shot each
+// (app/stage.js says how), app/parts/ holds ready parts (parts/index.json lists them) and app/kit.js draws them.
 // Contract: DUR (seconds), EV (a {type:"line", id, t} for every line of lines.json, and your sound events), TEXTS(t),
 // render(t) draws the whole frame from t alone, READY is set last.
 import { drawCaption } from "./app/captions.js";
 import { createFilm } from "./app/kit.js";
+import { stage } from "./app/stage.js";
+import * as cable from "./app/parts/cable.js";
+import * as seabed from "./app/parts/seabed.js";
+import look from "./look.js";
+import * as s01 from "./shots/s01.js";
 
-const f = createFilm({ sky: ["#f2d7a6", "#c98a55"] });
-const { THREE, far, mats } = f;
-
-// The place, soft and behind: a workshop wall with a window, a shelf and a floor.
-f.box(40, 30, 0.5, mats.paint("#d99a5b"), 0, 0, -9, 0.05, far);
-f.box(6, 6, 0.3, mats.paint("#f6e7c4"), -4, 4, -8.6, 0.2, far);
-f.box(5.4, 5.4, 0.3, mats.paint("#8fc7d8"), -4, 4, -8.4, 0.2, far);
-f.box(8, 0.4, 1.4, mats.paint("#1f6f66"), 4, 2.5, -8, 0.15, far);
-["#d2352c", "#f2b51f", "#1b86d6"].forEach((c, i) => f.cyl(0.7, 1.6, mats.paint(c), 2 + i * 1.8, 3.5, -8, far));
-f.box(40, 0.5, 20, mats.paint("#7a3d1e"), 0, -6.5, 0, 0.1, far);
-
-// The subject: two gears on a plate, the plate on a post bolted to the floor. Every part is fixed to something.
-f.box(0.7, 4, 0.7, mats.chrome, 0, -4.2, -1);
-f.box(2.6, 0.4, 2, mats.dark, 0, -6.1, -1);
-f.box(6.4, 5, 0.5, mats.paint("#128577"), 0, 0, -0.8, 0.3);
-for (const [x, y] of [[-2.8, 2.1], [2.8, 2.1], [-2.8, -2.1], [2.8, -2.1]]) f.screw(x, y, -0.5);
-const big = f.gear(1.7, 20, 0.4, mats.brass, -0.9, 0, 0);
-const small = f.gear(0.95, 11, 0.4, mats.chrome, 1.65, 0, 0);
-for (const [x, mat] of [[-0.9, mats.paint("#d2352c")], [1.65, mats.paint("#f2b51f")]]) f.disc(0.25, 0.8, mat, x, 0, 0.15);
-f.arrow([[-2.4, 1.5, 0.4], [-1.6, 2.05, 0.4], [-0.7, 2.1, 0.4], [0.1, 1.75, 0.4]]);
-
-const slow = f.label("Big gear: turns less", new THREE.Vector3(-1.8, -0.9, 0.25), { dx: 40, dy: 260 });
-const fast = f.label("Small gear: turns more", new THREE.Vector3(1.9, 0.6, 0.25), { dx: -20, dy: 380 });
-const speed = f.gauge("Speed");
-
-// Wide over the whole thing, then close on the part the line is about, then back so the loop joins.
-const wide = { pos: [4, 2.5, 30], look: [0, -1, 0] };
-const close = { pos: [1, 1, 18], look: [0, 0, 0] };
-const fly = f.shots([{ t: 0, ...wide }, { t: 1, ...wide }, { t: 2.5, ...close }, { t: 4, ...close }, { t: 5.5, ...wide }]);
-
+const starts = { l1: 0.2 }; // one start per line, from input/durations.json
 window.DUR = 6;
-window.EV = [{ type: "line", id: "l1", t: 0.2 }];
-window.render = (t) => {
-  // The gears run three times as fast from 2 s to 5 s, and the gauge says so: a gauge only ever shows what is seen to change.
-  // One loop is 11/5 turns of the big gear, so both gears look the same again at the end.
-  const turn = ((t + 2 * Math.max(0, Math.min(3, t - 2))) / 12) * Math.PI * 2 * (11 / 5);
-  big.rotation.z = turn;
-  small.rotation.z = -turn * (20 / 11);
-  fly(t);
-  f.headline(t > 2 && t < 5 ? "Now turning faster" : "Two gears, linked");
-  slow.show(t > 0.4 && t < 5.6);
-  fast.show(t > 2.2 && t < 4.6);
-  speed.set(t > 2 && t < 5 ? 0.8 : 0.3);
-  f.draw();
-  drawCaption(t);
-};
+
+const f = createFilm({ fov: look.fov, sky: look.sky });
+const render = stage(f, [{ id: "s01", line: "l1", place: s01.place }], starts, window.DUR, { cable, seabed }, look);
+window.EV = Object.entries(starts).map(([id, t]) => ({ type: "line", id, t }));
+window.render = (t) => { render(t); drawCaption(t); };
 window.render(0);
 window.READY = true;
 </script>
