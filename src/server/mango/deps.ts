@@ -443,8 +443,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           const mine = new Set(["milestone", "voice_lines", "sound_check", "events"]);
           const offered = r.step === "treatment" ? [...all.filter((t) => t.name === "milestone")]
             : animi ? [...all.filter((t) => mine.has(t.name)), ...animiTools({ ctx, runner: pieces().runner, workDir: ws.workDir, filmDir, ffmpeg, onTool: (n) => progress.tool(n), ...(pictures && { turns: pictures.turns }) }), ...(pictures ? imageTools(pictures) : [])]
-            : three ? all : [...all, fontTool({ filmDir }), ...(boxed ? boxTools({ box: box!, videoId, root, workDir: ws.workDir, signal: ctx.signal, ownModels: isReal3d(style) }) : []),
-              ...(boxed && kitVersion !== 1 ? modelTools({ box: box!, videoId, root, workDir: ws.workDir, filmDir, signal: ctx.signal, sources: modelSources, cache: modelCache(root), log: (l) => ctx.log(l) }) : [])];
+            : three ? all : [...all, fontTool({ filmDir }), ...(boxed ? boxTools({ box: box!, videoId, root, workDir: ws.workDir, signal: ctx.signal, ownModels: isReal3d(style) || isCutaway3d(style) }) : []),
+              ...(boxed && kitVersion !== 1 && !isCutaway3d(style) ? modelTools({ box: box!, videoId, root, workDir: ws.workDir, filmDir, signal: ctx.signal, sources: modelSources, cache: modelCache(root), log: (l) => ctx.log(l) }) : [])];
           // The bar follows the tools the AI really uses, not only what it chooses to report.
           return offered.map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));
         };

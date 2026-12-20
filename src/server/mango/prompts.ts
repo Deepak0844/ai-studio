@@ -1,7 +1,7 @@
 import { RIDDLE_BRIEF, RIDDLE_RULES } from "./riddle";
 import { type Lang, SPOKEN_ENGLISH, SPOKEN_TAMIL, speakingRate, spokenRule } from "@/server/core/lang";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { filmStyle, is720, type FilmSize, type FilmStyle, type SlowerPct, type StoryTheme, type GenreId, GENRES, is3d, isOpen3d, isBlender, isCartoonWorld, isReal3d, isToon3d } from "@/server/core/film-form";
+import { filmStyle, is720, type FilmSize, type FilmStyle, type SlowerPct, type StoryTheme, type GenreId, GENRES, is3d, isOpen3d, isBlender, isCartoonWorld, isCutaway3d, isReal3d, isToon3d } from "@/server/core/film-form";
 import type { AnimiStyleId } from "@/server/animi/jobs";
 import { SHORT_MAX_S } from "./ladder";
 import type { Subject } from "@/server/models/subject";
@@ -16,7 +16,7 @@ import world from "../../../engine-kit/cartoon-world/catalog.json";
 // step's task, what to read, and how this app's tools stand in for the guides' commands.
 
 /** The styles drawn as a page of the kit: not a 3D world, not a stop-motion film. */
-type WebStyle = Exclude<FilmStyle, "blender-3d" | "cartoon-world" | "anything-3d" | "realistic-3d" | "cartoon-3d" | AnimiStyleId>;
+type WebStyle = Exclude<FilmStyle, "blender-3d" | "cartoon-world" | "anything-3d" | "realistic-3d" | "cartoon-3d" | "cutaway-3d" | AnimiStyleId>;
 export type LadderNiche = "objects" | "tech" | "science-history" | "money";
 export interface FilmHook {
   text: string;
@@ -323,6 +323,14 @@ const BOTTOM_CAPTIONS = `In this look the app's captions are at the bottom of th
 - The captions own the frame from 74% down. Nothing to be read goes there: tags, and the words and numbers that are part of the scene (a phone screen, a printed label), stay above it.
 - A tag never covers words or numbers in the scene. When the scene already says it, add no tag.
 - No pointer lines, leader lines or dots from a tag: the tag sits right beside the thing it names, wholly inside the frame.`;
+/** Cutaway 3D builds with its own kit and downloads nothing. */
+const CUTAWAY_WORDS: ReadonlyArray<readonly [free: string, cutaway: string]> = [
+  [MODELS_KIT3, "Build every thing in code with the kit; no model is downloaded. Sculta in your box is only for a shape plain Three.js draws wrongly; say which in film/TREATMENT.md."],
+  ["there is no ready kit or set", "the ready materials, labels, gauge, backdrop and camera are in ./app/kit.js (its top lines say how)"],
+  ["ref/style/demo/index.html (the page's contract only)", "ref/style/demo/index.html (start the film from it and build this topic's own place)"],
+];
+/** Its labels, unlike the tags of the other bottom-caption looks, may point. */
+const CUTAWAY_CAPTIONS = BOTTOM_CAPTIONS.replace(/\n- No pointer lines.*$/, "\n- A label may have a short line and a dot to the thing it names: the line ends on the thing, crosses no other label and stays inside the frame.");
 /** Said to every free-drawn look, whatever the topic. */
 const HOW_THINGS_MEET = `How things meet and what stays on screen:
 - Two things that fit together (a plug and a port, a lid and a jar, a key and a lock) share one line of travel: the part goes straight into the opening and ends seated inside it. One that does not fit is seen touching the opening and stopping there. A cable or pipe ends in a fitting seated in its opening, never in the side of a thing or in thin air.
@@ -339,9 +347,9 @@ const REAL_PLACES = `Where each shot is, whatever the topic (this wins over any 
 - Never a bare ground or floor running to an empty sky, and never plain drums or boxes standing in for buildings or equipment: what stands behind has the detail that says what it is.
 - A close-up of a part or of the inside keeps the walls and fittings around it softly visible; a comparison from home is in a real room.
 - The place stays softer and dimmer than the subject and never competes with it.`;
-const freeDrawn = (text: string, style?: FilmStyle): string => [text, HOW_THINGS_MEET, REAL_PLACES, `A fresh checker fails a picture for any of these. Check every shot against every line before you stop, and fix each one you find:\n${SEEN_FAULTS}`, ...(isReal3d(style) ? [BOTTOM_CAPTIONS] : [])].join("\n");
+const freeDrawn = (text: string, style?: FilmStyle): string => [text, HOW_THINGS_MEET, REAL_PLACES, `A fresh checker fails a picture for any of these. Check every shot against every line before you stop, and fix each one you find:\n${SEEN_FAULTS}`, ...(isReal3d(style) ? [BOTTOM_CAPTIONS] : isCutaway3d(style) ? [CUTAWAY_CAPTIONS] : [])].join("\n");
 const swap = (text: string, words: ReadonlyArray<readonly [string, string]>): string => words.reduce((s, [from, to]) => s.replace(from, to), text);
-const openWords = (text: string, style?: FilmStyle): string => (isToon3d(style) ? swap(swap(text, REAL_WORDS), TOON_WORDS) : isReal3d(style) ? swap(swap(text, REAL_WORDS), REALISTIC_ONLY) : text);
+const openWords = (text: string, style?: FilmStyle): string => (isToon3d(style) ? swap(swap(text, REAL_WORDS), TOON_WORDS) : isReal3d(style) ? swap(swap(text, REAL_WORDS), REALISTIC_ONLY) : isCutaway3d(style) ? swap(text, CUTAWAY_WORDS) : text);
 /** Owner rule (2026-12-18, "check the images from online and draw"): a shape drawn from memory came out as a toy. */
 const REFERENCE_PHOTOS = `Look at real photos before you draw. Write no drawing code until you have looked (this is allowed although web search is over). Skip it if film/assets/ already has ref- photos: open those instead.
 - Choose the at most 3 things a viewer has to recognise (the subject, its main place). In your box find one photo of each: curl "https://api.openverse.org/v1/images/?q=WORDS&license=cc0,by&page_size=5".
