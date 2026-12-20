@@ -11,7 +11,7 @@ You have a free hand. Write any code and choose your own shots. Start every film
 4. Every part is visibly fixed to something. Nothing hangs from its wires.
 5. A large or long thing gets a wide shot first, then a close-up of the part being explained.
 6. Keep true proportions. Keep the camera upright.
-7. At most three labels and one gauge on screen. Labels in the film's language.
+7. At most three labels and one gauge on screen. Labels in the film's language. Show a gauge only when the voice speaks of a value that changes (heat, pressure, speed), and move it with what is seen to change. Otherwise show none.
 8. Start with something familiar, show it failing, then add one part at a time.
 9. Use plain Three.js. Use Sculta only for a shape that comes out wrong that way, and name which in film/TREATMENT.md.
 
