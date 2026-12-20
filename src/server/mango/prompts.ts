@@ -1,13 +1,13 @@
 import { RIDDLE_BRIEF, RIDDLE_RULES } from "./riddle";
 import { type Lang, SPOKEN_ENGLISH, SPOKEN_TAMIL, speakingRate, spokenRule } from "@/server/core/lang";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { filmStyle, is720, type FilmSize, type FilmStyle, type SlowerPct, type StoryTheme, type GenreId, GENRES, is3d, isOpen3d, isBlender, isCartoonWorld, isCutaway3d, isReal3d, isToon3d } from "@/server/core/film-form";
+import { filmStyle, is720, type FilmSize, type FilmStyle, type SlowerPct, type StoryTheme, type GenreId, GENRES, is3d, isOpen3d, isBlender, isCartoonWorld, checksItsLook, isCutaway3d, isReal3d, isToon3d } from "@/server/core/film-form";
 import type { AnimiStyleId } from "@/server/animi/jobs";
 import { SHORT_MAX_S } from "./ladder";
 import type { Subject } from "@/server/models/subject";
 import { subjectFile } from "./subject-place";
 import { ladderBlock, WORD_CAPTIONS } from "./ladder-packs";
-import { SEEN_FAULTS } from "./review";
+import { SEEN_FAULTS, LOOK_FAULTS } from "./review";
 import { storyRules } from "./story";
 import { taleRules } from "./tale";
 import world from "../../../engine-kit/cartoon-world/catalog.json";
@@ -347,7 +347,7 @@ const REAL_PLACES = `Where each shot is, whatever the topic (this wins over any 
 - Never a bare ground or floor running to an empty sky, and never plain drums or boxes standing in for buildings or equipment: what stands behind has the detail that says what it is.
 - A close-up of a part or of the inside keeps the walls and fittings around it softly visible; a comparison from home is in a real room.
 - The place stays softer and dimmer than the subject and never competes with it.`;
-const freeDrawn = (text: string, style?: FilmStyle): string => [text, HOW_THINGS_MEET, REAL_PLACES, `A fresh checker fails a picture for any of these. Check every shot against every line before you stop, and fix each one you find:\n${SEEN_FAULTS}`, ...(isReal3d(style) ? [BOTTOM_CAPTIONS] : isCutaway3d(style) ? [CUTAWAY_CAPTIONS] : [])].join("\n");
+const freeDrawn = (text: string, style?: FilmStyle): string => [text, HOW_THINGS_MEET, REAL_PLACES, `A fresh checker fails a picture for any of these. Check every shot against every line before you stop, and fix each one you find:\n${SEEN_FAULTS}${checksItsLook(style) ? `\n${LOOK_FAULTS}` : ""}`, ...(isReal3d(style) ? [BOTTOM_CAPTIONS] : isCutaway3d(style) ? [CUTAWAY_CAPTIONS] : [])].join("\n");
 const swap = (text: string, words: ReadonlyArray<readonly [string, string]>): string => words.reduce((s, [from, to]) => s.replace(from, to), text);
 const openWords = (text: string, style?: FilmStyle): string => (isToon3d(style) ? swap(swap(text, REAL_WORDS), TOON_WORDS) : isReal3d(style) ? swap(swap(text, REAL_WORDS), REALISTIC_ONLY) : isCutaway3d(style) ? swap(text, CUTAWAY_WORDS) : text);
 /** Owner rule (2026-12-18, "check the images from online and draw"): a shape drawn from memory came out as a toy. */

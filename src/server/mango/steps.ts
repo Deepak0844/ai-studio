@@ -1,4 +1,4 @@
-import { isCartoonWorld, isOpen3d } from "@/server/core/film-form";
+import { isCartoonWorld, checksItsLook, isOpen3d } from "@/server/core/film-form";
 import { dropMotionOnly, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor } from "./ladder";
@@ -126,7 +126,7 @@ export interface FilmState {
   rows: ReportRow[];
 }
 /** How often the director check may send a drawing back before the owner sees it. */
-const FIX_ROUNDS = 1;
+const roundsFor = (style?: FilmBrief["style"]): number => (checksItsLook(style) ? 3 : 1);
 export const newFilmState = (brief: FilmBrief, o: { reviewFrames?: boolean } = {}): FilmState => ({ brief, done: [], gate: null, notes: null, reviewFrames: o.reviewFrames ?? false, open: null, voice: null, checks: null, fixed: false, finalPath: null, spentUsd: 0, rows: [], ...(isOpen3d(brief.style) && { kit: 3 as const }) });
 
 export type FilmOutcome =
@@ -310,7 +310,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const left = await judge(lines.length ? lines : undefined); // always look at the pictures, including after a kit redraw
       const open = [...(again ? [again] : []), ...(left ?? found.filter((f) => f.line !== "kit"))];
       // A second round only for faults a look really saw; no look means no more paid redraws.
-      if (round >= FIX_ROUNDS || !open.length || left === null || noProgress(found, open)) return done(true, open); // a redraw that cleared nothing is not paid for again
+      if (round >= roundsFor(s.brief.style) || !open.length || left === null || noProgress(found, open)) return done(true, open); // a redraw that cleared nothing is not paid for again
       await at("redraw", open, round + 1);
     }
   };
