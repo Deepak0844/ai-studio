@@ -64,11 +64,11 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
   const shown = <T,>(rows: T[]) => rows.slice(page.offset, page.offset + page.limit);
   const showDetailOnMobile = Boolean(wanted && (tab === "needs" || tab === "running" || tab === "failed"));
   return (
-    <div className="flex min-w-0 flex-col gap-layout">
+    <div className="flex min-w-0 flex-col gap-3">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="text-page-title font-semibold tracking-tight">Queue</h1>
-          <p data-testid="queue-count" className="m-0 text-body text-muted">
+          <p data-testid="queue-count" className="m-0 text-small text-muted">
             {waiting === 0 ? "Nothing is waiting on you." : `${waiting} waiting${oldestSince ? ` · oldest ${ageLabel(oldestSince)}` : " · oldest first"}`}
           </p>
         </div>

@@ -24,7 +24,7 @@ export async function InstagramTabPanel({ p }: { p: VideoPage }) {
   const lang = p.head.language;
   const hasCover = existsSync(path.join(storageRoot(), REEL_COVER_PATH(p.head.id)));
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col gap-0.5">
           <h3 className="m-0 text-section font-semibold text-text">Instagram copy &amp; Reel</h3>
@@ -49,7 +49,7 @@ export async function InstagramTabPanel({ p }: { p: VideoPage }) {
       {!ig ? (
         <p data-testid="empty" className="m-0 rounded-control border border-dashed border-border p-pad text-body text-muted">No Instagram text yet. Write titles or Regenerate to make it.</p>
       ) : (
-        <div className="flex min-w-0 flex-col gap-3 rounded-control border border-border bg-ground/40 p-3.5">
+        <div className="flex min-w-0 flex-col gap-2.5 rounded-control border border-border bg-ground/40 p-3">
           <div data-testid="instagram-title" className="flex min-w-0 flex-col gap-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-small font-medium text-muted">Title · <span className="tabular-nums">{[...ig.title].length} chars</span> (first line of caption)</span>
@@ -81,13 +81,13 @@ export async function InstagramTabPanel({ p }: { p: VideoPage }) {
         </div>
       )}
 
-      <div className="flex min-w-0 flex-col gap-2.5 rounded-control border border-border bg-ground/40 p-3.5">
+      <div className="flex min-w-0 flex-col gap-2 rounded-control border border-border bg-ground/40 p-3">
         <SUB>Post to Instagram</SUB>
         <InstagramPostPanel videoId={p.head.id} accounts={accounts} posts={posts} hasVideo={!!p.videoSrc} hasText={!!ig} hasCover={hasCover} times={times} />
       </div>
 
       {ig && p.videoSrc ? (
-        <div className="flex min-w-0 flex-col gap-2.5 rounded-control border border-border bg-ground/40 p-3.5">
+        <div className="flex min-w-0 flex-col gap-2 rounded-control border border-border bg-ground/40 p-3">
           <SUB>Reel cover</SUB>
           <ReelCover src={p.videoSrc} title={ig.title} videoId={p.head.id} canPost={accounts.length > 0} stills={p.coverStills} />
         </div>

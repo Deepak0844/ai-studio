@@ -40,7 +40,7 @@ function Choice({ name, value, checked, onChange, disabled, hidden, className, c
 }
 
 const Section = ({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) => (
-  <section className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-pad">
+  <section className="flex min-w-0 flex-col gap-2.5 rounded-card border border-border bg-surface p-pad">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h2 className="m-0 text-body font-semibold">{title}</h2>
       {hint ? <p className="m-0 text-small text-muted">{hint}</p> : null}
@@ -164,7 +164,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const alsoMisfit = alsoProfile && !voiceFits(alsoProfile.language, otherLang) ? alsoProfile : null;
 
   return (
-    <form ref={formRef} onSubmit={submit} className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
+    <form ref={formRef} onSubmit={submit} className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
       <input type="hidden" name="requestId" value={requestId} />
       {Object.entries(from).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
 

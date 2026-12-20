@@ -48,8 +48,8 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/ideas">["sear
   const ideas = shown === "none" ? all.filter((i) => !i.channelId) : shown ? all.filter((i) => i.channelId === shown) : all;
   const href = (t: string) => `/ideas?${new URLSearchParams({ ...(t === "channels" ? { tab: t } : {}), ...(shown ? { channel: shown } : {}) })}`;
   return (
-    <div className="flex min-w-0 flex-col gap-layout">
-      <header className="flex min-w-0 flex-wrap items-center justify-between gap-4">
+    <div className="flex min-w-0 flex-col gap-3">
+      <header className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="text-page-title font-semibold tracking-tight">Ideas</h1>
           <p className="m-0 text-small text-muted">

@@ -23,7 +23,7 @@ export async function Insights() {
   const money = (micro: number) => formatMoney(micro, rate);
   const r = review?.report;
   return (
-    <section aria-labelledby="insights-h" className="flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-pad">
+    <section aria-labelledby="insights-h" className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-pad">
       <div className="flex flex-col gap-2">
         <h2 id="insights-h" className="text-title font-semibold">Weekly review</h2>
         <p className="max-w-[68ch] text-body text-muted">

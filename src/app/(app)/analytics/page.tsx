@@ -105,12 +105,12 @@ async function Owned() {
   const retRows = recentVideos.filter((r) => r.avgViewPct !== null);
 
   return (
-    <div className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
-      <header className="flex flex-wrap items-end justify-between gap-4 xl:col-span-2">
+    <div className="grid min-w-0 gap-3 xl:grid-cols-2 xl:items-start">
+      <header className="flex flex-wrap items-end justify-between gap-3 xl:col-span-2">
         <div className="flex flex-col gap-1">
           <h1 className="text-page-title font-semibold tracking-tight">Analytics</h1>
-          <p className="m-0 text-body text-muted">
-            {newestPull ? `Last synced ${newestPull} IST · read-only` : "Published video performance · read-only"}
+          <p className="m-0 text-small text-muted">
+            {newestPull ? `Last synced ${newestPull} IST` : "Published video performance"}
           </p>
         </div>
         <PullForm />

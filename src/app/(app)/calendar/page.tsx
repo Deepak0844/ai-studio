@@ -55,12 +55,12 @@ async function Owned() {
   }
 
   return (
-    <div className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
-      <header className="flex flex-wrap items-end justify-between gap-4 xl:col-span-2">
+    <div className="grid min-w-0 gap-3 xl:grid-cols-2 xl:items-start">
+      <header className="flex flex-wrap items-end justify-between gap-3 xl:col-span-2">
         <div className="flex flex-col gap-1">
           <h1 className="text-page-title font-semibold tracking-tight">Calendar</h1>
-          <p className="m-0 text-body text-muted">
-            Weekly schedule & upload timeline (IST) ·{" "}
+          <p className="m-0 text-small text-muted">
+            This week in IST ·{" "}
             <Link href="/settings/schedule" className={link}>Settings, Schedule</Link>
           </p>
         </div>
