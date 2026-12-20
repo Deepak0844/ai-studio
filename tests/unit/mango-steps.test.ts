@@ -595,6 +595,16 @@ describe("the director check", () => {
     expect(s.review!.open).toHaveLength(1);
     expect(s.spentUsd).toBeCloseTo(0.5 * 3 + 0.2);
   });
+  it("redraws up to 3 times for a style that checks its look, while faults keep falling", async () => {
+    const four = (left: number) => says(JSON.stringify(["n01", "n02", "n03", "n04"].slice(0, left).map((line) => ({ line, wrong: "loose part", show: "fix it" }))));
+    const { w, s } = await drawn((n) => four(5 - n), { ...brief, style: "cutaway-3d" });
+    expect(steps(w.runs)).toEqual(["treatment", "look", "review", "look", "review", "look", "review", "look", "review"]);
+    expect(s.review!.open).toHaveLength(1);
+  });
+  it("stops a 3-round style as soon as a round fixes nothing", async () => {
+    const { w } = await drawn(() => says(fault), { ...brief, style: "realistic-3d" });
+    expect(steps(w.runs)).toEqual(["treatment", "look", "review", "look", "review"]);
+  });
   it("checks Anything in 3D pictures too, with the realism checklist", async () => {
     const { w, s } = await drawn(() => says("[]"), { ...brief, style: "anything-3d" });
     expect(steps(w.runs)).toEqual(["treatment", "look", "review"]);

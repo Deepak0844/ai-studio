@@ -35,7 +35,7 @@ const LABEL_ID = /^[a-z0-9_-]{1,40}$/;
 
 type Drawer = Pick<ReturnType<typeof mangoRenderer>, "run" | "finish">;
 
-async function lay(filmDir: string, version: KitVersion, real = false): Promise<void> {
+async function lay(filmDir: string, version: KitVersion, real = false, cutaway = false): Promise<void> {
   const KIT = kitDirs(version).kit;
   const app = path.join(filmDir, "app");
   await rm(app, { recursive: true, force: true }); // a link in the way is removed, never written through
@@ -52,6 +52,10 @@ async function lay(filmDir: string, version: KitVersion, real = false): Promise<
     // The one thing a free drawing is given to draw with: the kit people, so no person is built from loose shapes.
     await cp(path.join(OPEN, "starter-free", "hero.js"), path.join(app, "hero.js"));
     for (const who of PEOPLE) await cp(path.join(LIBRARY, "models", `person-${who}.glb`), path.join(app, "models", `person-${who}.glb`));
+    if (cutaway) {
+      await cp(path.join(REAL, "captions.js"), path.join(app, "captions.js")); // captions low: its labels stay above them
+      for (const f of ["kit.js", "layout.js"]) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));
+    }
     return;
   }
   await cp(path.join(KIT, "real.js"), path.join(app, "real.js"));
@@ -110,12 +114,12 @@ async function describe(filmDir: string): Promise<void> {
   await write(filmDir, "cues.json", spoken.cues);
 }
 
-export function anythingRenderer(deps: { root: string; helper: Helper | null; runner: ContainerRunner; workerId?: string; inner?: Drawer; kitVersion?: KitVersion; real?: boolean }) {
+export function anythingRenderer(deps: { root: string; helper: Helper | null; runner: ContainerRunner; workerId?: string; inner?: Drawer; kitVersion?: KitVersion; real?: boolean; cutaway?: boolean }) {
   const inner: Drawer = deps.inner ?? mangoRenderer({ root: deps.root, helper: deps.helper, runner: deps.runner, ...(deps.workerId !== undefined && { workerId: deps.workerId }) });
   return {
     async run(ctx: StageContext, req: MangoRequest): Promise<Drawn> {
       const filmDir = await filmDirOf(deps.root, req.videoId);
-      await lay(filmDir, deps.kitVersion ?? 1, deps.real);
+      await lay(filmDir, deps.kitVersion ?? 1, deps.real, deps.cutaway);
       // the page reads it as it opens: an earlier version's words must not be in it
       await rm(path.join(filmDir, "words.json"), { recursive: true, force: true });
       const events = await inner.run(ctx, { ...req, job: { kind: "events" } });

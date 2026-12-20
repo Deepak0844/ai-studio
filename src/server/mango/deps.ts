@@ -16,7 +16,7 @@ import { placeSubject } from "./subject-place";
 import { anythingRenderer, kitVersionOf } from "./anything-renderer";
 import { checkAssets, rememberHosts } from "./credits";
 import { ANYTHING_SYNC } from "./sync";
-import { filmStyle, frameOf, type FilmStyle, is3d, isBlender, isCartoonWorld, isOpen3d, isReal3d, isWide } from "@/server/core/film-form";
+import { filmStyle, frameOf, type FilmStyle, is3d, isBlender, isCartoonWorld, isCutaway3d, isOpen3d, isReal3d, isWide } from "@/server/core/film-form";
 import { createFilmProgress, filmRenderer } from "@/server/core/film-view";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
@@ -200,7 +200,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const subject = open && kitVersion === 2 && !film.sourceVideoId ? await loadSubject(db, videoId) : null;
   // Kit 2 films get real models through the app. The key is read per download and never leaves this process.
   const modelSources: SourceDeps = a.modelSources ?? vaultModelSources(db);
-  const drawer = a.renderer ?? (animi ? animiRenderer({ root, runner: pieces().runner, ffmpeg, finish: (c, v, o) => mangoRenderer(pieces()).finish(c, v, o) }) : blender ? blenderRenderer(pieces()) : cartoon ? cartoonRenderer({ ...pieces(), ffmpeg }) : open ? anythingRenderer({ ...pieces(), kitVersion, real: isReal3d(style) }) : mangoRenderer(pieces()));
+  const drawer = a.renderer ?? (animi ? animiRenderer({ root, runner: pieces().runner, ffmpeg, finish: (c, v, o) => mangoRenderer(pieces()).finish(c, v, o) }) : blender ? blenderRenderer(pieces()) : cartoon ? cartoonRenderer({ ...pieces(), ffmpeg }) : open ? anythingRenderer({ ...pieces(), kitVersion, real: isReal3d(style), cutaway: isCutaway3d(style) }) : mangoRenderer(pieces()));
   if (three) {
     const both = drawer as unknown as ThreeDExtras;
     // Asked before anything: a film that cannot be drawn must not use the AI or the voice first.
@@ -269,7 +269,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const times = Array.from({ length: n }, (_, i) => stillTime((total * (i + 0.5)) / n));
         // Always in the processor container: the helper on this computer runs its own copy of the stills tool, which may be
         // older than the app's and write no report (proof film 6b2d8fe3 failed this way).
-        await (a.renderer ?? anythingRenderer({ ...pieces(), helper: null, kitVersion, real: isReal3d(style) })).run(ctx, { videoId, size: brief.size, job: { kind: "stills", times } });
+        await (a.renderer ?? anythingRenderer({ ...pieces(), helper: null, kitVersion, real: isReal3d(style), cutaway: isCutaway3d(style) })).run(ctx, { videoId, size: brief.size, job: { kind: "stills", times } });
         const file = path.join(filmDir, "stills", SUBJECT_REPORT);
         const report = await readFile(file, "utf8").then((t) => JSON.parse(t) as unknown, () => null);
         await rm(file, { force: true });
@@ -443,8 +443,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           const mine = new Set(["milestone", "voice_lines", "sound_check", "events"]);
           const offered = r.step === "treatment" ? [...all.filter((t) => t.name === "milestone")]
             : animi ? [...all.filter((t) => mine.has(t.name)), ...animiTools({ ctx, runner: pieces().runner, workDir: ws.workDir, filmDir, ffmpeg, onTool: (n) => progress.tool(n), ...(pictures && { turns: pictures.turns }) }), ...(pictures ? imageTools(pictures) : [])]
-            : three ? all : [...all, fontTool({ filmDir }), ...(boxed ? boxTools({ box: box!, videoId, root, workDir: ws.workDir, signal: ctx.signal, ownModels: isReal3d(style) }) : []),
-              ...(boxed && kitVersion !== 1 ? modelTools({ box: box!, videoId, root, workDir: ws.workDir, filmDir, signal: ctx.signal, sources: modelSources, cache: modelCache(root), log: (l) => ctx.log(l) }) : [])];
+            : three ? all : [...all, fontTool({ filmDir }), ...(boxed ? boxTools({ box: box!, videoId, root, workDir: ws.workDir, signal: ctx.signal, ownModels: isReal3d(style) || isCutaway3d(style) }) : []),
+              ...(boxed && kitVersion !== 1 && !isCutaway3d(style) ? modelTools({ box: box!, videoId, root, workDir: ws.workDir, filmDir, signal: ctx.signal, sources: modelSources, cache: modelCache(root), log: (l) => ctx.log(l) }) : [])];
           // The bar follows the tools the AI really uses, not only what it chooses to report.
           return offered.map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));
         };
