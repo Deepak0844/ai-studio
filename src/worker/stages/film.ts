@@ -232,7 +232,7 @@ export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
       files.push(name);
     }
     const captions = await lookCaptions(wiring.filmDir, outcome.files, state.voice?.durations ?? {});
-    const check = state.review ? { checked: state.review.checked, open: state.review.open } : null;
+    const check = state.review ? { checked: state.review.checked, open: state.review.open, ...(state.review.unfixed && { unfixed: state.review.unfixed }) } : null;
     return { files, content: [{ kind: "look_frames", body: { files, filmSha, objects, back: state.appliedLookSendBack ?? null, captions, check } }], result: { pictures: files.length } };
   };
 }

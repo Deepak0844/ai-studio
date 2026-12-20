@@ -57,7 +57,7 @@ export type GateContent =
       /** Under each picture: its time and the line being said. Empty for pictures made before these were kept. */
       captions: string[];
       /** The director check: null when none ran, else whether it finished and what it still found wrong. */
-      check: { checked: boolean; open: string[] } | null;
+      check: { checked: boolean; open: string[]; unfixed?: string } | null;
       /** By when to answer so the next step stays cheap, or null. */
       memory: string | null;
       limitInr: number;
@@ -238,7 +238,7 @@ async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<Re
     const captions = asObj(c.look_frames?.body).captions;
     const check = asObj(asObj(c.look_frames?.body).check);
     const quick = !isBlender((await loadFilm(db, videoId))?.brief.style);
-    return { kind: "film_look", ...(quick && { quick }), pictures, captions: Array.isArray(captions) ? captions.map(String) : [], check: typeof check.checked === "boolean" ? { checked: check.checked, open: (Array.isArray(check.open) ? check.open : []).map((f) => `${asObj(f).line}: ${asObj(f).wrong}`) } : null, objects: objectNames(asObj(c.look_frames?.body).objects), memory: memoryNote(await lastFilmRunEnd(db, videoId), new Date(), "Approve or send back"), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
+    return { kind: "film_look", ...(quick && { quick }), pictures, captions: Array.isArray(captions) ? captions.map(String) : [], check: typeof check.checked === "boolean" ? { checked: check.checked, open: (Array.isArray(check.open) ? check.open : []).map((f) => `${asObj(f).line}: ${asObj(f).wrong}`), ...(typeof check.unfixed === "string" && { unfixed: check.unfixed }) } : null, objects: objectNames(asObj(c.look_frames?.body).objects), memory: memoryNote(await lastFilmRunEnd(db, videoId), new Date(), "Approve or send back"), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
   }
   if (gate === "cost") return costGateContent(c.cost_plan?.body);
   if (gate === "video") {

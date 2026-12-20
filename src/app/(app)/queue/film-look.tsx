@@ -26,7 +26,10 @@ export function FilmLook({ c }: { c: Look }) {
       {c.check && !c.check.checked ? <p data-testid="film-check" className="m-0 text-body text-muted">The pictures were not checked by the second AI.</p> : null}
       {c.check && c.check.open.length > 0 ? (
         <div data-testid="film-check" className="text-body">
-          <p className="m-0 font-medium">Still wrong after one redraw:</p>
+          {c.check.unfixed ? (
+            <p className="m-0 mb-2 [overflow-wrap:anywhere]">The fix did not finish: {c.check.unfixed} Send the pictures back to have them fixed; if the film reaches its limit, you can allow more.</p>
+          ) : null}
+          <p className="m-0 font-medium">{c.check.unfixed ? "Found wrong before the fix:" : "Still wrong after one redraw:"}</p>
           <ul className="m-0 mt-1 pl-5 [overflow-wrap:anywhere]">
             {c.check.open.map((line) => <li key={line}>{line}</li>)}
           </ul>

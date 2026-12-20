@@ -48,7 +48,7 @@ import { createTurns } from "@/server/animi/queue";
 import { animiTools, SYNC as ANIMI_SYNC } from "@/server/animi/tools";
 import { blenderRenderer } from "./blender-renderer";
 import { cartoonRenderer } from "./cartoon-renderer";
-import { createMeter, noRoomToReload, overLimit } from "./budget";
+import { createMeter, noRoomToFix, noRoomToReload, overLimit } from "./budget";
 import { kitBypass, lineTimes, lookTimes } from "./review";
 import { renderAndCheck } from "./check";
 import { fontTool } from "./fonts";
@@ -387,7 +387,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     },
     editScript: true,
     async ai(r) {
-      const over = overLimit(state.spentUsd, rate, film.limitInr) ?? (r.session.resume ? noRoomToReload(state.spentUsd, state.reloadUsd, rate, film.limitInr) : null);
+      const over = overLimit(state.spentUsd, rate, film.limitInr) ?? (r.fixRound ? noRoomToFix(state.spentUsd, rate, film.limitInr) : null) ?? (r.session.resume ? noRoomToReload(state.spentUsd, state.reloadUsd, rate, film.limitInr) : null);
       if (over) return { ok: false, limit: false, notStarted: true, message: over, usd: 0 };
       ctx.log(`AI: ${r.step}`);
       progress.step(r.step);

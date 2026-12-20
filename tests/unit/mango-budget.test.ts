@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMeter, noRoomToReload, overLimit, SEARCH_USD, usdOf } from "@/server/mango/budget";
+import { createMeter, noRoomToReload, overLimit, SEARCH_USD, usdOf, noRoomToFix } from "@/server/mango/budget";
 
 const U = (over: Record<string, unknown> = {}) => ({ input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, ...over });
 
@@ -80,5 +80,12 @@ describe("reloading a film's chat", () => {
     expect(noRoomToReload(505 / 95.05, 1.384, 95.05, 737)).toContain("Allow more first"); // doubled estimate (₹263) + ₹40 work room
     expect(noRoomToReload(505 / 95.05, 1.384, 95.05, 810)).toBeNull();
     expect(noRoomToReload(505 / 95.05, undefined, 95.05, 605)).toBeNull(); // a film saved before this was counted
+  });
+});
+
+describe("room for a fix round", () => {
+  it("is refused with less than ₹100 left, and allowed with it", () => {
+    expect(noRoomToFix(4.65, 100, 500)).toContain("₹465 of the ₹500 limit");
+    expect(noRoomToFix(4, 100, 500)).toBeNull();
   });
 });
