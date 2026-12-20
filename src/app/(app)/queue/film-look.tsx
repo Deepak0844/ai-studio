@@ -27,9 +27,9 @@ export function FilmLook({ c }: { c: Look }) {
       {c.check && c.check.open.length > 0 ? (
         <div data-testid="film-check" className="text-body">
           {c.check.unfixed ? (
-            <p className="m-0 mb-2 [overflow-wrap:anywhere]">Not fixed: {c.check.unfixed} Send the pictures back to have them fixed; if the film reaches its limit, you can allow more.</p>
+            <p className="m-0 mb-2 [overflow-wrap:anywhere]">The fix did not finish: {c.check.unfixed} Send the pictures back to have them fixed; if the film reaches its limit, you can allow more.</p>
           ) : null}
-          <p className="m-0 font-medium">{c.check.unfixed ? "Wrong in these pictures:" : "Still wrong after one redraw:"}</p>
+          <p className="m-0 font-medium">{c.check.unfixed ? "Found wrong before the fix:" : "Still wrong after one redraw:"}</p>
           <ul className="m-0 mt-1 pl-5 [overflow-wrap:anywhere]">
             {c.check.open.map((line) => <li key={line}>{line}</li>)}
           </ul>

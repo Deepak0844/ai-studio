@@ -692,7 +692,7 @@ describe("the director check", () => {
     expect(s.open).toBeNull();
     expect(w.runs.at(-1)).toMatchObject({ step: "look", fixRound: true });
   });
-  it("says a redraw that was cut off fixed nothing, and pays for no second look", async () => {
+  it("says a redraw that was cut off did not finish, and pays for no second look", async () => {
     let looks = 0;
     const w = world({ ai: (r) => (r.step === "review" ? says(fault) : r.step === "look" && ++looks === 2 ? { ok: false, limit: false, message: "Stopped: over its limit.", usd: 0.4 } : undefined) });
     w.deps.reviewSheet = async () => true;
