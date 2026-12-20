@@ -56,6 +56,26 @@ describe("realistic-3d", () => {
     expect(await readFile(path.join(film, "app", "captions.js"), "utf8")).toContain("bottom:13%");
   });
 
+  it("seeds a Cutaway 3D film with its own guide and starter", async () => {
+    const scratch = await mkdtemp(path.join(tmpdir(), "seed-"));
+    await seedsFor("film", scratch, "cutaway-3d", undefined, 3);
+    expect(await readFile(path.join(scratch, "style", "STYLE.md"), "utf8")).toContain("# Cutaway 3D");
+    expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("./app/kit.js");
+  });
+
+  it("lays the cutaway kit beside the page", async () => {
+    const root = await realpath(await mkdtemp(path.join(tmpdir(), "lay-")));
+    const id = "00000000-0000-0000-0000-000000000002";
+    const film = path.join(root, "videos", id, "mango");
+    await mkdir(film, { recursive: true });
+    let laid: string[] = [];
+    const inner = { run: async () => { laid = await readdir(path.join(film, "app")); throw new Error("stop here"); }, finish: async () => { throw new Error("unused"); } };
+    await expect(anythingRenderer({ root, helper: null, runner: {} as never, inner, kitVersion: 3, cutaway: true }).run({} as never, { videoId: id, size: "1080x1920", job: { kind: "events" } })).rejects.toThrow("stop here");
+    expect(laid).toEqual(expect.arrayContaining(["kit.js", "layout.js", "hero.js", "captions.js"]));
+    expect(laid).not.toContain("people.js");
+    expect(await readFile(path.join(film, "app", "captions.js"), "utf8")).toBe(await readFile("engine-kit/anything-3d/starter-real/captions.js", "utf8"));
+  });
+
   it("speaks of the lifelike people, not the cartoon kit", () => {
     const all = [PROMPTS.here("realistic-3d", 3), PROMPTS.look("realistic-3d", undefined, 3), PROMPTS.build(false, "realistic-3d", undefined, 3), PROMPTS.build(true, "realistic-3d", undefined, 3)].join("\n");
     expect(all).toContain("./app/people.js");
