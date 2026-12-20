@@ -65,6 +65,18 @@ describe("realistic-3d", () => {
     expect(await readFile(path.join(scratch, "style", "STYLE.md"), "utf8")).toContain("headline()");
   });
 
+  // A film failed at its test pictures (2026-12-20): the guide sends the AI to ./app/kit.js, which only the drawing copy had.
+  it("lets the AI read the files its page imports from ./app/", async () => {
+    for (const [style, files] of [["cutaway-3d", ["kit.js", "layout.js", "hero.js", "captions.js"]], ["realistic-3d", ["people.js", "world.js", "look.js", "card.js"]]] as const) {
+      const scratch = await mkdtemp(path.join(tmpdir(), "seed-"));
+      await seedsFor("film", scratch, style, undefined, 3);
+      const app = await readdir(path.join(scratch, "style", "demo", "app"));
+      expect(app).toEqual(expect.arrayContaining([...files]));
+      expect(app.filter((f) => !f.endsWith(".js"))).toEqual([]); // no models or photos in what the AI reads
+      expect(PROMPTS.look(style, undefined, 3)).toContain("ref/style/demo/app/");
+    }
+  });
+
   it("lays the cutaway kit beside the page", async () => {
     const root = await realpath(await mkdtemp(path.join(tmpdir(), "lay-")));
     const id = "00000000-0000-0000-0000-000000000002";

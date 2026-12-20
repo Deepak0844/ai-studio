@@ -35,7 +35,8 @@ const LABEL_ID = /^[a-z0-9_-]{1,40}$/;
 
 type Drawer = Pick<ReturnType<typeof mangoRenderer>, "run" | "finish">;
 
-async function lay(filmDir: string, version: KitVersion, real = false, cutaway = false): Promise<void> {
+/** Writes app/ anew beside the page. The AI's reading copy is made by the same code (seedsFor), so the two never differ. */
+export async function lay(filmDir: string, version: KitVersion, real = false, cutaway = false): Promise<void> {
   const KIT = kitDirs(version).kit;
   const app = path.join(filmDir, "app");
   await rm(app, { recursive: true, force: true }); // a link in the way is removed, never written through

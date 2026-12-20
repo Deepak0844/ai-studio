@@ -1,8 +1,8 @@
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { is3d, isCartoonWorld, isCutaway3d, isOpen3d, isReal3d, isToon3d, type FilmStyle } from "@/server/core/film-form";
 import type { WorkspaceSeeds } from "@/server/engine/workspace";
-import { kitDirs, type KitVersion } from "./anything-renderer";
+import { kitDirs, lay, type KitVersion } from "./anything-renderer";
 import type { AiRequest } from "./steps";
 
 // The read-only files a film's AI run gets, laid out in a scratch folder. The treatment gets no demo: it is not there
@@ -33,6 +33,10 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
     // The free drawing: the guide, the bare page contract and the sound library. No kit, no ready world.
     if (kitVersion === 3) {
       await cp(path.join(KIT_OPEN, isToon3d(style) ? "starter-toon" : isCutaway3d(style) ? "starter-cutaway" : isReal3d(style) ? "starter-real" : "starter-free", "index.html"), path.join(styleDir, "demo", "index.html"));
+      // The page imports from ./app/, which only the drawing copy has: the AI reads this one (the code, not the models or photo).
+      const demo = path.join(styleDir, "demo");
+      await lay(demo, 3, isReal3d(style), isCutaway3d(style));
+      for (const big of ["models", "room.hdr"]) await rm(path.join(demo, "app", big), { recursive: true, force: true });
       return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: styleDir, to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };
     }
     const kitDir = path.join(scratch, "kit");
