@@ -1082,3 +1082,77 @@ describe("storyboard films (new Cutaway 3D)", () => {
     expect(w.runs.map((r) => r.prompt).join()).not.toContain("STORYBOARD");
   });
 });
+
+describe("storyboard films: stills, then movement", () => {
+  const cutaway: FilmBrief = { topic: "How a call crosses the ocean", size: "1080x1920", seconds: [15, 25], lang: "en", style: "cutaway-3d" };
+  const shot = (id: string) => ({ id, line: "n01", type: "cutaway", place: "seabed", shows: "a cable", moves: ["flow"], causes: "light moves", parts: ["cable"], newParts: [], headline: "", labels: ["Glass"], learns: "light carries the call" });
+  const ok = (text?: string) => ({ ok: true as const, usd: 0.1, usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 1, cacheCreationTokens: 1, costUsdEquiv: 0.1 }, turns: 1, ...(text !== undefined && { text }) });
+  const fault = (id: string) => JSON.stringify([{ line: id, wrong: "loose part", show: "fix it" }]);
+  /** `stills` and `motion` answer the two picture checks, in turn. */
+  function make(o: { stills?: string[]; motion?: string[] } = {}) {
+    const stills = [...(o.stills ?? [])], motion = [...(o.motion ?? [])];
+    const w = world({
+      ai: (r) => (r.prompt.includes("one still picture per shot") ? ok(stills.shift() ?? "[]") : r.prompt.includes("three pictures of each shot") ? ok(motion.shift() ?? "[]") : r.seed === "review" || r.inputs["storyboard.json"] ? ok("[]") : undefined),
+      files: { "film/STORYBOARD.json": JSON.stringify({ world: { who: "a", start: "b", end: "c", places: "d" }, shots: [shot("s01"), shot("s02"), shot("s03")] }) },
+    });
+    const seen = { stills: [] as (string[] | undefined)[], motion: [] as (string[] | undefined)[], compared: [] as number[][], framed: [] as number[][] };
+    Object.assign(w.deps, {
+      partNames: ["cable"],
+      reviewSheet: async () => { throw new Error("a storyboard film is checked by shot"); },
+      shotStills: async () => [1, 2, 3],
+      stillsSheet: async (only?: string[]) => { seen.stills.push(only); return true; },
+      motionSheet: async (only?: string[]) => { seen.motion.push(only); return true; },
+      builtLook: async (times: number[]) => { seen.compared.push(times); return true; },
+      frames: async (times: number[]) => { seen.framed.push(times); return times.map((t) => `frame_${t}.jpg`); },
+    });
+    return { ...w, seen };
+  }
+  const run = (w: ReturnType<typeof make>) => w.runs.map((r) => (r.prompt.includes("one still picture per shot") ? "stills-check" : r.prompt.includes("three pictures of each shot") ? "motion-check" : r.step));
+  const toStills = async (w: ReturnType<typeof make>) => {
+    const s = newFilmState(cutaway);
+    await runFilm(w.deps, s);
+    w.runs.length = 0;
+    const out = await runFilm(w.deps, s, { approve: true });
+    return { s, out };
+  };
+
+  it("draws stills in a new session and shows the owner one per shot", async () => {
+    const w = make();
+    const { s, out } = await toStills(w);
+    expect(out).toEqual({ status: "waiting", gate: "look", files: ["frame_1.jpg", "frame_2.jpg", "frame_3.jpg"] });
+    expect(run(w)).toEqual(["look", "stills-check"]);
+    expect(w.runs[0]!.session.resume).toBe(false);
+    expect(w.runs[0]!.prompt).toContain("s01: no headline and no label"); // a 2 s line split in three
+    expect(s.lookTimes).toEqual([1, 2, 3]);
+  });
+
+  it("redraws and rechecks only the faulty shot, at most twice", async () => {
+    const two = JSON.stringify(["s01", "s02"].map((line) => ({ line, wrong: "loose part", show: "fix it" })));
+    const w = make({ stills: [two, fault("s02"), "[]"] });
+    await toStills(w);
+    expect(run(w)).toEqual(["look", "stills-check", "look", "stills-check", "look", "stills-check"]);
+    expect(w.seen.stills).toEqual([undefined, ["s01", "s02"], ["s02"]]);
+  });
+
+  it("sends the owner's note on the stills to a new session", async () => {
+    const w = make();
+    const { s } = await toStills(w);
+    w.runs.length = 0;
+    await runFilm(w.deps, s, { notes: "s02: the phone should be on land" });
+    expect(w.runs[0]).toMatchObject({ step: "look", session: { resume: false } });
+    expect(w.runs[0]!.inputs["notes.md"]).toContain("s02");
+  });
+
+  it("then adds movement, compares at the same moments, and checks the movement", async () => {
+    const w = make({ motion: [fault("s03"), fault("s03")] });
+    const { s } = await toStills(w);
+    w.runs.length = 0;
+    expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "done" });
+    expect(run(w)).toEqual(["build", "review", "motion-check", "build", "motion-check"]);
+    expect(w.runs[0]!.prompt).toContain("do not change film/look.js");
+    expect(w.runs[0]!.session.resume).toBe(false);
+    expect(w.seen.compared).toEqual([[1, 2, 3]]);
+    expect(w.seen.motion).toEqual([undefined, ["s03"]]);
+    expect(s.motionLeft?.[0]).toContain("s03");
+  });
+});

@@ -196,7 +196,7 @@ export async function uploadFor(db: pg.Pool, videoId: string): Promise<StripInpu
 }
 
 /** Only the names the look step makes: a stored body can never point the page at another file. */
-const LOOK_PICTURE = /^look-[0-9a-f]{8}-[1-9]\.(jpg|png)$/;
+export const LOOK_PICTURE = /^look-[0-9a-f]{8}-[1-9]\d?\.(jpg|png)$/;
 
 /** A film's money, for the cards that spend more of it. */
 async function filmMoney(db: pg.Pool, videoId: string): Promise<{ limitInr: number; usedInr: number } | null> {

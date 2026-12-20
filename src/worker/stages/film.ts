@@ -190,7 +190,7 @@ async function lookCode(wiring: FilmWiring, cartoon: boolean): Promise<Array<str
   return (await Promise.all(names.map(async (n) => [`\0${n}\0`, await fileBytes(path.join(wiring.filmDir, n))]))).flat();
 }
 
-/** A 3D film's test pictures: voice, then the drawing code and 1 to 6 frames of it, which the owner approves before the long render. */
+/** A 3D film's test pictures: voice, then the drawing code and frames of it (one per shot with a storyboard), which the owner approves before the long render. */
 export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
   return async (ctx) => {
     const videoId = videoIdOf(ctx);
@@ -294,6 +294,6 @@ export function filmRenderAttempt(deps: FilmStageDeps): AttemptHandler {
       files.push(to);
     }
     const made = await objectFiles(wiring, ctx);
-    return { files: [...files, ...made.files], result: { warnings: [...outcome.failures, ...(state.warnings ?? []), ...(state.lookDrift ?? [])], objects: made.objects } };
+    return { files: [...files, ...made.files], result: { warnings: [...outcome.failures, ...(state.warnings ?? []), ...(state.lookDrift ?? []), ...(state.motionLeft ?? [])], objects: made.objects } };
   };
 }

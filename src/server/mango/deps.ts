@@ -50,6 +50,7 @@ import { blenderRenderer } from "./blender-renderer";
 import { cartoonRenderer } from "./cartoon-renderer";
 import { createMeter, noRoomToFix, noRoomToReload, overLimit } from "./budget";
 import { kitBypass, lineTimes, lookTimes } from "./review";
+import { parseStoryboard, shotTimes } from "./storyboard";
 import { renderAndCheck } from "./check";
 import { fontTool } from "./fonts";
 import { helperFromEnv, mangoRenderer, stillTime, SUBJECT_REPORT } from "./renderer";
@@ -258,7 +259,69 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     }
   };
 
+  /** The page at these moments, small, on numbered sheets in the review folder: `across` in a row, at most 24 a sheet
+   *  (the renderer also draws at most 24 stills a job). */
+  const pictureSheets = async (times: number[], across: number): Promise<void> => {
+    const small = await mkdtemp(path.join(ctx.attemptDir, "review-"));
+    try {
+      for (let from = 0; from < times.length; from += 24) {
+        const batch = times.slice(from, from + 24);
+        const drawn = await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "stills", times: batch.map(stillTime) } });
+        for (const [i, t] of batch.entries()) {
+          const file = drawn.files.find((f) => f === `stills/t_${stillTime(t)}.jpg`);
+          if (!file) throw new KnownFailure(`No frame was made for t=${t}s.`);
+          await ffmpeg(["-y", "-v", "error", "-i", path.join(filmDir, file), "-vf", "scale=360:-2", "-q:v", "4", path.join(small, `f_${String(from + i).padStart(3, "0")}.jpg`)]);
+        }
+      }
+      for (let n = 0; n * 24 < times.length; n++) {
+        const rows = Math.ceil(Math.min(24, times.length - n * 24) / across);
+        await ffmpeg(["-y", "-v", "error", "-framerate", "1", "-start_number", String(n * 24), "-i", path.join(small, "f_%03d.jpg"), "-vf", `tile=${across}x${rows}:padding=8:color=red`, "-frames:v", "1", "-q:v", "4", path.join(reviewDir, `sheet-${n + 1}.jpg`)]);
+      }
+    } finally {
+      await rm(small, { recursive: true, force: true });
+    }
+  };
+
+  /** A storyboard film's shots and when the page starts each line. */
+  const shotsAndTimes = async () => {
+    const board = parseStoryboard(await readWork("film/STORYBOARD.json"));
+    const starts = await lineStarts();
+    const dur = await readFile(path.join(filmDir, "events.json"), "utf8").then((t) => (JSON.parse(t) as { dur?: number }).dur ?? 0, () => 0);
+    if (!board || !Object.keys(starts).length || !(dur > 0)) throw new KnownFailure("The shots' times cannot be read from the film's page.");
+    return { shots: board.shots, starts, dur };
+  };
+  /** One row a shot (movement: early, middle, late) or one picture a shot (stills). False: not checked. */
+  const shotSheet = async (at: number[], only?: string[]): Promise<boolean> => {
+    try {
+      await restoreWork();
+      await syncFilm(workDir, filmDir, sync);
+      const { shots, starts, dur } = await shotsAndTimes();
+      const each = at.map((u) => shotTimes(shots, starts, dur, u));
+      const picked = shots.map((shot, i) => ({ shot, times: each.map((t) => t[i]!) })).filter((x) => !only || only.includes(x.shot.id));
+      if (!picked.length) return false;
+      await rm(reviewDir, { recursive: true, force: true });
+      await mkdir(reviewDir, { recursive: true });
+      await pictureSheets(picked.flatMap((x) => x.times), at.length === 1 ? 4 : at.length);
+      await writeFile(path.join(reviewDir, "lines.txt"), picked.map((x, i) => `${i + 1} ${x.shot.id}`).join("\n"));
+      return true;
+    } catch (e) {
+      ctx.signal.throwIfAborted();
+      ctx.log(`The shots were not checked: ${e instanceof Error ? e.message.slice(0, 300) : "unknown error"}`);
+      return false;
+    }
+  };
+
   return {
+    ...(isCutaway3d(style) && {
+      async shotStills() {
+        await restoreWork();
+        await syncFilm(workDir, filmDir, sync);
+        const { shots, starts, dur } = await shotsAndTimes();
+        return shotTimes(shots, starts, dur);
+      },
+      stillsSheet: (only?: string[]) => shotSheet([0.9], only),
+      motionSheet: (only?: string[]) => shotSheet([0.15, 0.5, 0.9], only),
+    }),
     ...(open && { kit: kitVersion }),
     // People come from hero.js, beside the ready parts.
     ...(isCutaway3d(style) && { partNames: [...(JSON.parse(await readFile(path.resolve("engine-kit/anything-3d/parts/index.json"), "utf8")) as { name: string }[]).map((p) => p.name), "person"] }),
@@ -399,26 +462,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       if (!shown.length) return false;
       await rm(reviewDir, { recursive: true, force: true });
       await mkdir(reviewDir, { recursive: true });
-      const small = await mkdtemp(path.join(ctx.attemptDir, "review-"));
-      try {
-        // The renderer draws at most 24 stills a job, so each batch is made small before the next one is drawn.
-        for (let from = 0; from < shown.length; from += 24) {
-          const batch = shown.slice(from, from + 24);
-          const drawn = await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "stills", times: batch.map((x) => stillTime(x.t)) } });
-          for (const [i, x] of batch.entries()) {
-            const file = drawn.files.find((f) => f === `stills/t_${stillTime(x.t)}.jpg`);
-            if (!file) throw new KnownFailure(`No frame was made for t=${x.t}s.`);
-            await ffmpeg(["-y", "-v", "error", "-i", path.join(filmDir, file), "-vf", "scale=360:-2", "-q:v", "4", path.join(small, `f_${String(from + i).padStart(3, "0")}.jpg`)]);
-          }
-        }
-        // 24 pictures a sheet, 4 across: two lines a row, each line's two pictures side by side.
-        for (let n = 0; n * 24 < shown.length; n++) {
-          const rows = Math.ceil(Math.min(24, shown.length - n * 24) / 4);
-          await ffmpeg(["-y", "-v", "error", "-framerate", "1", "-start_number", String(n * 24), "-i", path.join(small, "f_%03d.jpg"), "-vf", `tile=4x${rows}:padding=8:color=red`, "-frames:v", "1", "-q:v", "4", path.join(reviewDir, `sheet-${n + 1}.jpg`)]);
-        }
-      } finally {
-        await rm(small, { recursive: true, force: true });
-      }
+      await pictureSheets(shown.map((x) => x.t), 4);
       const ids = [...new Set(shown.map((x) => x.id))];
       await writeFile(path.join(reviewDir, "lines.txt"), ids.map((id, i) => `${i + 1} ${id}: ${text.get(id) ?? ""}`).join("\n"));
       return true;

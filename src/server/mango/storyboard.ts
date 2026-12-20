@@ -60,14 +60,14 @@ const round = (t: number): number => Math.round(t * 100) / 100;
 
 /** Each shot's still, in the shots' order. A line runs from its start to the next line's start (the last to `dur`);
  * the shots of one line split that evenly. */
-export function shotTimes(shots: readonly Shot[], starts: Record<string, number>, dur: number): number[] {
+export function shotTimes(shots: readonly Shot[], starts: Record<string, number>, dur: number, at: number = STILL_AT): number[] {
   const begins = Object.values(starts).sort((a, b) => a - b);
   return shots.map((s) => {
     const from = starts[s.line] ?? 0;
     const to = begins.find((t) => t > from) ?? dur;
     const mine = shots.filter((x) => x.line === s.line);
     const each = (to - from) / mine.length;
-    return round(from + each * (mine.indexOf(s) + STILL_AT));
+    return round(from + each * (mine.indexOf(s) + at));
   });
 }
 

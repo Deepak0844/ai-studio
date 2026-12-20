@@ -164,13 +164,24 @@ Each row holds two pictures of the same moment of a short explainer on a phone: 
 Report a row only when the RIGHT picture lost something the owner approved on the LEFT: the setting (for example underwater on the seabed, a room, a shore) turned into a plain flat colour or different place; a thing missing, much smaller, cropped, or no longer the same kind of object; a label gone or pointing at the wrong thing; the thing the line speaks about harder to see. A RIGHT picture that is as good or better than the LEFT is fine, even if it is drawn differently.
 Answer with JSON only: [{"line":"t1.5","wrong":"what the right picture lost","show":"what the left picture had, to bring back"}], or [] if none. Use the time in lines.txt as the line, with a t in front.`;
 
-export const keptLookRedraw = (f: Finding[]): string => `The owner approved six test pictures. In the finished film these moments lost what they approved:
+export const keptLookRedraw = (f: Finding[]): string => `The owner approved the test pictures. In the finished film these moments lost what they approved:
 ${findingsNotes(f)}
 Bring back what each approved picture showed, in the film's drawing code, at those moments only. Everything else in the film stays as it is. Work in as few replies as you can: make all the fixes in one edit per file, then take a single still of only those moments to confirm.`;
 
 export const redrawPrompt = (f: Finding[], again = false): string => `${again ? "These faults are still there after one fix: rebuild those shots another way, do not only nudge them.\n" : ""}A viewer who has not seen your plan looked at two pictures of every line and could not see these:
 ${findingsNotes(f)}
 Fix every one in the drawing code. Work in as few replies as you can: read the files you need together, make all the fixes in one edit per file (several changes in one reply, never one edit per fault), then take a single still of only the flagged lines to confirm. Do not look at the whole film again. Keep the approved lines, the treatment's order and what already works.`;
+
+/** After the movement is added: does it explain? */
+export const motionReviewPrompt = `Read input/storyboard.json, ref/review/lines.txt and every picture ref/review/sheet-*.jpg. Write no file.
+Each row holds three pictures of each shot of a short explainer, early, middle and late, and lines.txt names the row's shot. You watch with the sound off.
+Report a shot when the movement in its "moves" is not seen to happen across the three pictures, when what "causes" says is not shown (what does it, to what, and what changes), or when a viewer would not learn what "learns" says.
+Report only clear faults, never taste.
+Answer with JSON only, at most 12 items: [{"line":"s02","wrong":"what does not show","show":"what should be seen to move and change"}], or [] if every shot explains itself. "line" is the shot id.`;
+
+export const motionRedraw = (f: Finding[]): string => `A viewer with the sound off watched the shots and could not follow these:
+${findingsNotes(f)}
+Fix each in that shot's file under film/shots/ only, in its animate(u): make what moves, and what it changes, plainly seen. Do not change film/look.js, the layout or the pose from u = 0.85 on. Look at close strips of only those shots, then stop.`;
 
 /** Before anything is drawn: the storyboard read as a silent film. */
 export const storyboardReviewPrompt = `Read input/lines.json and input/storyboard.json. Write no file.

@@ -1,5 +1,5 @@
 import { isCartoonWorld, checksItsLook, isCutaway3d, isOpen3d } from "@/server/core/film-form";
-import { dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, storyboardReviewPrompt } from "./review";
+import { dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw, motionReviewPrompt } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
@@ -10,8 +10,8 @@ import { lengthProblems } from "./length-check";
 import { lineProblems } from "./script-lines";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { briefText, PROMPTS as MANGO_PROMPTS, storyboardFix, storyboardTask, type FilmBrief } from "./prompts";
-import { storyboardProblems } from "./storyboard";
+import { briefText, PROMPTS as MANGO_PROMPTS, animateTask, stillsTask, storyboardFix, storyboardTask, type FilmBrief } from "./prompts";
+import { parseStoryboard, storyboardProblems, textLimits } from "./storyboard";
 import type { FilmSeed } from "@/server/db/films";
 import { parseLabels, translationProblems } from "./translation-check";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
@@ -19,6 +19,11 @@ import type { Subject } from "@/server/models/subject";
 
 /** The longest a language version may be spoken: under the final check's 180 s, with room for the pictures' own pauses. */
 export const VERSION_MAX_S = 170;
+
+/** What a new session of a storyboard film is told first, whatever its task. */
+const SHOT_FILES = "The film is one file per shot: read ref/style/STYLE.md, film/index.html, film/STORYBOARD.json, film/look.js and the film/shots/ files your task is about; ref/style/demo/app/ holds the code they import. Change only the files the task needs.";
+
+interface PictureCheck { ready: boolean; sheet(only?: string[]): Promise<boolean>; prompt: string; rounds: number; redraw(found: Finding[], again: boolean): string; motion?: true }
 
 // The order of a film: research and treatment (owner), voice, sample frames (owner, only if asked for), build, render and
 // check, one fix round. All AI steps are one session, as the terminal's film was (plan 2026-11-30, option A). Everything it
@@ -52,6 +57,10 @@ export interface FilmDeps {
   /** A file the AI wrote (path relative to its work folder), or null. */
   readWork(rel: string): Promise<string | null>;
   voice(lines: FilmLine[]): Promise<Voiced>;
+  /** A storyboard film: each shot's still time, then one picture per shot (stills) or three (movement) for a checker. */
+  shotStills?(): Promise<number[]>;
+  stillsSheet?(only?: string[]): Promise<boolean>;
+  motionSheet?(only?: string[]): Promise<boolean>;
   /** A storyboard film: the ready parts a shot may name. */
   partNames?: string[];
   /** A language version only: what its main film was approved with. */
@@ -112,6 +121,12 @@ export interface FilmState {
   checks: string[] | null;
   /** A new Cutaway 3D film: a storyboard before drawing, stills before movement. Absent: drawn as before. */
   storyboard?: true;
+  /** The moments of the approved stills. */
+  lookTimes?: number[];
+  /** A storyboard film's movement: added, then compared with the approved stills. */
+  motion?: "drawn" | "kept";
+  /** Shots whose movement still does not explain, told to the owner with the film. */
+  motionLeft?: string[];
   /** Where the storyboard stands. Once set, the research is not run again (an owner's note clears it). */
   board?: "writing" | "checking" | "done";
   /** The storyboard's own chat: the research chat is kept for a script sent back. */
@@ -201,6 +216,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     // A big saved chat (mostly the pictures it looked at) costs more to reopen than a new session costs to start: the page, the
     // notes and the pictures are all files, so a new session reads them again and takes a fresh still. Anything in 3D drawing only.
     const slot = step === "board" ? "boardSession" : "session";
+    // A storyboard film draws every step in a new short chat (the files carry the work); a cut-off step carries on in its own.
+    const short = !!s.storyboard && DRAWING_STEPS.includes(step);
+    if (short && s.open !== step) { delete s.session; delete s.reloadUsd; }
     const fresh = s.session !== undefined && isOpen3d(s.brief.style) && (deps.kit ?? s.kit ?? 1) >= 2 && DRAWING_STEPS.includes(step) && (s.reloadUsd ?? 0) > BIG_CHAT_USD;
     if (fresh) {
       delete s.session;
@@ -214,7 +232,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     await deps.save(s);
     const from = deps.now();
     // A new session after the plan (the old one was lost) has not read how this app works: it is told first.
-    const asked = !resume && step !== "treatment" ? `${animi ? ANIMI_PROMPTS.here() : MANGO_PROMPTS.here(s.brief.style, deps.kit ?? s.kit, deps.subject)}\n\n${s.storyboard ? "" : `${PROMPTS.reread}\n\n`}${fresh ? `${MANGO_PROMPTS.handoff}\n\n` : ""}${task}` : task;
+    const asked = !resume && step !== "treatment" ? `${animi ? ANIMI_PROMPTS.here() : MANGO_PROMPTS.here(s.brief.style, deps.kit ?? s.kit, deps.subject)}\n\n${s.storyboard ? (short ? `${SHOT_FILES}\n\n` : "") : `${PROMPTS.reread}\n\n`}${fresh ? `${MANGO_PROMPTS.handoff}\n\n` : ""}${task}` : task;
     // Only the film's first run starts from an empty folder: every later one needs the files the earlier runs wrote.
     const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: o.search ?? step === "treatment", inputs: inputs(), keepWork: resume || step !== "treatment", ...(o.fixRound && { fixRound: true }) });
     // Refused before anything started (the film is over its limit): nothing changed, so the open step and its session stay
@@ -269,21 +287,21 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     await deps.save(s);
   };
   /** One look by a fresh AI, outside the film's session. Anything that goes wrong means "not checked", never a failed film. */
-  const judge = async (only?: string[]): Promise<Finding[] | null> => {
-    const drawn = await deps.reviewSheet!(s.voice!.durations, only);
+  const judge = async (check: PictureCheck, only?: string[]): Promise<Finding[] | null> => {
+    const drawn = await check.sheet(only);
     if (!drawn) return null;
     const from = deps.now();
-    const r = await deps.ai({ step: "review", prompt: reviewPrompt(s.brief.topic, s.brief.style), session: { id: deps.newId(), resume: false }, seed: "review", search: false, inputs: s.notes ? { "notes.md": s.notes } : {}, keepWork: false });
+    const r = await deps.ai({ step: "review", prompt: check.prompt, session: { id: deps.newId(), resume: false }, seed: "review", search: false, inputs: { ...(s.notes && { "notes.md": s.notes }), ...(s.storyboard && { "storyboard.json": await need("film/STORYBOARD.json") }) }, keepWork: false });
     s.spentUsd += r.usd;
     const u = r.usage;
     if (r.usd || u) s.rows.push({ step: "review", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
     const found = r.ok ? parseFindings(r.text) : null;
-    return found && dropMotionOnly(found);
+    return found && (check.motion ? found : dropMotionOnly(found));
   };
   /** The approved test pictures against the finished page, by a fresh AI. Anything that goes wrong means "not checked". */
   const keptLook = async (): Promise<Finding[] | null> => {
     let times: unknown;
-    try { times = JSON.parse((await deps.readWork("film/FRAMES.json")) ?? ""); } catch { return null; }
+    try { times = s.lookTimes ?? JSON.parse((await deps.readWork("film/FRAMES.json")) ?? ""); } catch { return null; }
     if (!Array.isArray(times) || !times.every((t) => typeof t === "number") || !(await deps.builtLook!(times as number[]))) return null;
     const from = deps.now();
     const r = await deps.ai({ step: "review", prompt: keptLookPrompt(s.brief.topic), session: { id: deps.newId(), resume: false }, seed: "review", search: false, inputs: {}, keepWork: false });
@@ -347,11 +365,15 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     s.board = "done";
     await deps.save(s);
   };
+  /** What a picture check looks at, how it asks, and how often it may send a drawing back. */
+  const lineCheck = (): PictureCheck => ({ ready: !!deps.reviewSheet, sheet: (only) => deps.reviewSheet!(s.voice!.durations, only), prompt: reviewPrompt(s.brief.topic, s.brief.style), rounds: roundsFor(s.brief.style), redraw: redrawPrompt });
+  const stillsCheck = (): PictureCheck => ({ ready: !!deps.stillsSheet, sheet: (only) => deps.stillsSheet!(only), prompt: stillsReviewPrompt, rounds: 2, redraw: stillsRedraw });
+  const motionCheck = (): PictureCheck => ({ ready: !!deps.motionSheet, sheet: (only) => deps.motionSheet!(only), prompt: motionReviewPrompt, rounds: 1, redraw: motionRedraw, motion: true });
   /** A drawing run, then the director check with at most FIX_ROUNDS redraws, each followed by another look. The stage is saved before each
    *  run, so a restart never repeats a check, and a paused redraw carries on without drawing the film again. */
-  const drawAndReview = async (step: "look" | "build", task: string) => {
-    if (!s.review || s.review.stage === "done") await ai(step, task);
-    if (!deps.reviewSheet || !(isCartoonWorld(s.brief.style) || isOpen3d(s.brief.style)) || s.review?.stage === "done") return;
+  const drawAndReview = async (step: "look" | "build", task: string | null, check: PictureCheck = lineCheck()) => {
+    if (task !== null && (!s.review || s.review.stage === "done")) await ai(step, task);
+    if (!check.ready || !(isCartoonWorld(s.brief.style) || isOpen3d(s.brief.style)) || s.review?.stage === "done") return;
     const done = async (checked: boolean, open: Finding[], unfixed?: string) => {
       s.review = { stage: "done", checked, open, ...(unfixed && { unfixed }) };
       await deps.save(s);
@@ -369,7 +391,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       if (bypass) {
         await at("redraw", [bypass]);
       } else {
-        const looked = await judge();
+        const looked = await judge(check);
         if (!looked?.length) return done(looked !== null, []);
         await at("redraw", looked);
       }
@@ -377,15 +399,15 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     for (;;) {
       const found = s.review!.open;
       const round = s.review!.round ?? 1;
-      const failed = await ai(step, redrawPrompt(found, round > 1), { optional: true, fixRound: true, saved: () => { s.review = { stage: "rechecking", checked: false, open: found, round }; } });
+      const failed = await ai(step, check.redraw(found, round > 1), { optional: true, fixRound: true, saved: () => { s.review = { stage: "rechecking", checked: false, open: found, round }; } });
       if (failed !== undefined) return done(true, found, failed); // not fixed: the owner is told why, and no second look is paid for
       await at("rechecking", found);
       const again = found.some((f) => f.line === "kit") && deps.kitBypass ? await deps.kitBypass() : null;
       const lines = [...new Set(found.filter((f) => f.line !== "kit").map((f) => f.line))];
-      const left = await judge(lines.length ? lines : undefined); // always look at the pictures, including after a kit redraw
+      const left = await judge(check, lines.length ? lines : undefined); // always look at the pictures, including after a kit redraw
       const open = [...(again ? [again] : []), ...(left ?? found.filter((f) => f.line !== "kit"))];
       // A second round only for faults a look really saw; no look means no more paid redraws.
-      if (round >= roundsFor(s.brief.style) || !open.length || left === null || noProgress(found, open)) return done(true, open); // a redraw that cleared nothing is not paid for again
+      if (round >= check.rounds || !open.length || left === null || noProgress(found, open)) return done(true, open); // a redraw that cleared nothing is not paid for again
       await at("redraw", open, round + 1);
     }
   };
@@ -519,6 +541,15 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     }
     if (s.reviewFrames && !animi && !version && !s.done.includes("look")) {
       await drawingSession("look");
+      if (s.storyboard) {
+        const board = parseStoryboard(await need("film/STORYBOARD.json"));
+        if (!board) throw new Stop({ status: "failed", message: "film/STORYBOARD.json cannot be read." });
+        if (!recheckOnly("look")) await drawAndReview("look", stillsTask(textLimits(board.shots, s.voice!.durations)) + cast, stillsCheck());
+        await checkSubject("look");
+        s.lookTimes = await deps.shotStills!();
+        await deps.save(s);
+        await wait("look", await deps.frames(s.lookTimes));
+      }
       if (!recheckOnly("look")) await drawAndReview("look", PROMPTS.look(s.brief.style, s.brief.shape, deps.kit ?? s.kit) + cast);
       await checkSubject("look");
       let times: unknown;
@@ -532,6 +563,18 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const build = PROMPTS.build(s.reviewFrames, s.brief.style, s.brief.shape, deps.kit ?? s.kit) + cast;
       if (recheckOnly("build")) {
         // Retry after a failed subject check: the same drawing is checked again below, nothing is drawn.
+      } else if (s.storyboard) {
+        // The movement is added once, compared with the approved stills, then watched for what it explains.
+        if (!s.motion) await ai("build", animateTask() + cast, { saved: () => { s.motion = "drawn"; delete s.review; } });
+        if (s.motion === "drawn") {
+          if (deps.builtLook) await keepApprovedLook();
+          s.motion = "kept";
+          await deps.save(s);
+        }
+        await drawAndReview("build", null, motionCheck());
+        const left = s.review?.open ?? [];
+        if (left.length) s.motionLeft = [`The movement may not explain these shots: ${left.map((f) => `${f.line} ${f.wrong}`).join("; ")}.`.slice(0, 900)];
+        else delete s.motionLeft;
       } else if (s.reviewFrames) {
         await ai("build", build);
         if (isOpen3d(s.brief.style) && deps.kitBypass) {
