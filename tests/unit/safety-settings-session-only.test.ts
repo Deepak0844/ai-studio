@@ -86,7 +86,7 @@ describe("no code path in src writes a safety setting as anything but a session"
       .filter((f) => /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(f))
       .flatMap((f) => scanSettingsWrites(rel(f), readFileSync(f, "utf8")));
     expect(bad).toEqual([]);
-  });
+  }, 30_000); // reads every file in src: past 5 s when the whole suite runs
 
   it("the import allow-lists are explicit maps of file to permitted names (a new importer must be added here on purpose)", () => {
     // file -> the only names it may import. llm-models reads network.local_services (getSetting) and uses the Actor type.
