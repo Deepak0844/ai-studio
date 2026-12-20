@@ -718,6 +718,44 @@ describe("the director check", () => {
   });
 });
 
+describe("the finished film against the approved test pictures", () => {
+  const lost = '[{"line":"t1","wrong":"the sea is a flat colour","show":"the seabed under water"}]';
+  const usage = { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheCreationTokens: 4, costUsdEquiv: 0.1 };
+  const says = (text: string) => ({ ok: true as const, usd: 0.1, usage, turns: 1, text });
+  async function made(answers: string[], o: { refuseFix?: boolean } = {}) {
+    let looks = 0;
+    const w = world({ ai: (r) => (r.step === "review" ? says(answers[looks++] ?? "[]") : r.step === "build" && o.refuseFix && w.runs.filter((x) => x.step === "build").length === 2 ? { ok: false, limit: false, notStarted: true, message: "Stopped: too little money.", usd: 0 } : undefined) });
+    w.deps.builtLook = async () => true;
+    const s = newFilmState({ ...brief, style: "anything-3d" }, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true }); // the plan
+    await runFilm(w.deps, s, { approve: true }); // the test pictures
+    return { w, s };
+  }
+  it("fixes nothing when the film kept what was approved", async () => {
+    const { w, s } = await made(["[]"]);
+    expect(steps(w.runs)).toEqual(["treatment", "look", "build", "review"]);
+    expect(s.lookDrift).toBeUndefined();
+  });
+  it("fixes a lost setting once and looks again", async () => {
+    const { w, s } = await made([lost, "[]"]);
+    expect(steps(w.runs)).toEqual(["treatment", "look", "build", "review", "build", "review"]);
+    expect(w.runs[4]).toMatchObject({ fixRound: true });
+    expect(w.runs[4]!.prompt).toContain("the sea is a flat colour");
+    expect(s.lookDrift).toBeUndefined();
+  });
+  it("tells the owner when the second look still finds it lost, without a second fix", async () => {
+    const { w, s } = await made([lost, lost]);
+    expect(steps(w.runs).filter((x) => x === "build")).toHaveLength(2);
+    expect(s.lookDrift?.[0]).toContain("no longer matches the approved test pictures");
+    expect(s.lookDrift?.[0]).toContain("the sea is a flat colour");
+  });
+  it("tells the owner why when the fix could not start", async () => {
+    const { s } = await made([lost], { refuseFix: true });
+    expect(s.lookDrift?.[0]).toContain("The fix did not run: Stopped: too little money.");
+  });
+});
+
 describe("a finished film sent back", () => {
   async function made(ai?: Parameters<typeof world>[0]) {
     const w = world(ai);
