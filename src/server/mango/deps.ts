@@ -260,6 +260,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
 
   return {
     ...(open && { kit: kitVersion }),
+    // People come from hero.js, beside the ready parts.
+    ...(isCutaway3d(style) && { partNames: [...(JSON.parse(await readFile(path.resolve("engine-kit/anything-3d/parts/index.json"), "utf8")) as { name: string }[]).map((p) => p.name), "person"] }),
     ...(subject && { subject }),
     ...(subject?.status === "chosen" && {
       /** The app's own check that the drawing used the picked model: stills across the voice, and what the page said of each. */

@@ -1,5 +1,5 @@
-import { isCartoonWorld, checksItsLook, isOpen3d } from "@/server/core/film-form";
-import { dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt } from "./review";
+import { isCartoonWorld, checksItsLook, isCutaway3d, isOpen3d } from "@/server/core/film-form";
+import { dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, storyboardReviewPrompt } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
@@ -10,7 +10,8 @@ import { lengthProblems } from "./length-check";
 import { lineProblems } from "./script-lines";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { briefText, PROMPTS as MANGO_PROMPTS, type FilmBrief } from "./prompts";
+import { briefText, PROMPTS as MANGO_PROMPTS, storyboardFix, storyboardTask, type FilmBrief } from "./prompts";
+import { storyboardProblems } from "./storyboard";
 import type { FilmSeed } from "@/server/db/films";
 import { parseLabels, translationProblems } from "./translation-check";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
@@ -24,7 +25,7 @@ export const VERSION_MAX_S = 170;
 // touches is handed in, and its whole progress is one plain record that is saved after every change, so a film continues
 // where it stopped.
 
-export type AiStep = "treatment" | "look" | "build" | "review" | "fix" | "change";
+export type AiStep = "treatment" | "board" | "look" | "build" | "review" | "fix" | "change";
 export interface AiRequest {
   step: AiStep;
   prompt: string;
@@ -51,6 +52,8 @@ export interface FilmDeps {
   /** A file the AI wrote (path relative to its work folder), or null. */
   readWork(rel: string): Promise<string | null>;
   voice(lines: FilmLine[]): Promise<Voiced>;
+  /** A storyboard film: the ready parts a shot may name. */
+  partNames?: string[];
   /** A language version only: what its main film was approved with. */
   seed?: FilmSeed | null;
   /** A language version only: puts the main film's facts, plan and sidecar into film/ once its lines are translated. */
@@ -107,6 +110,14 @@ export interface FilmState {
   open: AiStep | null;
   voice: { durations: Record<string, number>; words: Voiced["words"] } | null;
   checks: string[] | null;
+  /** A new Cutaway 3D film: a storyboard before drawing, stills before movement. Absent: drawn as before. */
+  storyboard?: true;
+  /** Where the storyboard stands. Once set, the research is not run again (an owner's note clears it). */
+  board?: "writing" | "checking" | "done";
+  /** The storyboard's own chat: the research chat is kept for a script sent back. */
+  boardSession?: string;
+  /** What the storyboard check found; kept so it is never bought twice. */
+  boardFound?: Finding[];
   /** The script editor, once a film: the edits still to be applied, or done. */
   scriptEdit?: Finding[] | "done";
   fixed: boolean;
@@ -133,7 +144,7 @@ export interface FilmState {
 }
 /** How often the director check may send a drawing back before the owner sees it. */
 const roundsFor = (style?: FilmBrief["style"]): number => (checksItsLook(style) ? 3 : 1);
-export const newFilmState = (brief: FilmBrief, o: { reviewFrames?: boolean } = {}): FilmState => ({ brief, done: [], gate: null, notes: null, reviewFrames: o.reviewFrames ?? false, open: null, voice: null, checks: null, fixed: false, finalPath: null, spentUsd: 0, rows: [], ...(isOpen3d(brief.style) && { kit: 3 as const }) });
+export const newFilmState = (brief: FilmBrief, o: { reviewFrames?: boolean } = {}): FilmState => ({ brief, done: [], gate: null, notes: null, reviewFrames: o.reviewFrames ?? false, open: null, voice: null, checks: null, fixed: false, finalPath: null, spentUsd: 0, rows: [], ...(isOpen3d(brief.style) && { kit: 3 as const }), ...(isCutaway3d(brief.style) && !brief.source && { storyboard: true as const, reviewFrames: true }) });
 
 export type FilmOutcome =
   | { status: "waiting"; gate: Gate; files: string[] }
@@ -163,6 +174,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       s.notes = null;
     } else {
       s.notes = decision.notes.slice(0, 4000);
+      // A changed script gets a new storyboard.
+      if (s.gate.id === "treatment") { delete s.board; delete s.boardSession; delete s.boardFound; }
       // The owner's redraw is checked like the first drawing, so they are not the one who finds its faults.
       if (s.gate.id === "look") delete s.review;
     }
@@ -187,33 +200,34 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   const ai = async (step: AiStep, task: string, o: { search?: boolean; optional?: boolean; fixRound?: boolean; saved?: () => void } = {}): Promise<string | undefined> => {
     // A big saved chat (mostly the pictures it looked at) costs more to reopen than a new session costs to start: the page, the
     // notes and the pictures are all files, so a new session reads them again and takes a fresh still. Anything in 3D drawing only.
+    const slot = step === "board" ? "boardSession" : "session";
     const fresh = s.session !== undefined && isOpen3d(s.brief.style) && (deps.kit ?? s.kit ?? 1) >= 2 && DRAWING_STEPS.includes(step) && (s.reloadUsd ?? 0) > BIG_CHAT_USD;
     if (fresh) {
       delete s.session;
       delete s.reloadUsd; // the new chat is small: the old figure no longer holds
     }
-    const resume = s.session !== undefined;
-    const session = { id: s.session ?? deps.newId(), resume };
+    const resume = s[slot] !== undefined;
+    const session = { id: s[slot] ?? deps.newId(), resume };
     const interrupted = s.open === step;
-    s.session = session.id;
+    s[slot] = session.id;
     s.open = step;
     await deps.save(s);
     const from = deps.now();
     // A new session after the plan (the old one was lost) has not read how this app works: it is told first.
-    const asked = !resume && step !== "treatment" ? `${animi ? ANIMI_PROMPTS.here() : MANGO_PROMPTS.here(s.brief.style, deps.kit ?? s.kit, deps.subject)}\n\n${PROMPTS.reread}\n\n${fresh ? `${MANGO_PROMPTS.handoff}\n\n` : ""}${task}` : task;
+    const asked = !resume && step !== "treatment" ? `${animi ? ANIMI_PROMPTS.here() : MANGO_PROMPTS.here(s.brief.style, deps.kit ?? s.kit, deps.subject)}\n\n${s.storyboard ? "" : `${PROMPTS.reread}\n\n`}${fresh ? `${MANGO_PROMPTS.handoff}\n\n` : ""}${task}` : task;
     // Only the film's first run starts from an empty folder: every later one needs the files the earlier runs wrote.
     const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: o.search ?? step === "treatment", inputs: inputs(), keepWork: resume || step !== "treatment", ...(o.fixRound && { fixRound: true }) });
     // Refused before anything started (the film is over its limit): nothing changed, so the open step and its session stay
     // as they were and the next try still carries on where the cut-off run stopped.
     if (!r.ok && !r.limit && r.notStarted) {
-      if (!resume) delete s.session;
+      if (!resume) delete s[slot];
       s.open = interrupted ? step : null;
       await deps.save(s);
       if (o.optional) return r.message;
       throw new Stop({ status: "failed", message: r.message });
     }
     s.spentUsd += r.usd;
-    if (r.reloadUsd !== undefined) s.reloadUsd = r.reloadUsd;
+    if (r.reloadUsd !== undefined && slot === "session") s.reloadUsd = r.reloadUsd;
     const u = r.usage; // a stopped run reports what it used too
     s.rows.push({ step, minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
     if (!r.ok) {
@@ -222,7 +236,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         // Claude saves the session even for a run cut off part way (limit, time, error): only when it says the session is gone
         // does the next try start a new one. Keeping it means Retry does not pay for the research again.
         // A first run with no turn and no usage never reached Claude, so it saved no session either.
-        if (r.noSession || (!resume && !r.turns && !r.usage)) delete s.session;
+        if (r.noSession || (!resume && !r.turns && !r.usage)) delete s[slot];
         await deps.save(s);
         if (o.optional) return r.message; // an extra redraw that failed: the film keeps its earlier drawing
         throw new Stop({ status: "failed", message: r.message });
@@ -301,6 +315,37 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     if (r.usd || u) s.rows.push({ step: "script check", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
     if (!r.ok && r.limit) throw new Stop({ status: "paused", until: r.resumeAt });
     return r.ok ? (parseFindings(r.text) ?? []).slice(0, 8) : [];
+  };
+  /** The storyboard of a flagged film, after its lines are final: written, read as a silent film by a fresh AI, and repaired
+   *  once a try. The stage is saved with each run, so a restart or a Retry never buys one twice. */
+  const storyboard = async (checkLines: () => Promise<string[]>) => {
+    if (s.board === "done") return;
+    const lines = async () => parseLines(await need("film/lines.json"));
+    const codeProblems = async () => storyboardProblems(await deps.readWork("film/STORYBOARD.json"), (await lines()).map((l) => l.id), deps.partNames ?? []);
+    if (s.board !== "checking") {
+      s.board = "writing";
+      await deps.save(s);
+      await ai("board", storyboardTask(), { saved: () => { s.board = "checking"; } });
+    }
+    if (!s.boardFound) {
+      const from = deps.now();
+      const inputs = { "lines.json": await need("film/lines.json"), "storyboard.json": await need("film/STORYBOARD.json") };
+      const r = await deps.ai({ step: "review", prompt: storyboardReviewPrompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
+      s.spentUsd += r.usd;
+      const u = r.usage;
+      if (r.usd || u) s.rows.push({ step: "storyboard check", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
+      if (!r.ok && r.limit) { await deps.save(s); throw new Stop({ status: "paused", until: r.resumeAt }); }
+      s.boardFound = r.ok ? (parseFindings(r.text) ?? []) : [];
+      await deps.save(s);
+    }
+    const found = [...(await codeProblems()).map((p) => ({ line: "storyboard", wrong: p, show: "" })), ...s.boardFound];
+    if (found.length) {
+      await ai("board", storyboardFix(found), { saved: () => { s.boardFound = []; } });
+      const left = [...(await codeProblems()), ...(await checkLines())];
+      if (left.length) throw new Stop({ status: "failed", message: left.join(" ").slice(0, 900) });
+    }
+    s.board = "done";
+    await deps.save(s);
   };
   /** A drawing run, then the director check with at most FIX_ROUNDS redraws, each followed by another look. The stage is saved before each
    *  run, so a restart never repeats a check, and a paused redraw carries on without drawing the film again. */
@@ -409,7 +454,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     if (!version && !s.done.includes("treatment")) {
       // s.shapeFix is set once the plan has failed its shape check (a repair is open or failed): Retry repairs again, at most one
       // repair per try, and never researches again.
-      if (!s.shapeFix) {
+      if (!s.shapeFix && !s.board) {
         // Edits waiting to be applied mean the plan is already written: a Retry or a pause does not research again.
         if (!Array.isArray(s.scriptEdit)) {
           // A note on a script already written goes to its own task (stop-motion keeps its own words).
@@ -459,6 +504,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         await deps.save(s);
         if (problems.length) throw new Stop({ status: "failed", message: problems.join(" ") });
         if (shape) files.push(SIDECAR[shape]);
+        if (s.storyboard) await storyboard(check);
       }
       await wait("treatment", files);
     }
