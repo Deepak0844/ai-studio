@@ -134,7 +134,7 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"] } = {}) {
   const labels = [];
   function label(text, point, { dx = 160, dy = -120, alert = false } = {}) {
     const el = layer("div", "");
-    el.style.cssText = `position:fixed;z-index:2;transform:translate(-50%,-50%);white-space:nowrap;background:${alert ? "#b9332b" : PILL};color:#fff;border:${2 * px}px solid #cfe9e2;border-radius:${18 * px}px;padding:${12 * px}px ${24 * px}px;font-weight:700;font-size:${40 * px}px;box-shadow:0 ${5 * px}px ${14 * px}px rgba(0,0,0,.35)`;
+    el.style.cssText = `position:fixed;z-index:2;transform:translate(-50%,-50%);width:max-content;max-width:${0.9 * W}px;text-align:center;background:${alert ? "#b9332b" : PILL};color:#fff;border:${2 * px}px solid #cfe9e2;border-radius:${18 * px}px;padding:${12 * px}px ${24 * px}px;font-weight:700;font-size:${40 * px}px;box-shadow:0 ${5 * px}px ${14 * px}px rgba(0,0,0,.35)`;
     el.textContent = text;
     const line = svg("line", { stroke: "#fff", "stroke-width": 4 * px });
     const dot = svg("circle", { r: 10 * px, fill: "#fff", stroke: PILL, "stroke-width": 4 * px });
