@@ -85,8 +85,8 @@ function Panel({ tab, rawTab, p, gate, rate }: { tab: StepId; rawTab?: string; p
             {p.qa && p.qa.stills.length > 0 ? (
               <section aria-label="Pictures" className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-pad">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="m-0 text-section font-semibold">Storyboard &amp; frame stills ({p.qa.stills.length})</h2>
-                  <span className="text-small text-muted">Approved · rendered into video</span>
+                  <h2 className="m-0 text-section font-semibold">Pictures ({p.qa.stills.length})</h2>
+                  <span className="text-small text-muted">Approved</span>
                 </div>
                 <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-4">
                   {p.qa.stills.map((src, i) => (

@@ -29,10 +29,10 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/videos/new">[
   // Where the form was filled from: sent back with it, so that idea or series part is marked once its film exists.
   const from: Record<string, string> = idea ? { idea: idea.id } : part ? { series: String(sp.series), part: String(sp.part), partTitle: part.part.title, partLine: part.part.oneLine } : {};
   return (
-    <div className="flex min-w-0 flex-col gap-layout">
+    <div className="flex min-w-0 flex-col gap-3">
       <header className="flex flex-col gap-1">
         <h1 className="text-page-title font-semibold tracking-tight">New video</h1>
-        <p className="m-0 text-body text-muted">Pick a format, enter your topic, and approve the plan before rendering.</p>
+        <p className="m-0 text-small text-muted">Topic, look, then start. You approve the plan before rendering.</p>
       </header>
       {blocker ? <p role="status" data-testid="film-blocker" className="m-0 max-w-prose rounded-card bg-pill-warning-bg p-pad text-body text-pill-warning-ink">{blocker}</p> : null}
       <NewFilmForm voices={voices} threeDProblem={threeDProblem} key={Object.values(from).join("-") || "blank"} requestId={crypto.randomUUID()} limitInr={limitInr} channels={channels} prefill={idea ?? part} series={!idea && part ? { genre: part.genre, locked: part.locked } : null} from={from} />

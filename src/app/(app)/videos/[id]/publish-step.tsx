@@ -47,7 +47,7 @@ export async function PublishStep({ p, gate, rate: _rate, focusInstagram = false
               publicOpen={pubContent.publicOpen}
               times={pubContent.times}
             />
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-3">
+            <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-rule bg-surface pt-3">
               <GateNotes item={ask} where="Save channel and details above, then reload." />
               <GateButtons item={ask} pop />
             </div>
@@ -60,19 +60,7 @@ export async function PublishStep({ p, gate, rate: _rate, focusInstagram = false
   );
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-2.5">
-        <div className="flex items-center gap-2 text-body">
-          <span aria-hidden className={cn("size-2 rounded-full", ask ? "bg-accent" : yt?.[0] === "positive" ? "bg-positive" : "bg-muted")} />
-          <span className="font-medium text-text">
-            {ask ? "Ready to publish · Review title, visibility and schedule" : yt ? `YouTube: ${yt[1]}` : videoSrc ? "Video ready · Waiting for publish gate" : "Preparing video"}
-          </span>
-        </div>
-        {!long ? (
-          <span className="text-small text-muted">YouTube {yt ? `(${yt[1]})` : ask ? "Waiting" : ""} · Instagram Reel supported</span>
-        ) : null}
-      </div>
-
+    <div className="flex min-w-0 flex-col gap-3">
       <div className="grid min-w-0 gap-layout lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-start">
         <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-4">
           {videoSrc ? (

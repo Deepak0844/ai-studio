@@ -73,13 +73,10 @@ export function PublishTabs({
             <div className="flex min-w-0 flex-col gap-4 p-pad">{ytNode}</div>
           </section>
           {hasInstagram ? (
-            <section data-testid="instagram" aria-label="Instagram Reel" className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3">
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <h2 className="m-0 text-body font-semibold text-text">Instagram Reel</h2>
-                <p className="m-0 text-small text-muted [overflow-wrap:anywhere]">{igSummary}</p>
-              </div>
+            <section data-testid="instagram" aria-label="Instagram Reel" className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-2.5">
+              <p className="m-0 text-small text-muted [overflow-wrap:anywhere]">Instagram Reel · {igSummary}</p>
               <Button type="button" variant="secondary" onClick={() => setTab("instagram")}>
-                Edit / Approve Instagram →
+                Open Instagram
               </Button>
             </section>
           ) : null}
