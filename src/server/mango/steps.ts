@@ -1,5 +1,5 @@
 import { isCartoonWorld, isOpen3d } from "@/server/core/film-form";
-import { dropMotionOnly, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt } from "./review";
+import { dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
@@ -59,6 +59,8 @@ export interface FilmDeps {
   retime?(durations: Record<string, number>): Promise<void>;
   /** Draws the sample frames for the owner to look at; returns their files. */
   frames(times: number[]): Promise<string[]>;
+  /** Open 3D films: draws the same moments from the built page and lays each beside the approved picture. False when no sheet could be made. */
+  builtLook?(times: number[]): Promise<boolean>;
   /** An Anything in 3D film: the kit it really draws with (a language version keeps its main film's). */
   kit?: 1 | 2 | 3;
   /** `warnings` are for the owner only: they never start a fix round. */
@@ -110,6 +112,8 @@ export interface FilmState {
   fixed: boolean;
   /** What the owner should check before publishing (a downloaded file with an unclear source). */
   warnings?: string[];
+  /** Moments where the finished film lost what the owner approved in the test pictures, and was not put right. */
+  lookDrift?: string[];
   /** A finished film sent back: the note is still to be applied, or applied and waiting for its render. */
   changing?: "drawing" | "rendering";
   /** The id of the last such send-back, so each one is applied once. */
@@ -261,6 +265,31 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     if (r.usd || u) s.rows.push({ step: "review", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
     const found = r.ok ? parseFindings(r.text) : null;
     return found && dropMotionOnly(found);
+  };
+  /** The approved test pictures against the finished page, by a fresh AI. Anything that goes wrong means "not checked". */
+  const keptLook = async (): Promise<Finding[] | null> => {
+    let times: unknown;
+    try { times = JSON.parse((await deps.readWork("film/FRAMES.json")) ?? ""); } catch { return null; }
+    if (!Array.isArray(times) || !times.every((t) => typeof t === "number") || !(await deps.builtLook!(times as number[]))) return null;
+    const from = deps.now();
+    const r = await deps.ai({ step: "review", prompt: keptLookPrompt(s.brief.topic), session: { id: deps.newId(), resume: false }, seed: "review", search: false, inputs: {}, keepWork: false });
+    s.spentUsd += r.usd;
+    const u = r.usage;
+    if (r.usd || u) s.rows.push({ step: "review", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
+    return r.ok ? parseFindings(r.text) : null;
+  };
+  /** After the build: what the owner approved must still be in the film. One fix, one more look; what is left is told to the owner. */
+  const keepApprovedLook = async () => {
+    let found = await keptLook();
+    let why = "";
+    if (found?.length) {
+      const failed = await ai("build", keptLookRedraw(found), { optional: true, fixRound: true });
+      if (failed === undefined) found = await keptLook();
+      else why = ` The fix did not run: ${failed}`;
+    }
+    if (found?.length) s.lookDrift = [`The film no longer matches the approved test pictures: ${found.map((f) => `at ${f.line.replace(/^t/, "")} s ${f.wrong}`).join("; ")}.${why}`.slice(0, 900)];
+    else delete s.lookDrift;
+    await deps.save(s);
   };
   /** One read of the script by a fresh AI, outside the film's session. Anything that goes wrong means no edits, never a failed film. */
   const critique = async (): Promise<Finding[]> => {
@@ -469,6 +498,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
             await deps.save(s);
           }
         }
+        if (isOpen3d(s.brief.style) && deps.builtLook) await keepApprovedLook();
       } else await drawAndReview("build", build);
       await checkSubject("build");
       await finish("build");

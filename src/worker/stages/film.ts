@@ -294,6 +294,6 @@ export function filmRenderAttempt(deps: FilmStageDeps): AttemptHandler {
       files.push(to);
     }
     const made = await objectFiles(wiring, ctx);
-    return { files: [...files, ...made.files], result: { warnings: [...outcome.failures, ...(state.warnings ?? [])], objects: made.objects } };
+    return { files: [...files, ...made.files], result: { warnings: [...outcome.failures, ...(state.warnings ?? []), ...(state.lookDrift ?? [])], objects: made.objects } };
   };
 }

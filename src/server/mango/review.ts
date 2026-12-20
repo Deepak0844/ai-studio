@@ -146,6 +146,17 @@ Check all of these:
 Rules for your replacements: use only what facts.md supports and invent no fact, number or event. Keep the topic, the person, the place and the language. Where the owner's notes in the brief ask for something, the notes win. Do not rewrite a line that already works: a good script gets an empty list.
 Answer with JSON only, at most 8 items, the most important first: [{"line":"n02","wrong":"why a viewer leaves or is misled","show":"the replacement line in full, or: cut, or for the treatment what to draw instead"}], or [] if the script is ready.`;
 
+/** After the build: the owner approved six pictures; the finished page is drawn at the same moments and checked against them. */
+export const keptLookPrompt = (topic: string): string => `Read ref/review/lines.txt and every picture ref/review/sheet-*.jpg. Write no file.
+Topic: ${topic}
+Each row holds two pictures of the same moment of a short explainer on a phone: LEFT is the one the owner approved, RIGHT is the finished film. Rows run top to bottom in the order of lines.txt.
+Report a row only when the RIGHT picture lost something the owner approved on the LEFT: the setting (for example underwater on the seabed, a room, a shore) turned into a plain flat colour or different place; a thing missing, much smaller, cropped, or no longer the same kind of object; a label gone or pointing at the wrong thing; the thing the line speaks about harder to see. A RIGHT picture that is as good or better than the LEFT is fine, even if it is drawn differently.
+Answer with JSON only: [{"line":"t1.5","wrong":"what the right picture lost","show":"what the left picture had, to bring back"}], or [] if none. Use the time in lines.txt as the line, with a t in front.`;
+
+export const keptLookRedraw = (f: Finding[]): string => `The owner approved six test pictures. In the finished film these moments lost what they approved:
+${findingsNotes(f)}
+Bring back what each approved picture showed, in the film's drawing code, at those moments only. Everything else in the film stays as it is. Work in as few replies as you can: make all the fixes in one edit per file, then take a single still of only those moments to confirm.`;
+
 export const redrawPrompt = (f: Finding[], again = false): string => `${again ? "These faults are still there after one fix: rebuild those shots another way, do not only nudge them.\n" : ""}A viewer who has not seen your plan looked at two pictures of every line and could not see these:
 ${findingsNotes(f)}
 Fix every one in the drawing code. Work in as few replies as you can: read the files you need together, make all the fixes in one edit per file (several changes in one reply, never one edit per fault), then take a single still of only the flagged lines to confirm. Do not look at the whole film again. Keep the approved lines, the treatment's order and what already works.`;

@@ -163,6 +163,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const filmDir = path.join(root, "videos", videoId, "mango");
   const outDir = path.join(root, "videos", videoId, "mango-out");
   const reviewDir = path.join(root, "videos", videoId, "mango-review");
+  /** The pictures the owner approved at the test-picture step, kept so the finished film can be checked against them. */
+  const lookDir = path.join(root, "videos", videoId, "mango-look");
   for (const d of [filmDir, outDir]) await mkdir(d, { recursive: true });
   // Before any AI run: what the film can see of the owner's kept objects is fixed here, once.
   // A language version first takes the models its main film used, so that it sees the same library the main film did.
@@ -312,12 +314,51 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       await rm(review, { recursive: true, force: true });
       await mkdir(review, { recursive: true });
       const files: string[] = [];
+      await rm(lookDir, { recursive: true, force: true });
+      await mkdir(lookDir, { recursive: true });
       for (const f of drawn.files) {
         await copyFile(path.join(filmDir, f), path.join(review, path.basename(f)));
+        await copyFile(path.join(filmDir, f), path.join(lookDir, path.basename(f)));
         files.push(`review/${path.basename(f)}`);
       }
       return files;
     },
+    /** The approved test pictures beside the same moments of the page as built. One sheet in the review folder; false when it could not be made. */
+    ...(open && {
+      async builtLook(times) {
+        try {
+          await restoreWork();
+          await syncFilm(workDir, filmDir, sync);
+          const drawn = await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "stills", times: times.map(stillTime) } });
+          const at = (f: string) => Number(/t_([\d.]+)\.jpg$/.exec(f)?.[1] ?? 0);
+          const now = drawn.files.sort((x, y) => at(x) - at(y));
+          await rm(reviewDir, { recursive: true, force: true });
+          await mkdir(reviewDir, { recursive: true });
+          const small = await mkdtemp(path.join(ctx.attemptDir, "kept-"));
+          try {
+            const rows: number[] = [];
+            for (const f of now) {
+              const approved = path.join(lookDir, path.basename(f));
+              if (!(await lstat(approved).then(() => true, () => false))) continue; // no approved picture for this moment
+              const n = rows.length;
+              await ffmpeg(["-y", "-v", "error", "-i", approved, "-vf", "scale=360:-2", "-q:v", "4", path.join(small, `f_${String(2 * n).padStart(3, "0")}.jpg`)]);
+              await ffmpeg(["-y", "-v", "error", "-i", path.join(filmDir, f), "-vf", "scale=360:-2", "-q:v", "4", path.join(small, `f_${String(2 * n + 1).padStart(3, "0")}.jpg`)]);
+              rows.push(at(f));
+            }
+            if (!rows.length) return false;
+            await ffmpeg(["-y", "-v", "error", "-framerate", "1", "-i", path.join(small, "f_%03d.jpg"), "-vf", `tile=2x${rows.length}:padding=8:color=red`, "-frames:v", "1", "-q:v", "4", path.join(reviewDir, "sheet-1.jpg")]);
+            await writeFile(path.join(reviewDir, "lines.txt"), rows.map((t, i) => `${i + 1} t${t}`).join("\n"));
+            return true;
+          } finally {
+            await rm(small, { recursive: true, force: true });
+          }
+        } catch (e) {
+          ctx.signal.throwIfAborted();
+          ctx.log(`The finished film was not compared with the test pictures: ${e instanceof Error ? e.message.slice(0, 300) : "unknown error"}`);
+          return false;
+        }
+      },
+    }),
     /** Anything in 3D: the page's own text, read after the film's files are synced. Any trouble means "not checked". */
     ...(open && kitVersion !== 3 && {
       async kitBypass() {
