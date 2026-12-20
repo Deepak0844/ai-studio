@@ -35,6 +35,8 @@ export interface AiRequest {
   search: boolean;
   inputs: Record<string, string>;
   keepWork: boolean;
+  /** A redraw after the director check: not started without enough money left to finish one. */
+  fixRound?: boolean;
 }
 /** `reloadUsd`: what reopening the run's saved chat can cost, as of its last reply. */
 export type AiOutcome = { reloadUsd?: number } & (
@@ -115,7 +117,7 @@ export interface FilmState {
   /** What the owner asked after seeing pictures or the video, and what the AI said it did. */
   chat?: Array<{ gate: "look" | "video"; note: string; reply: string }>;
   /** The director check: done once a film. `open` is what it still found wrong. */
-  review?: { stage: "checking" | "redraw" | "rechecking" | "done"; checked: boolean; open: Finding[]; round?: number };
+  review?: { stage: "checking" | "redraw" | "rechecking" | "done"; checked: boolean; open: Finding[]; round?: number; unfixed?: string };
   /** The subject model check failed on this step's drawing. While `recheck`, Retry checks the same drawing again (free);
    *  after a second failure Retry draws again (paid). */
   subjectFail?: { step: "look" | "build"; recheck: boolean };
@@ -178,7 +180,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   });
 
   /** One AI run in the film's session: the first one starts it, every later one continues it. */
-  const ai = async (step: AiStep, task: string, o: { search?: boolean; optional?: boolean; saved?: () => void } = {}) => {
+  const ai = async (step: AiStep, task: string, o: { search?: boolean; optional?: boolean; fixRound?: boolean; saved?: () => void } = {}): Promise<string | undefined> => {
     // A big saved chat (mostly the pictures it looked at) costs more to reopen than a new session costs to start: the page, the
     // notes and the pictures are all files, so a new session reads them again and takes a fresh still. Anything in 3D drawing only.
     const fresh = s.session !== undefined && isOpen3d(s.brief.style) && (deps.kit ?? s.kit ?? 1) >= 2 && DRAWING_STEPS.includes(step) && (s.reloadUsd ?? 0) > BIG_CHAT_USD;
@@ -196,14 +198,14 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     // A new session after the plan (the old one was lost) has not read how this app works: it is told first.
     const asked = !resume && step !== "treatment" ? `${animi ? ANIMI_PROMPTS.here() : MANGO_PROMPTS.here(s.brief.style, deps.kit ?? s.kit, deps.subject)}\n\n${PROMPTS.reread}\n\n${fresh ? `${MANGO_PROMPTS.handoff}\n\n` : ""}${task}` : task;
     // Only the film's first run starts from an empty folder: every later one needs the files the earlier runs wrote.
-    const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: o.search ?? step === "treatment", inputs: inputs(), keepWork: resume || step !== "treatment" });
+    const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: o.search ?? step === "treatment", inputs: inputs(), keepWork: resume || step !== "treatment", ...(o.fixRound && { fixRound: true }) });
     // Refused before anything started (the film is over its limit): nothing changed, so the open step and its session stay
     // as they were and the next try still carries on where the cut-off run stopped.
     if (!r.ok && !r.limit && r.notStarted) {
       if (!resume) delete s.session;
       s.open = interrupted ? step : null;
       await deps.save(s);
-      if (o.optional) return;
+      if (o.optional) return r.message;
       throw new Stop({ status: "failed", message: r.message });
     }
     s.spentUsd += r.usd;
@@ -218,7 +220,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         // A first run with no turn and no usage never reached Claude, so it saved no session either.
         if (r.noSession || (!resume && !r.turns && !r.usage)) delete s.session;
         await deps.save(s);
-        if (o.optional) return; // an extra redraw that failed: the film keeps its earlier drawing
+        if (o.optional) return r.message; // an extra redraw that failed: the film keeps its earlier drawing
         throw new Stop({ status: "failed", message: r.message });
       }
       await deps.save(s);
@@ -276,8 +278,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   const drawAndReview = async (step: "look" | "build", task: string) => {
     if (!s.review || s.review.stage === "done") await ai(step, task);
     if (!deps.reviewSheet || !(isCartoonWorld(s.brief.style) || isOpen3d(s.brief.style)) || s.review?.stage === "done") return;
-    const done = async (checked: boolean, open: Finding[]) => {
-      s.review = { stage: "done", checked, open };
+    const done = async (checked: boolean, open: Finding[], unfixed?: string) => {
+      s.review = { stage: "done", checked, open, ...(unfixed && { unfixed }) };
       await deps.save(s);
     };
     const at = async (stage: "checking" | "redraw" | "rechecking", open: Finding[], round = s.review?.round) => {
@@ -301,9 +303,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     for (;;) {
       const found = s.review!.open;
       const round = s.review!.round ?? 1;
-      const before = s.rows.length;
-      await ai(step, redrawPrompt(found, round > 1), { optional: true, saved: () => { s.review = { stage: "rechecking", checked: false, open: found, round }; } });
-      if (s.rows.length === before) return done(true, found); // no room for the redraw: the faults are shown instead
+      const failed = await ai(step, redrawPrompt(found, round > 1), { optional: true, fixRound: true, saved: () => { s.review = { stage: "rechecking", checked: false, open: found, round }; } });
+      if (failed !== undefined) return done(true, found, failed); // not fixed: the owner is told why, and no second look is paid for
       await at("rechecking", found);
       const again = found.some((f) => f.line === "kit") && deps.kitBypass ? await deps.kitBypass() : null;
       const lines = [...new Set(found.filter((f) => f.line !== "kit").map((f) => f.line))];

@@ -455,7 +455,7 @@ describe("open 3D places", () => {
 describe("reference photos", () => {
   it.each(["realistic-3d", "cartoon-3d", "anything-3d"] as const)("%s looks at licensed photos before it draws, a few small ones", (style) => {
     for (const p of [PROMPTS.look(style, "ladder", 3), PROMPTS.build(false, style, "ladder", 3)]) {
-      for (const s of ["Look at real photos before you draw", "api.openverse.org", "license=cc0,by", "at most 3", "assets.json"]) expect(p).toContain(s);
+      for (const s of ["Look at real photos before you draw", "api.openverse.org", "license=cc0,by", "at most 3", "assets.json", "shows the thing itself"]) expect(p).toContain(s);
     }
   });
 });

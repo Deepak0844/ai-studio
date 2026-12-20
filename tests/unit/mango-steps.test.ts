@@ -688,8 +688,19 @@ describe("the director check", () => {
     const s = newFilmState(cartoon, { reviewFrames: true });
     await runFilm(w.deps, s);
     expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "waiting", gate: "look" });
-    expect(s.review).toMatchObject({ stage: "done", checked: true, open: [{ line: "n01" }] });
+    expect(s.review).toMatchObject({ stage: "done", checked: true, open: [{ line: "n01" }], unfixed: "over" });
     expect(s.open).toBeNull();
+    expect(w.runs.at(-1)).toMatchObject({ step: "look", fixRound: true });
+  });
+  it("says a redraw that was cut off fixed nothing, and pays for no second look", async () => {
+    let looks = 0;
+    const w = world({ ai: (r) => (r.step === "review" ? says(fault) : r.step === "look" && ++looks === 2 ? { ok: false, limit: false, message: "Stopped: over its limit.", usd: 0.4 } : undefined) });
+    w.deps.reviewSheet = async () => true;
+    const s = newFilmState(cartoon, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    expect(steps(w.runs)).toEqual(["treatment", "look", "review", "look"]);
+    expect(s.review).toMatchObject({ stage: "done", unfixed: "Stopped: over its limit.", open: [{ line: "n01" }] });
   });
   it("is only for the cartoon world", async () => {
     const { w } = await drawn(() => says("[]"), brief);

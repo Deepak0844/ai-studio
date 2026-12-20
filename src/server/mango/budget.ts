@@ -64,6 +64,14 @@ export const noRoomToReload = (spentUsd: number, reloadUsd: number | undefined, 
     : null;
 };
 
+/** The least a fix round is started with. Past rounds that finished cost about ₹35 to ₹170; one started with about ₹35 was cut off
+ *  before it changed anything (2026-12-20). A fresh chat has no reload figure, so `noRoomToReload` never saw it. */
+export const FIX_ROOM_INR = 100;
+export const noRoomToFix = (spentUsd: number, rate: number, stopInr = FILM_STOP_INR): string | null =>
+  spentUsd * rate + FIX_ROOM_INR > stopInr
+    ? `About ₹${Math.round(spentUsd * rate)} of the ₹${stopInr} limit was already used, and a fix needs about ₹${FIX_ROOM_INR}.`
+    : null;
+
 export function createMeter(o: { stopInr?: number; rate: number; spentUsd: number }) {
   const stopInr = o.stopInr ?? FILM_STOP_INR;
   const replies = new Map<string, { usd: number }>();
