@@ -353,6 +353,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const u = r.usage;
       if (r.usd || u) s.rows.push({ step: "storyboard check", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
       if (!r.ok && r.limit) { await deps.save(s); throw new Stop({ status: "paused", until: r.resumeAt }); }
+      // Refused before it started (over the film's limit): nothing was bought, so it is still to be done.
+      if (!r.ok && r.notStarted) { await deps.save(s); throw new Stop({ status: "failed", message: r.message }); }
       s.boardFound = r.ok ? (parseFindings(r.text) ?? []) : [];
       await deps.save(s);
     }
@@ -546,7 +548,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         if (!board) throw new Stop({ status: "failed", message: "film/STORYBOARD.json cannot be read." });
         if (!recheckOnly("look")) await drawAndReview("look", stillsTask(textLimits(board.shots, s.voice!.durations)) + cast, stillsCheck());
         await checkSubject("look");
-        s.lookTimes = await deps.shotStills!();
+        // A page that cannot say its shots' times is drawn again on the next Run, not checked as broken for ever.
+        s.lookTimes = await deps.shotStills!().catch(async (e: unknown) => { delete s.review; await deps.save(s); throw e; });
         await deps.save(s);
         await wait("look", await deps.frames(s.lookTimes));
       }

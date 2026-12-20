@@ -1,3 +1,4 @@
+import { KnownFailure } from "@/server/core/paid-call";
 import { describe, expect, it } from "vitest";
 import type { FilmBrief } from "@/server/mango/prompts";
 import { BIG_CHAT_USD, newFilmState, report, runFilm, type AiRequest, type FilmDeps, type FilmState } from "@/server/mango/steps";
@@ -1073,6 +1074,17 @@ describe("storyboard films (new Cutaway 3D)", () => {
     expect(w.runs[1]!.session.id).not.toBe(firstBoard);
   });
 
+  it("stops, and checks later, when the storyboard check is refused before it starts", async () => {
+    let refuse = true;
+    const w = make("[]", (r) => (r.inputs["storyboard.json"] && refuse ? { ok: false, limit: false, notStarted: true, message: "over the limit", usd: 0 } : undefined));
+    const s = newFilmState(cutaway);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "failed", message: "over the limit" });
+    refuse = false;
+    w.runs.length = 0;
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(names(w.runs)).toEqual(["board-check"]);
+  });
+
   it("leaves a film without the flag as it was", async () => {
     const w = world();
     const s = newFilmState(cutaway);
@@ -1132,6 +1144,22 @@ describe("storyboard films: stills, then movement", () => {
     await toStills(w);
     expect(run(w)).toEqual(["look", "stills-check", "look", "stills-check", "look", "stills-check"]);
     expect(w.seen.stills).toEqual([undefined, ["s01", "s02"], ["s02"]]);
+  });
+
+  it("draws again on Run again when the stills page cannot be read", async () => {
+    const w = make();
+    let broken = true;
+    w.deps.shotStills = async () => {
+      if (broken) throw new KnownFailure("The shots' times cannot be read from the film's page.");
+      return [1, 2, 3];
+    };
+    const s = newFilmState(cutaway);
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "failed" });
+    broken = false;
+    w.runs.length = 0;
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "look" });
+    expect(run(w)).toEqual(["look", "stills-check"]);
   });
 
   it("sends the owner's note on the stills to a new session", async () => {
