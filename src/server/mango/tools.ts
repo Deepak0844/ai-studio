@@ -202,8 +202,8 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
       inputSchema: { type: "object", properties: { from: { type: "string" }, to: { type: "string" } }, required: ["from", "to"], additionalProperties: false },
       run: guarded(async (a) => {
         const from = typeof a.from === "string" && /^(style\/demo|core)\//.test(a.from) ? safeWorkPath(path.join(d.workDir, "ref"), a.from) : null;
-        const to = typeof a.to === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*){0,2}\.(js|json|html|css|py|txt)$/.test(a.to) && !/^(voice|fonts|stills|out)\//.test(a.to) ? safeWorkPath(path.join(d.workDir, "film"), a.to) : null;
-        if (!from || !to) throw new ToolMessage("from is a file under style/demo/ or core/ in ref/; to is a plain file name under film/ (.js .json .html .css .py .txt).");
+        const to = typeof a.to === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*){0,2}\.(js|json|html|css|py|txt)$/.test(a.to) && !/^(voice|fonts|stills|out|app)\//i.test(a.to) ? safeWorkPath(path.join(d.workDir, "film"), a.to) : null;
+        if (!from || !to) throw new ToolMessage("from is a file under style/demo/ or core/ in ref/; to is a plain file name under film/ (.js .json .html .css .py .txt), never under app/: the app puts those there itself.");
         await noLinks(d.workDir, from);
         await noLinks(d.workDir, to);
         await mkdir(path.dirname(to), { recursive: true });

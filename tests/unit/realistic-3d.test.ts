@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { isOpen3d, isReal3d, versionOk } from "@/server/core/film-form";
-import { anythingRenderer } from "@/server/mango/anything-renderer";
+import { anythingRenderer, lay } from "@/server/mango/anything-renderer";
 import { builtHere } from "@/server/mango/credits";
 import { PROMPTS } from "@/server/mango/prompts";
 import { seedsFor } from "@/server/mango/seeds";
@@ -74,6 +74,16 @@ describe("realistic-3d", () => {
       expect(app).toEqual(expect.arrayContaining([...files]));
       expect(app.filter((f) => !f.endsWith(".js"))).toEqual([]); // no models or photos in what the AI reads
       expect(PROMPTS.look(style, undefined, 3)).toContain("ref/style/demo/app/");
+    }
+  });
+
+  it("lays the reading copy without ever copying the models or the photo", async () => {
+    for (const real of [false, true]) {
+      const dir = await mkdtemp(path.join(tmpdir(), "read-"));
+      await lay(dir, 3, real, !real, true);
+      const app = await readdir(path.join(dir, "app"));
+      expect(app.length).toBeGreaterThan(0);
+      expect(app.filter((f) => !f.endsWith(".js"))).toEqual([]);
     }
   });
 

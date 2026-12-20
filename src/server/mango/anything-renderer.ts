@@ -36,7 +36,7 @@ const LABEL_ID = /^[a-z0-9_-]{1,40}$/;
 type Drawer = Pick<ReturnType<typeof mangoRenderer>, "run" | "finish">;
 
 /** Writes app/ anew beside the page. The AI's reading copy is made by the same code (seedsFor), so the two never differ. */
-export async function lay(filmDir: string, version: KitVersion, real = false, cutaway = false): Promise<void> {
+export async function lay(filmDir: string, version: KitVersion, real = false, cutaway = false, codeOnly = false): Promise<void> {
   const KIT = kitDirs(version).kit;
   const app = path.join(filmDir, "app");
   await rm(app, { recursive: true, force: true }); // a link in the way is removed, never written through
@@ -44,15 +44,15 @@ export async function lay(filmDir: string, version: KitVersion, real = false, cu
   if (real) {
     await cp(path.join(REAL, "people.js"), path.join(app, "people.js"));
     await cp(path.join(REAL, "captions.js"), path.join(app, "captions.js")); // over the usual one: these looks caption low
-    await cp(path.join(REAL, "room.hdr"), path.join(app, "room.hdr"));
+    if (!codeOnly) await cp(path.join(REAL, "room.hdr"), path.join(app, "room.hdr"));
     for (const f of ["look.js", "world.js", "flight.js", "card.js"]) await cp(path.join(REAL, f), path.join(app, f)); // materials, the open world, the camera, flat cards
-    for (const who of REAL_PEOPLE) await cp(path.join(REAL, "models", `${who}.glb`), path.join(app, "models", `${who}.glb`));
+    if (!codeOnly) for (const who of REAL_PEOPLE) await cp(path.join(REAL, "models", `${who}.glb`), path.join(app, "models", `${who}.glb`));
     return;
   }
   if (version === 3) {
     // The one thing a free drawing is given to draw with: the kit people, so no person is built from loose shapes.
     await cp(path.join(OPEN, "starter-free", "hero.js"), path.join(app, "hero.js"));
-    for (const who of PEOPLE) await cp(path.join(LIBRARY, "models", `person-${who}.glb`), path.join(app, "models", `person-${who}.glb`));
+    if (!codeOnly) for (const who of PEOPLE) await cp(path.join(LIBRARY, "models", `person-${who}.glb`), path.join(app, "models", `person-${who}.glb`));
     if (cutaway) {
       await cp(path.join(REAL, "captions.js"), path.join(app, "captions.js")); // captions low: its labels stay above them
       for (const f of ["kit.js", "layout.js"]) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));

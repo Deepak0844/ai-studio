@@ -130,7 +130,7 @@ describe("film tools", () => {
     await run("copy_from_ref", { from: "style/demo/engine.js", to: "engine.js" });
     expect(readFileSync(path.join(work, "film", "engine.js"), "utf8")).toBe("E");
     symlinkSync(path.join(work, "secret.txt"), path.join(work, "ref", "core", "link.js"));
-    for (const bad of [{ from: "../secret.txt", to: "a.txt" }, { from: "/etc/hosts", to: "a.txt" }, { from: "core/link.js", to: "a.js" }, { from: "style/demo/engine.js", to: "../a.js" }, { from: "style/demo/engine.js", to: "fonts/a.js" }, { from: "style/demo/engine.js", to: "a.sh" }, { from: "style/demo/none.js", to: "a.js" }]) {
+    for (const bad of [{ from: "../secret.txt", to: "a.txt" }, { from: "/etc/hosts", to: "a.txt" }, { from: "core/link.js", to: "a.js" }, { from: "style/demo/engine.js", to: "../a.js" }, { from: "style/demo/engine.js", to: "fonts/a.js" }, { from: "style/demo/engine.js", to: "a.sh" }, { from: "style/demo/engine.js", to: "app/kit.js" }, { from: "style/demo/engine.js", to: "App/kit.js" }, { from: "style/demo/none.js", to: "a.js" }]) {
       await expect(run("copy_from_ref", bad), JSON.stringify(bad)).rejects.toMatchObject({ toolMessage: true });
     }
     expect(readdirSync(path.join(work, "film")).sort()).toEqual(["engine.js", "index.html"]);
