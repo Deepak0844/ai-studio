@@ -108,7 +108,7 @@ export interface FilmDeps {
 /** The price (US dollars) of writing a saved chat into the cache again, over which a drawing run starts a new session. About 100k tokens. */
 export const BIG_CHAT_USD = 0.4;
 const DRAWING_STEPS: readonly AiStep[] = ["look", "build", "fix", "change"];
-/** Fix rounds an object gets before the film stops. */
+/** Fix rounds an object gets before it is kept as drawn. */
 const OBJECT_FIXES = 1;
 export type Gate = "treatment" | "look";
 export interface ReportRow { step: string; minutes: number; turns: number; input: number; output: number; cacheRead: number; cacheWrite: number; usd: number }
