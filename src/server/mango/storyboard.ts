@@ -19,7 +19,7 @@ const PERSON_WHAT = /ready person|people kit/i;
 /** What a storyboard is about. Set on a v2 storyboard only: the v2 rules below apply when it is there. */
 export const TOPIC_KINDS = ["machine", "system", "body", "money"] as const;
 export const SHOT_KINDS = ["subject", "section", "place", "card"] as const;
-export const PLACES = ["home", "street", "village", "city", "datacentre", "space", "underwater", "beach", "plain"] as const;
+export const PLACES = ["home", "street", "village", "city", "datacentre", "space", "underwater", "beach", "rooftop", "kitchen", "bathroom", "plain"] as const;
 export const CARD_LAYOUTS = ["steps", "compare", "number", "graph", "example"] as const;
 const KIND_LABEL = { subject: "3D subject", section: "3D cross-section", place: "3D place", card: "card" } as const;
 
@@ -73,7 +73,7 @@ function objectProblems(objects: readonly ObjectSpec[], ready: readonly string[]
   const names = new Set<string>();
   for (const o of objects) {
     if (names.has(o.name)) out.push(`the object ${o.name} is listed twice`);
-    if (ready.includes(o.name)) out.push(`the object ${o.name} has the name of a part the app already has; use that part, or give yours another name`);
+    if (ready.includes(o.name)) out.push(`the object ${o.name} has the name of a ready part the app already has, which is closed and cannot be opened: to show it opened up, keep your object and rename it (for example ${o.name}-open) and use that name in every shot's parts; to show it closed, delete your object and use the ready part`);
     else if (PERSON_NAME.test(o.name) || PERSON_WHAT.test(o.what)) out.push(`the object ${o.name} is a person: never build one; write "person" in the shot's parts and leave it out of objects`);
     names.add(o.name);
     const on = new Map(o.parts.map((p) => [p.name, p.on]));
@@ -96,7 +96,7 @@ function shotV2Problems(s: Shot): string[] {
     if (!s.card) out.push(`${s.id} is a card shot with no card`);
   } else if (!s.place) out.push(`${s.id} has no place`);
   else if (!(PLACES as readonly string[]).includes(s.place)) out.push(`${s.id} is in "${s.place}", which is not a place: give one of ${PLACES.join(", ")}`);
-  if (s.steps && (s.steps.length < 2 || s.steps.length > 3)) out.push(`${s.id} has ${s.steps.length} steps: give 2 or 3`);
+  if (s.steps?.length && (s.steps.length < 2 || s.steps.length > 3)) out.push(`${s.id} has ${s.steps.length} steps: give 2 or 3`);
   return out;
 }
 

@@ -60,7 +60,7 @@ export async function lay(filmDir: string, version: KitVersion, real = false, cu
     if (!codeOnly) for (const who of PEOPLE) await cp(path.join(LIBRARY, "models", `person-${who}.glb`), path.join(app, "models", `person-${who}.glb`));
     if (cutaway) {
       await cp(path.join(REAL, "captions.js"), path.join(app, "captions.js")); // captions low: its labels stay above them
-      for (const f of ["kit.js", "layout.js", "stage.js", "moves.js", "framing.js", "cards.js"]) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));
+      for (const f of ["kit.js", "layout.js", "stage.js", "moves.js", "framing.js", "cards.js", "machine.js", "effects.js"]) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));
       await cp(path.join(REAL, "card.js"), path.join(app, "card.js"));
       await writeFile(path.join(app, "render-config.js"), `export default { ao: ${Boolean(cutawayAo)} };\n`);
       const parts = path.join(OPEN, "parts");
@@ -88,9 +88,13 @@ async function layPlaces(filmDir: string, app: string, codeOnly: boolean): Promi
   const board = (await lstat(file).catch(() => null))?.isFile() ? parseStoryboard(await readText(file)) : null;
   const names = [...new Set(board?.shots.map((s) => s.place))].filter((p): p is string => p !== "plain" && (PLACES as readonly string[]).includes(p ?? ""));
   await writeFile(path.join(to, "list.js"), `export default ${JSON.stringify(names)};\n`);
+  // Places drawn by code (places.index.json: "ready") are their own file and need no model.
+  const index = JSON.parse(await readFile(path.join(OPEN, "starter-cutaway", "places", "index.json"), "utf8")) as Record<string, { ready?: boolean }>;
+  const inCode = names.filter((n) => index[n]?.ready);
+  for (const f of inCode.length ? ["kit", ...inCode] : []) await cp(path.join(OPEN, "starter-cutaway", "places", `ready-${f}.js`), path.join(to, `ready-${f}.js`));
   if (codeOnly || !names.length) return;
   const { objects } = JSON.parse(await readFile(path.join(LIBRARY, "catalog.json"), "utf8")) as { objects: Record<string, { file: string }> };
-  for (const name of names) {
+  for (const name of names.filter((n) => !inCode.includes(n))) {
     for (const ext of ["glb", "json"]) await cp(path.join(MANGO, "places", `${name}.${ext}`), path.join(to, `${name}.${ext}`));
     const { puts } = JSON.parse(await readFile(path.join(MANGO, "places", `${name}.json`), "utf8")) as { puts: Array<{ name: string }> };
     for (const put of new Set(puts.map((p) => p.name))) await cp(path.join(LIBRARY, "models", objects[put]!.file), path.join(to, "models", `${put}.glb`));
@@ -213,4 +217,16 @@ export function anythingRenderer(deps: { root: string; helper: Helper | null; ru
       return inner.finish(ctx, videoId, o);
     },
   };
+}
+
+/** Copies the real photos the storyboard step downloaded beside the object's pictures, for the checker to compare with. */
+export async function copyRefPhotos(filmDir: string, reviewDir: string, object: string): Promise<void> {
+  const assets = path.join(filmDir, "assets");
+  const names = (await readdir(assets).catch(() => [])).filter((n) => /^ref-.*\.jpg$/.test(n)).sort((a, b) => Number(b.includes(object)) - Number(a.includes(object)) || a.localeCompare(b));
+  let n = 0;
+  for (const name of names) {
+    if (n === 4) return;
+    // A link or an oversized file is left out.
+    if (await copyRegular(path.join(assets, name), path.join(reviewDir, `photo-${n + 1}.jpg`), MAX_FILE).then(() => true, () => false)) n++;
+  }
 }

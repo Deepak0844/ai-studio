@@ -6,5 +6,8 @@
   "datacentre": { "stand": [0, 0, 0], "about": "a server room: floor at your y, ceiling 3.2 m above, racks, back wall 9.5 m behind" },
   "space": { "stand": [0, 0, 0], "sky": "#070c22", "about": "stars all round and a globe; nothing to stand on" },
   "underwater": { "stand": [0, 0, 0], "sky": "#0f5273", "about": "a sea floor with coral and rocks, seen under water" },
-  "beach": { "stand": [0, 0, -2], "about": "a beach: sand underfoot, huts, palms and boats behind" }
+  "beach": { "stand": [0, 0, -2], "about": "a beach: sand underfoot, huts, palms and boats behind" },
+  "rooftop": { "stand": [0, 0.5, 0], "ready": true, "camera": { "pos": [0.1, 2, 6], "look": [0, 1, 0] }, "about": "a house's flat roof: you stand on a brick stand 1.4 m square whose top is your y; tiled floor 0.5 m below, parapet 2.4 m behind, neighbouring roofs, tanks and trees beyond" },
+  "kitchen": { "stand": [0, 0.9, 0], "ready": true, "camera": { "pos": [0.05, 1.7, 4.3], "look": [0, 1.25, 0] }, "about": "an Indian home kitchen: you stand on a granite counter whose top is your y; floor 0.9 m below, tiled wall with a socket 0.35 m behind, window and shelf of jars at the left, wall cupboards at the right" },
+  "bathroom": { "stand": [0, 0, 0], "ready": true, "camera": { "pos": [0.1, 1.6, 5], "look": [0, 1.1, 0] }, "about": "a home bathroom: tiled floor at your y, tiled wall 0.6 m behind for things that hang on it, shower, tap and bucket, mirror and basin to the right" }
 }

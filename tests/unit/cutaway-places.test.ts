@@ -1,8 +1,8 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { lay } from "@/server/mango/anything-renderer";
+import { lay, copyRefPhotos } from "@/server/mango/anything-renderer";
 import { PLACES } from "@/server/mango/storyboard";
 
 let dir: string;
@@ -15,6 +15,13 @@ const storyboard = (places: Array<string | undefined>) => writeFileSync(path.joi
 }));
 const app = (...p: string[]) => path.join(dir, "app", ...p);
 const list = () => readFileSync(app("places", "list.js"), "utf8");
+
+describe("ready machine parts and effects", () => {
+  it("are beside the page, in the AI's reading copy and on the object page", async () => {
+    await lay(dir, 3, false, true, true);
+    expect(readdirSync(app())).toEqual(expect.arrayContaining(["machine.js", "effects.js"]));
+  });
+});
 
 describe("library places of a cutaway film", () => {
   it("copies only the places the storyboard names, with the models they put", async () => {
@@ -38,9 +45,44 @@ describe("library places of a cutaway film", () => {
     await lay(dir, 3, false, true, true);
     expect(readdirSync(app("places")).sort()).toEqual(["index.json", "list.js", "models.js", "surfaces.js"]);
   });
+  it("copies a place built in code as code alone, for the film and for the AI to read", async () => {
+    storyboard(["rooftop", "kitchen", "bathroom"]);
+    await lay(dir, 3, false, true);
+    expect(list()).toContain('["rooftop","kitchen","bathroom"]');
+    expect(readdirSync(app("places")).sort()).toEqual(["index.json", "list.js", "models.js", "ready-bathroom.js", "ready-kit.js", "ready-kitchen.js", "ready-rooftop.js", "surfaces.js"]);
+    await lay(dir, 3, false, true, true);
+    expect(readdirSync(app("places"))).toContain("ready-rooftop.js");
+  });
   it("says where to stand in every place the storyboard may name", () => {
     const index = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8")) as Record<string, { stand: number[]; about: string }>;
     expect(Object.keys(index).sort()).toEqual(PLACES.filter((p) => p !== "plain").sort());
     for (const p of Object.values(index)) expect(p.stand).toHaveLength(3);
+  });
+  it("gives every place built in code its file, a stand point and a camera", () => {
+    const index = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8")) as Record<string, { ready?: boolean; camera?: { pos: number[]; look: number[] } }>;
+    const ready = Object.entries(index).filter(([, p]) => p.ready);
+    expect(ready.map(([n]) => n).sort()).toEqual(["bathroom", "kitchen", "rooftop"]);
+    for (const [name, p] of ready) {
+      expect(p.camera?.pos).toHaveLength(3);
+      expect(p.camera?.look).toHaveLength(3);
+      expect(readFileSync(`engine-kit/anything-3d/starter-cutaway/places/ready-${name}.js`, "utf8")).toContain("export default function");
+    }
+  });
+});
+
+describe("the real photos the object check compares with", () => {
+  it("copies the object's own photos first, at most four, and no link", async () => {
+    const assets = path.join(dir, "assets"), out = path.join(dir, "review");
+    mkdirSync(assets, { recursive: true });
+    mkdirSync(out, { recursive: true });
+    for (const n of ["ref-a.jpg", "ref-b.jpg", "ref-c.jpg", "ref-d.jpg", "ref-motor.jpg", "logo.jpg"]) writeFileSync(path.join(assets, n), n);
+    symlinkSync(path.join(assets, "logo.jpg"), path.join(assets, "ref-0.jpg"));
+    await copyRefPhotos(dir, out, "motor");
+    expect(readdirSync(out).sort()).toEqual(["photo-1.jpg", "photo-2.jpg", "photo-3.jpg", "photo-4.jpg"]);
+    expect(readFileSync(path.join(out, "photo-1.jpg"), "utf8")).toBe("ref-motor.jpg");
+    expect(readdirSync(out).map((n) => readFileSync(path.join(out, n), "utf8"))).not.toContain("logo.jpg");
+  });
+  it("does nothing for a film with no photos", async () => {
+    await expect(copyRefPhotos(dir, dir, "motor")).resolves.toBeUndefined();
   });
 });

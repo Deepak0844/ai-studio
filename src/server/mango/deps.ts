@@ -13,7 +13,7 @@ import { vaultModelSources } from "@/server/models/vault-sources";
 import { loadSubject } from "@/server/models/subject";
 import { subjectProblem } from "@/server/models/subject-check";
 import { placeSubject } from "./subject-place";
-import { anythingRenderer, kitVersionOf } from "./anything-renderer";
+import { anythingRenderer, kitVersionOf, copyRefPhotos } from "./anything-renderer";
 import { checkAssets, rememberHosts } from "./credits";
 import { ANYTHING_SYNC } from "./sync";
 import { filmStyle, frameOf, type FilmStyle, is3d, isBlender, isCartoonWorld, isCutaway3d, isOpen3d, isReal3d, isWide } from "@/server/core/film-form";
@@ -65,7 +65,7 @@ import { buildsObjects, ffmpegRunner, filmTools, type FilmToolDeps, objectPictur
 import { stampWatermark } from "./watermark";
 import { castDir, castProblems, restoreCast } from "./cast";
 import { copyKept, retimeFilm, writeSeedFiles } from "./version";
-import { parseLines, voiceFilm, type FilmLine } from "./voice";
+import { parseLines, voiceFilm, type FilmLine, standInVoice } from "./voice";
 
 /** The pictures a Cutaway 3D look is held to, put beside the stills and objects a checker sees. */
 const TARGET = path.resolve("engine-kit/anything-3d/starter-cutaway/target.jpg");
@@ -83,6 +83,12 @@ const PICTURES = { max: 40, capMicroUsd: 10_000_000 };
  * The owner's approval of picture money is the budget they typed on the form: a picture that fits inside it is approved, one that
  * would pass it is refused (the AI then finishes with what it has). No budget on the film = no approval.
  */
+/** Pictures for the stills step of a cutaway film: three looks at every shot. Without a limit it redrew 16 times (2026-12-22). */
+const stillsBudget = async (storyboard: string): Promise<number> => {
+  const board = parseStoryboard(await readFile(storyboard, "utf8").catch(() => ""));
+  return Math.max(12, (board?.shots.length ?? 8) * 3);
+};
+
 export const approveBudget = (budgetInr: number | undefined, rate: number): ImageToolDeps["approve"] => async (need) => {
   const limit = budgetInr === undefined ? 0 : Math.floor((budgetInr / rate) * 1_000_000);
   return need.totalAfterMicroUsd <= limit ? limit : 0;
@@ -223,6 +229,10 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const renderer = filmRenderer(drawer, progress) as NonNullable<FilmWiringArgs["renderer"]>;
   const transcriber = async () => a.transcriber ?? (await createTranscriberFor(db, () => loadKeyring())({ ctx, root, budgetScopes: async () => videoMoneyScopes(db, await loadVideo(db, ctx)) }));
   const speak = async (lines: FilmLine[]) => {
+    if (process.env.MANGO_SKIP_VOICE === "1") {
+      ctx.log("voice: skipped for testing, a tone stands in");
+      return standInVoice(lines, brief.lang, filmDir, brief.slowerPct);
+    }
     const video = await loadVideo(db, ctx);
     const choice = await a.stage.voiceFor({ lang: brief.lang, format: video.format, kind: "mango", budgetScopes: await videoMoneyScopes(db, video), ...(brief.voice && { override: { provider: "voicestudio", voice: brief.voice } }) });
     return voiceFilm(ctx, a.stage, { lines, lang: brief.lang, filmDir, choice, transcriber: await transcriber(), ...(brief.slowerPct && { slowerPct: brief.slowerPct }), onLine: (i) => {
@@ -375,6 +385,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           const got = await lookAtObject(workDir, name);
           await objectPicture(ffmpeg, got.files, path.join(reviewDir, "sheet-1.jpg"));
           await copyFile(TARGET, path.join(reviewDir, "target.jpg"));
+          await copyRefPhotos(path.join(workDir, "film"), reviewDir, name);
           return { faults: got.faults };
         } catch (e) {
           ctx.signal.throwIfAborted();
@@ -598,11 +609,12 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           if (why) return { ok: false, limit: false, notStarted: true, message: why, usd: 0 };
           boxed = true;
         }
+        const maxPictures = r.step === "look" && isCutaway3d(style) ? await stillsBudget(path.join(filmDir, "STORYBOARD.json")) : undefined;
         const tools = (ws: Workspace): McpTool[] => {
           const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => {
             ctx.log(m);
             progress.milestone(m);
-          }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(open && { sync }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }), ...(r.step === "object" && { drawObject: (name: string) => lookAtObject(ws.workDir, name) }) });
+          }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(open && { sync }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }), ...(maxPictures !== undefined && { maxPictures }), ...(r.step === "object" && { drawObject: (name: string) => lookAtObject(ws.workDir, name) }) });
           // A 3D film has no web fonts: its captions are drawn by the app.
           const mine = new Set(["milestone", "voice_lines", "sound_check", "events"]);
           const offered = r.step === "treatment" ? [...all.filter((t) => t.name === "milestone")]
@@ -620,7 +632,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const seeds = picked ? { ...seeded, refDirs: [...(seeded.refDirs ?? []), { from: path.join(scratch, "subject"), to: "subject" }] } : seeded;
         const engine: EngineDeps = { db, config: ctx.config.engine, seeds, tools: judging ? () => [] : tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine, root: judging ? path.join(engineRoot, "review") : engineRoot };
         const res = await runEngine(engine, {
-          videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), model: engineModel(ctx.config.engine), inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
+          videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), model: engineModel(ctx.config.engine), ...(isCutaway3d(style) && r.step !== "treatment" && r.step !== "board" && { effort: "medium" as const }), inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
           watch: (m) => {
             if (!m.searches) progress.writing(m.id, m.chars); // moves the bar while the AI writes for minutes with no tool call
             const stop = meter.watch(m);
