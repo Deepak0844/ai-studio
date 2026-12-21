@@ -32,6 +32,9 @@ export function judgeObject(spec, m) {
     const sides = [0, 1, 2].map((i) => at.max[i] - at.min[i]).sort((a, b) => a - b);
     if (sides[2] >= big * 0.5 && sides[0] >= sides[2] * 0.12) out.push(say(`${name} is only a bare ${shape}: give it the real thing's shape and detail (app/machine.js has ready parts)`));
   }
+  for (const name of m.teal ?? []) {
+    if (spec.parts.find((p) => p.name === name)?.color?.toLowerCase() !== "#128577") out.push(say(`${name} is the starter's teal (#128577): use the real thing's colour`));
+  }
   const want = Math.max(...spec.size);
   if (big > want * 2 || big < want / 2) out.push(say(`its size is ${big.toFixed(2)} m, listed ${want} m: build it to size`));
   return out;
@@ -82,6 +85,12 @@ function boxes(THREE, made, names) {
 }
 
 const BARE = { BoxGeometry: "box", CylinderGeometry: "cylinder", SphereGeometry: "sphere" };
+/** The listed parts with a mesh painted the starter's teal. */
+export function tealParts(made, names) {
+  const has = (o) => (o.isMesh && [o.material].flat().some((mat) => mat.color?.getHexString() === "128577")) || o.children.some((c) => c.visible && has(c));
+  return names.filter((n) => made.parts?.[n] && has(made.parts[n]));
+}
+
 /** The listed parts that are drawn with exactly one opaque box, cylinder or sphere and nothing else: { name: shape }. */
 export function plainParts(made, names) {
   const own = new Set(names.map((n) => made.parts?.[n]).filter(Boolean));
@@ -133,5 +142,5 @@ export function measureObject(THREE, made, spec) {
     made.set?.(move.name, 0);
     moves[move.name] = { changed, at };
   }
-  return { rest, moves, plain: plainParts(made, names) };
+  return { rest, moves, plain: plainParts(made, names), teal: tealParts(made, names) };
 }

@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { closeUp, judgeObject, measureObject, plainParts } from "../../engine-kit/anything-3d/starter-cutaway/object-check.js";
+import { closeUp, judgeObject, measureObject, plainParts, tealParts } from "../../engine-kit/anything-3d/starter-cutaway/object-check.js";
 
 const box = (x0: number, y0: number, x1: number, y1: number) => ({ min: [x0, y0, 0], max: [x1, y1, 0.1] });
 const lamp = { name: "lamp", size: [0.4, 1, 0.1], parts: [{ name: "base", on: "ground" }, { name: "pole", on: "base" }], moves: [{ name: "tip", part: "pole" }] };
@@ -121,5 +121,18 @@ describe("a main part that is only a bare shape", () => {
   it("does not count another listed part inside it as its detail", () => {
     const chip = node([mesh("LatheGeometry")]);
     expect(bare({ motor: cube(1), chip: cube(0.1) }, { motor: node([mesh("BoxGeometry"), chip]), chip })).toContain("motor is only a bare");
+  });
+});
+
+describe("the starter's teal on an object", () => {
+  const rest = { motor: { min: [0, 0, 0], max: [1, 1, 1] } };
+  const check = (color?: string) => judgeObject({ name: "fan", size: [1, 1, 1], parts: [{ name: "motor", on: "ground", color }] }, { rest, moves: {}, teal: ["motor"] }).join(" | ");
+  it("is a fault unless the storyboard chose that colour", () => {
+    expect(check("#d9d4c5")).toContain("motor is the starter's teal");
+    expect(check("#128577")).toBe("");
+  });
+  it("is found on any mesh of a part", () => {
+    const made = { parts: { motor: { visible: true, children: [{ visible: true, children: [], isMesh: true, material: { color: { getHexString: () => "128577" } } }] } } };
+    expect(tealParts(made, ["motor"])).toEqual(["motor"]);
   });
 });

@@ -13,7 +13,7 @@ import { vaultModelSources } from "@/server/models/vault-sources";
 import { loadSubject } from "@/server/models/subject";
 import { subjectProblem } from "@/server/models/subject-check";
 import { placeSubject } from "./subject-place";
-import { anythingRenderer, kitVersionOf } from "./anything-renderer";
+import { anythingRenderer, kitVersionOf, copyRefPhotos } from "./anything-renderer";
 import { checkAssets, rememberHosts } from "./credits";
 import { ANYTHING_SYNC } from "./sync";
 import { filmStyle, frameOf, type FilmStyle, is3d, isBlender, isCartoonWorld, isCutaway3d, isOpen3d, isReal3d, isWide } from "@/server/core/film-form";
@@ -375,6 +375,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           const got = await lookAtObject(workDir, name);
           await objectPicture(ffmpeg, got.files, path.join(reviewDir, "sheet-1.jpg"));
           await copyFile(TARGET, path.join(reviewDir, "target.jpg"));
+          await copyRefPhotos(path.join(workDir, "film"), reviewDir, name);
           return { faults: got.faults };
         } catch (e) {
           ctx.signal.throwIfAborted();

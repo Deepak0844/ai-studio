@@ -214,3 +214,15 @@ export function anythingRenderer(deps: { root: string; helper: Helper | null; ru
     },
   };
 }
+
+/** Copies the real photos the storyboard step downloaded beside the object's pictures, for the checker to compare with. */
+export async function copyRefPhotos(filmDir: string, reviewDir: string, object: string): Promise<void> {
+  const assets = path.join(filmDir, "assets");
+  const names = (await readdir(assets).catch(() => [])).filter((n) => /^ref-.*\.jpg$/.test(n)).sort((a, b) => Number(b.includes(object)) - Number(a.includes(object)) || a.localeCompare(b));
+  let n = 0;
+  for (const name of names) {
+    if (n === 4) return;
+    // A link or an oversized file is left out.
+    if (await copyRegular(path.join(assets, name), path.join(reviewDir, `photo-${n + 1}.jpg`), MAX_FILE).then(() => true, () => false)) n++;
+  }
+}

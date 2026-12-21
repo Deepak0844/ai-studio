@@ -1,8 +1,8 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { lay } from "@/server/mango/anything-renderer";
+import { lay, copyRefPhotos } from "@/server/mango/anything-renderer";
 import { PLACES } from "@/server/mango/storyboard";
 
 let dir: string;
@@ -49,5 +49,22 @@ describe("library places of a cutaway film", () => {
     const index = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8")) as Record<string, { stand: number[]; about: string }>;
     expect(Object.keys(index).sort()).toEqual(PLACES.filter((p) => p !== "plain").sort());
     for (const p of Object.values(index)) expect(p.stand).toHaveLength(3);
+  });
+});
+
+describe("the real photos the object check compares with", () => {
+  it("copies the object's own photos first, at most four, and no link", async () => {
+    const assets = path.join(dir, "assets"), out = path.join(dir, "review");
+    mkdirSync(assets, { recursive: true });
+    mkdirSync(out, { recursive: true });
+    for (const n of ["ref-a.jpg", "ref-b.jpg", "ref-c.jpg", "ref-d.jpg", "ref-motor.jpg", "logo.jpg"]) writeFileSync(path.join(assets, n), n);
+    symlinkSync(path.join(assets, "logo.jpg"), path.join(assets, "ref-0.jpg"));
+    await copyRefPhotos(dir, out, "motor");
+    expect(readdirSync(out).sort()).toEqual(["photo-1.jpg", "photo-2.jpg", "photo-3.jpg", "photo-4.jpg"]);
+    expect(readFileSync(path.join(out, "photo-1.jpg"), "utf8")).toBe("ref-motor.jpg");
+    expect(readdirSync(out).map((n) => readFileSync(path.join(out, n), "utf8"))).not.toContain("logo.jpg");
+  });
+  it("does nothing for a film with no photos", async () => {
+    await expect(copyRefPhotos(dir, dir, "motor")).resolves.toBeUndefined();
   });
 });

@@ -205,6 +205,7 @@ Answer with JSON only, at most 12 items, the worst first: [{"line":"s02","wrong"
 
 export const objectReviewPrompt = `Read input/object.json and every picture ref/review/sheet-*.jpg. Write no file.
 The pictures show one object on its own, built in code for an explainer film: left to right, top to bottom: front, side, three-quarter, then three frames (rest, half, done) of each of its moves, taken close on the part that moves. It is a clean, smooth, colourful 3D drawing, not a photograph: never ask for realism. ref/review/target.jpg shows the finish wanted (other subjects).
+ref/review/photo-*.jpg, where there are any, are real photos of this film's things. Compare each main part with the photos that show it, and report a part whose shape or place does not match the real one (compare shape only, never realism, light or background).
 Report a fault when:
 - a person who was not told its name could not name it from these pictures;
 - a main part named in "what" or "parts" is missing, the wrong shape, the wrong size against the others, or in the wrong place;
