@@ -8,16 +8,14 @@
 import { drawCaption } from "./app/captions.js";
 import { createFilm } from "./app/kit.js";
 import { stage } from "./app/stage.js";
-import * as cable from "./app/parts/cable.js";
-import * as seabed from "./app/parts/seabed.js";
 import look from "./look.js";
 import * as s01 from "./shots/s01.js";
 
 const starts = { l1: 0.2 }; // one start per line, from input/durations.json
 window.DUR = 6;
 
-const f = createFilm({ fov: look.fov, sky: look.sky });
-const render = stage(f, [{ id: "s01", line: "l1", place: s01.place }], starts, window.DUR, { cable, seabed }, look);
+const f = createFilm({ fov: look.fov, sky: look.sky, blur: look.blur });
+const render = stage(f, [{ id: "s01", line: "l1", place: s01.place }], starts, window.DUR, {}, look);
 window.EV = Object.entries(starts).map(([id, t]) => ({ type: "line", id, t }));
 window.render = (t) => { render(t); drawCaption(t); };
 window.render(0);

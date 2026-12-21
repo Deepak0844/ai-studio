@@ -2,7 +2,9 @@
 // the spoken line, low in the frame, so the headline has the top and the subject has the middle.
 // In your page: import { drawCaption } from "./app/captions.js"; and call drawCaption(t) in window.render(t).
 const clean = new URLSearchParams(location.search).has("clean");
-const cues = await fetch("./cues.json").then((r) => (r.ok ? r.json() : []), () => []);
+const config = await fetch("./app/captions-config.json").then((r) => (r.ok ? r.json() : null), () => null);
+const hidden = clean || Boolean(config?.hidden);
+const cues = hidden ? [] : await fetch("./cues.json").then((r) => (r.ok ? r.json() : []), () => []);
 await document.fonts.ready;
 
 const box = document.createElement("div");

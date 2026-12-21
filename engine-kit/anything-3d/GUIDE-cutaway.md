@@ -4,6 +4,40 @@ A bright, smooth 3D explainer that shows how something works by opening it up: r
 
 You have a free hand. Write any code and choose your own shots. Start every film from `ref/style/demo/index.html`: keep its set-up and page contract, and build your topic's own subject and place into it. Its gears and workshop are an example, not the look.
 
+## Styling (two-tier hierarchy: sharp hero, soft simple background)
+**Fill the frame.** The hero subject is large: it takes 60 to 90% of the width, or half the height. Seen from a little above or to one side, never flat from the front. Empty sky or bare floor is at most a quarter of the frame.
+
+**Tier 1 — Hero mechanism (high detail, only what explains the physics):**
+- every edge rounded or bevelled (`f.box` radius; `ExtrudeGeometry` with `bevelEnabled`);
+- turned shapes (domes, cups, hubs) as `LatheGeometry` profiles, not plain cylinders and balls;
+- joins that show: chrome screws, hex bolts, brass rings and collars, brackets, rims, solid cut-face caps on cutaways;
+- repeated detail where it is real: coil windings as many thin copper tori, stacked stator laminations, gear teeth, tread blocks, contacts, ribs, slots;
+- wires and pipes as coloured tubes on a curve, plugged into a real fitting.
+
+**Tier 2 — Context, people and background (simple and soft):**
+In `far`: a room wall, cabin, refinery silhouette or seabed at three depths, in warm mid colours, softly blurred (`look.js` `blur`, default `3`; raise to `5–6` only for tight macro close-ups, lower toward `0` when the place needs to read sharper) so the hero pops cleanly. Keep background vehicles, buildings, trees and props simple low-poly — never waste detail on them, and never build glossy sphere-on-stick trees or a plain gradient with bare floor.
+
+**Full-bleed world & medium immersion (no floating slabs):**
+- **Edge-to-edge ground:** extend terrain, geological strata, floors, sand, and water past the left, right, and bottom of the frame — never set a cutaway diorama block in the middle of a large empty flat grey slab.
+- **Integrate structures into the terrain:** buildings, stations, poles, and mounts rest on foundation pads/aprons, underground cable vaults, landscaping, or smooth S-curve/bezier slopes — never perched like a detached box on a flat cliff edge.
+- **Show the real surrounding medium:** underwater, underground, sky, and outdoor scenes must look immersed in that medium (for underwater: rippled sandy seabed with caustic dapples, deep-blue gradient backdrop, diagonal volumetric light rays, subtle haze, basalt rocks/kelp, and floating bubbles around the subject) — never put an underwater cable or buried pipe on a plain grey tabletop.
+
+**Materials, side by side (real-world colours — never default to teal).** Choose each hero object's primary colour from **what it actually is in real life** (e.g., brushed steel/cream/navy appliance, utility-olive or slate transformer, yellow excavator, red fire pump, dark-charcoal brake caliper, warm wood furniture). **Do not reuse the starter's `#128577` teal unless the real subject is teal.** Mix at least three materials on each hero: glossy paint, chrome, brass or copper, dark rubber, wood or cloth (a `CanvasTexture` for grain). Grey is only for metal/concrete. Never a whole object in one colour.
+
+**Engineering cleanliness (applies to every topic):**
+- **Coils, radiators, piping & heat exchangers:** always straight parallel tubes joined by crisp 180° semicircular U-bends (`f.serpentine`), clamped with real brackets/manifolds — never floppy spline zig-zags or crossing diagonal bars. Use realistic density (e.g., **8–14 runs** on a main condenser/evaporator coil, never 3).
+- **Airflow machines (fridge, AC, dryer, cooling unit, heater):** include the real **fan** (circular shroud, central hub, 4–6 angled blades) blowing air past the coils, not just floating arrows.
+- **Every pipe and wire seats cleanly** into a real collar, flange, or fitting — never ending in thin air or clipping through a solid wall.
+- **Arrows stay sleek:** use slender shafts with compact arrowheads (`f.arrow` caps the head to ≤ 42% of the shaft length) — never giant traffic-cone arrowheads. Use several short, well-spaced arrows along a flow path instead of one oversized cone.
+- **Waves, signals & deflection arcs (no toy worms):** never draw waves or signals as thick opaque tubes with giant sphere ball-caps or bulky black box stands. Build slim **dual-layer glowing tapered ribbons** (bright thin core + soft additive translucent halo, tapering smoothly to zero at both ends), paired with a hairline reference axis, subtle vertical phase/tick connectors, and slender translucent deflection arcs with sharp slim arrowheads.
+
+**What moves is big (mute-first rule).** Every shot must visibly change from start (`u = 0.15`) to end (`u = 0.90`) so a viewer with the sound off follows cause and effect immediately:
+- Turning: a sleek yellow curved arrow along the path.
+- Electricity, heat, air, pressure, water, gas: a crisp tube, dashed flux/airflow arrow, translucent pressure chamber, or glowing balls (radius at least 1/40 of the object) travelling along it; energised parts shift colour clearly.
+A tiny colour nudge or thin line alone is not seen.
+
+**Words.** Short headline at the top; **at most three labels**, each with a thin white line and dot ending on the part; a compact arc gauge in the top-right when a value changes. Nothing covers the hero subject.
+
 ## The nine rules
 1. Choose the place from the topic. A table only when the thing is used on a table.
 2. Cut open or see through the thing that is being explained.
@@ -11,25 +45,38 @@ You have a free hand. Write any code and choose your own shots. Start every film
 4. Every part is visibly fixed to something. Nothing hangs from its wires.
 5. A large or long thing gets a wide shot first, then a close-up of the part being explained.
 6. Keep true proportions. Keep the camera upright.
-7. At most three labels and one gauge on screen. Labels in the film's language. Show a gauge only when the voice speaks of a value that changes (heat, pressure, speed), and move it with what is seen to change. Otherwise show none.
+7. At most three labels and at most one gauge on screen. Labels in the film's language. **No gauge is the default:** show a gauge **only** when the voice speaks of a measured value that actually changes on screen (heat, pressure, speed, voltage) and moving it teaches the viewer something they cannot see directly. Never add a decorative gauge (`Depth`, `Heat`, etc.) just to fill the corner.
 8. Start with something familiar, show it failing, then add one part at a time.
 9. Use plain Three.js. Use Sculta only for a shape that comes out wrong that way, and name which in film/TREATMENT.md.
 
 ## The kit
 `./app/kit.js` gives the look; its top lines list every call. Use it for the backdrop, materials, shapes, labels, gauge, camera and drawing. It holds no subject and no place.
-- Put the place into `far` (it is drawn soft, behind). Give it three depths: near the subject, the middle, far away.
+- Put the place into `far` (it is drawn soft behind, controlled by `look.js` `blur`, default `3`). Give it three depths: near the subject, the middle, far away.
 - The subject goes into `scene`, sharp. Build it with the kit's shapes and plain Three.js.
 - To cut something open, leave the front off or give the shell `mats.ghost` and `outline()`.
 - What cannot be seen (current, air, heat) is a glowing line, moving dots or `arrow()`.
+- Prefer textured kit materials (`mats.brushed(hex)`, `mats.rubber(hex)`, `mats.texturedPaint(hex)`) over flat plastic paint on hero parts, and use `f.coil(...)`, `f.hexBolt(...)` and `f.liquid(...)` (meniscus + ripples) instead of flat boxes or stacked rings.
 - A short headline (up to 5 words, in the film's language) at the top of each main shot, with `headline()`, as the starter does.
 - Words on screen are the kit's `headline()`, `label()` and `gauge()` only. Labels are kept in the frame and above the captions.
 - Every frame follows from t alone.
 
 ## One file per shot
-`film/look.js` is the look; `film/shots/<id>.js` is one shot each; `film/index.html` only joins them with `./app/stage.js`, as the demo does. A shot file has `place(s)` returning `{ camera, headline, animate? }`: build into `s.group` (the place behind into `s.far`), take colours from `s.look`, and never call `f.headline` yourself. `./app/parts/` holds ready parts (`parts/index.json` lists them); `./app/moves.js` holds the named moves.
+`film/look.js` is the look; `film/shots/<id>.js` is one shot each; `film/index.html` only joins them with `./app/stage.js`, as the demo does. A shot file has `place(s)` returning `{ camera, headline, focus, animate? }` (`focus`: the objects the shot is about): build into `s.group` (the place behind into `s.far`), take colours from `s.look`, and never call `f.headline` yourself. `./app/parts/` holds ready parts (`parts/index.json` lists them); `./app/moves.js` holds the named moves.
+
+## Objects
+Every real thing of a storyboard film is its own file, `film/objects/<name>.js`, built and checked alone before any picture: `make(f, parent)` returns `{ group, parts, set(move, u) }`, parts by their storyboard names, metres, standing on y = 0. Shots import it, place `group` and drive its moves with `set`; they never model it again. `place()` also returns `objects`: the groups that stand on or are fixed to something.
 
 ## People
-`./app/hero.js` gives ready people; its top lines say how. Use them when the story has a person; never build one from shapes.
+`./app/hero.js` gives ready people; its top lines say how. Use them when the story truly has a person interacting with the thing; never build a person from shapes. When a wearable or attachment must sit on a person, **measure the actual mesh bounds** (ear/head/hand/crown coordinates), never guess from a bone offset alone. When a technical cutaway only needs neutral human scale without character emotion, a clean matte sculptural display bust/mannequin keeps focus on the mechanism instead of distracting cartoon eyes.
+
+## Cutaway detail & physics rules (every topic)
+1. **Real tapered silhouettes (no boxy slabs or "tiffin box" cylinders):** Sculpt rounded, contoured, low-profile housings (`LatheGeometry` / `ExtrudeGeometry` with soft bevels and realistic shallow depth) — never boxy stamped slabs or deep straight-walled cylindrical barrels. Build soft pads/cushions with pillowed cross-sections, never fat round `TorusGeometry` donuts.
+2. **Solid cross-sections & outward-fading cutaway covers:** Every cut-open housing or chamber needs a dark recessed cavity backing plus a solid bevelled cut-face rim. Prefer removable translucent outer covers that glide outward and fade (`opacity → 0`) instead of opaque hinged slabs jutting sideways out of frame. Place background pipes/ducts strictly behind translucent fluids and glass so nothing z-fights or pokes through.
+3. **Clear glass without milky glare:** Keep see-through front covers low-opacity (`~0.12–0.16`) and avoid heavy clearcoat glare across bright interiors or colored fluids; keep `envMapIntensity` low on translucent liquids so colors stay vivid.
+4. **Surface grain, flush hardware & real fasteners:** Use `mats.brushed`, `mats.rubber`, `mats.texturedPaint` paired with `f.hexBolt`, `f.screw`, `f.coil` and `f.liquid` (meniscus + ripples instead of flat rectangles and floating spheres). Seat brackets, yokes and pivot pins **flush** into the mating shell wall — never chunky floating bolts or air gaps.
+5. **Connected linkages, exact wire paths & true force direction:** Every pin, stem, rod and latch stays physically seated on its partner across the whole move; export internal wire/pipe control points from `objects/<name>.js` so signal pulses ride strictly along the visible conductor. Verify arrows match actual cause-and-effect force direction (e.g., suction pulls toward low pressure, springs press closed).
+6. **Sealed separate channels:** Route air, signal, wire and fluid paths through visible collars, bulkhead fittings or recessed walls — never cutting blindly through an opposing passage.
+7. **Short, non-crossing labels & breathing room:** Keep leader lines short and outside the main cutaway window; never slash diagonally across the hero mechanism or liquid surface. Pull shots back enough that incoming waves, arrows and full cutaway outlines stay inside the frame edges.
 
 ## Look before you finish
-Draw stills and look at each one. Fix every clash `window.CLASHES()` reports, every label that points at empty space, and every part that floats.
+Draw stills and look at each one. A `SHOT` line under a still is a fault measured from the page (focus too small, cut off or covered; a label on a hidden thing): fix every one. Fix every clash `window.CLASHES()` reports, every label that points at empty space, and every part that floats. For moving mechanisms, check `u = 0.15`, `0.55` and `0.90` side by side so force/arrow direction, linkages and valve/latch travel match real physics without clipping or detaching.

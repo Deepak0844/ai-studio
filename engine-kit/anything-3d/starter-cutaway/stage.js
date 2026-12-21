@@ -1,9 +1,11 @@
 // One file per shot, one stage: only the current shot's things are on screen.
 //   const render = stage(f, [{ id: "s01", line: "n01", place: s01.place }, ...], starts, DUR);
 // place(s) builds the shot with s = { f, group, far, parts, look, moves } and returns
-// { camera: { pos, look }, headline: "", animate(u) {} }. animate is optional; it may return { camera, headline }.
+// { camera: { pos, look }, headline: "", focus: [the objects the shot is about], objects: [groups
+// that must rest on something], animate(u) {} }. animate is optional; it may return { camera, headline }.
 import * as moves from "./moves.js";
 import { shotAt } from "./layout.js";
+import { judge, measure, repeatedCameras } from "./framing.js";
 
 export function stage(f, shots, starts, dur, parts = {}, look = {}) {
   const built = shots.map((shot) => {
@@ -16,6 +18,8 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}) {
     return { ...said, things: [group, far, ...f.scene.children.slice(before[0]), ...f.far.children.slice(before[1])], words: f.words.slice(before[2]), labels: f.labels.slice(before[3]) };
   });
   const show = (el, on) => { el.style.display = on ? "" : "none"; };
+  const checked = new Set();
+  let compared = false;
   return (t) => {
     const { index, u } = shotAt(shots, starts, dur, t);
     built.forEach((b, i) => {
@@ -30,5 +34,15 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}) {
     f.camera.lookAt(...camera.look);
     f.headline(moved?.headline ?? now.headline ?? "");
     f.draw();
+    // Shots are compared with each other once, before the first still is judged.
+    if (!compared) {
+      compared = true;
+      for (const fault of repeatedCameras(shots.map((shot, i) => ({ id: shot.id, camera: built[i].camera })))) console.error(`SHOT ${fault}`);
+    }
+    // Each shot's approved pose is measured once; what is wrong with it is said in the page's messages (the still tool passes them on).
+    if (f.THREE.Raycaster && !checked.has(index) && (!now.animate || u >= 0.85)) {
+      checked.add(index);
+      for (const fault of judge(shots[index].id, measure(f.THREE, f.camera, now.things, now.focus, now.labels, now.objects, f.far, now.words))) console.error(`SHOT ${fault}`);
+    }
   };
 }
