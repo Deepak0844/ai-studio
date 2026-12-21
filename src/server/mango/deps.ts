@@ -83,6 +83,12 @@ const PICTURES = { max: 40, capMicroUsd: 10_000_000 };
  * The owner's approval of picture money is the budget they typed on the form: a picture that fits inside it is approved, one that
  * would pass it is refused (the AI then finishes with what it has). No budget on the film = no approval.
  */
+/** Pictures for the stills step of a cutaway film: three looks at every shot. Without a limit it redrew 16 times (2026-12-22). */
+const stillsBudget = async (storyboard: string): Promise<number> => {
+  const board = parseStoryboard(await readFile(storyboard, "utf8").catch(() => ""));
+  return Math.max(12, (board?.shots.length ?? 8) * 3);
+};
+
 export const approveBudget = (budgetInr: number | undefined, rate: number): ImageToolDeps["approve"] => async (need) => {
   const limit = budgetInr === undefined ? 0 : Math.floor((budgetInr / rate) * 1_000_000);
   return need.totalAfterMicroUsd <= limit ? limit : 0;
@@ -603,11 +609,12 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           if (why) return { ok: false, limit: false, notStarted: true, message: why, usd: 0 };
           boxed = true;
         }
+        const maxPictures = r.step === "look" && isCutaway3d(style) ? await stillsBudget(path.join(filmDir, "STORYBOARD.json")) : undefined;
         const tools = (ws: Workspace): McpTool[] => {
           const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => {
             ctx.log(m);
             progress.milestone(m);
-          }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(open && { sync }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }), ...(r.step === "object" && { drawObject: (name: string) => lookAtObject(ws.workDir, name) }) });
+          }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(open && { sync }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }), ...(maxPictures !== undefined && { maxPictures }), ...(r.step === "object" && { drawObject: (name: string) => lookAtObject(ws.workDir, name) }) });
           // A 3D film has no web fonts: its captions are drawn by the app.
           const mine = new Set(["milestone", "voice_lines", "sound_check", "events"]);
           const offered = r.step === "treatment" ? [...all.filter((t) => t.name === "milestone")]
@@ -625,7 +632,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const seeds = picked ? { ...seeded, refDirs: [...(seeded.refDirs ?? []), { from: path.join(scratch, "subject"), to: "subject" }] } : seeded;
         const engine: EngineDeps = { db, config: ctx.config.engine, seeds, tools: judging ? () => [] : tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine, root: judging ? path.join(engineRoot, "review") : engineRoot };
         const res = await runEngine(engine, {
-          videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), model: engineModel(ctx.config.engine), inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
+          videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), model: engineModel(ctx.config.engine), ...(isCutaway3d(style) && r.step !== "treatment" && r.step !== "board" && { effort: "medium" as const }), inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
           watch: (m) => {
             if (!m.searches) progress.writing(m.id, m.chars); // moves the bar while the AI writes for minutes with no tool call
             const stop = meter.watch(m);
