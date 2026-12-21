@@ -46,11 +46,12 @@ describe("storyboard", () => {
     expect(withObjects([wheel(), wheel()])).toContain("twice");
     expect(withObjects([wheel(), wheel({ name: "cable" })])).toContain("cable");
   });
-  it("refuses a fifth object to build; one kept from an earlier film costs nothing and is not counted", () => {
-    const five = Array.from({ length: 5 }, (_, i) => wheel({ name: i ? `wheel-${i}` : "wheel" }));
-    const text = JSON.stringify({ world: { who: "a", start: "b", end: "c", places: "d" }, objects: five, shots: [shot({ parts: ["wheel"] })] });
-    expect(storyboardProblems(text, ["n01"], []).join()).toContain("at most 4");
-    expect(storyboardProblems(text, ["n01"], [], ["wheel"])).toEqual([]);
+  const three = () => JSON.stringify({ world: { who: "a", start: "b", end: "c", places: "d" }, objects: Array.from({ length: 3 }, (_, i) => wheel({ name: i ? `wheel-${i}` : "wheel" })), shots: [shot({ parts: ["wheel"] })] });
+  it("refuses a third object to build", () => {
+    expect(storyboardProblems(three(), ["n01"], []).join()).toContain("at most 2");
+  });
+  it("does not count kept objects toward the limit", () => {
+    expect(storyboardProblems(three(), ["n01"], [], ["wheel", "wheel-1"]).join()).not.toContain("objects to build");
   });
   it("refuses a person to be built from shapes: the ready person is used", () => {
     for (const person of [wheel({ name: "driver" }), wheel({ name: "car-driver" }), wheel({ what: "A ready person from the people kit, seated" })]) expect(withObjects([person])).toContain('"person"');

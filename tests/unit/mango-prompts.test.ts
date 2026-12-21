@@ -505,6 +505,8 @@ describe("storyboard film prompts", () => {
     expect(stills).not.toContain("Look at a still of each shot, fix what is wrong");
     expect(stillsRedraw([{ line: "s01", wrong: "w", show: "s" }])).toContain("no SHOT");
     expect(storyboardTask()).toContain("one moment");
+    expect(storyboardTask()).toContain("objects: at most 2 to build");
+    expect(storyboardReviewPrompt).toContain("at most 2 objects built");
     expect(storyboardReviewPrompt).toContain("several moments");
     expect(stillsReviewPrompt).toContain("SHOT");
   });
