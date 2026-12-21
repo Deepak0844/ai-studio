@@ -2,10 +2,19 @@
 
 A bright, smooth 3D explainer that shows how something works by opening it up: rounded painted shapes and metal, the real place soft behind, a few labels with a line to the part, one gauge. Clean and clear, not a photograph and not a cartoon with outlines.
 
-You have a free hand. Write any code and choose your own shots. Start every film from `ref/style/demo/index.html`: keep its set-up and page contract, and build your topic's own subject and place into it. Its gears and workshop are an example, not the look.
+The storyboard fixes the shots; build each one as it says. Start every film from `ref/style/demo/index.html`: keep its set-up and page contract, and build your topic's own subject and place into it. Its gears and workshop are an example, not the look.
+
+## What the owner wants
+- A viewer with the sound off understands every line from the picture alone.
+- The look is smooth, colourful 3D that opens the thing up: cutaways, a few labels with a line to the part, one gauge.
+- Objects look like the real thing as it is in Indian homes and streets, in true proportions (a ceiling fan: 3 painted metal blades, tapered and twisted, never flat planks).
+- Every shot stands in a real place where the thing is found or used: never bare ground, an empty sky or a plain backdrop.
+- Anything that moves in life moves in 3D. A card is only for charts, numbers, rules and comparisons, never in place of motion.
+- No person in the background unless the shot needs one.
+- Nothing hangs from its wires or floats.
 
 ## Styling (two-tier hierarchy: sharp hero, soft simple background)
-**Fill the frame.** The hero subject is large: it takes 60 to 90% of the width, or half the height. Seen from a little above or to one side, never flat from the front. Empty sky or bare floor is at most a quarter of the frame.
+**Fill the frame.** The hero subject is large: at least 45% of the width or 30% of the height (the app measures this), and more where the shot allows. Seen from a little above or to one side, never flat from the front. Empty sky or bare floor is at most a quarter of the frame.
 
 **Tier 1 — Hero mechanism (high detail, only what explains the physics):**
 - every edge rounded or bevelled (`f.box` radius; `ExtrudeGeometry` with `bevelEnabled`);
