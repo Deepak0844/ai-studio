@@ -14,7 +14,8 @@ function fit(g, text, width, size, max) {
   for (let s = size; ; s -= 4) {
     g.font = `700 ${s}px ${FONT}`;
     const lines = [""];
-    for (const word of text.split(/\s+/)) {
+    // a short unit stays with its number ("75 W"): the space between them does not break
+    for (const word of text.replace(/(\d) (?=\S{1,3}( |$))/g, "$1\u00a0").split(/[ \t\n]+/)) {
       const tried = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
       if (!lines.at(-1) || g.measureText(tried).width <= width) lines[lines.length - 1] = tried;
       else lines.push(word);
@@ -68,10 +69,10 @@ const layouts = {
   compare(g, items, u, c) {
     const [a, b, ...rest] = items;
     [a, b].forEach((item, i) => item && part(g, reveal(i, items.length, u), (lift) => {
-      const x = i ? 560 : 110;
-      panel(g, x, 560 + lift, 410, 520);
-      panel(g, x, 560 + lift, 410, 26, i ? c.accent : c.main);
-      words(g, item, x + 205, 830 + lift, 350, { max: 5 });
+      const x = i ? 590 : 100; // the gap between them holds "vs"
+      panel(g, x, 560 + lift, 390, 520);
+      panel(g, x, 560 + lift, 390, 26, i ? c.accent : c.main);
+      words(g, item, x + 195, 830 + lift, 310, { max: 5 });
     }));
     if (b) part(g, reveal(1, items.length, u), () => { panel(g, 480, 760, 120, 120, INK); words(g, "vs", 540, 820, 90, { colour: PAPER }); });
     rest.forEach((item, i) => part(g, reveal(i + 2, items.length, u), (lift) => {

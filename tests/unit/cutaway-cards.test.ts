@@ -40,6 +40,16 @@ describe("cutaway cards", () => {
       }
     }
   });
+  it("keeps the two compared items clear of the vs badge between them", () => {
+    const c = fakeContext();
+    drawCard(c.g, { layout: "compare", items: ["Old fan: 75 W", "New fan: 30 W"] }, 0.9, colours);
+    for (const t of c.texts.filter((x) => x.text !== "vs")) expect(t.x + t.width / 2 <= 480 || t.x - t.width / 2 >= 600, t.text).toBe(true);
+  });
+  it("keeps a short unit on the line of its number", () => {
+    const c = fakeContext();
+    drawCard(c.g, { layout: "compare", items: ["Old fan: 75 W", "New fan: 30 W"] }, 0.9, colours);
+    expect(c.texts.map((t) => t.text.replaceAll("\u00a0", " "))).not.toContain("W");
+  });
   it("draws bars for items with numbers", () => {
     const c = fakeContext();
     drawCard(c.g, { layout: "graph", items: ["Fan: 75 W", "AC: 1500 W"] }, 0.9, colours);

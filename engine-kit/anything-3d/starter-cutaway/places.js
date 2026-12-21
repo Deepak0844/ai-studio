@@ -39,6 +39,9 @@ export function backdrop(name, parent, { at = [0, 0, 0], size = 1, turn = 0 } = 
   if (!place) throw new Error(`The place "${name}" was not copied: it must be a shot's "place" in the storyboard. Copied: ${names.join(", ") || "none"}.`);
   const group = new THREE.Group(), inner = place.clone(true), stand = index[name].stand;
   inner.position.set(-stand[0], -stand[1], -stand[2]);
+  // the film has one sky colour; a place that is not under it (space, under water) brings its own round itself
+  const { sky } = index[name];
+  if (sky) inner.add(new THREE.Mesh(new THREE.SphereGeometry(140, 32, 16), new THREE.MeshBasicMaterial({ color: sky, side: THREE.BackSide })));
   group.add(inner);
   group.position.set(...at);
   group.scale.setScalar(size);

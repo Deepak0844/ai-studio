@@ -4,7 +4,7 @@
   "village": { "stand": [0, 0, -1], "about": "a village: open ground, a road just behind, huts, fields and palms beyond" },
   "city": { "stand": [0, 0, -1], "about": "a city road with buildings, buses and a flyover behind" },
   "datacentre": { "stand": [0, 0, 0], "about": "a server room: floor at your y, ceiling 3.2 m above, racks, back wall 9.5 m behind" },
-  "space": { "stand": [0, 0, 0], "about": "stars all round and a globe; nothing to stand on" },
-  "underwater": { "stand": [0, 0, 0], "about": "a sea floor with coral and rocks, seen under water" },
+  "space": { "stand": [0, 0, 0], "sky": "#070c22", "about": "stars all round and a globe; nothing to stand on" },
+  "underwater": { "stand": [0, 0, 0], "sky": "#0f5273", "about": "a sea floor with coral and rocks, seen under water" },
   "beach": { "stand": [0, 0, -2], "about": "a beach: sand underfoot, huts, palms and boats behind" }
 }
