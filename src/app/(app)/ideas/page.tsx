@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Lightbulb } from "lucide-react";
@@ -69,16 +70,16 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/ideas">["sear
         </nav>
 
         <div className="flex flex-wrap items-center gap-2">
-          <form method="get" className="flex flex-wrap items-center gap-2">
+          <Form action="/ideas" scroll={false} className="flex flex-wrap items-center gap-2">
             {tab === "channels" ? <input type="hidden" name="tab" value="channels" /> : null}
             <Label htmlFor="filter-channel" className="sr-only">Channel</Label>
-            <select id="filter-channel" name="channel" defaultValue={shown} className={selectClass}>
+            <select key={shown} id="filter-channel" name="channel" defaultValue={shown} className={selectClass}>
               <option value="">All channels</option>
               <option value="none">General</option>
               {channels.map((c) => <option key={c.channelId} value={c.channelId}>{c.title || c.channelId}</option>)}
             </select>
             <Button type="submit" variant="secondary">Show</Button>
-          </form>
+          </Form>
           {chosen ? <ChannelType key={chosen.id} row={chosen.id} type={chosen.type} /> : null}
         </div>
       </div>
