@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseStoryboard, shotTimes, storyboardProblems, textLimits, type Shot } from "@/server/mango/storyboard";
+import { parseStoryboard, shotSummary, shotTimes, storyboardProblems, textLimits, type Shot } from "@/server/mango/storyboard";
 
 const shot = (o: Partial<Shot> = {}): Shot => ({ id: "s01", line: "n01", type: "cutaway", framing: "medium", place: "seabed", shows: "a cable", startState: "cable resting", action: "light pulse enters", endState: "pulse exits", moves: ["flow"], causes: "light goes down the glass", parts: ["cable"], headline: "", labels: ["Glass"], learns: "the cable carries light", ...o });
 const board = (shots: Shot[]) => JSON.stringify({ world: { who: "a caller", start: "home", end: "across the sea", places: "cable on the seabed" }, shots });
@@ -109,5 +109,36 @@ describe("storyboard", () => {
   });
   it("says how much text a shot has time for", () => {
     expect(textLimits([shot(), shot({ id: "s02", line: "n02" })], { n01: 3, n02: 1.2 })).toEqual([{ id: "s01", seconds: 3, maxChars: 22 }, { id: "s02", seconds: 1.2, maxChars: 0 }]);
+  });
+});
+
+describe("storyboard v2: shot kinds, places and cards", () => {
+  const object = { name: "fan", what: "a ceiling fan", size: [1, 0.3, 1], parts: [{ name: "shell", on: "ground", shape: "disc" }], moves: [] };
+  const v2 = (o: Partial<Shot> = {}) => shot({ kind: "subject", place: "home", parts: ["fan"], ...o });
+  const problems = (shots: Shot[], objects: object[] = [object]) => storyboardProblems(JSON.stringify({ topic: "machine", world: { who: "a", start: "b", end: "c", places: "d" }, objects, shots }), shots.map((x) => x.line), []).join();
+
+  it("reads a storyboard written before v2 with no new problems", () => {
+    expect(check([shot({ place: "the deep sea floor" })])).toEqual([]);
+  });
+  it("passes a whole v2 board, with a card shot that names no place", () => {
+    const card = v2({ id: "s02", line: "n02", kind: "card", type: undefined, place: undefined, parts: [], card: { layout: "steps", items: ["Noise", "Quiet"] } });
+    expect(problems([v2({ type: undefined, steps: ["mic", "chip"], people: false }), card])).toBe("");
+  });
+  it("asks a v2 shot for its kind, place and card", () => {
+    expect(problems([v2({ kind: undefined })])).toContain("s01 has no kind");
+    expect(problems([v2({ id: "s02", kind: "card" })])).toContain("s02 is a card shot with no card");
+    expect(problems([v2({ place: undefined })])).toContain("s01 has no place");
+    expect(problems([v2({ place: "the moon base" })])).toContain('s01 is in "the moon base"');
+  });
+  it("refuses steps that are not 2 or 3", () => {
+    expect(problems([v2({ steps: ["a"] })])).toContain("s01 has 1 steps: give 2 or 3");
+    expect(problems([v2({ steps: ["a", "b", "c", "d"] })])).toContain("s01 has 4 steps");
+  });
+  it("needs the main subject built when a shot opens it", () => {
+    expect(problems([v2({ parts: [] })], [])).toContain("no object is built for the subject shots");
+  });
+  it("sums a shot up in one line", () => {
+    expect(shotSummary(v2({ shows: "the cup opens", steps: ["mic", "chip", "speaker"] }))).toBe("3D subject · home · the cup opens; mic → chip → speaker");
+    expect(shotSummary(v2({ kind: "card", card: { layout: "steps", items: ["Noise", "Opposite", "Quiet"] } }))).toBe("card · Noise → Opposite → Quiet");
   });
 });
