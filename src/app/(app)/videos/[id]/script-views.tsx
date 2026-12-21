@@ -3,6 +3,7 @@ import { scriptSchema } from "@/server/core/script-contract";
 import type { GateItem } from "@/server/db/queue-data";
 import type { VideoPage } from "@/server/db/video-page";
 import { factRows } from "@/server/mango/content";
+import { parseStoryboard } from "@/server/mango/storyboard";
 import { BeatTable } from "@/ui/domain/beat-table";
 import { SpokenDifferently } from "@/ui/domain/spoken-differently";
 import { Pill } from "@/ui/primitives/pill";
@@ -24,7 +25,8 @@ function filmPlanOf(p: VideoPage, card: GateItem | undefined): Plan | null {
   const b = asObj(p.script.body);
   const { rows, skipped } = factRows(typeof b.facts === "string" ? b.facts : "");
   const lines = (Array.isArray(b.lines) ? b.lines.map(asObj) : []).map((l) => ({ id: String(l.id ?? ""), text: String(l.text ?? ""), ...(typeof l.say === "string" && { say: l.say }), ...(typeof l.headline === "string" && { headline: l.headline }) }));
-  return { lines, facts: rows, skipped, treatment: String(b.treatment ?? "") };
+  const storyboard = b.storyboard ? parseStoryboard(JSON.stringify(b.storyboard)) : null;
+  return { lines, facts: rows, skipped, treatment: String(b.treatment ?? ""), ...(storyboard && { storyboard }) };
 }
 
 function panesOf(p: VideoPage, card: GateItem | undefined, rate: number) {
@@ -39,6 +41,7 @@ function panesOf(p: VideoPage, card: GateItem | undefined, rate: number) {
   if (plan) {
     panes.push(
       { id: "lines", label: "Lines", node: <FilmPlan c={plan} lang={lang} part="lines" /> },
+      ...(plan.storyboard ? [{ id: "storyboard", label: `Storyboard (${plan.storyboard.shots.length})`, node: <FilmPlan c={plan} lang={lang} part="storyboard" /> }] : []),
       { id: "facts", label: `Facts (${plan.facts.length})`, node: <FilmPlan c={plan} lang={lang} part="facts" /> },
       { id: "plan", label: "Director's plan", node: <FilmPlan c={plan} lang={lang} part="plan" /> },
     );

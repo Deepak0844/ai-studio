@@ -88,6 +88,20 @@ export async function loadEngineSwitch(db: pg.Pool): Promise<boolean> {
   return (await getSetting(db, "engine.enabled")) === true;
 }
 
+/** Cutaway 3D crevice shadows (SSAOPass): off by default for faster headless renders. */
+export async function loadCutawayAo(db: pg.Pool): Promise<boolean> {
+  return (await getSetting(db, "cutaway.ao")) === true;
+}
+
+/** Turns Cutaway 3D crevice shadows (SSAOPass) on or off. Session only, audited. */
+export async function saveCutawayAo(db: pg.Pool, on: boolean): Promise<SaveResult> {
+  try {
+    return { ok: true, changed: await writeAudited(db, [{ key: "cutaway.ao", value: on }]) };
+  } catch {
+    return { ok: false, error: GENERIC };
+  }
+}
+
 /** The rupee limit each new Mango film gets. */
 export async function loadFilmStopInr(db: pg.Pool): Promise<number> {
   return Number(await getSetting(db, "film.stop_inr"));

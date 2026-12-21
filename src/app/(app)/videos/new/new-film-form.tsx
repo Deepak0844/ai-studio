@@ -438,6 +438,12 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
                   {channels.map((c) => <option key={c.channelId} value={c.channelId}>{c.title || c.channelId}</option>)}
                 </select>
               </div>
+              {style === "cutaway-3d" ? (
+                <label className="flex cursor-pointer items-center gap-2 text-small">
+                  <input type="checkbox" name="hideCaptions" value="1" className="h-4 w-4 accent-accent" />
+                  <span>Hide spoken captions (labels &amp; gauges only)</span>
+                </label>
+              ) : null}
             </div>
           </details>
 

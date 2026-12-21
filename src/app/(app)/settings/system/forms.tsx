@@ -5,7 +5,7 @@ import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import { cn, control, focusRing } from "@/ui/lib/cn";
-import { saveCutoverAction, saveEngineSwitchAction, saveKillSwitchAction, saveLimitsAction, saveLocalServicesAction, type FormState } from "./actions";
+import { saveCutawayAoAction, saveCutoverAction, saveEngineSwitchAction, saveKillSwitchAction, saveLimitsAction, saveLocalServicesAction, type FormState } from "./actions";
 
 const field = "flex min-w-0 flex-col gap-2";
 
@@ -102,6 +102,26 @@ export function EngineSwitchForm({ on, model, filmLimitInr }: { on: boolean; mod
         <Input id="film-limit" name="film_limit" type="number" inputMode="numeric" min={50} max={5000} step={1} required defaultValue={filmLimitInr} />
         <p className="m-0 text-small text-muted">Films already started keep their own limit. The limit is not exact: the last reply can go over it.</p>
       </div>
+      <div className="flex flex-wrap items-center gap-4">
+        <Button type="submit" loading={pending}>Save</Button>
+        <Result state={state} />
+      </div>
+    </form>
+  );
+}
+
+export function CutawayAoForm({ on }: { on: boolean }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(saveCutawayAoAction, {});
+  return (
+    <form action={action} className="flex flex-col gap-4">
+      <label className="flex min-h-11 items-center gap-3 text-body">
+        <input type="checkbox" name="cutaway_ao" defaultChecked={on} className="size-5 accent-[var(--text)]" />
+        Cutaway 3D crevice shadows (SSAOPass)
+      </label>
+      <p className="m-0 text-small text-muted">
+        Adds soft contact shadows inside tight corners, springs, bolts and cutaway cavities (~+0.2–0.4 visual polish).
+        Off by default: it adds an extra depth/blur pass per frame, so headless CPU renders take longer.
+      </p>
       <div className="flex flex-wrap items-center gap-4">
         <Button type="submit" loading={pending}>Save</Button>
         <Result state={state} />
