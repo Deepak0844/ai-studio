@@ -1140,12 +1140,22 @@ describe("storyboard films: stills, then movement", () => {
     expect(s.lookTimes).toEqual([1, 2, 3]);
   });
 
-  it("redraws and rechecks only the faulty shot, at most twice", async () => {
+  it("redraws and rechecks only the faulty shot, at most once", async () => {
     const two = JSON.stringify(["s01", "s02"].map((line) => ({ line, wrong: "loose part", show: "fix it" })));
     const w = make({ stills: [two, fault("s02"), "[]"] });
     await toStills(w);
-    expect(run(w)).toEqual(["look", "stills-check", "look", "stills-check", "look", "stills-check"]);
-    expect(w.seen.stills).toEqual([undefined, ["s01", "s02"], ["s02"]]);
+    expect(run(w)).toEqual(["look", "stills-check", "look", "stills-check"]);
+    expect(w.seen.stills).toEqual([undefined, ["s01", "s02"]]);
+  });
+
+  it("redraws the movement at most once", async () => {
+    // the first redraw clears one of two faults, so only the round limit can stop a second one
+    const two = JSON.stringify(["s02", "s03"].map((line) => ({ line, wrong: "loose part", show: "fix it" })));
+    const w = make({ motion: [two, fault("s03"), "[]"] });
+    const { s } = await toStills(w);
+    await runFilm(w.deps, s, { approve: true });
+    expect(w.runs.filter((r) => r.step === "build" && r.prompt.includes("A viewer with the sound off watched the shots"))).toHaveLength(1);
+    expect(s.motionLeft).toHaveLength(1);
   });
 
   it("draws again on Run again when the stills page cannot be read", async () => {
@@ -1229,12 +1239,21 @@ describe("storyboard films: every object is built and passed before any picture"
     const w = make({ measured: [["OBJECT wheel: rim does not touch ground"]], reviews: [bad] });
     const s = newFilmState(cutaway);
     await w.toStills(s);
-    expect(w.log.slice(0, 7)).toEqual(["build wheel", "sheet wheel", "build wheel", "sheet wheel", "object-check", "build wheel", "sheet wheel"]);
+    expect(w.log.slice(0, 6)).toEqual(["build wheel", "sheet wheel", "build wheel", "sheet wheel", "object-check", "build axle"]);
     expect(w.runs.filter((r) => r.step === "object")[1]!.prompt).toContain("does not touch ground");
-    expect(w.runs.filter((r) => r.step === "object")[2]!.prompt).toContain("looks like a plate");
+    expect(s.objects?.wheel).toMatchObject({ kept: true, faults: [{ wrong: "it looks like a plate" }] }); // the one fix is used up
   });
 
-  it("keeps an object that is still not right after two fixes, and goes on to the pictures", async () => {
+  it("fixes an object at most once, then keeps it as drawn", async () => {
+    const wheelBad = '[{"line":"wheel","wrong":"too small","show":"x"}]';
+    const w = make({ reviews: [wheelBad, wheelBad, wheelBad] });
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(w.runs.filter((r) => r.step === "object" && r.prompt.includes("objects/wheel.js"))).toHaveLength(2);
+    expect(s.objects?.wheel).toMatchObject({ stage: "passed", kept: true });
+  });
+
+  it("keeps an object that is still not right after its fix, and goes on to the pictures", async () => {
     const w = make({ reviews: ["[]", bad, bad, bad] });
     const s = newFilmState(cutaway);
     const out = await w.toStills(s);
@@ -1243,7 +1262,7 @@ describe("storyboard films: every object is built and passed before any picture"
     expect(s.objects?.axle?.faults.length).toBeGreaterThan(0); // what was left wrong is kept
     expect(s.objects?.wheel?.kept).toBeUndefined();
     expect(w.log).toContain("look");
-    expect(w.runs.filter((r) => r.step === "object" && r.prompt.includes("axle")).length).toBe(3); // built once, fixed twice, no more
+    expect(w.runs.filter((r) => r.step === "object" && r.prompt.includes("axle")).length).toBe(2); // built once, fixed once, no more
     w.log.length = 0;
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "look" });
     expect(w.log).not.toContain("build axle"); // a later run does not pay for it again
@@ -1298,17 +1317,41 @@ describe("storyboard films: every object is built and passed before any picture"
     expect(w.sheets).toEqual(["wheel", "axle", "wheel"]);
   });
 
-  it("does not show pictures that still have faults, and Run again redraws only those shots", async () => {
-    let good = false;
-    const w = make({ ai: (r) => (r.prompt.includes("one still picture per shot") ? ok(good ? "[]" : '[{"line":"s01","wrong":"the wheel floats","show":"put it on the road"}]') : undefined) });
+  const wheelFloats = '[{"line":"s01","wrong":"the wheel floats","show":"put it on the road"}]';
+  const isStillsCheck = (r: AiRequest) => r.prompt.includes("one still picture per shot");
+
+  it("shows the stills with the faults still open after one redraw, and never fails on them", async () => {
+    const w = make({ ai: (r) => (isStillsCheck(r) ? ok(wheelFloats) : undefined) });
     const s = newFilmState(cutaway);
-    const out = await w.toStills(s);
-    expect(out).toMatchObject({ status: "failed" });
-    expect((out as { message: string }).message).toContain("the wheel floats");
-    good = true;
+    expect(await w.toStills(s)).toMatchObject({ status: "waiting", gate: "look" });
+    expect(s.review).toMatchObject({ stage: "done", checked: true, open: [{ line: "s01", wrong: "the wheel floats" }] });
+    expect(w.runs.filter((r) => r.step === "look" && r.prompt.includes("A checker compared"))).toHaveLength(1);
+  });
+
+  it("a film left at the old 'redraw' stop does one redraw and then opens the stills gate", async () => {
+    let faulty = false;
+    const w = make({ ai: (r) => (faulty && isStillsCheck(r) ? ok(wheelFloats) : undefined) });
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    faulty = true;
+    s.gate = null;
+    s.review = { stage: "redraw", checked: false, open: [{ line: "s01", wrong: "the wheel floats", show: "x" }], round: 1 };
     w.runs.length = 0;
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "look" });
-    expect(w.runs.filter((r) => r.step === "look").map((r) => r.prompt.includes("A checker compared"))).toEqual([true]);
+    expect(w.runs.filter((r) => r.step === "look")).toHaveLength(1);
+  });
+
+  it("says the money limit first when Run again is refused, with no fault list", async () => {
+    let over = false;
+    const limit = "Stopped: this film reached about ₹534, over its ₹500 limit.";
+    const w = make({ ai: (r) => (over && r.step === "look" ? { ok: false, limit: false, notStarted: true, message: limit, usd: 0 } : undefined) });
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    over = true;
+    s.gate = null;
+    s.review = { stage: "redraw", checked: false, open: [{ line: "s01", wrong: "the wheel floats", show: "x" }], round: 1 };
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "look" });
+    expect(s.review?.unfixed).toMatch(/^Stopped: this film reached/);
   });
 
   it("short-circuits paid Vision Judge when free measured SHOT faults exist, and injects lessons once clear", async () => {

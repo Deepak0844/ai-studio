@@ -108,8 +108,8 @@ export interface FilmDeps {
 /** The price (US dollars) of writing a saved chat into the cache again, over which a drawing run starts a new session. About 100k tokens. */
 export const BIG_CHAT_USD = 0.4;
 const DRAWING_STEPS: readonly AiStep[] = ["look", "build", "fix", "change"];
-/** Fix rounds an object gets before the film stops. */
-const OBJECT_FIXES = 2;
+/** Fix rounds an object gets before it is kept as drawn. */
+const OBJECT_FIXES = 1;
 export type Gate = "treatment" | "look";
 export interface ReportRow { step: string; minutes: number; turns: number; input: number; output: number; cacheRead: number; cacheWrite: number; usd: number }
 export interface FilmState {
@@ -476,9 +476,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   };
   /** What a picture check looks at, how it asks, and how often it may send a drawing back. */
   const lineCheck = (): PictureCheck => ({ ready: !!deps.reviewSheet, sheet: (only) => deps.reviewSheet!(s.voice!.durations, only), prompt: reviewPrompt(s.brief.topic, s.brief.style), rounds: roundsFor(s.brief.style), redraw: redrawPrompt });
-  const stillsCheck = (): PictureCheck => ({ ready: !!deps.stillsSheet, sheet: (only) => deps.stillsSheet!(only), prompt: stillsReviewPrompt, rounds: 3, redraw: stillsRedraw, measured: "stills" });
-  const motionCheck = (): PictureCheck => ({ ready: !!deps.motionSheet, sheet: (only) => deps.motionSheet!(only), prompt: motionReviewPrompt, rounds: 2, redraw: motionRedraw, motion: true, measured: "motion" });
-  /** A drawing run, then the director check with at most FIX_ROUNDS redraws, each followed by another look. The stage is saved before each
+  const stillsCheck = (): PictureCheck => ({ ready: !!deps.stillsSheet, sheet: (only) => deps.stillsSheet!(only), prompt: stillsReviewPrompt, rounds: 1, redraw: stillsRedraw, measured: "stills" });
+  const motionCheck = (): PictureCheck => ({ ready: !!deps.motionSheet, sheet: (only) => deps.motionSheet!(only), prompt: motionReviewPrompt, rounds: 1, redraw: motionRedraw, motion: true, measured: "motion" });
+  /** A drawing run, then the director check with at most check.rounds redraws, each followed by another look. The stage is saved before each
    *  run, so a restart never repeats a check, and a paused redraw carries on without drawing the film again. */
   const drawAndReview = async (step: "look" | "build", task: string | null, check: PictureCheck = lineCheck()) => {
     if (task !== null && (!s.review || s.review.stage === "done")) await ai(step, task);
@@ -666,15 +666,6 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
             await deps.save(s);
             await drawAndReview("look", null, stillsCheck());
           }
-        }
-        // Pictures with faults are not shown as good. The faults are kept, so Run again redraws only those shots.
-        const open = s.review?.open ?? [];
-        if (open.length) {
-          const why = s.review?.unfixed; // why the redraw stopped: kept, so the failure says it
-          s.review = { stage: "redraw", checked: false, open, round: 1, ...(why && { unfixed: why }) };
-          await deps.save(s);
-          const faults = `The pictures still have faults: ${open.map((f) => `${f.line} ${f.wrong}`).join("; ")}.`.slice(0, 700);
-          throw new Stop({ status: "failed", message: `${faults}${why ? ` The redraw did not finish: ${why}`.slice(0, 150) : ""} Run again fixes only these shots, which costs money.` });
         }
         // A page that cannot say its shots' times is drawn again on the next Run, not checked as broken for ever.
         s.lookTimes = await deps.shotStills!().catch(async (e: unknown) => { delete s.review; await deps.save(s); throw e; });

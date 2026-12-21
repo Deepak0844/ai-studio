@@ -505,6 +505,8 @@ describe("storyboard film prompts", () => {
     expect(stills).not.toContain("Look at a still of each shot, fix what is wrong");
     expect(stillsRedraw([{ line: "s01", wrong: "w", show: "s" }])).toContain("no SHOT");
     expect(storyboardTask()).toContain("one moment");
+    expect(storyboardTask()).toContain("objects: at most 2 to build");
+    expect(storyboardReviewPrompt).toContain("at most 2 objects built");
     expect(storyboardReviewPrompt).toContain("several moments");
     expect(stillsReviewPrompt).toContain("SHOT");
   });
@@ -526,6 +528,8 @@ describe("shots are put together from passed objects", () => {
     const task = stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }]);
     expect(task).toContain("../objects/");
     expect(task).toContain("never model an object again");
+    expect(task).not.toContain("bust");
+    expect(readFileSync("engine-kit/anything-3d/GUIDE-cutaway.md", "utf8")).not.toContain("bust");
     expect(task).toContain("unless input/notes.md, the owner's note, asks");
     expect(task).not.toContain("newParts");
     expect(stillsRedraw([{ line: "s01", wrong: "w", show: "s" }])).toContain("never change film/objects/");

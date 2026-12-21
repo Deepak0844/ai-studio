@@ -196,7 +196,7 @@ Report a shot when:
 - a silent viewer would not learn from it what its "learns" says;
 - its line states a result and no shot shows the cause;
 - it does not follow on from the shot before it, so the viewer would not know where they are.
-These limits are fixed, so never ask to break them: one shot per line, at most 4 objects built, and people are the ready part "person", which is not listed.
+These limits are fixed, so never ask to break them: one shot per line, at most 2 objects built, and people are the ready part "person", which is not listed.
 Report only clear faults, never taste.
 Answer with JSON only, at most 12 items, the worst first: [{"line":"s02","wrong":"what is wrong","show":"what to show instead"}], or [] if it works.`;
 
