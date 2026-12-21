@@ -1,4 +1,4 @@
-import { copyFile, cp, lstat, mkdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { KnownFailure } from "@/server/core/paid-call";
@@ -9,6 +9,7 @@ import { LINE_ID } from "./blender-jobs";
 import { OBJECT_NAME } from "./model-file";
 import { filmDirOf } from "./film-folder";
 import type { MangoRequest } from "./jobs";
+import { MAX_ASSET_BYTES } from "./sync";
 import { mangoRenderer, type Drawn, type Helper } from "./renderer";
 import { spokenCaptions } from "./spoken-captions";
 
@@ -108,6 +109,16 @@ export async function layObjectPage(dir: string, filmDir: string, spec: { name: 
   }
   const file = `${spec.name}.js`;
   await copyRegular(path.join(filmDir, "objects", file), path.join(dir, "objects", file), MAX_FILE);
+  // An object may load a model the AI built (../assets/<file>.glb). A link or an oversized file is left out.
+  const assets = path.join(filmDir, "assets");
+  if ((await lstat(assets).catch(() => null))?.isDirectory()) {
+    await mkdir(path.join(dir, "assets"), { recursive: true });
+    for (const name of (await readdir(assets)).filter((n) => n.endsWith(".glb"))) {
+      await copyRegular(path.join(assets, name), path.join(dir, "assets", name), MAX_ASSET_BYTES).catch((e: unknown) => {
+        if (!(e instanceof KnownFailure)) throw e;
+      });
+    }
+  }
   await writeFile(path.join(dir, "object.json"), JSON.stringify(spec));
 }
 
