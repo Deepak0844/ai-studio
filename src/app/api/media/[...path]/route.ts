@@ -1,12 +1,12 @@
 import { constants as fsc } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import path from "node:path";
-import { Readable } from "node:stream";
 import { assertAllowedHost } from "@/lib/auth/origin";
 import { getCachedMediaKey } from "@/server/db/media-key";
 import { getPool } from "@/server/db/pool";
 import { safeJoin, storageRoot } from "@/server/storage/paths";
 import { precheckMediaUrl, verifyMediaUrl } from "@/server/storage/sign";
+import { webStreamFrom } from "@/server/storage/web-stream";
 
 // GET/HEAD /api/media/<path relative to the storage root>?e=<unix seconds>&s=<HMAC>
 //
@@ -80,7 +80,7 @@ async function serve(request: Request, ctx: Ctx, head: boolean): Promise<Respons
     }
     const stream = fh.createReadStream({ start, end, autoClose: true });
     request.signal.addEventListener("abort", () => stream.destroy(), { once: true });
-    return new Response(Readable.toWeb(stream) as ReadableStream, { status, headers });
+    return new Response(webStreamFrom(stream), { status, headers });
   } catch {
     await fh.close().catch(() => undefined);
     return notFound();
