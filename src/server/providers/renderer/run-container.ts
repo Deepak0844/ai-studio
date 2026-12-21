@@ -70,7 +70,8 @@ export async function realDir(p: string, what: string): Promise<void> {
 
 /**
  * Runs one `docker run` (args from renderArgs) and always removes the container afterwards. PROGRESS lines go to
- * ctx.progress; other lines are redacted, logged and the last 8 kept in `tail`.
+ * ctx.progress; other lines are redacted, logged and the last 8 kept in `tail`, after up to 40 lines in which a page
+ * reports what is wrong with its pictures (SHOT, OBJECT): picture names printed later must not push those out.
  */
 export async function runRenderContainer(
   deps: { runChild(spec: ChildSpec): Promise<ChildResult>; sweepDelayMs?: number },
@@ -89,6 +90,7 @@ export async function runRenderContainer(
   };
 
   const tail: string[] = [];
+  const faults = new Set<string>();
   const drawn = new Map<string, [number, number]>(); // the film video tool counts frames per worker
   let r: ChildResult;
   try {
@@ -101,6 +103,7 @@ export async function runRenderContainer(
         const clean = redactLine(line).slice(0, 300);
         if (!clean.trim()) return;
         ctx.log(`render: ${clean}`);
+        if (/\b(SHOT s\d{2}|OBJECT [a-z0-9-]+): /.test(clean) && faults.size < 40) faults.add(clean);
         tail.push(clean);
         if (tail.length > 8) tail.shift();
       },
@@ -112,5 +115,5 @@ export async function runRenderContainer(
     await sweepByLabel();
     setTimeout(() => void sweepByLabel(), deps.sweepDelayMs ?? 1000).unref();
   }
-  return { r, tail };
+  return { r, tail: [...[...faults].filter((l) => !tail.includes(l)), ...tail] };
 }
