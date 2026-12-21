@@ -103,6 +103,8 @@ services:
       # The render helper on this computer (helper/mac/setup.sh). Not installed = films are drawn on the processor.
       RENDER_HELPER_URL: http://host.docker.internal:4300
       RENDER_HELPER_TOKEN: ${RENDER_HELPER_TOKEN:-}
+      # Testing only: 1 = films get a tone in place of narration, and no voice server is called.
+      MANGO_SKIP_VOICE: ${MANGO_SKIP_VOICE:-}
     volumes:
       - claude-home:/home/app
       - ${HOST_STORAGE_ROOT}:/data

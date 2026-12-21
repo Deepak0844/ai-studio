@@ -1,6 +1,7 @@
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { speakingRate } from "@/server/core/lang";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import type { VideoLanguage } from "@/server/db/videos";
@@ -54,6 +55,39 @@ export interface Voiced {
 }
 
 const FREE_TAKES = 3;
+
+/**
+ * For testing pictures only (MANGO_SKIP_VOICE=1): no voice server is called. Each line gets a quiet tone as long as its words
+ * would take, so the drawing has times and the final check hears sound. The word times are spread evenly.
+ */
+export async function standInVoice(lines: FilmLine[], lang: VideoLanguage, filmDir: string, slowerPct = 0): Promise<Voiced> {
+  const voiceDir = path.join(filmDir, "voice");
+  await rm(voiceDir, { recursive: true, force: true });
+  await mkdir(voiceDir, { recursive: true });
+  const rate = 24_000;
+  const durations: Voiced["durations"] = {};
+  const words: Voiced["words"] = {};
+  for (const line of lines) {
+    const said = (line.say ?? line.text).split(/\s+/);
+    const seconds = Math.round(Math.max(1, (said.length / speakingRate(lang)) * (1 + slowerPct / 100)) * 1000) / 1000;
+    const samples = Math.round(seconds * rate);
+    const wav = Buffer.alloc(44 + samples * 2);
+    wav.write("RIFF", 0);
+    wav.writeUInt32LE(36 + samples * 2, 4);
+    wav.write("WAVEfmt ", 8);
+    for (const [at, value] of [[16, 16], [24, rate], [28, rate * 2], [40, samples * 2]] as const) wav.writeUInt32LE(value, at);
+    for (const [at, value] of [[20, 1], [22, 1], [32, 2], [34, 16]] as const) wav.writeUInt16LE(value, at);
+    wav.write("data", 36);
+    for (let i = 0; i < samples; i++) wav.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 220 * i) / rate) * 6500), 44 + i * 2);
+    await writeFile(path.join(voiceDir, `${line.id}.wav`), wav);
+    durations[line.id] = seconds;
+    const shown = line.text.split(/\s+/);
+    words[line.id] = shown.map((word, i) => ({ word, startS: (seconds * i) / shown.length, endS: (seconds * (i + 1)) / shown.length }));
+  }
+  await writeFile(path.join(voiceDir, "dur.json"), JSON.stringify(durations, null, 1));
+  await writeFile(path.join(voiceDir, "words.json"), JSON.stringify(words));
+  return { durations, words, warnings: [], spentMicroUsd: 0 };
+}
 
 export async function voiceFilm(
   ctx: StageContext,

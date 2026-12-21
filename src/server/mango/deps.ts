@@ -65,7 +65,7 @@ import { buildsObjects, ffmpegRunner, filmTools, type FilmToolDeps, objectPictur
 import { stampWatermark } from "./watermark";
 import { castDir, castProblems, restoreCast } from "./cast";
 import { copyKept, retimeFilm, writeSeedFiles } from "./version";
-import { parseLines, voiceFilm, type FilmLine } from "./voice";
+import { parseLines, voiceFilm, type FilmLine, standInVoice } from "./voice";
 
 /** The pictures a Cutaway 3D look is held to, put beside the stills and objects a checker sees. */
 const TARGET = path.resolve("engine-kit/anything-3d/starter-cutaway/target.jpg");
@@ -223,6 +223,10 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const renderer = filmRenderer(drawer, progress) as NonNullable<FilmWiringArgs["renderer"]>;
   const transcriber = async () => a.transcriber ?? (await createTranscriberFor(db, () => loadKeyring())({ ctx, root, budgetScopes: async () => videoMoneyScopes(db, await loadVideo(db, ctx)) }));
   const speak = async (lines: FilmLine[]) => {
+    if (process.env.MANGO_SKIP_VOICE === "1") {
+      ctx.log("voice: skipped for testing, a tone stands in");
+      return standInVoice(lines, brief.lang, filmDir, brief.slowerPct);
+    }
     const video = await loadVideo(db, ctx);
     const choice = await a.stage.voiceFor({ lang: brief.lang, format: video.format, kind: "mango", budgetScopes: await videoMoneyScopes(db, video), ...(brief.voice && { override: { provider: "voicestudio", voice: brief.voice } }) });
     return voiceFilm(ctx, a.stage, { lines, lang: brief.lang, filmDir, choice, transcriber: await transcriber(), ...(brief.slowerPct && { slowerPct: brief.slowerPct }), onLine: (i) => {
