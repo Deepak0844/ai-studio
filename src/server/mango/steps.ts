@@ -667,15 +667,6 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
             await drawAndReview("look", null, stillsCheck());
           }
         }
-        // Pictures with faults are not shown as good. The faults are kept, so Run again redraws only those shots.
-        const open = s.review?.open ?? [];
-        if (open.length) {
-          const why = s.review?.unfixed; // why the redraw stopped: kept, so the failure says it
-          s.review = { stage: "redraw", checked: false, open, round: 1, ...(why && { unfixed: why }) };
-          await deps.save(s);
-          const faults = `The pictures still have faults: ${open.map((f) => `${f.line} ${f.wrong}`).join("; ")}.`.slice(0, 700);
-          throw new Stop({ status: "failed", message: `${faults}${why ? ` The redraw did not finish: ${why}`.slice(0, 150) : ""} Run again fixes only these shots, which costs money.` });
-        }
         // A page that cannot say its shots' times is drawn again on the next Run, not checked as broken for ever.
         s.lookTimes = await deps.shotStills!().catch(async (e: unknown) => { delete s.review; await deps.save(s); throw e; });
         await deps.save(s);
