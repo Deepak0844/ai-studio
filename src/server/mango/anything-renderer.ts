@@ -1,4 +1,4 @@
-import { copyFile, cp, lstat, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { KnownFailure } from "@/server/core/paid-call";
@@ -9,6 +9,7 @@ import { LINE_ID } from "./blender-jobs";
 import { OBJECT_NAME } from "./model-file";
 import { filmDirOf } from "./film-folder";
 import type { MangoRequest } from "./jobs";
+import { parseStoryboard, PLACES } from "./storyboard";
 import { MAX_ASSET_BYTES } from "./sync";
 import { mangoRenderer, type Drawn, type Helper } from "./renderer";
 import { spokenCaptions } from "./spoken-captions";
@@ -30,6 +31,7 @@ export const kitDirs = (version: KitVersion, real = false): { kit: string; guide
 /** A film's kit version: a language version follows its main film; a film saved before versions existed is kit 1. */
 export const kitVersionOf = (state: { kit?: 2 | 3 }, main: { kit?: 2 | 3 } | null): KitVersion => (main ?? state).kit ?? 1;
 const LIBRARY = path.resolve("engine-kit/cartoon-world");
+const MANGO = path.resolve("engine-kit/mango-world");
 const PEOPLE = ["hero", "worker", "farmer", "grandmother", "shopkeeper", "child"];
 const MAX_FILE = 512 * 1024;
 const pageSchema = z.object({ dur: z.number().finite().positive().max(600), ev: z.array(z.record(z.string(), z.unknown())).max(2000), labels: z.record(z.string(), z.unknown()).optional() });
@@ -62,6 +64,7 @@ export async function lay(filmDir: string, version: KitVersion, real = false, cu
       await writeFile(path.join(app, "render-config.js"), `export default { ao: ${Boolean(cutawayAo)} };\n`);
       const parts = path.join(OPEN, "parts");
       await cp(parts, path.join(app, "parts"), { recursive: true, filter: (from) => from === parts || from.endsWith(".js") || path.basename(from) === "index.json" });
+      await layPlaces(filmDir, app, codeOnly);
     }
     return;
   }
@@ -71,6 +74,35 @@ export async function lay(filmDir: string, version: KitVersion, real = false, cu
   await cp(path.join(KIT, "assets"), path.join(app, "kit", "assets"), { recursive: true });
   await cp(path.join(LIBRARY, "models"), path.join(app, "models"), { recursive: true });
   await cp(path.join(LIBRARY, "catalog.json"), path.join(app, "catalog.json"));
+}
+
+/** The library places this film's storyboard names, for places.js; a storyboard written before names none of them. */
+async function layPlaces(filmDir: string, app: string, codeOnly: boolean): Promise<void> {
+  const to = path.join(app, "places");
+  await mkdir(to, { recursive: true });
+  await cp(path.join(OPEN, "starter-cutaway", "places.js"), path.join(app, "places.js"));
+  await cp(path.join(OPEN, "starter-cutaway", "places", "index.json"), path.join(to, "index.json"));
+  for (const f of ["models.js", "surfaces.js"]) await cp(path.join(MANGO, "kit", f), path.join(to, f));
+  const file = path.join(filmDir, "STORYBOARD.json");
+  const board = (await lstat(file).catch(() => null))?.isFile() ? parseStoryboard(await readText(file)) : null;
+  const names = [...new Set(board?.shots.map((s) => s.place))].filter((p): p is string => p !== "plain" && (PLACES as readonly string[]).includes(p ?? ""));
+  await writeFile(path.join(to, "list.js"), `export default ${JSON.stringify(names)};\n`);
+  if (codeOnly || !names.length) return;
+  const { objects } = JSON.parse(await readFile(path.join(LIBRARY, "catalog.json"), "utf8")) as { objects: Record<string, { file: string }> };
+  for (const name of names) {
+    for (const ext of ["glb", "json"]) await cp(path.join(MANGO, "places", `${name}.${ext}`), path.join(to, `${name}.${ext}`));
+    const { puts } = JSON.parse(await readFile(path.join(MANGO, "places", `${name}.json`), "utf8")) as { puts: Array<{ name: string }> };
+    for (const put of new Set(puts.map((p) => p.name))) await cp(path.join(LIBRARY, "models", objects[put]!.file), path.join(to, "models", `${put}.glb`));
+  }
+}
+
+async function readText(file: string): Promise<string | null> {
+  const fh = await openRegular(file);
+  try {
+    return (await fh.stat()).size > MAX_FILE ? null : await fh.readFile("utf8");
+  } finally {
+    await fh.close();
+  }
 }
 
 /** The subject's pieces page in `dir` (made anew): the kit-2 app, the pieces page as index.html, the model and its numbered pieces. */
