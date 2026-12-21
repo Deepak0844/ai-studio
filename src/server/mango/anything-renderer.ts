@@ -60,7 +60,7 @@ export async function lay(filmDir: string, version: KitVersion, real = false, cu
     if (!codeOnly) for (const who of PEOPLE) await cp(path.join(LIBRARY, "models", `person-${who}.glb`), path.join(app, "models", `person-${who}.glb`));
     if (cutaway) {
       await cp(path.join(REAL, "captions.js"), path.join(app, "captions.js")); // captions low: its labels stay above them
-      for (const f of ["kit.js", "layout.js", "stage.js", "moves.js", "framing.js", "cards.js"]) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));
+      for (const f of ["kit.js", "layout.js", "stage.js", "moves.js", "framing.js", "cards.js", "machine.js", "effects.js"]) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));
       await cp(path.join(REAL, "card.js"), path.join(app, "card.js"));
       await writeFile(path.join(app, "render-config.js"), `export default { ao: ${Boolean(cutawayAo)} };\n`);
       const parts = path.join(OPEN, "parts");

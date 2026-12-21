@@ -16,6 +16,13 @@ const storyboard = (places: Array<string | undefined>) => writeFileSync(path.joi
 const app = (...p: string[]) => path.join(dir, "app", ...p);
 const list = () => readFileSync(app("places", "list.js"), "utf8");
 
+describe("ready machine parts and effects", () => {
+  it("are beside the page, in the AI's reading copy and on the object page", async () => {
+    await lay(dir, 3, false, true, true);
+    expect(readdirSync(app())).toEqual(expect.arrayContaining(["machine.js", "effects.js"]));
+  });
+});
+
 describe("library places of a cutaway film", () => {
   it("copies only the places the storyboard names, with the models they put", async () => {
     storyboard(["home", "plain", undefined, "home"]);
