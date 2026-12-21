@@ -57,6 +57,7 @@ import { helperFromEnv, mangoRenderer, stillTime, SUBJECT_REPORT } from "./rende
 import { seedsFor } from "./seeds";
 import type { FilmDeps, FilmState } from "./steps";
 import { syncFilm } from "./sync";
+import { cutawayOffer } from "./cutaway-prompts";
 import { drawObject } from "./object-draw";
 import { activeLessonRules, addLesson, parseMeasuredFaults } from "./lessons";
 import { copySaved, saveObjects, savedObjects } from "./object-library";
@@ -587,6 +588,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         // The director check runs in a folder of its own: it sees its pictures and lines, never the plan or the code,
         // and nothing it does is copied back into the film.
         const judging = r.step === "review";
+        // A Cutaway storyboard run is offered only its step's tools (an allow-list), and starts the box only if it uses it.
+        const offer = isCutaway3d(style) ? cutawayOffer(r.step, !!state.storyboard) : null;
         if (r.keepWork) await restoreWork();
         // A later part of a series draws with the saved cast: put there before the run, and again before the film is drawn.
         if (brief.series?.role === "next" && r.step !== "treatment") await restoreCast(castDir(root, brief.series.id), path.join(workDir, "film"));
@@ -604,7 +607,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           }
         }
         // A free-form film's drawing runs have a terminal: its box lives for this one run.
-        if (box && r.step !== "treatment" && !judging) {
+        if (box && r.step !== "treatment" && !judging && (offer?.box ?? true)) {
           const why = await startBox();
           if (why) return { ok: false, limit: false, notStarted: true, message: why, usd: 0 };
           boxed = true;
@@ -623,7 +626,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
             : three ? all : [...all, fontTool({ filmDir }), ...(boxed ? boxTools({ box: box!, videoId, root, workDir: ws.workDir, signal: ctx.signal, ownModels: isReal3d(style) || isCutaway3d(style) }) : []),
               ...(boxed && kitVersion !== 1 && !isCutaway3d(style) ? modelTools({ box: box!, videoId, root, workDir: ws.workDir, filmDir, signal: ctx.signal, sources: modelSources, cache: modelCache(root), log: (l) => ctx.log(l) }) : [])];
           // The bar follows the tools the AI really uses, not only what it chooses to report.
-          return offered.map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));
+          return (offer ? offered.filter((t) => offer.tools.includes(t.name)) : offered).map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));
         };
         const seeded = r.seed === "review" ? { refDirs: [{ from: reviewDir, to: "review" }] } : r.seed === "script" ? { refDirs: [] } : animi ? await animiSeeds(r.seed, scratch, style as AnimiStyleId) : await seedsFor(r.seed, scratch, style as FilmStyle, filmDir, kitVersion);
         // The owner's picked subject goes into every drawing run's film by the app's hand, with its pieces pictures as ref/subject/.
