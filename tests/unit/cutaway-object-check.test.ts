@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { closeUp, judgeObject, measureObject } from "../../engine-kit/anything-3d/starter-cutaway/object-check.js";
+import { closeUp, judgeObject, measureObject, plainParts } from "../../engine-kit/anything-3d/starter-cutaway/object-check.js";
 
 const box = (x0: number, y0: number, x1: number, y1: number) => ({ min: [x0, y0, 0], max: [x1, y1, 0.1] });
 const lamp = { name: "lamp", size: [0.4, 1, 0.1], parts: [{ name: "base", on: "ground" }, { name: "pole", on: "base" }], moves: [{ name: "tip", part: "pole" }] };
@@ -95,5 +95,31 @@ describe.skipIf(!THREE)("measuring one object", () => {
     expect(m.moves.spin!.changed).toBe(true); // a ring turned about its centre has the same box
     expect(m.moves.none!.changed).toBe(false);
     expect(thing.parts.rim.rotation.z).toBe(0);
+  });
+});
+
+describe("a main part that is only a bare shape", () => {
+  /** Just enough of three.js for the walk: a part is a tree of objects, some of them meshes. */
+  const node = (children: unknown[] = []) => ({ visible: true, children, updateWorldMatrix() {} });
+  const mesh = (type: string, o: { transparent?: boolean } = {}) => ({ ...node(), isMesh: true, geometry: { type, attributes: { position: { count: 0 } } }, material: { transparent: !!o.transparent } });
+  const bare = (rest: Record<string, ReturnType<typeof box>>, meshes: Record<string, unknown>) => judgeObject({ name: "fan", size: [1, 1, 1], parts: Object.keys(rest).map((name) => ({ name, on: "ground" })) }, { rest, moves: {}, plain: plainParts({ parts: meshes }, Object.keys(rest)) }).join(" | ");
+  const cube = (side: number) => ({ min: [0, 0, 0], max: [side, side, side] });
+
+  it("names a big part that is one bare box, cylinder or sphere", () => {
+    for (const type of ["BoxGeometry", "CylinderGeometry", "SphereGeometry"]) expect(bare({ motor: cube(1) }, { motor: node([mesh(type)]) }), type).toContain("motor is only a bare");
+  });
+  it("passes a detailed part, a shaped one and a small one", () => {
+    expect(bare({ motor: cube(1) }, { motor: node([mesh("CylinderGeometry"), mesh("TorusGeometry")]) })).toBe("");
+    expect(bare({ motor: cube(1) }, { motor: node([mesh("LatheGeometry")]) })).toBe("");
+    expect(bare({ motor: cube(1), pin: cube(0.1) }, { motor: node([mesh("LatheGeometry")]), pin: node([mesh("BoxGeometry")]) })).toBe("");
+  });
+  it("passes a thin plate or screen, a wire and a glass cover", () => {
+    expect(bare({ board: { min: [0, 0, 0], max: [1, 0.02, 0.7] } }, { board: node([mesh("BoxGeometry")]) })).toBe("");
+    expect(bare({ wire: { min: [0, 0, 0], max: [1, 0.03, 0.03] } }, { wire: node([mesh("CylinderGeometry")]) })).toBe("");
+    expect(bare({ glass: cube(1) }, { glass: node([mesh("SphereGeometry", { transparent: true })]) })).toBe("");
+  });
+  it("does not count another listed part inside it as its detail", () => {
+    const chip = node([mesh("LatheGeometry")]);
+    expect(bare({ motor: cube(1), chip: cube(0.1) }, { motor: node([mesh("BoxGeometry"), chip]), chip })).toContain("motor is only a bare");
   });
 });

@@ -24,6 +24,14 @@ export function judgeObject(spec, m) {
     if (!seen?.changed) { out.push(say(`the move ${move.name} changes nothing: set("${move.name}", u) must move ${move.part}`)); continue; }
     for (const p of held) if (!loose.includes(p) && seen.at.some((boxes) => boxes[p.name] && !joined(boxes, p))) out.push(say(`${p.name} comes loose from ${p.on} during ${move.name}`));
   }
+  // A main part that is one plain shape reads as a placeholder. A thin plate (screen, board), a rod or wire and glass are
+  // what they are; a part under half the object's longest side is a detail.
+  for (const [name, shape] of Object.entries(m.plain ?? {})) {
+    const at = m.rest[name];
+    if (!at) continue;
+    const sides = [0, 1, 2].map((i) => at.max[i] - at.min[i]).sort((a, b) => a - b);
+    if (sides[2] >= big * 0.5 && sides[0] >= sides[2] * 0.12) out.push(say(`${name} is only a bare ${shape}: give it the real thing's shape and detail (app/machine.js has ready parts)`));
+  }
   const want = Math.max(...spec.size);
   if (big > want * 2 || big < want / 2) out.push(say(`its size is ${big.toFixed(2)} m, listed ${want} m: build it to size`));
   return out;
@@ -73,6 +81,28 @@ function boxes(THREE, made, names) {
   return out;
 }
 
+const BARE = { BoxGeometry: "box", CylinderGeometry: "cylinder", SphereGeometry: "sphere" };
+/** The listed parts that are drawn with exactly one opaque box, cylinder or sphere and nothing else: { name: shape }. */
+export function plainParts(made, names) {
+  const own = new Set(names.map((n) => made.parts?.[n]).filter(Boolean));
+  const out = {};
+  for (const name of names) {
+    const part = made.parts?.[name];
+    if (!part) continue;
+    const meshes = [];
+    const walk = (o) => {
+      if (!o.visible || (o !== part && own.has(o))) return;
+      if (o.isMesh) meshes.push(o);
+      o.children.forEach(walk);
+    };
+    walk(part);
+    const only = meshes.length === 1 && !meshes[0].isInstancedMesh ? meshes[0] : null;
+    const shape = only && BARE[only.geometry.type];
+    if (shape && ![only.material].flat().some((mat) => mat.transparent)) out[name] = shape;
+  }
+  return out;
+}
+
 /** Everything about the object that a move can change, as text. */
 function state(group) {
   group.updateWorldMatrix(true, true);
@@ -103,5 +133,5 @@ export function measureObject(THREE, made, spec) {
     made.set?.(move.name, 0);
     moves[move.name] = { changed, at };
   }
-  return { rest, moves };
+  return { rest, moves, plain: plainParts(made, names) };
 }
