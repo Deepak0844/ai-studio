@@ -11,7 +11,7 @@ const MAX_SHOTS = 24;
 /** The still is this far through its shot: every move has ended (0.85) and holds. */
 const STILL_AT = 0.9;
 /** Objects one film may build. Each costs a build and a check, and one that fails stops the film. */
-export const MAX_NEW_OBJECTS = 4;
+export const MAX_NEW_OBJECTS = 2;
 /** An object named or described as a person: people are ready made, a shape-built one looks wrong. */
 const PERSON_NAME = /(^|-)(person|people|driver|passenger|man|woman|child|boy|girl|human|rider|pilot)$/;
 const PERSON_WHAT = /ready person|people kit/i;
