@@ -89,7 +89,7 @@ export function filmDraftAttempt(deps: FilmStageDeps): AttemptHandler {
     const treatment = labels ? `${await read("film/TREATMENT.md")}\n\n${labelsSection(labels)}` : await read("film/TREATMENT.md");
     const rawBoard = await wiring.readWork("film/STORYBOARD.json");
     const storyboard = rawBoard ? parseStoryboard(rawBoard) : null;
-    const script = filmScript(film.brief.topic, lines, treatment, await read("film/FACTS.md"), state.appliedSendBack ?? null, storyboard);
+    const script = filmScript(film.brief.topic, lines, treatment, await read("film/FACTS.md"), state.appliedSendBack ?? null, storyboard, state.boardFacts?.map(({ wrong, show }) => ({ wrong, show })));
     return {
       files: [],
       content: [

@@ -1,4 +1,5 @@
 import type { GateContent } from "@/server/db/queue-data";
+import { shotSummary } from "@/server/mango/storyboard";
 import { Pill } from "@/ui/primitives/pill";
 
 // A film's plan on its approval card: facts, treatment, spoken lines. Every word here was written by the AI after reading
@@ -21,7 +22,7 @@ export function SkippedFacts({ skipped }: { skipped: string[] }) {
   );
 }
 
-function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines">; lang: string }) {
+function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "factFixes">; lang: string }) {
   const board = c.storyboard;
   if (!board) return <p className="m-0 text-body text-muted">No storyboard yet.</p>;
   const lineText = new Map(c.lines.map((l) => [l.id, l.text]));
@@ -45,8 +46,22 @@ function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines">; la
           </ul>
         </section>
       ) : null}
+      {c.factFixes?.length ? (
+        <section aria-label="Fixed after the fact check" data-testid="film-fact-fixes" className="flex min-w-0 flex-col gap-2">
+          <h4 className="m-0 text-small font-medium text-muted">Fixed after the fact check</h4>
+          <ul className="m-0 pl-5 text-small [overflow-wrap:anywhere]">
+            {c.factFixes.map((f, i) => <li key={i}>{f.wrong} → {f.show}</li>)}
+          </ul>
+        </section>
+      ) : null}
       <ol className="m-0 flex list-none flex-col gap-3 p-0">
-        {board.shots.map((s) => (
+        {board.shots.map((s) => board.topic ? (
+          <li key={s.id} className="flex min-w-0 flex-col gap-1 rounded-card border border-border p-3">
+            <span className="text-small font-medium tabular-nums">{s.id}</span>
+            {lineText.get(s.line) ? <p lang={lang} className="m-0 text-body [overflow-wrap:anywhere]">{lineText.get(s.line)}</p> : null}
+            <p className="m-0 text-small text-muted [overflow-wrap:anywhere]">{shotSummary(s)}</p>
+          </li>
+        ) : (
           <li key={s.id} className="flex min-w-0 flex-col gap-1.5 rounded-card border border-border p-4">
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
               <span className="text-small font-medium tabular-nums">{s.id} · {s.line}</span>
@@ -78,7 +93,7 @@ function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines">; la
 }
 
 /** `part` shows one of the sections, for a page with its own switch (and its own skipped-lines warning). */
-export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | "skipped" | "treatment" | "storyboard">; lang: string; part?: "lines" | "facts" | "plan" | "storyboard" }) {
+export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | "skipped" | "treatment" | "storyboard" | "factFixes">; lang: string; part?: "lines" | "facts" | "plan" | "storyboard" }) {
   const treatment = (className: string) => <pre tabIndex={0} aria-label="Treatment text" data-testid="film-treatment" className={`m-0 whitespace-pre-wrap font-sans text-body [overflow-wrap:anywhere] ${className}`}>{c.treatment}</pre>;
   if (part === "plan") return treatment("");
   if (part === "storyboard") return <StoryboardView c={c} lang={lang} />;

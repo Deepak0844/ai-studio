@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { claimsOf, parseClaims } from "@/server/core/evidence-edit";
 import { scriptSchema } from "@/server/core/script-contract";
-import { factClaims, factRows, filmScript } from "@/server/mango/content";
+import { factClaims, factFixRows, factRows, filmScript } from "@/server/mango/content";
 import { PROMPTS } from "@/server/mango/prompts";
 
 // A film's plan becomes the studio's script, beats and facts. Nothing in the facts may vanish without the owner seeing it.
@@ -45,6 +45,13 @@ describe("factClaims", () => {
   });
 });
 
+describe("factFixRows", () => {
+  it("reads only whole fixes from a stored plan", () => {
+    expect(factFixRows([{ wrong: "a", show: "b" }, { wrong: "c" }, "d", null])).toEqual([{ wrong: "a", show: "b" }]);
+    expect(factFixRows(undefined)).toEqual([]);
+  });
+});
+
 describe("filmScript", () => {
   const lines = [{ id: "n01", text: "No flame here." }, { id: "n02", text: "It runs at 12 cm.", say: "It runs at twelve centimetres." }];
   it("is a script the studio accepts, and carries the lines, the treatment and the facts the owner approves", () => {
@@ -62,6 +69,12 @@ describe("filmScript", () => {
     expect(JSON.stringify(s)).not.toContain("\\u0000");
     expect(s.title.length).toBeLessThanOrEqual(100);
     expect(s.revision).toBe("r1");
+  });
+  it("carries the fact-check fixes for the owner, and nothing when there are none", () => {
+    const fixes = [{ wrong: "the coils spin", show: "the shell spins" }];
+    expect(filmScript("t", lines, "tr", "", null, null, fixes).factFixes).toEqual(fixes);
+    expect(filmScript("t", lines, "tr", "", null, null, [])).not.toHaveProperty("factFixes");
+    expect(filmScript("t", lines, "tr", "", null)).not.toHaveProperty("factFixes");
   });
 });
 
