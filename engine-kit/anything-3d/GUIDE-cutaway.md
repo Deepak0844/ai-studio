@@ -69,6 +69,12 @@ Every real thing of a storyboard film is its own file, `film/objects/<name>.js`,
 ## People
 `./app/hero.js` gives ready people; its top lines say how. Use them when the story truly has a person interacting with the thing; never build a person from shapes. When a wearable or attachment must sit on a person, **measure the actual mesh bounds** (ear/head/hand/crown coordinates), never guess from a bone offset alone.
 
+## Cards, places and steps
+The kit draws these; you only name them, exactly as the storyboard says.
+- **Card shot:** `return { camera, card: { layout: "steps", items: ["Noise", "Opposite", "Quiet"] } }`. Layouts: steps, compare, number, graph, example. Build nothing for it but the backdrop.
+- **Place:** `import { backdrop } from "../app/places.js";` then `backdrop("home", far, { at: [0, -2, 0], size: 1 })`. `at` is the point under your subject; `size` is your units for one metre. `app/places/index.json` says what is where.
+- **Steps:** `return { camera, steps: ["mic", "chip", "speaker"] }`.
+
 ## Cutaway detail & physics rules (every topic)
 1. **Real tapered silhouettes (no boxy slabs or "tiffin box" cylinders):** Sculpt rounded, contoured, low-profile housings (`LatheGeometry` / `ExtrudeGeometry` with soft bevels and realistic shallow depth) — never boxy stamped slabs or deep straight-walled cylindrical barrels. Build soft pads/cushions with pillowed cross-sections, never fat round `TorusGeometry` donuts.
 2. **Solid cross-sections & outward-fading cutaway covers:** Every cut-open housing or chamber needs a dark recessed cavity backing plus a solid bevelled cut-face rim. Prefer removable translucent outer covers that glide outward and fade (`opacity → 0`) instead of opaque hinged slabs jutting sideways out of frame. Place background pipes/ducts strictly behind translucent fluids and glass so nothing z-fights or pokes through.

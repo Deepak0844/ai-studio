@@ -588,6 +588,10 @@ Write film/look.js (the whole look: colours, sky, lens), film/shots/<id>.js for 
 - place() also returns focus: [the objects its line is about] - the very parts, not the whole car or room; group what you build so you can name it.
 - The frame is tall. Come close: the focus is whole, unblocked, and at least 45% of the width or 30% of the height, with breathing room so incoming waves/arrows and full outlines are never clipped by frame edges. Keep what is behind it plain. When seating a wearable or attachment on a person, measure the actual mesh bounds (crown/ears/contact plane) rather than guessing bone offsets. Keep arrows and wave indicators sleek and translucent, never chunky toy-like tubes or spheres.
 - Shots take every colour from look. Use the ready parts the storyboard names.
+- A shot whose kind is "card": never draw a card yourself and build no thing for it. Its file returns { camera, card: { layout, items } } exactly as the storyboard gives them, with no headline, no label and no focus; behind it put the place of the shot before with backdrop. The app's kit draws the card over the blurred scene.
+- A shot with a place other than "plain" stands in that ready place: import { backdrop } from "../app/places.js"; backdrop(place, far, { at: [x, y, z], size: 1 }), where at is the point under your subject. Read ref/style/demo/app/places/index.json for what is where. Put the subject where it would be in real life (a fan hangs from the ceiling), and build no room, street or sky yourself; only "plain" gets your own soft background in far.
+- Add a person only where the storyboard's people is true.
+- A shot with steps also returns steps: [...] as the storyboard gives them; the kit shows them and lights each in turn.
 - Every object of the storyboard is already built and checked in film/objects/: import it (import * as wheel from "../objects/wheel.js"; const w = wheel.make(f, s.group);), then place and turn w.group; set w.group.name. never model an object again, and do not change film/objects/ unless input/notes.md, the owner's note, asks for that object to look different (the app then checks it again).
 - place() also returns objects: [the groups that stand on or are fixed to something]; put a floor at y = 0 or fix each to what holds it.
 - DUR and the line starts in index.html come from input/durations.json: each line starts 0.3 s after the one before it ends.
@@ -604,6 +608,7 @@ ${SHOT_READS}
 Then read film/STORYBOARD.json, film/look.js, film/index.html and every film/shots/ file.
 Add animate(u) to each shot with the named moves of ref/style/demo/app/moves.js, so that what the storyboard says moves is seen to move and to cause what it says. A viewer with the sound off must follow it.
 - An object moves only by its own checked moves, set(move, u), or as a whole (its group); never change film/objects/. Where one thing causes another, the cause is seen before its effect, and nothing moves that the storyboard does not say.
+- Cards and steps move by themselves: add no animate for them.
 - The approved still is the shot from u = 0.85 on: every move ends there and holds. do not change film/look.js, the layout, the parts, the words or a shot's approved camera.
 ${SOUND_REFERENCE}
 Write film/bed.py (not mix.py): def bed(dur) returns one mono float32 array at 48000 samples per second, the music and hits, with no narration in it. Write film/CREDITS.

@@ -539,6 +539,19 @@ describe("storyboard v2 and the fact check", () => {
   });
 });
 
+describe("cards, library places and steps", () => {
+  const stills = stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }]);
+  it("has the drawer name cards, places and steps and leave the drawing to the kit", () => {
+    for (const word of ["app/places/index.json", "backdrop(", "card: {", "steps", '"plain"', "people is true"]) expect(stills).toContain(word);
+    expect(stills).toContain("never draw a card yourself");
+    expect(animateTask()).toContain("Cards and steps move by themselves");
+    expect(readFileSync("engine-kit/anything-3d/GUIDE-cutaway.md", "utf8")).toContain("## Cards, places and steps");
+  });
+  it("has the checkers judge a card shot as a card", () => {
+    for (const prompt of [stillsReviewPrompt, motionReviewPrompt]) expect(prompt).toContain("A card shot");
+  });
+});
+
 describe("shots are put together from passed objects", () => {
   it("imports each object, never models one again, and leaves object files alone in a redraw", () => {
     const task = stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }]);

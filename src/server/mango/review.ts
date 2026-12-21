@@ -176,6 +176,7 @@ Fix every one in the drawing code. Work in as few replies as you can: read the f
 export const motionReviewPrompt = `Read input/storyboard.json, ref/review/lines.txt and every picture ref/review/sheet-*.jpg. Write no file.
 Each row holds three pictures of each shot of a short explainer, early (u=0.15), middle (u=0.50) and late (u=0.90), and lines.txt names the row's shot. You watch with the sound off.
 A MOTION line in lines.txt is a static-shot fault measured from the pixels: report it under its shot.
+A card shot (kind "card") is a 2D card over a blurred scene: its movement is its items appearing one after another, never report that nothing else moves.
 Compare the early and late pictures against startState, action, endState (when present) and moves/causes/learns in storyboard.json.
 Report a shot when the movement in its "moves" or "action" is not seen to happen across the three pictures, when what "causes" says is not shown (what does it, to what, and what changes), or when a muted viewer would not learn what "learns" says.
 Report too when a part comes loose, passes through another, turns about the wrong centre, or the effect is seen before its cause.
@@ -217,6 +218,7 @@ Answer with JSON only, at most 6 items: [{"line":"the object's name","wrong":"wh
 
 export const stillsReviewPrompt = `Read input/storyboard.json, ref/review/lines.txt, every picture ref/review/sheet-*.jpg and ref/review/target.jpg. Write no file.
 ref/review/target.jpg shows the look wanted (other subjects). Report too a picture far behind it: a small subject in much empty space, bare shapes with no detail, a plain empty background.
+A card shot (kind "card") is a 2D card over a blurred, darkened scene: judge only that its items are all there, readable and match the storyboard; the blurred scene and the lack of 3D things are intended.
 There is one still picture per shot, left to right and top to bottom in the order of lines.txt, which names each picture's shot. A SHOT line there is a fault measured from the page: report it under its shot. Motion is added later: never report that nothing moves or that an action has not happened yet.
 Report a shot when its picture does not show what the storyboard's "shows", "place" and "parts" say, when a viewer could not name what they see, when flow arrows look like oversized/chunky cones, when coils/pipes are sloppy zig-zags or unseated, when the hero object uses an unrealistic default teal/green colour instead of its real-life colour, when a cutaway block sits over a large empty flat grey slab instead of edge-to-edge ground/strata, when a building or mount sits like a detached box with no foundation pad or slope transition, when an underwater/underground/atmospheric subject sits on a bare flat floor without real medium ambience (rippled seabed/soil, gradient water/sky backdrop, light rays, haze, or bubbles/particles), or for any of these:
 ${SEEN_FAULTS}
