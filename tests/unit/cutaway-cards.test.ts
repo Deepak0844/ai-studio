@@ -10,7 +10,7 @@ function fakeContext() {
     measureText(t: string) { return { width: t.length * parseInt(/(\d+)px/.exec(this.font)![1]!) * 0.5 }; },
     fillText(text: string, x: number, y: number, max = Infinity) { if (this.globalAlpha > 0) texts.push({ text, x, y, width: Math.min(max, this.measureText(text).width), align: this.textAlign }); },
   };
-  return { g, texts, words: () => texts.map((t) => t.text).join(" ") };
+  return { g, texts, words: () => texts.map((t) => t.text).join(" ").replaceAll("\u00a0", " ") };
 }
 const colours = { main: "#128577", accent: "#f2b51f" };
 const inside = (t: { x: number; width: number; align: string }) => {
