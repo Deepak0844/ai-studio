@@ -994,7 +994,7 @@ describe("the script editor", () => {
 
 describe("storyboard films (new Cutaway 3D)", () => {
   const cutaway: FilmBrief = { topic: "How a call crosses the ocean", size: "1080x1920", seconds: [15, 25], lang: "en", style: "cutaway-3d" };
-  const shot = { id: "s01", line: "n01", type: "cutaway", place: "seabed", shows: "a cable", moves: ["flow"], causes: "light moves", parts: ["cable"], newParts: [], headline: "", labels: ["Glass"], learns: "light carries the call" };
+  const shot = { id: "s01", line: "n01", type: "cutaway", place: "seabed", shows: "a cable", startState: "cable dark", action: "light pulses", endState: "light arrives", moves: ["flow"], causes: "light moves", parts: ["cable"], newParts: [], headline: "", labels: ["Glass"], learns: "light carries the call" };
   const board = (shots = [shot]) => JSON.stringify({ world: { who: "a caller", start: "home", end: "abroad", places: "seabed" }, shots });
   const fault = '[{"line":"s01","wrong":"a phone under water","show":"put it on land"}]';
   const ok = (text?: string) => ({ ok: true as const, usd: 0.1, usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 1, cacheCreationTokens: 1, costUsdEquiv: 0.1 }, turns: 1, ...(text !== undefined && { text }) });
@@ -1097,7 +1097,7 @@ describe("storyboard films (new Cutaway 3D)", () => {
 
 describe("storyboard films: stills, then movement", () => {
   const cutaway: FilmBrief = { topic: "How a call crosses the ocean", size: "1080x1920", seconds: [15, 25], lang: "en", style: "cutaway-3d" };
-  const shot = (id: string) => ({ id, line: "n01", type: "cutaway", place: "seabed", shows: "a cable", moves: ["flow"], causes: "light moves", parts: ["cable"], newParts: [], headline: "", labels: ["Glass"], learns: "light carries the call" });
+  const shot = (id: string) => ({ id, line: id.replace("s", "n"), type: "cutaway", place: "seabed", shows: "a cable", startState: "cable dark", action: "light pulses", endState: "light arrives", moves: ["flow"], causes: "light moves", parts: ["cable"], newParts: [], headline: "", labels: ["Glass"], learns: "light carries the call" });
   const ok = (text?: string) => ({ ok: true as const, usd: 0.1, usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 1, cacheCreationTokens: 1, costUsdEquiv: 0.1 }, turns: 1, ...(text !== undefined && { text }) });
   const fault = (id: string) => JSON.stringify([{ line: id, wrong: "loose part", show: "fix it" }]);
   /** `stills` and `motion` answer the two picture checks, in turn. */
@@ -1105,10 +1105,12 @@ describe("storyboard films: stills, then movement", () => {
     const stills = [...(o.stills ?? [])], motion = [...(o.motion ?? [])];
     const w = world({
       ai: (r) => (r.prompt.includes("one still picture per shot") ? ok(stills.shift() ?? "[]") : r.prompt.includes("three pictures of each shot") ? ok(motion.shift() ?? "[]") : r.seed === "review" || r.inputs["storyboard.json"] ? ok("[]") : undefined),
-      files: { "film/STORYBOARD.json": JSON.stringify({ world: { who: "a", start: "b", end: "c", places: "d" }, shots: [shot("s01"), shot("s02"), shot("s03")] }) },
+      // One short line to a shot: too short for any on-screen text.
+      files: { "film/lines.json": JSON.stringify(["n01", "n02", "n03"].map((id) => ({ id, text: "Hi." }))), "film/ANSWER.json": '{"answer":"n03"}', "film/STORYBOARD.json": JSON.stringify({ world: { who: "a", start: "b", end: "c", places: "d" }, shots: [shot("s01"), shot("s02"), shot("s03")] }) },
     });
     const seen = { stills: [] as (string[] | undefined)[], motion: [] as (string[] | undefined)[], compared: [] as number[][], framed: [] as number[][] };
     Object.assign(w.deps, {
+      voice: async () => ({ durations: { n01: 1, n02: 1, n03: 1 }, words: { n01: [], n02: [], n03: [] }, warnings: [], spentMicroUsd: 0 }),
       partNames: ["cable"],
       reviewSheet: async () => { throw new Error("a storyboard film is checked by shot"); },
       shotStills: async () => [1, 2, 3],
@@ -1134,7 +1136,7 @@ describe("storyboard films: stills, then movement", () => {
     expect(out).toEqual({ status: "waiting", gate: "look", files: ["frame_1.jpg", "frame_2.jpg", "frame_3.jpg"] });
     expect(run(w)).toEqual(["look", "stills-check"]);
     expect(w.runs[0]!.session.resume).toBe(false);
-    expect(w.runs[0]!.prompt).toContain("s01: no headline and no label"); // a 2 s line split in three
+    expect(w.runs[0]!.prompt).toContain("s01: no headline and no label"); // a 1 s line
     expect(s.lookTimes).toEqual([1, 2, 3]);
   });
 
@@ -1182,5 +1184,196 @@ describe("storyboard films: stills, then movement", () => {
     expect(w.seen.compared).toEqual([[1, 2, 3]]);
     expect(w.seen.motion).toEqual([undefined, ["s03"]]);
     expect(s.motionLeft?.[0]).toContain("s03");
+  });
+});
+
+describe("storyboard films: every object is built and passed before any picture", () => {
+  const cutaway: FilmBrief = { topic: "How a wheel turns", size: "1080x1920", seconds: [15, 25], lang: "en", style: "cutaway-3d" };
+  const object = (name: string) => ({ name, what: "a ring", size: [1, 1, 0.1], parts: [{ name: "rim", on: "ground", shape: "ring" }], moves: [] });
+  const shot = { id: "s01", line: "n01", type: "cutaway", place: "road", shows: "a wheel", startState: "wheel still", action: "wheel spins", endState: "wheel turned", moves: ["none"], causes: "it turns", parts: ["wheel", "axle"], headline: "", labels: [], learns: "wheels turn" };
+  const ok = (text?: string) => ({ ok: true as const, usd: 0.1, usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 1, cacheCreationTokens: 1, costUsdEquiv: 0.1 }, turns: 1, ...(text !== undefined && { text }) });
+  const bad = '[{"line":"wheel","wrong":"it looks like a plate","show":"a wheel with spokes"}]';
+  const isCheck = (r: AiRequest) => r.seed === "review" && !!r.inputs["object.json"];
+  /** `reviews` answer each object check in turn; `measured` what the page measured, per sheet in turn. */
+  function make(o: { reviews?: string[]; measured?: Array<string[] | null>; ai?: (r: AiRequest) => Awaited<ReturnType<FilmDeps["ai"]>> | undefined } = {}) {
+    const reviews = [...(o.reviews ?? [])], measured = [...(o.measured ?? [])], sheets: string[] = [], log: string[] = [];
+    const w = world({
+      ai: (r) => { log.push(r.step === "object" ? `build ${/film\/objects\/([a-z-]+)\.js/.exec(r.prompt)?.[1]}` : isCheck(r) ? "object-check" : r.step); return o.ai?.(r) ?? (isCheck(r) ? ok(reviews.shift() ?? "[]") : r.seed === "review" || r.inputs["storyboard.json"] ? ok("[]") : undefined); },
+      files: { "film/STORYBOARD.json": JSON.stringify({ world: { who: "a", start: "b", end: "c", places: "d" }, objects: [object("wheel"), object("axle")], shots: [shot] }) },
+    });
+    Object.assign(w.deps, {
+      partNames: ["person"],
+      objectSheet: async (name: string) => { sheets.push(name); log.push(`sheet ${name}`); const m = measured.shift(); return m === null ? null : { faults: m ?? [] }; },
+      shotStills: async () => [1],
+      stillsSheet: async () => true,
+    });
+    const toStills = async (s: FilmState) => { await runFilm(w.deps, s); log.length = 0; return runFilm(w.deps, s, { approve: true }); };
+    return { ...w, sheets, log, toStills };
+  }
+
+  it("builds, draws and checks each object, one at a time in its own session, before the stills", async () => {
+    const w = make();
+    const s = newFilmState(cutaway);
+    expect(await w.toStills(s)).toMatchObject({ status: "waiting", gate: "look" });
+    expect(w.log.slice(0, 7)).toEqual(["build wheel", "sheet wheel", "object-check", "build axle", "sheet axle", "object-check", "look"]);
+    const built = w.runs.filter((r) => r.step === "object");
+    expect(built.every((r) => !r.session.resume)).toBe(true);
+    expect(built[0]!.session.id).not.toBe(built[1]!.session.id);
+    expect(s.objects?.wheel?.stage).toBe("passed");
+    const check = w.runs.find(isCheck)!;
+    expect(check.prompt).toContain("one object on its own");
+    expect(Object.keys(check.inputs)).toEqual(["object.json"]);
+  });
+
+  it("sends a measured fault back without paying for a look, and a seen fault back after one", async () => {
+    const w = make({ measured: [["OBJECT wheel: rim does not touch ground"]], reviews: [bad] });
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(w.log.slice(0, 7)).toEqual(["build wheel", "sheet wheel", "build wheel", "sheet wheel", "object-check", "build wheel", "sheet wheel"]);
+    expect(w.runs.filter((r) => r.step === "object")[1]!.prompt).toContain("does not touch ground");
+    expect(w.runs.filter((r) => r.step === "object")[2]!.prompt).toContain("looks like a plate");
+  });
+
+  it("keeps an object that is still not right after two fixes, and goes on to the pictures", async () => {
+    const w = make({ reviews: ["[]", bad, bad, bad] });
+    const s = newFilmState(cutaway);
+    const out = await w.toStills(s);
+    expect(out).toMatchObject({ status: "waiting", gate: "look" }); // the film does not stop for it
+    expect(s.objects?.axle).toMatchObject({ stage: "passed", kept: true });
+    expect(s.objects?.axle?.faults.length).toBeGreaterThan(0); // what was left wrong is kept
+    expect(s.objects?.wheel?.kept).toBeUndefined();
+    expect(w.log).toContain("look");
+    expect(w.runs.filter((r) => r.step === "object" && r.prompt.includes("axle")).length).toBe(3); // built once, fixed twice, no more
+    w.log.length = 0;
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "look" });
+    expect(w.log).not.toContain("build axle"); // a later run does not pay for it again
+  });
+
+  it("does not build a passed object again after a pause, and carries the cut-off one on", async () => {
+    let paused = true;
+    const w = make({ ai: (r) => (paused && r.step === "object" && r.prompt.includes("objects/axle.js") ? { ok: false, limit: true, resumeAt: new Date(0), usd: 0 } : undefined) });
+    const s = newFilmState(cutaway);
+    expect(await w.toStills(s)).toMatchObject({ status: "paused" });
+    paused = false;
+    w.log.length = 0;
+    w.runs.length = 0;
+    await runFilm(w.deps, s);
+    expect(w.log.slice(0, 3)).toEqual(["build axle", "sheet axle", "object-check"]);
+    expect(w.runs[0]!.session.resume).toBe(true);
+  });
+
+  it("never passes an object it could not draw or could not check", async () => {
+    const blind = make({ measured: [null] });
+    const s = newFilmState(cutaway);
+    expect(await blind.toStills(s)).toMatchObject({ status: "failed" });
+    expect(blind.log).toEqual(["build wheel", "sheet wheel"]);
+    blind.log.length = 0;
+    await runFilm(blind.deps, s);
+    expect(blind.log.slice(0, 2)).toEqual(["sheet wheel", "object-check"]); // nothing is built again
+
+    const mute = make({ reviews: ["no idea"] });
+    const m = newFilmState(cutaway);
+    expect(await mute.toStills(m)).toMatchObject({ status: "failed" });
+    expect(m.objects?.wheel?.stage).toBe("checking");
+  });
+
+  it("does not buy a check again by itself after one that never ended", async () => {
+    const w = make();
+    const s = newFilmState(cutaway);
+    await runFilm(w.deps, s);
+    s.done.push("treatment");
+    s.gate = null;
+    s.objects = { wheel: { stage: "reviewing", round: 0, faults: [] } };
+    w.log.length = 0;
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "failed" });
+    expect(w.log).toEqual([]);
+  });
+
+  it("checks an object again when its file was changed after it passed, and re-checks the stills", async () => {
+    const w = make({ ai: (r) => { if (r.step === "look") w.files["film/objects/wheel.js"] = "changed"; return undefined; } });
+    w.files["film/objects/wheel.js"] = "as built";
+    const s = newFilmState(cutaway);
+    expect(await w.toStills(s)).toMatchObject({ status: "waiting", gate: "look" });
+    expect(w.log.slice(6)).toEqual(["look", "review", "sheet wheel", "object-check", "review"]);
+    expect(w.sheets).toEqual(["wheel", "axle", "wheel"]);
+  });
+
+  it("does not show pictures that still have faults, and Run again redraws only those shots", async () => {
+    let good = false;
+    const w = make({ ai: (r) => (r.prompt.includes("one still picture per shot") ? ok(good ? "[]" : '[{"line":"s01","wrong":"the wheel floats","show":"put it on the road"}]') : undefined) });
+    const s = newFilmState(cutaway);
+    const out = await w.toStills(s);
+    expect(out).toMatchObject({ status: "failed" });
+    expect((out as { message: string }).message).toContain("the wheel floats");
+    good = true;
+    w.runs.length = 0;
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "look" });
+    expect(w.runs.filter((r) => r.step === "look").map((r) => r.prompt.includes("A checker compared"))).toEqual([true]);
+  });
+
+  it("short-circuits paid Vision Judge when free measured SHOT faults exist, and injects lessons once clear", async () => {
+    let sheetCalls = 0;
+    const w = make();
+    Object.assign(w.deps, {
+      lessons: async () => ["Use dense parallel coil runs"],
+      measuredFaults: async () => {
+        sheetCalls += 1;
+        return sheetCalls === 1 ? [{ line: "s01", wrong: '"LV output" overlaps "Volts"', show: "move label" }] : [];
+      },
+    });
+    const s = newFilmState(cutaway);
+    expect(await w.toStills(s)).toMatchObject({ status: "waiting", gate: "look" });
+    const stillsChecks = w.runs.filter((r) => r.prompt.includes("one still picture per shot"));
+    expect(stillsChecks).toHaveLength(1); // Vision Judge skipped on pass 1!
+    expect(stillsChecks[0]!.prompt).toContain("Use dense parallel coil runs");
+    expect(w.runs.filter((r) => r.step === "look")[1]!.prompt).toContain('"LV output" overlaps "Volts"');
+  });
+});
+
+describe("storyboard films: kept objects", () => {
+  const cutaway: FilmBrief = { topic: "How a wheel turns", size: "1080x1920", seconds: [15, 25], lang: "en", style: "cutaway-3d" };
+  const wheel = { name: "wheel", what: "a ring", size: [1, 1, 0.1] as [number, number, number], parts: [{ name: "rim", on: "ground", shape: "ring" }], moves: [] };
+  const shot = { id: "s01", line: "n01", type: "cutaway", place: "road", shows: "a wheel", startState: "wheel still", action: "wheel spins", endState: "wheel turned", moves: ["none"], causes: "it turns", parts: ["wheel"], headline: "", labels: [], learns: "wheels turn" };
+  function make(saved: (typeof wheel)[] = []) {
+    const kept: string[][] = [], sheets: string[] = [];
+    const w = world({ ai: (r) => (r.seed === "review" || r.inputs["storyboard.json"] ? { ok: true, usd: 0, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, costUsdEquiv: 0 }, turns: 1, text: "[]" } : undefined), files: { "film/STORYBOARD.json": JSON.stringify({ world: { who: "a", start: "b", end: "c", places: "d" }, objects: [wheel], shots: [shot] }) } });
+    Object.assign(w.deps, {
+      partNames: ["person"],
+      objectSheet: async (name: string) => { sheets.push(name); return { faults: [] }; },
+      shotStills: async () => [1],
+      stillsSheet: async () => true,
+      savedObjects: async () => saved,
+      useSaved: async (name: string) => saved.find((o) => o.name === name) ?? null,
+      keepObjects: async (names: string[]) => { kept.push(names); },
+    });
+    return { ...w, kept, sheets };
+  }
+  it("saves the passed objects only when the owner keeps the pictures", async () => {
+    const w = make();
+    const s = newFilmState(cutaway);
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    expect(w.kept).toEqual([]);
+    await runFilm(w.deps, s, { approve: true });
+    expect(w.kept).toEqual([["wheel"]]);
+  });
+  it("does not save an object that was only kept after its fixes ran out", async () => {
+    const w = make();
+    const s = newFilmState(cutaway);
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    s.objects!.wheel!.kept = true;
+    await runFilm(w.deps, s, { approve: true });
+    expect(w.kept).toEqual([[]]);
+  });
+  it("tells the storyboard what is saved, and uses it without paying to build or judge it again", async () => {
+    const w = make([wheel]);
+    const s = newFilmState(cutaway);
+    await runFilm(w.deps, s);
+    expect(w.runs[1]!.prompt).toContain("Objects already built and kept");
+    w.runs.length = 0;
+    expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "waiting", gate: "look" });
+    expect(w.runs.filter((r) => r.step === "object" || r.inputs["object.json"])).toEqual([]);
+    expect(w.sheets).toEqual(["wheel"]);
   });
 });

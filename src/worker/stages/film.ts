@@ -12,6 +12,7 @@ import { safeWorkPath } from "@/server/engine/mcp/work-paths";
 import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import type { ChildRegistry } from "@/server/render/child";
 import { filmScript } from "@/server/mango/content";
+import { parseStoryboard } from "@/server/mango/storyboard";
 import { labelsSection, parseLabels } from "@/server/mango/translation-check";
 import { filmDeps, type FilmWiring, type FilmWiringArgs } from "@/server/mango/deps";
 import { OBJECT_NAME } from "@/server/mango/model-file";
@@ -86,7 +87,9 @@ export function filmDraftAttempt(deps: FilmStageDeps): AttemptHandler {
     const labels = film.brief.source ? parseLabels(await read("film/labels.json")) : null;
     if (film.brief.source && !labels) throw new KnownFailure("The film's translated labels are not right.");
     const treatment = labels ? `${await read("film/TREATMENT.md")}\n\n${labelsSection(labels)}` : await read("film/TREATMENT.md");
-    const script = filmScript(film.brief.topic, lines, treatment, await read("film/FACTS.md"), state.appliedSendBack ?? null);
+    const rawBoard = await wiring.readWork("film/STORYBOARD.json");
+    const storyboard = rawBoard ? parseStoryboard(rawBoard) : null;
+    const script = filmScript(film.brief.topic, lines, treatment, await read("film/FACTS.md"), state.appliedSendBack ?? null, storyboard);
     return {
       files: [],
       content: [

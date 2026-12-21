@@ -1,0 +1,137 @@
+import { randomUUID } from "node:crypto";
+import { lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { z } from "zod";
+import { openRegular } from "@/server/storage/regular-file";
+import { OBJECT_NAME } from "./model-file";
+
+// Cross-film Lessons Memory: short, generic, topic-agnostic visual & engineering rules stored as data in
+// `<root>/lessons/<style>.json`. Never modifies source code, Docker flags, auth, or billing.
+
+export const MAX_LESSONS = 20;
+const MAX_RULE_LEN = 240;
+
+const lessonSchema = z.object({
+  id: z.string().min(1).max(60),
+  rule: z.string().trim().min(5).max(MAX_RULE_LEN),
+  source: z.enum(["send_back", "fault", "owner"]),
+  seenCount: z.number().int().min(1).default(1),
+  active: z.boolean().default(true),
+  createdAt: z.string(),
+});
+export type Lesson = z.infer<typeof lessonSchema>;
+
+const storeSchema = z.array(lessonSchema).max(MAX_LESSONS * 2);
+
+const normalize = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const safeStyle = (style: string): string => (OBJECT_NAME.test(style) ? style : "cutaway-3d");
+const fileOf = (root: string, style: string): string => path.join(root, "lessons", `${safeStyle(style)}.json`);
+
+const MAX_LESSONS_BYTES = 128 * 1024;
+
+export async function loadLessons(root: string, style: string): Promise<Lesson[]> {
+  const file = fileOf(root, style);
+  const fh = await openRegular(file).catch(() => null);
+  if (!fh) return [];
+  try {
+    if ((await fh.stat()).size > MAX_LESSONS_BYTES) return [];
+    const parsed = storeSchema.safeParse(JSON.parse(await fh.readFile("utf8")));
+    return parsed.success ? parsed.data : [];
+  } catch {
+    return [];
+  } finally {
+    await fh.close();
+  }
+}
+
+async function saveAll(root: string, style: string, list: Lesson[]): Promise<void> {
+  const file = fileOf(root, style);
+  await mkdir(path.dirname(file), { recursive: true });
+  const existing = await lstat(file).catch(() => null);
+  if (existing && !existing.isFile()) throw new Error("lessons file is not a regular file");
+  const tmp = `${file}.${randomUUID().slice(0, 8)}.tmp`;
+  try {
+    await writeFile(tmp, JSON.stringify(list.slice(-MAX_LESSONS), null, 2), "utf8");
+    await rename(tmp, file);
+  } catch (err) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw err;
+  }
+}
+
+/** Active lesson texts only, newest/capped at MAX_LESSONS. */
+export async function activeLessonRules(root: string, style: string): Promise<string[]> {
+  return (await loadLessons(root, style)).filter((l) => l.active).slice(-MAX_LESSONS).map((l) => l.rule);
+}
+
+/** Adds one generic lesson, deduplicating against existing rules (bumping seenCount instead of duplicating). */
+export async function addLesson(root: string, style: string, input: { rule: string; source: Lesson["source"] }): Promise<Lesson[]> {
+  const clean = input.rule.trim().slice(0, MAX_RULE_LEN);
+  if (clean.length < 5) return loadLessons(root, style);
+  const key = normalize(clean);
+  const list = await loadLessons(root, style);
+  const match = list.find((l) => normalize(l.rule) === key);
+  if (match) {
+    match.seenCount += 1;
+    match.active = true;
+  } else {
+    list.push({ id: randomUUID().slice(0, 8), rule: clean, source: input.source, seenCount: 1, active: true, createdAt: new Date().toISOString() });
+  }
+  const kept = list.slice(-MAX_LESSONS);
+  await saveAll(root, style, kept);
+  return kept;
+}
+
+export async function setLessonActive(root: string, style: string, id: string, active: boolean): Promise<Lesson[]> {
+  const list = await loadLessons(root, style);
+  const item = list.find((l) => l.id === id);
+  if (item) {
+    item.active = active;
+    await saveAll(root, style, list);
+  }
+  return list;
+}
+
+export async function deleteLesson(root: string, style: string, id: string): Promise<Lesson[]> {
+  const list = (await loadLessons(root, style)).filter((l) => l.id !== id);
+  await saveAll(root, style, list);
+  return list;
+}
+
+/** Formats active rules as a short block for AI prompts; empty string when none exist. */
+export const formatLessons = (rules: readonly string[]): string =>
+  rules.length ? `\n\nLessons from earlier films (do not repeat these mistakes):\n${rules.slice(0, MAX_LESSONS).map((r) => `- ${r}`).join("\n")}` : "";
+
+/** Parses `SHOT s01: ...` or `MOTION s02: ...` measured lines written into review/lines.txt into Finding items. */
+export function parseMeasuredFaults(linesText: string | null | undefined): Array<{ line: string; wrong: string; show: string }> {
+  if (!linesText) return [];
+  const out: Array<{ line: string; wrong: string; show: string }> = [];
+  for (const raw of linesText.split("\n")) {
+    const m = /^(?:SHOT|MOTION) (s\d{2}): (.+)$/.exec(raw.trim());
+    if (m) out.push({ line: m[1]!, wrong: m[2]!.slice(0, 300), show: "Fix this measured fault so it disappears when re-rendered." });
+  }
+  return out;
+}
+
+/** Prompt for one tiny, non-retried call that turns owner feedback into generic reusable rules. */
+export const extractLessonsPrompt = (notes: string, faults: readonly string[]): string => `You improve a 3D explainer video generator. Read the owner's send-back notes and the faults found on this film:
+Notes: ${notes.slice(0, 1200)}
+Faults: ${faults.slice(0, 10).join(" | ").slice(0, 1200)}
+
+Extract at most 2 SHORT, GENERIC, topic-agnostic visual or engineering rules that prevent the SAME class of mistake on FUTURE videos (about completely different topics).
+- Good example: "Use 8 to 14 tight parallel runs on coils and radiators, and include a real fan shroud with pitched blades on airflow machines."
+- Bad example: "Add a fan to the fridge." (too specific to one topic)
+Skip one-off typos, taste, or wording edits.
+Answer with JSON only: ["rule 1", "rule 2"], or [] if nothing is generic.`;
+
+export function parseLessonRules(text: string | null | undefined): string[] {
+  const from = text?.indexOf("[") ?? -1;
+  if (!text || from < 0) return [];
+  try {
+    const raw = JSON.parse(text.slice(from, text.lastIndexOf("]") + 1));
+    const parsed = z.array(z.string().trim().min(5).max(MAX_RULE_LEN)).safeParse(raw);
+    return parsed.success ? parsed.data.slice(0, 2) : [];
+  } catch {
+    return [];
+  }
+}

@@ -36,6 +36,8 @@ export const ffmpegRunner = (ctx: StageContext, registry?: ChildRegistry, timeou
 };
 
 export interface FilmToolDeps {
+  /** A Cutaway 3D object built in code (film/objects/<name>.js), drawn alone by the app's own page. */
+  drawObject?(name: string): Promise<{ files: string[]; faults: string[] }>;
   ctx: StageContext;
   renderer: {
     run(ctx: StageContext, req: MangoRequest): Promise<Drawn>;
@@ -66,6 +68,9 @@ export interface FilmToolDeps {
 }
 
 /** The 3D steps that write the film's drawing code: the test pictures are already the whole film's code. */
+/** The "SHOT ..." lines a page printed while its stills were drawn, once each. */
+export const shotFaults = (lines: readonly string[]): string[] => [...new Set(lines.flatMap((l) => /SHOT s\d{2}: .*/.exec(l)?.[0] ?? []))];
+
 export const buildsObjects = (three: boolean, step: AiStep): boolean => three && step !== "treatment";
 const MAX_OBJECTS = 2;
 const MAX_CHECKS = 2;
@@ -84,6 +89,12 @@ async function picture(file: string): Promise<McpContent> {
   } finally {
     await fh.close();
   }
+}
+
+/** One object's frames, three to a row. */
+export async function objectPicture(ffmpeg: Ffmpeg, files: readonly string[], to: string): Promise<void> {
+  const rows = Math.ceil(files.length / 3);
+  await ffmpeg(["-y", "-v", "error", ...files.flatMap((f) => ["-i", f]), "-filter_complex", `${files.map((_, i) => `[${i}]scale=360:-2[v${i}]`).join(";")};${files.map((_, i) => `[v${i}]`).join("")}concat=n=${files.length}:v=1:a=0,tile=3x${rows}:padding=8:color=red`, "-frames:v", "1", "-q:v", "4", to]);
 }
 
 export function filmTools(d: FilmToolDeps): McpTool[] {
@@ -115,9 +126,12 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
   const needs = (n: number) => {
     if (n > left()) throw new ToolMessage(`This needs ${n} ${n === 1 ? "picture" : "pictures"} and this run has ${left()} left. Ask for fewer, or finish with what you have seen.`);
   };
+  /** What a Cutaway 3D page measured as wrong with its pictures (app/framing.js), from the last frames drawn. */
+  let measured: string[] = [];
   const frames = async (asked: number[]): Promise<string[]> => {
     const times = asked.map(stillTime);
     const r = await draw({ kind: "stills", times });
+    measured = shotFaults(r.lines);
     return times.map((t) => {
       const f = r.files.find((x) => x === `stills/t_${t}.jpg`);
       if (!f) throw new KnownFailure(`No frame was made for t=${t}s.`);
@@ -193,9 +207,34 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
       }]
     : [];
 
+  const looks = new Map<string, number>();
+  const codeObjectTools: McpTool[] = d.drawObject
+    ? [{
+        name: "object_check",
+        description: "Draw the object in film/objects/<name>.js alone: front, side and three-quarter, then each of its moves at rest, half way and done, with what the app measured as wrong. At most three times for one object.",
+        inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false },
+        run: guarded(async (a) => {
+          const name = a.name;
+          if (typeof name !== "string" || !OBJECT_NAME.test(name)) throw new ToolMessage("name is small letters, numbers and hyphens, such as road-roller.");
+          const before = looks.get(name) ?? 0;
+          if (before >= 3) throw new ToolMessage(`"${name}" has been looked at three times. Finish.`);
+          needs(1);
+          looks.set(name, before + 1);
+          const got = await d.drawObject!(name);
+          pictures += 1;
+          return scratch(async (dir) => {
+            const sheet = path.join(dir, "object.jpg");
+            await objectPicture(d.ffmpeg, got.files, sheet);
+            return [...say([`${name}: left to right, top to bottom: front, side, three-quarter, then three frames of each move. Pictures left in this run: ${left()}.`, ...got.faults].join("\n")), await picture(sheet)];
+          });
+        }),
+      }]
+    : [];
+
   return [
     ...voiceTools,
     ...objectTools,
+    ...codeObjectTools,
     {
       name: "copy_from_ref",
       description: "Copy a file of the style's demo or the library (ref/style/demo/... or ref/core/...) into film/ as it is. from is relative to ref/, to is relative to film/.",
@@ -223,7 +262,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
         const files = await frames(times);
         pictures += times.length;
         return scratch(async (dir) => {
-          const out: McpContent[] = say(`Frames at ${times.map((t) => `t=${t}s`).join(", ")}, in this order. Pictures left in this run: ${left()}.`);
+          const out: McpContent[] = say([`Frames at ${times.map((t) => `t=${t}s`).join(", ")}, in this order. Pictures left in this run: ${left()}.`, ...measured].join("\n"));
           for (const [i, f] of files.entries()) {
             const small = path.join(dir, `${i}.jpg`);
             await d.ffmpeg(["-y", "-v", "error", "-i", f, "-vf", "scale=540:-2", "-q:v", "4", small]);

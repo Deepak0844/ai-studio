@@ -1,7 +1,7 @@
 import { readFile, mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { lay } from "@/server/mango/anything-renderer";
 import { seedsFor } from "@/server/mango/seeds";
 import { MOVES, shotTimes, type Shot } from "@/server/mango/storyboard";
@@ -64,6 +64,24 @@ describe("cutaway stage", () => {
     expect(f.words.map((w) => w.style.display)).toEqual(["", ""]);
   });
 
+  it("says once, as a SHOT fault, when a shot has the same camera as the one before it", () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const { f } = fakeKit();
+      const render = stage(f, [
+        { id: "s01", line: "n01", place: () => ({ camera, headline: "One" }) },
+        { id: "s02", line: "n02", place: () => ({ camera: { pos: [0, 0, 10], look: [0, 0, 0] }, headline: "Two" }) },
+        { id: "s03", line: "n02", place: () => ({ camera: { pos: [0, 0, 4], look: [0, 0, 0] }, headline: "Three" }) },
+      ], starts, 8);
+      render(1); render(6); render(7);
+      const said = err.mock.calls.map((c) => String(c[0]));
+      expect(said).toHaveLength(1);
+      expect(said[0]).toMatch(/^SHOT s02: has the same camera as s01/);
+    } finally {
+      err.mockRestore();
+    }
+  });
+
   it("ends every move by 0.85 and holds the approved pose", () => {
     const pose = { pos: [3, 2, 12], look: [1, 0, 0] };
     const names = MOVES.filter((m) => m !== "none").map((m) => m.replace(/-(\w)/g, (_, c: string) => c.toUpperCase()));
@@ -97,6 +115,7 @@ describe("cutaway stage", () => {
     const demo = path.join(scratch, "style", "demo");
     expect(await readdir(path.join(demo, "app", "parts"))).toEqual(expect.arrayContaining(["index.json", "cable.js"]));
     expect(await readdir(demo)).toEqual(expect.arrayContaining(["index.html", "look.js", "shots"]));
+    expect(await readdir(path.join(scratch, "style"))).toContain("target.jpg"); // the pictures the look is held to
     expect(await readFile(path.join(demo, "shots", "s01.js"), "utf8")).toContain("export function place(");
   });
 });

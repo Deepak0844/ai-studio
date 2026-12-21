@@ -1,5 +1,5 @@
-import { animateTask, stillsTask, storyboardFix, storyboardTask } from "@/server/mango/prompts";
-import { stillsReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
+import { animateTask, objectTask, stillsTask, storyboardFix, storyboardTask } from "@/server/mango/prompts";
+import { motionRedraw, objectReviewPrompt, motionReviewPrompt, stillsRedraw, stillsReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { reviewPrompt } from "@/server/mango/review";
 import { tmpdir } from "node:os";
@@ -499,6 +499,15 @@ describe("storyboard film prompts", () => {
   it("draws stills with no movement, and a note on one shot changes that file only", () => {
     for (const said of ["no animate", "only that shot's file", "no new search", "film/look.js", "s01: at most 22 characters", "s02: no headline and no label"]) expect(stills).toContain(said);
   });
+  it("makes the drawer keep looking until no shot has a measured fault, one moment to a picture", () => {
+    for (const said of ["focus:", "SHOT", "until no shot has one"]) expect(stills).toContain(said);
+    expect(stills).not.toContain("run events once, then stop.\nLook");
+    expect(stills).not.toContain("Look at a still of each shot, fix what is wrong");
+    expect(stillsRedraw([{ line: "s01", wrong: "w", show: "s" }])).toContain("no SHOT");
+    expect(storyboardTask()).toContain("one moment");
+    expect(storyboardReviewPrompt).toContain("several moments");
+    expect(stillsReviewPrompt).toContain("SHOT");
+  });
   it("animates without touching the approved look", () => {
     for (const said of ["do not change film/look.js", "film/bed.py", "film/STORYBOARD.json", "ref/style/demo/app/moves.js"]) expect(animateTask()).toContain(said);
   });
@@ -509,5 +518,41 @@ describe("storyboard film prompts", () => {
     }
     expect(stillsReviewPrompt).toContain("Motion is added later");
     expect(storyboardFix([{ line: "s02", wrong: "a phone under water", show: "put it on land" }])).toContain("a phone under water");
+  });
+});
+
+describe("shots are put together from passed objects", () => {
+  it("imports each object, never models one again, and leaves object files alone in a redraw", () => {
+    const task = stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }]);
+    expect(task).toContain("../objects/");
+    expect(task).toContain("never model an object again");
+    expect(task).toContain("unless input/notes.md, the owner's note, asks");
+    expect(task).not.toContain("newParts");
+    expect(stillsRedraw([{ line: "s01", wrong: "w", show: "s" }])).toContain("never change film/objects/");
+  });
+});
+
+describe("animation uses the checked moves", () => {
+  it("drives objects through set, cause before effect, and the checker looks for loose parts and wrong centres", () => {
+    for (const said of ["set(move, u)", "cause is seen before its effect", "u = 0.85", "never change film/objects/"]) expect(animateTask()).toContain(said);
+    expect(motionRedraw([{ line: "s01", wrong: "w", show: "s" }])).toContain("never change film/objects/");
+    for (const said of ["comes loose", "passes through", "wrong centre"]) expect(motionReviewPrompt).toContain(said);
+  });
+});
+
+describe("the look is held to the target pictures", () => {
+  it("requires technical anatomy before building and injects cross-film lessons", () => {
+    const spec = { name: "fridge", what: "a fridge", size: [0.9, 1.8, 0.7] as [number, number, number], parts: [{ name: "body", on: "ground", shape: "box" }], moves: [] };
+    expect(storyboardTask()).toContain("Technical anatomy");
+    expect(objectTask(spec, ["Use 8-14 parallel coil runs"])).toContain("Technical anatomy");
+    expect(objectTask(spec, ["Use 8-14 parallel coil runs"])).toContain("Use 8-14 parallel coil runs");
+    expect(stillsTask([{ id: "s01", seconds: 3, maxChars: 20 }], ["Keep arrows sleek"])).toContain("Keep arrows sleek");
+  });
+  it("tells the builders to open them and the checkers to compare against them", () => {
+    const spec = { name: "wheel", what: "a ring", size: [1, 1, 0.1] as [number, number, number], parts: [{ name: "rim", on: "ground", shape: "ring" }], moves: [] };
+    expect(objectTask(spec)).toContain("ref/style/target.jpg");
+    expect(stillsTask([])).toContain("ref/style/target.jpg");
+    for (const p of [objectReviewPrompt, stillsReviewPrompt]) expect(p).toContain("ref/review/target.jpg");
+    expect(objectReviewPrompt).toContain("bare shapes");
   });
 });
