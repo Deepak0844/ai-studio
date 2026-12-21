@@ -23,6 +23,7 @@ import { lastFilmRunEnd, loadFilm } from "@/server/db/films";
 import { loadInrRate } from "@/server/db/system-settings";
 import { filmUsedInr, memoryNote } from "@/server/core/film-view";
 import { factRows, type FactRow } from "@/server/mango/content";
+import { parseStoryboard, type Storyboard } from "@/server/mango/storyboard";
 import { signMediaUrl, stableExpiry } from "@/server/storage/sign";
 
 // Everything /queue shows, read in one place. Read only: nothing here writes (a signed media key is created on first use,
@@ -42,6 +43,7 @@ export type GateContent =
       skipped: string[];
       treatment: string;
       lines: Array<{ id: string; text: string; say?: string; headline?: string }>;
+      storyboard?: Storyboard;
       limitInr: number;
       usedInr: number;
     }
@@ -196,7 +198,7 @@ export async function uploadFor(db: pg.Pool, videoId: string): Promise<StripInpu
 }
 
 /** Only the names the look step makes: a stored body can never point the page at another file. */
-const LOOK_PICTURE = /^look-[0-9a-f]{8}-[1-9]\.(jpg|png)$/;
+export const LOOK_PICTURE = /^look-[0-9a-f]{8}-[1-9]\d?\.(jpg|png)$/;
 
 /** A film's money, for the cards that spend more of it. */
 async function filmMoney(db: pg.Pool, videoId: string): Promise<{ limitInr: number; usedInr: number } | null> {
@@ -212,7 +214,8 @@ async function filmPlan(db: pg.Pool, videoId: string, body: unknown): Promise<Ga
   if (typeof b.treatment !== "string" || typeof b.facts !== "string" || !Array.isArray(b.lines)) return null;
   const { rows, skipped } = factRows(b.facts);
   const lines = b.lines.map(asObj).filter((l) => typeof l.text === "string").map((l) => ({ id: str(l.id), text: str(l.text), ...(typeof l.say === "string" && { say: l.say }), ...(typeof l.headline === "string" && { headline: l.headline }) }));
-  return { kind: "film_plan", facts: rows, skipped, treatment: b.treatment, lines, ...(await filmMoney(db, videoId))! };
+  const storyboard = b.storyboard ? parseStoryboard(JSON.stringify(b.storyboard)) : null;
+  return { kind: "film_plan", facts: rows, skipped, treatment: b.treatment, lines, ...(storyboard && { storyboard }), ...(await filmMoney(db, videoId))! };
 }
 
 async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<ReturnType<typeof readSnapshot>>, "no_video">, lang: string, videoId: string, sign: Awaited<ReturnType<typeof mediaSigner>>, style: string | null): Promise<GateContent> {

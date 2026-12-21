@@ -1,11 +1,12 @@
-import { copyFile, cp, rm, writeFile } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import type { ContainerRunner } from "@/server/providers/renderer/container-runner";
-import { openRegular } from "@/server/storage/regular-file";
+import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import { LINE_ID } from "./blender-jobs";
+import { OBJECT_NAME } from "./model-file";
 import { filmDirOf } from "./film-folder";
 import type { MangoRequest } from "./jobs";
 import { mangoRenderer, type Drawn, type Helper } from "./renderer";
@@ -35,26 +36,31 @@ const LABEL_ID = /^[a-z0-9_-]{1,40}$/;
 
 type Drawer = Pick<ReturnType<typeof mangoRenderer>, "run" | "finish">;
 
-async function lay(filmDir: string, version: KitVersion, real = false, cutaway = false): Promise<void> {
+/** Writes app/ anew beside the page. The AI's reading copy is made by the same code (seedsFor), so the two never differ. */
+export async function lay(filmDir: string, version: KitVersion, real = false, cutaway = false, codeOnly = false, hideCaptions = false, cutawayAo = false): Promise<void> {
   const KIT = kitDirs(version).kit;
   const app = path.join(filmDir, "app");
   await rm(app, { recursive: true, force: true }); // a link in the way is removed, never written through
   await cp(path.join(STARTER, "captions.js"), path.join(app, "captions.js"));
+  if (!codeOnly && hideCaptions) await writeFile(path.join(app, "captions-config.json"), JSON.stringify({ hidden: true }));
   if (real) {
     await cp(path.join(REAL, "people.js"), path.join(app, "people.js"));
     await cp(path.join(REAL, "captions.js"), path.join(app, "captions.js")); // over the usual one: these looks caption low
-    await cp(path.join(REAL, "room.hdr"), path.join(app, "room.hdr"));
+    if (!codeOnly) await cp(path.join(REAL, "room.hdr"), path.join(app, "room.hdr"));
     for (const f of ["look.js", "world.js", "flight.js", "card.js"]) await cp(path.join(REAL, f), path.join(app, f)); // materials, the open world, the camera, flat cards
-    for (const who of REAL_PEOPLE) await cp(path.join(REAL, "models", `${who}.glb`), path.join(app, "models", `${who}.glb`));
+    if (!codeOnly) for (const who of REAL_PEOPLE) await cp(path.join(REAL, "models", `${who}.glb`), path.join(app, "models", `${who}.glb`));
     return;
   }
   if (version === 3) {
     // The one thing a free drawing is given to draw with: the kit people, so no person is built from loose shapes.
     await cp(path.join(OPEN, "starter-free", "hero.js"), path.join(app, "hero.js"));
-    for (const who of PEOPLE) await cp(path.join(LIBRARY, "models", `person-${who}.glb`), path.join(app, "models", `person-${who}.glb`));
+    if (!codeOnly) for (const who of PEOPLE) await cp(path.join(LIBRARY, "models", `person-${who}.glb`), path.join(app, "models", `person-${who}.glb`));
     if (cutaway) {
       await cp(path.join(REAL, "captions.js"), path.join(app, "captions.js")); // captions low: its labels stay above them
-      for (const f of ["kit.js", "layout.js"]) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));
+      for (const f of ["kit.js", "layout.js", "stage.js", "moves.js", "framing.js"]) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));
+      await writeFile(path.join(app, "render-config.js"), `export default { ao: ${Boolean(cutawayAo)} };\n`);
+      const parts = path.join(OPEN, "parts");
+      await cp(parts, path.join(app, "parts"), { recursive: true, filter: (from) => from === parts || from.endsWith(".js") || path.basename(from) === "index.json" });
     }
     return;
   }
@@ -73,6 +79,36 @@ export async function layPiecesPage(dir: string, glbFile: string, pieces: Readon
   await cp(path.join(OPEN, "pieces", "index.html"), path.join(dir, "index.html"));
   await copyFile(glbFile, path.join(dir, "subject.glb"));
   await writeFile(path.join(dir, "pieces.json"), JSON.stringify(pieces.map((p) => ({ n: p.n, node: p.node }))));
+}
+
+/** The app's page that shows one object alone (made anew): the Cutaway kit, the page as index.html, the object's one file
+ * and what the storyboard says it is. The AI's code is only the object file. */
+export async function layObjectPage(dir: string, filmDir: string, spec: { name: string }, cutawayAo = false): Promise<void> {
+  if (!OBJECT_NAME.test(spec.name)) throw new KnownFailure("The object name is not allowed.");
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(path.join(dir, "objects"), { recursive: true });
+  await lay(dir, 3, false, true, false, false, cutawayAo);
+  const cutaway = path.join(OPEN, "starter-cutaway");
+  await cp(path.join(cutaway, "object-check.js"), path.join(dir, "app", "object-check.js"));
+  await cp(path.join(cutaway, "object-page.html"), path.join(dir, "index.html"));
+  const look = path.join(dir, "look.js");
+  try {
+    await copyRegular(path.join(filmDir, "look.js"), look, MAX_FILE);
+  } catch (err) {
+    if (err instanceof KnownFailure) {
+      // Fall back to starter look.js only when the film genuinely has no look.js yet; surface symlink or size violations.
+      const st = await lstat(path.join(filmDir, "look.js")).catch(() => null);
+      if (!st) await cp(path.join(cutaway, "look.js"), look);
+      else throw err;
+    } else if ((err as NodeJS.ErrnoException)?.code === "ENOENT") {
+      await cp(path.join(cutaway, "look.js"), look);
+    } else {
+      throw err;
+    }
+  }
+  const file = `${spec.name}.js`;
+  await copyRegular(path.join(filmDir, "objects", file), path.join(dir, "objects", file), MAX_FILE);
+  await writeFile(path.join(dir, "object.json"), JSON.stringify(spec));
 }
 
 async function write(filmDir: string, name: string, body: unknown): Promise<void> {
@@ -114,12 +150,12 @@ async function describe(filmDir: string): Promise<void> {
   await write(filmDir, "cues.json", spoken.cues);
 }
 
-export function anythingRenderer(deps: { root: string; helper: Helper | null; runner: ContainerRunner; workerId?: string; inner?: Drawer; kitVersion?: KitVersion; real?: boolean; cutaway?: boolean }) {
+export function anythingRenderer(deps: { root: string; helper: Helper | null; runner: ContainerRunner; workerId?: string; inner?: Drawer; kitVersion?: KitVersion; real?: boolean; cutaway?: boolean; hideCaptions?: boolean; cutawayAo?: boolean }) {
   const inner: Drawer = deps.inner ?? mangoRenderer({ root: deps.root, helper: deps.helper, runner: deps.runner, ...(deps.workerId !== undefined && { workerId: deps.workerId }) });
   return {
     async run(ctx: StageContext, req: MangoRequest): Promise<Drawn> {
       const filmDir = await filmDirOf(deps.root, req.videoId);
-      await lay(filmDir, deps.kitVersion ?? 1, deps.real, deps.cutaway);
+      await lay(filmDir, deps.kitVersion ?? 1, deps.real, deps.cutaway, false, deps.hideCaptions, deps.cutawayAo);
       // the page reads it as it opens: an earlier version's words must not be in it
       await rm(path.join(filmDir, "words.json"), { recursive: true, force: true });
       const events = await inner.run(ctx, { ...req, job: { kind: "events" } });

@@ -43,6 +43,8 @@ const TOOLS: Readonly<Record<string, readonly [number, string]>> = {
 
 const STEP_NOTES: Readonly<Record<string, string>> = {
   treatment: "The AI is researching and planning the film",
+  board: "The AI is planning the pictures",
+  object: "The AI is building and checking a hero object",
   look: "The AI is making test pictures",
   build: "The AI is drawing the film and its sound; this can be quiet for 10 minutes or more",
   "render and check": "The AI is rendering and checking the film",
@@ -120,7 +122,7 @@ export function filmRenderer<C extends Reporting, R extends { job: { kind: strin
 
 export const moneyLine = (usedInr: number, limitInr: number): string => `₹${usedInr} of ₹${limitInr} (list price; your subscription, nothing is billed)`;
 
-const STEP_NAMES: Readonly<Record<string, string>> = { treatment: "Research and plan", look: "Test pictures", build: "Drawing and sound", "render and check": "Render and checks", fix: "Fix round", "stopped run": "A run that was cut off" };
+const STEP_NAMES: Readonly<Record<string, string>> = { treatment: "Research and plan", board: "Storyboard", "storyboard check": "Storyboard check", object: "Hero object", "object check": "Object check", look: "Test pictures", build: "Drawing and sound", "render and check": "Render and checks", fix: "Fix round", "stopped run": "A run that was cut off" };
 
 export function costByStep(rows: readonly ReportRow[], rate: number): Array<{ label: string; inr: number; minutes: number }> {
   const by = new Map<string, { usd: number; minutes: number }>();

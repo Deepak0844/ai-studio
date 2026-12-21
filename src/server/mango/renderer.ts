@@ -83,6 +83,7 @@ export const SUBJECT_REPORT = "subject-report.json";
 const MAX_REPORT = 1024 * 1024;
 /** A still is named from its time (t_<time>.jpg): two decimals keep every name short and plain, so none is dropped. */
 export const stillTime = (t: number): number => Math.round(t * 100) / 100;
+const stillSec = (f: string): number => Number(f.slice(2, -4));
 
 export function mangoRenderer(deps: { root: string; helper: Helper | null; runner: ContainerRunner; workerId?: string }) {
   async function where(): Promise<{ where: "gpu" | "cpu"; reason: string }> {
@@ -102,7 +103,7 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
     const out = OUTPUT[job.kind];
     if (out === null) return [];
     if (job.kind !== "stills") return [out];
-    return (await readdir(path.join(filmDir, out))).filter((f) => STILL.test(f)).sort().map((f) => `stills/${f}`);
+    return (await readdir(path.join(filmDir, out))).filter((f) => STILL.test(f)).sort((a, b) => stillSec(a) - stillSec(b)).map((f) => `stills/${f}`);
   }
 
   async function inContainer(ctx: StageContext, req: MangoRequest, filmDir: string) {
@@ -158,12 +159,14 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
           // The reading-time check prints its failing texts among the passing ones: they are kept apart, or the early ones
           // fall off the end of the tail. A text that fails many times (a running counter) is kept once.
           const failing = new Map<string, string>();
+          const faults = new Set<string>();
           let end: Awaited<ReturnType<Helper["run"]>>;
           try {
             end = await deps.helper!.run(req, (e) => {
               if (e.t === "progress") return ctx.progress?.(e.pct);
               const s = redactLine(e.s).slice(0, 300);
               ctx.log(`draw: ${s}`);
+              if (/\b(SHOT s\d{2}|OBJECT [a-z0-9-]+): /.test(s) && faults.size < 40) faults.add(s);
               lines.push(s);
               if (lines.length > 40) lines.shift();
               const text = req.job.kind === "readcheck" && s.startsWith("BAD") ? s.split(" at ")[0]! : null;
@@ -175,7 +178,8 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
             throw new NotProcessedError("The render helper stopped. Press retry.");
           }
           if (end.error) throw new NotProcessedError("The render helper could not run the job. Press retry.");
-          r = { ...end, lines: failing.size > 0 ? [...failing.values()] : lines };
+          const preserved = [...faults].filter((l) => !lines.includes(l));
+          r = { ...end, lines: failing.size > 0 ? [...failing.values()] : [...preserved, ...lines] };
         } else r = await inContainer(ctx, req, filmDir);
         if (r.timedOut) throw new KnownFailure("The drawing step took too long and was stopped.");
         const answered = r.code === 0 || (req.job.kind === "readcheck" && (r.code === 1 || r.code === 2));
@@ -190,12 +194,16 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
     },
     /** Stills of a page in `dir` (not a film folder), always in the processor container: the subject's pieces pictures. */
     async drawDir(ctx: StageContext, dir: string, times: number[], size: MangoRequest["size"]): Promise<string[]> {
+      return (await this.drawPage(ctx, dir, times, size)).files;
+    },
+    /** drawDir, with what the page said (its console lines): the object check page reports its faults there. */
+    async drawPage(ctx: StageContext, dir: string, times: number[], size: MangoRequest["size"]): Promise<{ files: string[]; lines: string[] }> {
       const job = { kind: "stills" as const, times };
       await rm(path.join(dir, "stills"), { recursive: true, force: true });
       const r = await inContainer(ctx, { videoId: "00000000-0000-0000-0000-000000000000", size, job }, dir);
-      if (r.timedOut) throw new KnownFailure("The pieces pictures took too long and were stopped.");
-      if (r.code !== 0) throw new KnownFailure(`The pieces pictures could not be drawn (exit ${r.code}). Last lines: ${r.lines.slice(-3).join(" | ")}`.slice(0, 600));
-      return (await listed(dir, job)).map((f) => path.join(dir, f));
+      if (r.timedOut) throw new KnownFailure("The pictures took too long and were stopped.");
+      if (r.code !== 0) throw new KnownFailure(`The pictures could not be drawn (exit ${r.code}). Last lines: ${r.lines.slice(-3).join(" | ")}`.slice(0, 600));
+      return { files: (await listed(dir, job)).map((f) => path.join(dir, f)), lines: r.lines };
     },
     /** Sound and join: `<film>/video.mp4` plus the film's own sound script, in the sound container. */
     async finish(ctx: StageContext, videoId: string, o: { fps: 24 | 30; grain: number }): Promise<{ finalPath: string; mixPath: string }> {

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { isOpen3d, isReal3d, versionOk } from "@/server/core/film-form";
-import { anythingRenderer } from "@/server/mango/anything-renderer";
+import { anythingRenderer, lay } from "@/server/mango/anything-renderer";
 import { builtHere } from "@/server/mango/credits";
 import { PROMPTS } from "@/server/mango/prompts";
 import { seedsFor } from "@/server/mango/seeds";
@@ -61,8 +61,30 @@ describe("realistic-3d", () => {
     await seedsFor("film", scratch, "cutaway-3d", undefined, 3);
     expect(await readFile(path.join(scratch, "style", "STYLE.md"), "utf8")).toContain("# Cutaway 3D");
     expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("./app/kit.js");
-    expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("f.headline(");
+    expect(await readFile(path.join(scratch, "style", "demo", "index.html"), "utf8")).toContain("stage(f, ");
     expect(await readFile(path.join(scratch, "style", "STYLE.md"), "utf8")).toContain("headline()");
+  });
+
+  // A film failed at its test pictures (2026-12-20): the guide sends the AI to ./app/kit.js, which only the drawing copy had.
+  it("lets the AI read the files its page imports from ./app/", async () => {
+    for (const [style, files] of [["cutaway-3d", ["kit.js", "layout.js", "hero.js", "captions.js"]], ["realistic-3d", ["people.js", "world.js", "look.js", "card.js"]]] as const) {
+      const scratch = await mkdtemp(path.join(tmpdir(), "seed-"));
+      await seedsFor("film", scratch, style, undefined, 3);
+      const app = await readdir(path.join(scratch, "style", "demo", "app"));
+      expect(app).toEqual(expect.arrayContaining([...files]));
+      expect(app.filter((f) => !f.endsWith(".js") && f !== "parts")).toEqual([]); // no models or photos in what the AI reads
+      expect(PROMPTS.look(style, undefined, 3)).toContain("ref/style/demo/app/");
+    }
+  });
+
+  it("lays the reading copy without ever copying the models or the photo", async () => {
+    for (const real of [false, true]) {
+      const dir = await mkdtemp(path.join(tmpdir(), "read-"));
+      await lay(dir, 3, real, !real, true);
+      const app = await readdir(path.join(dir, "app"));
+      expect(app.length).toBeGreaterThan(0);
+      expect(app.filter((f) => !f.endsWith(".js") && f !== "parts")).toEqual([]);
+    }
   });
 
   it("lays the cutaway kit beside the page", async () => {

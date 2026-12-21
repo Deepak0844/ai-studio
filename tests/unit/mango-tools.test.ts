@@ -35,6 +35,8 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const ctx = () => ({ attemptDir: path.join(root, "attempt"), signal: new AbortController().signal, claim: { stageRunId: "r1" }, log: () => undefined }) as unknown as StageContext;
 const pic = (to: string) => execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=1080x1920", "-frames:v", "1", to]);
+/** What the drawer says while drawing stills. */
+let stillLines: string[] = [];
 function tools(over: Partial<FilmToolDeps> = {}, fail?: string) {
   const renderer: FilmToolDeps["renderer"] = {
     async run(_c, req) {
@@ -44,7 +46,7 @@ function tools(over: Partial<FilmToolDeps> = {}, fail?: string) {
       if (req.job.kind === "stills") {
         mkdirSync(path.join(film, "stills"), { recursive: true });
         const files = req.job.times.map((t) => { pic(path.join(film, "stills", `t_${t}.jpg`)); return `stills/t_${t}.jpg`; });
-        return { where: "gpu", files, code: 0, lines: [] };
+        return { where: "gpu", files, code: 0, lines: stillLines };
       }
       if (req.job.kind === "events") {
         writeFileSync(path.join(film, "events.json"), JSON.stringify({ dur: 3, ev: [{ t: 0.2, type: "whoosh" }, { t: 1.6, type: "ding" }] }));
@@ -76,6 +78,13 @@ describe("film tools", () => {
     expect(images).toHaveLength(2);
     expect(sizeOf(images[0]!, path.join(root, "a.jpg"))).toBe("540,960");
     expect(text(out)).toContain("t=0s, t=2.5s");
+  });
+  it("still: passes on the faults the page measured, once each, and nothing else it printed", async () => {
+    stillLines = ["[page] SHOT s01: the focus is cut off by the frame", "[page] optional file missing", "[page] SHOT s01: the focus is cut off by the frame"];
+    const out = text(await tools()("still", { times: [1] }));
+    stillLines = [];
+    expect(out.match(/SHOT s01: the focus is cut off/g)).toHaveLength(1);
+    expect(out).not.toContain("optional file");
   });
   it("still: more than six, a bad time or an extra field is refused before anything runs", async () => {
     const run = tools();
@@ -130,7 +139,7 @@ describe("film tools", () => {
     await run("copy_from_ref", { from: "style/demo/engine.js", to: "engine.js" });
     expect(readFileSync(path.join(work, "film", "engine.js"), "utf8")).toBe("E");
     symlinkSync(path.join(work, "secret.txt"), path.join(work, "ref", "core", "link.js"));
-    for (const bad of [{ from: "../secret.txt", to: "a.txt" }, { from: "/etc/hosts", to: "a.txt" }, { from: "core/link.js", to: "a.js" }, { from: "style/demo/engine.js", to: "../a.js" }, { from: "style/demo/engine.js", to: "fonts/a.js" }, { from: "style/demo/engine.js", to: "a.sh" }, { from: "style/demo/none.js", to: "a.js" }]) {
+    for (const bad of [{ from: "../secret.txt", to: "a.txt" }, { from: "/etc/hosts", to: "a.txt" }, { from: "core/link.js", to: "a.js" }, { from: "style/demo/engine.js", to: "../a.js" }, { from: "style/demo/engine.js", to: "fonts/a.js" }, { from: "style/demo/engine.js", to: "a.sh" }, { from: "style/demo/engine.js", to: "app/kit.js" }, { from: "style/demo/engine.js", to: "App/kit.js" }, { from: "style/demo/none.js", to: "a.js" }]) {
       await expect(run("copy_from_ref", bad), JSON.stringify(bad)).rejects.toMatchObject({ toolMessage: true });
     }
     expect(readdirSync(path.join(work, "film")).sort()).toEqual(["engine.js", "index.html"]);
@@ -206,5 +215,24 @@ describe("the drawer stopping while the AI works", () => {
     const lost: unknown[] = [];
     await expect(tools({ onDrawerLost: (e) => lost.push(e) }, "bad film")("still", { times: [1] })).rejects.toThrow("bad film");
     expect(lost).toEqual([]);
+  });
+});
+
+describe("object_check of an object built in code (Cutaway 3D)", () => {
+  const drawn = (faults: string[] = []) => ({ drawObject: async () => {
+    const files = [0, 1, 2].map((t) => { const f = path.join(root, "attempt", `o_${t}.jpg`); pic(f); return f; });
+    return { files, faults };
+  } });
+  const check = (t: ReturnType<typeof tools>, name: unknown) => t("object_check", { name });
+  it("returns one sheet with the OBJECT lines", async () => {
+    const out = (await check(tools(drawn(["OBJECT wheel: rim does not touch ground"])), "wheel")) as McpContent[];
+    expect(out.filter((c) => c.type === "image")).toHaveLength(1);
+    expect(JSON.stringify(out)).toContain("rim does not touch ground");
+  });
+  it("refuses a fourth look at one object and a name that is a path", async () => {
+    const t = tools(drawn());
+    for (let i = 0; i < 3; i++) await check(t, "wheel");
+    await expect(check(t, "wheel")).rejects.toThrow("three times");
+    await expect(check(t, "../x")).rejects.toThrow("small letters");
   });
 });

@@ -1,3 +1,4 @@
+import type { ObjectSpec } from "./storyboard";
 import { RIDDLE_BRIEF, RIDDLE_RULES } from "./riddle";
 import { type Lang, SPOKEN_ENGLISH, SPOKEN_TAMIL, speakingRate, spokenRule } from "@/server/core/lang";
 import { isAnimiStyle } from "@/server/animi/jobs";
@@ -7,7 +8,7 @@ import { SHORT_MAX_S } from "./ladder";
 import type { Subject } from "@/server/models/subject";
 import { subjectFile } from "./subject-place";
 import { ladderBlock, WORD_CAPTIONS } from "./ladder-packs";
-import { SEEN_FAULTS, LOOK_FAULTS } from "./review";
+import { findingsNotes, type Finding, SEEN_FAULTS, LOOK_FAULTS } from "./review";
 import { storyRules } from "./story";
 import { taleRules } from "./tale";
 import world from "../../../engine-kit/cartoon-world/catalog.json";
@@ -50,6 +51,8 @@ export interface FilmBrief {
   pictureBudgetInr?: number;
   /** A VoiceStudio profile for this film's narration. Absent: the default voice route. Not shown to the drawing AI. */
   voice?: string;
+  /** Optional: hide burned-in spoken captions (HUD pills/labels/gauges remain, like GearsUntold). */
+  hideCaptions?: boolean;
   hook?: FilmHook;
   /** Series: the last line teases the next part. Nothing makes or saves that part. */
   tease?: boolean;
@@ -352,13 +355,13 @@ const swap = (text: string, words: ReadonlyArray<readonly [string, string]>): st
 const openWords = (text: string, style?: FilmStyle): string => (isToon3d(style) ? swap(swap(text, REAL_WORDS), TOON_WORDS) : isReal3d(style) ? swap(swap(text, REAL_WORDS), REALISTIC_ONLY) : isCutaway3d(style) ? swap(text, CUTAWAY_WORDS) : text);
 /** Owner rule (2026-12-18, "check the images from online and draw"): a shape drawn from memory came out as a toy. */
 const REFERENCE_PHOTOS = `Look at real photos before you draw. Write no drawing code until you have looked (this is allowed although web search is over). Skip it if film/assets/ already has ref- photos: open those instead.
-- Choose the at most 3 things a viewer has to recognise (the subject, its main place). In your box find one photo of each: curl "https://api.openverse.org/v1/images/?q=WORDS&license=cc0,by&page_size=5".
+- Choose the at most 3 things a viewer has to recognise (the subject, its main place). In your box find one photo of each: first try Openverse \`curl "https://api.openverse.org/v1/images/?q=WORDS&license=cc0,by&page_size=5"\`. If Openverse is throttled or returns no good photo, fall back to Wikimedia Commons: \`curl -A "ai-studio-ref/1.0" "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=5&gsrsearch=WORDS&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=640&format=json"\` (accept only CC0, CC-BY, or Public Domain from extmetadata.LicenseShortName).
 - Download each result's thumbnail, keep it under 640 px wide, box_get it as ref-NAME.jpg, list it in film/assets.json with its url, license and author, and open it with Read once.
 - A photo counts only if it shows the thing itself, large enough to see its outline and parts. A warning sign, a map, a diagram, or people or a ship working with it does not count: take it out of film/assets.json and search other words (at most 3 downloads per thing).
 - Before modelling, write in one line per thing what makes it recognisable: its outline, its main parts and their sizes against each other. Draw those. The photo itself never appears in the film.
 - No photo that counts: try two other wordings. Only then draw it without one, and tell the owner which.
 - After drawing, look at a still of each of these things beside its photo and fix every difference in outline, parts or proportions. Do not stop while a stranger could take it for something else.`;
-const firstOpen = (kit?: 1 | 2 | 3) => `Read in full: ${kit === 3 ? OPEN_READ.free : OPEN_READ.kit}input/durations.json and input/words.json (the real voice: time the film to it). Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation.${kit === 3 ? ` Write the whole scene yourself in Three.js, as STYLE.md says: there is no ready kit or set. The one ready thing is the kit people: when the story needs a person, import { makePerson } from ./app/hero.js (its top lines say how) and never build one from shapes. A film that needs no person has none.\n${MODELS_KIT3}` : " ref/style/demo/index.html is an optional start: copy index.html with copy_from_ref if you want it."}
+const firstOpen = (kit?: 1 | 2 | 3) => `Read in full: ${kit === 3 ? OPEN_READ.free : OPEN_READ.kit}input/durations.json and input/words.json (the real voice: time the film to it). Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation.${kit === 3 ? ` The files your page imports from ./app/ are added when it is drawn and are not in film/: read them in ref/style/demo/app/. Write the whole scene yourself in Three.js, as STYLE.md says: there is no ready kit or set. The one ready thing is the kit people: when the story needs a person, import { makePerson } from ./app/hero.js (its top lines say how) and never build one from shapes. A film that needs no person has none.\n${MODELS_KIT3}` : " ref/style/demo/index.html is an optional start: copy index.html with copy_from_ref if you want it."}
 ${SOUND_REFERENCE}
 ${REFERENCE_PHOTOS}
 The app writes mix.py and places the voice. You write film/bed.py only, not mix.py: def bed(dur) returns one mono float32 array at 48000 samples per second, the music and hits, with no narration in it.
@@ -517,3 +520,85 @@ If input/notes.md exists, the owner sent the last version back: follow the notes
   /** Said instead of the task when a run was stopped part way (usage limit, restart) and its session goes on. */
   resume: (task: string) => `You were stopped part way. Continue where you left off and finish this task:\n\n${task}`,
 };
+
+// Storyboard films (new Cutaway 3D): each run is a new short chat with no "reread", so each task lists what it reads.
+const SHOT_READS = "Read first, all in one reply: ref/style/STYLE.md, ref/style/demo/index.html, ref/style/demo/look.js, ref/style/demo/shots/s01.js, ref/style/demo/app/ (stage.js, moves.js, kit.js, hero.js, parts/index.json) and film/lines.json.";
+
+export const storyboardTask = (saved: readonly ObjectSpec[] = []): string => `Your task now: the storyboard. Draw nothing and write no drawing code. Web search is over.
+Read first, all in one reply: ref/style/STYLE.md, ref/style/demo/app/parts/index.json, film/lines.json and film/FACTS.md.
+Look at real pictures before you decide anything (this is allowed although web search is over):
+- Choose the at most 6 things and places a viewer has to recognise. In your box find one photo of each: first try Openverse \`curl "https://api.openverse.org/v1/images/?q=WORDS&license=cc0,by&page_size=5"\`. If Openverse is throttled or empty, fall back to Wikimedia Commons: \`curl -A "ai-studio-ref/1.0" "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=5&gsrsearch=WORDS&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=640&format=json"\` (accept only CC0, CC-BY, or Public Domain from extmetadata.LicenseShortName).
+- Download a result's thumbnail, keep it under 640 px wide, box_get it as ref-NAME.jpg, list it in film/assets.json with its url, license and author, and open it with Read once.
+- A photo counts only if it shows the thing or place itself, large enough to see its outline, parts and surroundings. Try at most two other wordings.
+Write film/REFS.md: per thing, what makes it recognisable (outline, main parts, sizes against each other); per place, what is around it and behind it. For every main machine/device, also add a short **Technical anatomy** block before listing objects: (1) how it actually works step by step (what pushes/flows/heats/cools/locks what), (2) the real functional parts it must show (e.g., dense 8-14 coil runs + fins for heat, fan shroud + pitched blades for airflow, toothed gear + pawl + spring/ball for locking, piston/impeller + ports for pumping), (3) real-world colours and materials (never default to teal #128577), and (4) which wall/cover opens for the cutaway. Where no photo counts, write "no photo" and what you took it from instead.
+Then write film/STORYBOARD.json (write it over if it exists). List the Tier-1 hero objects first: only the main mechanism(s) a viewer must inspect up close, built later in code one at a time. Keep rooms, streets, walls and minor props simple in the shot's blurred \`far\` background — never spend an object slot on them.
+{"world":{"who":"...","start":"where the story starts","end":"where it ends","places":"what sits where in the real world"},
+"objects":[{"name":"steering-wheel","what":"what a viewer must recognise: outline, main parts, their sizes","size":[0.4,0.4,0.1],"free":false,"parts":[{"name":"rim","on":"ground","shape":"thick ring","color":"#2b3138"},{"name":"hub","on":"rim","shape":"rounded disc on three spokes","color":"#adb6be"}],"moves":[{"name":"spin","part":"rim","how":"turn|slide|unfold|grow|glow","direction":"clockwise around the steering column axis","what":"about which centre or line, how far"}]}],
+"shots":[{"id":"s01","line":"n01","type":"cutaway|build-up|journey|people|card","framing":"wide|medium|close-up|macro|cutaway-close","place":"...","shows":"what is on screen","startState":"how the shot begins at u=0.15","action":"what visibly moves or changes","endState":"how the shot ends at u=0.90","effect":"arrows|glow-dots|pressure|flux|color-shift|cutaway|none","moves":["push-in|pull-out|orbit|follow|flow|grow|cut-open|highlight|fade|zoom-through|none"],"causes":"what that movement does to what","parts":["names from objects, or from parts/index.json"],"headline":"up to 5 words, or empty","labels":["at most 3"],"learns":"what a viewer with the sound off learns from this shot"}]}
+Rules:
+- Every line has exactly one shot, shots run in the lines' order, ids s01, s02, ... and at most 24 shots. A viewer with the sound off cannot follow faster.
+- Every shot shows cause and effect: what does something, to what, and what changes. Always fill startState, action, endState and effect so the frame visibly changes from u=0.15 to u=0.90, and set framing (never repeat the same framing 3 shots in a row — alternate wide, medium and close-up). A shot that only names a thing teaches nothing.
+- Give each object part a real-world hex color (never default to teal #128577) so every shot uses identical part colours, and give each move a physical direction matching real cause-and-effect (e.g., "down toward valve seat", "inward from tip to chamber").
+- A shot is one picture of one moment with one thing to read: no split screen, no before and after inside it.
+- objects: at most 4 to build (kept ones below are not counted), and at most 8 moves per object. Take only the hero mechanisms the story cannot be told without; a small thing is a part of another object, and a whole room/cabin/wall-switch stays in the shot's blurred background. Each costs money and one that fails stops the film. Insides are parts of the object, not objects of their own. size is wide, high, deep in metres. Every part is "on" the part that holds it, down to "ground" (the part that stands on the floor or is fixed in the place). free: true only for a thing that hangs in the air on purpose (a chart, a symbol). A move names the part that moves. Ready people are "person": put that name in a shot's parts, never list or build a person, a body or a driver as an object.
+- The world is real: each thing is where it is in life (a phone in a hand on land, a cable on the seabed, a shore at both ends of the sea). Nothing floats.
+- Headlines and labels are in the film's language and short.
+Then stop.${saved.length ? `\nObjects already built and kept. Where one is the very thing a shot needs, list it in objects under this exact name (the app brings its parts and code):\n${saved.map((o) => `- ${o.name}: ${o.what} (parts: ${o.parts.map((p) => p.name).join(", ")}; moves: ${o.moves.map((m) => m.name).join(", ") || "none"})`).join("\n")}` : ""}`;
+
+export const storyboardFix = (found: ReadonlyArray<{ line: string; wrong: string; show: string }>): string => `A viewer who only has the lines and the storyboard, and the app's own check, found these faults:
+${found.map((f) => `- ${f.line}: ${f.wrong}${f.show ? ` -> ${f.show}` : ""}`).join("\n")}
+Read film/STORYBOARD.json, film/lines.json and film/REFS.md, then fix every one in film/STORYBOARD.json in this one reply. Change a line in film/lines.json only where its shot cannot be made to show it, and state nothing that is not in film/FACTS.md. Then stop.`;
+
+const OBJECT_CONTRACT = `The file is one object and nothing else:
+export function make(f, parent) {
+  // build from f.box/cyl/ring/ball/tube/... (ref/style/demo/app/kit.js) and plain f.THREE; add everything under \`group\`
+  const group = new f.THREE.Group(); parent.add(group);
+  return { group, parts: { rim, hub }, set(move, u) {} }; // parts: every listed part by its name. u 0 to 1; 0 is rest
+}
+Metres, y up, the front facing +z, standing on y = 0. No camera, no background, no words, no labels, no random numbers.`;
+
+export const objectTask = (spec: ObjectSpec, lessons: readonly string[] = []): string => `Your task now: build one object, film/objects/${spec.name}.js. Only this object: no shot, no page.
+Read first, all in one reply: ref/style/STYLE.md, ref/style/target.jpg (the finish your object must have: match its detail, materials and colour, do not copy its subjects), ref/style/demo/shots/s01.js, ref/style/demo/app/kit.js, film/REFS.md, and the photos in film/assets/ that show it.
+Before writing code, verify the object's **Technical anatomy** from film/REFS.md: how it really works, every essential functional part (dense coils, fan shroud + blades, real fasteners, collars/ports), its real-world colours (never default to teal #128577), and which face opens for the cutaway.
+The object, from the storyboard:
+${JSON.stringify(spec)}
+${OBJECT_CONTRACT}
+A viewer must name it at once from its outline and main parts. Every part touches the part it is "on" and uses its listed hex color when given. Build contoured, low-profile realistic shells and pillowed cushions (never deep flat-walled cylindrical barrels or fat round torus donuts), with flush hardware/pins seated into mating walls and no air gaps. For cutaway covers, prefer a bevelled rim plus a removable translucent cap that glides outward and fades out rather than a solid slab hinging sideways across the frame. Keep clear glass/spacer layers translucent (opacity ~0.16–0.28) with a visible bevelled edge/outline so they read at rest and never hide dark displays or internals behind an opaque grey slab. Build waves, signals and flow arrows as slim dual-layer glowing tapered ribbons/arcs (bright core + soft additive halo, tapered ends, hairline axis — never thick opaque tubes with giant ball caps or chunky box stands), bold enough to read clearly at object distance and visibly changing across u = 0, 0.5 and 1. Return internal wire/pipe control points when shots animate pulses along them. Each listed move is real: set(name, u) moves that part about the right centre or line in its listed direction, and nothing comes loose.
+Draw it with object_check (it also lists what is measured wrong), fix, and check once more. Then stop.${lessons.length ? `\n\nLessons from earlier films (do not repeat):\n${lessons.map((l) => `- ${l}`).join("\n")}` : ""}`;
+
+export const objectFix = (spec: ObjectSpec, found: Finding[]): string => `Your task now: fix one object, film/objects/${spec.name}.js. Change no other file.
+The object, from the storyboard:
+${JSON.stringify(spec)}
+${OBJECT_CONTRACT}
+These faults were found. Fix every one; where a shape is simply not readable, build that part again another way (use Sculta only if plain Three.js cannot make the shape):
+${findingsNotes(found)}
+Then draw it with object_check and stop.`;
+
+export const stillsTask = (limits: ReadonlyArray<{ id: string; seconds: number; maxChars: number }>, lessons: readonly string[] = []): string => `Your task now: one still picture for every shot of the storyboard, for the owner to approve.
+${SHOT_READS}
+Then read film/STORYBOARD.json, film/REFS.md and input/durations.json, and open the photos in film/assets/ that REFS.md names (no new search) and ref/style/target.jpg: every shot must look as finished and full as those pictures.
+Write film/look.js (the whole look: colours, sky, lens), film/shots/<id>.js for every shot, with the storyboard's ids, and film/index.html that joins them as ref/style/demo/index.html does. Copy a demo file with copy_from_ref when it serves as it is; never write under app/.
+- A shot file has place() only: no animate. Its camera is the view the owner approves, and every thing stands where it ends up.
+- place() also returns focus: [the objects its line is about] - the very parts, not the whole car or room; group what you build so you can name it.
+- The frame is tall. Come close: the focus is whole, unblocked, and at least 45% of the width or 30% of the height, with breathing room so incoming waves/arrows and full outlines are never clipped by frame edges. Keep what is behind it plain. When seating a wearable or attachment on a person, measure the actual mesh bounds (crown/ears/contact plane) rather than guessing bone offsets; for neutral engineering shots without character emotion, a clean matte sculptural display bust keeps focus on the mechanism. Keep arrows and wave indicators sleek and translucent, never chunky toy-like tubes or spheres.
+- Shots take every colour from look. Use the ready parts the storyboard names.
+- Every object of the storyboard is already built and checked in film/objects/: import it (import * as wheel from "../objects/wheel.js"; const w = wheel.make(f, s.group);), then place and turn w.group; set w.group.name. never model an object again, and do not change film/objects/ unless input/notes.md, the owner's note, asks for that object to look different (the app then checks it again).
+- place() also returns objects: [the groups that stand on or are fixed to something]; put a floor at y = 0 or fix each to what holds it.
+- DUR and the line starts in index.html come from input/durations.json: each line starts 0.3 s after the one before it ends.
+Text there is time to read (a headline or label longer than this fails the reading check):
+${limits.map((l) => (l.maxChars ? `- ${l.id}: at most ${l.maxChars} characters each` : `- ${l.id}: no headline and no label`)).join("\n")}
+A fresh checker fails a picture for any of these:
+${SEEN_FAULTS}
+${LOOK_FAULTS}
+If input/notes.md exists, the owner sent the pictures back: read it in full. A note that names a shot changes only that shot's file; a note about colour or light changes only film/look.js.
+Take stills of every shot (at most 6 times a call). SHOT lines under a still are faults measured from the page: fix them and every fault you see, and draw those shots again, until no shot has one. Then run events once and stop.${lessons.length ? `\n\nLessons from earlier films (do not repeat):\n${lessons.map((l) => `- ${l}`).join("\n")}` : ""}`;
+
+export const animateTask = (): string => `The owner approved the stills (input/notes.md holds any notes). Your task now: the movement and the sound.
+${SHOT_READS}
+Then read film/STORYBOARD.json, film/look.js, film/index.html and every film/shots/ file.
+Add animate(u) to each shot with the named moves of ref/style/demo/app/moves.js, so that what the storyboard says moves is seen to move and to cause what it says. A viewer with the sound off must follow it.
+- An object moves only by its own checked moves, set(move, u), or as a whole (its group); never change film/objects/. Where one thing causes another, the cause is seen before its effect, and nothing moves that the storyboard does not say.
+- The approved still is the shot from u = 0.85 on: every move ends there and holds. do not change film/look.js, the layout, the parts, the words or a shot's approved camera.
+${SOUND_REFERENCE}
+Write film/bed.py (not mix.py): def bed(dur) returns one mono float32 array at 48000 samples per second, the music and hits, with no narration in it. Write film/CREDITS.
+Then look at contact sheets over the whole film and close strips of the key actions, and run events, readcheck and sound_check. ${BATCH} Then stop.`;

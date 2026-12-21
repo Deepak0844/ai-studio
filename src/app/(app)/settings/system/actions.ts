@@ -5,7 +5,7 @@ import { requireOwner } from "@/lib/auth/require-owner";
 import { getPool } from "@/server/db/pool";
 import { ENGINE_NUMBER_FIELDS } from "@/server/core/engine-numbers";
 import { hostPortOf, isVoiceField } from "@/server/core/voice-endpoints";
-import { loadLocalServices, loadVoiceServers, saveEngineNumbers, saveEngineSwitch, saveLocalServices, saveSystemSettings, saveUploadSwitches } from "@/server/db/system-settings";
+import { loadLocalServices, loadVoiceServers, saveCutawayAo, saveEngineNumbers, saveEngineSwitch, saveLocalServices, saveSystemSettings, saveUploadSwitches } from "@/server/db/system-settings";
 
 export interface FormState {
   ok?: boolean;
@@ -43,6 +43,14 @@ export async function saveEngineSwitchAction(_prev: FormState, form: FormData): 
   const model = form.get("model");
   const limit = form.get("film_limit");
   const r = await saveEngineSwitch(getPool(), form.get("engine") === "on", model === "opus" ? "opus" : "sonnet", typeof limit === "string" && /^\d{1,5}$/.test(limit.trim()) ? Number(limit) : Number.NaN);
+  if (r.ok) revalidatePath("/settings/system");
+  return r.ok ? { ok: true } : { error: r.error };
+}
+
+// Owner session only. Cutaway 3D crevice shadows (SSAOPass), off by default.
+export async function saveCutawayAoAction(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireOwner();
+  const r = await saveCutawayAo(getPool(), form.get("cutaway_ao") === "on");
   if (r.ok) revalidatePath("/settings/system");
   return r.ok ? { ok: true } : { error: r.error };
 }

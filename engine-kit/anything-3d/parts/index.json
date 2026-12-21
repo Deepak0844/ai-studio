@@ -1,0 +1,9 @@
+[
+  { "name": "cable", "what": "an undersea cable along x, centred on y=0, its near end stepped open: black sheath, steel wires, copper tube, glowing glass core", "options": "length (7), cut (true)" },
+  { "name": "repeater", "what": "a sealed steel booster on a cable, along x, centred on y=0", "options": "none" },
+  { "name": "phone", "what": "an upright smartphone, its foot at y=0, screen facing the camera", "options": "screen (colour), lit (true)" },
+  { "name": "shore", "what": "a coast: a sand bank rising from y=0 with a small cable station and mast, facing the camera", "options": "color (sand), side (1 right, -1 left)" },
+  { "name": "seabed", "what": "a sand floor at y=-1.2 with scattered rocks; put it in `far`", "options": "color" },
+  { "name": "signal", "what": "glowing dots along a path; userData.set(progress 0..1, reach 0..1) moves them, and they die past reach", "options": "points ([[x,y,z],...]), color, count (9)" },
+  { "name": "anchor", "what": "a ship's anchor, its crown at y=0", "options": "none" }
+]

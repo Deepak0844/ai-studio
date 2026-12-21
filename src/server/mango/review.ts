@@ -164,10 +164,64 @@ Each row holds two pictures of the same moment of a short explainer on a phone: 
 Report a row only when the RIGHT picture lost something the owner approved on the LEFT: the setting (for example underwater on the seabed, a room, a shore) turned into a plain flat colour or different place; a thing missing, much smaller, cropped, or no longer the same kind of object; a label gone or pointing at the wrong thing; the thing the line speaks about harder to see. A RIGHT picture that is as good or better than the LEFT is fine, even if it is drawn differently.
 Answer with JSON only: [{"line":"t1.5","wrong":"what the right picture lost","show":"what the left picture had, to bring back"}], or [] if none. Use the time in lines.txt as the line, with a t in front.`;
 
-export const keptLookRedraw = (f: Finding[]): string => `The owner approved six test pictures. In the finished film these moments lost what they approved:
+export const keptLookRedraw = (f: Finding[]): string => `The owner approved the test pictures. In the finished film these moments lost what they approved:
 ${findingsNotes(f)}
 Bring back what each approved picture showed, in the film's drawing code, at those moments only. Everything else in the film stays as it is. Work in as few replies as you can: make all the fixes in one edit per file, then take a single still of only those moments to confirm.`;
 
 export const redrawPrompt = (f: Finding[], again = false): string => `${again ? "These faults are still there after one fix: rebuild those shots another way, do not only nudge them.\n" : ""}A viewer who has not seen your plan looked at two pictures of every line and could not see these:
 ${findingsNotes(f)}
 Fix every one in the drawing code. Work in as few replies as you can: read the files you need together, make all the fixes in one edit per file (several changes in one reply, never one edit per fault), then take a single still of only the flagged lines to confirm. Do not look at the whole film again. Keep the approved lines, the treatment's order and what already works.`;
+
+/** After the movement is added: does it explain? */
+export const motionReviewPrompt = `Read input/storyboard.json, ref/review/lines.txt and every picture ref/review/sheet-*.jpg. Write no file.
+Each row holds three pictures of each shot of a short explainer, early (u=0.15), middle (u=0.50) and late (u=0.90), and lines.txt names the row's shot. You watch with the sound off.
+A MOTION line in lines.txt is a static-shot fault measured from the pixels: report it under its shot.
+Compare the early and late pictures against startState, action, endState (when present) and moves/causes/learns in storyboard.json.
+Report a shot when the movement in its "moves" or "action" is not seen to happen across the three pictures, when what "causes" says is not shown (what does it, to what, and what changes), or when a muted viewer would not learn what "learns" says.
+Report too when a part comes loose, passes through another, turns about the wrong centre, or the effect is seen before its cause.
+Report only clear faults, never taste.
+Answer with JSON only, at most 12 items: [{"line":"s02","wrong":"what does not show","show":"what should be seen to move and change"}], or [] if every shot explains itself. "line" is the shot id.`;
+
+export const motionRedraw = (f: Finding[]): string => `A viewer with the sound off watched the shots and could not follow these:
+${findingsNotes(f)}
+Fix each in that shot's file under film/shots/ only, in its animate(u): make what moves, and what it changes, plainly seen; never change film/objects/. Do not change film/look.js, the layout or the pose from u = 0.85 on. Look at close strips of only those shots, then stop.`;
+
+/** Before anything is drawn: the storyboard read as a silent film. */
+export const storyboardReviewPrompt = `Read input/lines.json and input/storyboard.json. Write no file.
+Someone else planned the pictures of a short explainer video; the pictures will be drawn exactly as written. Imagine watching it on a phone with the sound off, then read the lines.
+Report a shot when:
+- it asks one picture to show several moments, or two places side by side;
+- a shot needs an object that is not listed, or an object lists a part that nothing really holds;
+- it cannot be true in real life (a phone under water, a thing floating, a part with nothing holding it, two places that cannot both be there);
+- a silent viewer would not learn from it what its "learns" says;
+- its line states a result and no shot shows the cause;
+- it does not follow on from the shot before it, so the viewer would not know where they are.
+These limits are fixed, so never ask to break them: one shot per line, at most 4 objects built, and people are the ready part "person", which is not listed.
+Report only clear faults, never taste.
+Answer with JSON only, at most 12 items, the worst first: [{"line":"s02","wrong":"what is wrong","show":"what to show instead"}], or [] if it works.`;
+
+export const objectReviewPrompt = `Read input/object.json and every picture ref/review/sheet-*.jpg. Write no file.
+The pictures show one object on its own, built in code for an explainer film: left to right, top to bottom: front, side, three-quarter, then three frames (rest, half, done) of each of its moves, taken close on the part that moves. It is a clean, smooth, colourful 3D drawing, not a photograph: never ask for realism. ref/review/target.jpg shows the finish wanted (other subjects).
+Report a fault when:
+- a person who was not told its name could not name it from these pictures;
+- a main part named in "what" or "parts" is missing, the wrong shape, the wrong size against the others, or in the wrong place;
+- a part floats, hangs loose, or passes through another (except a cutaway cover/glass deliberately sliding open past a rim as listed in its move);
+- coils, radiators or pipes look like sloppy floppy zig-zags instead of neat parallel runs with clean U-bends, or fail to seat into a fitting/collar;
+- the object's main colour does not match what the real thing looks like (e.g. defaulting to teal/green when the real thing is cream, steel, slate, black, yellow, red, or blue);
+- a move does not go the way it would in real life, or is too small to see;
+- it is far less finished than the target pictures: bare shapes (plain cylinders, balls and boxes with no detail), one flat colour, or all dull grey.
+Report only clear faults, never taste.
+Answer with JSON only, at most 6 items: [{"line":"the object's name","wrong":"what is wrong","show":"what it should look like"}], or [] if it passes.`;
+
+export const stillsReviewPrompt = `Read input/storyboard.json, ref/review/lines.txt, every picture ref/review/sheet-*.jpg and ref/review/target.jpg. Write no file.
+ref/review/target.jpg shows the look wanted (other subjects). Report too a picture far behind it: a small subject in much empty space, bare shapes with no detail, a plain empty background.
+There is one still picture per shot, left to right and top to bottom in the order of lines.txt, which names each picture's shot. A SHOT line there is a fault measured from the page: report it under its shot. Motion is added later: never report that nothing moves or that an action has not happened yet.
+Report a shot when its picture does not show what the storyboard's "shows", "place" and "parts" say, when a viewer could not name what they see, when flow arrows look like oversized/chunky cones, when coils/pipes are sloppy zig-zags or unseated, when the hero object uses an unrealistic default teal/green colour instead of its real-life colour, when a cutaway block sits over a large empty flat grey slab instead of edge-to-edge ground/strata, when a building or mount sits like a detached box with no foundation pad or slope transition, when an underwater/underground/atmospheric subject sits on a bare flat floor without real medium ambience (rippled seabed/soil, gradient water/sky backdrop, light rays, haze, or bubbles/particles), or for any of these:
+${SEEN_FAULTS}
+${LOOK_FAULTS}
+Report only clear faults, never taste.
+Answer with JSON only, at most 12 items: [{"line":"s02","wrong":"what is wrong in the picture","show":"what it should show"}], or [] if every picture is right. "line" is the shot id.`;
+
+export const stillsRedraw = (f: Finding[]): string => `A checker compared the stills with film/STORYBOARD.json and found these, by shot:
+${findingsNotes(f)}
+Fix each one in that shot's file under film/shots/ only (film/look.js only for a fault of colour or light); never change film/objects/. Add no animate. Take stills of the fixed shots until these faults are gone and there is no SHOT line under them, then stop.`;

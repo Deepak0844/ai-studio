@@ -104,6 +104,7 @@ export const SETTINGS = {
   "qa.long_min_s": { schema: posNum.min(1).max(86_400), default: 180, safety: true, label: "QA long min seconds" },
   "qa.long_max_s": { schema: posNum.min(1).max(86_400), default: 900, safety: true, label: "QA long max seconds" },
   // Render sandbox limits (ADR 0003). Safety: raising them loosens the container. Upper bounds keep a ceiling.
+  "cutaway.ao": { schema: z.boolean(), default: false, safety: false, label: "Cutaway 3D crevice shadows (SSAOPass)" },
   "render.timeout_s": { schema: posInt.max(3600), default: 600, safety: true, label: "Render time limit, seconds" },
   "render.cpus": { schema: posInt.max(32), default: 4, safety: true, label: "Render CPUs" },
   "render.memory_mb": { schema: posInt.min(1024).max(16384), default: 4096, safety: true, label: "Render memory (MB)" },

@@ -1,4 +1,5 @@
 import type { Claim } from "@/server/core/script-contract";
+import type { Storyboard } from "./storyboard";
 import type { FilmLine } from "./voice";
 
 // A film's plan in the studio's own shapes: the script the owner approves (with the treatment and facts beside it), its
@@ -57,7 +58,7 @@ export function factClaims(facts: string): { claims: Claim[]; skipped: string[] 
 const plain = (s: string) => s.replaceAll("\u0000", "");
 
 /** The script content of a film. `revision` is the send-back it answers, so a new plan never has an old plan's hash. */
-export function filmScript(topic: string, lines: FilmLine[], treatment: string, facts: string, revision: string | null) {
+export function filmScript(topic: string, lines: FilmLine[], treatment: string, facts: string, revision: string | null, storyboard?: Storyboard | null) {
   const clean = lines.map((l) => ({ ...l, text: plain(l.text), ...(l.say !== undefined && { say: plain(l.say) }), ...(l.asr !== undefined && { asr: plain(l.asr) }), ...(l.headline !== undefined && { headline: plain(l.headline) }) }));
   const { claims, skipped } = factClaims(plain(facts));
   return {
@@ -68,6 +69,7 @@ export function filmScript(topic: string, lines: FilmLine[], treatment: string, 
     lines: clean,
     treatment: plain(treatment),
     facts: plain(facts),
+    ...(storyboard && { storyboard }),
     skippedFacts: skipped,
     revision,
   };

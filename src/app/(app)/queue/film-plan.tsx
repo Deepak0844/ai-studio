@@ -21,10 +21,67 @@ export function SkippedFacts({ skipped }: { skipped: string[] }) {
   );
 }
 
-/** `part` shows one of the three sections, for a page with its own switch (and its own skipped-lines warning). */
-export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | "skipped" | "treatment">; lang: string; part?: "lines" | "facts" | "plan" }) {
+function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines">; lang: string }) {
+  const board = c.storyboard;
+  if (!board) return <p className="m-0 text-body text-muted">No storyboard yet.</p>;
+  const lineText = new Map(c.lines.map((l) => [l.id, l.text]));
+  return (
+    <div data-testid="film-storyboard" className="flex min-w-0 flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-1 rounded-card bg-raised p-4 text-small">
+        <p className="m-0 [overflow-wrap:anywhere]"><span className="font-medium">World:</span> {board.world.places}</p>
+        <p className="m-0 text-muted [overflow-wrap:anywhere]"><span className="font-medium text-ink">Start → End:</span> {board.world.start} → {board.world.end}</p>
+      </div>
+      {board.objects.length > 0 ? (
+        <section aria-label="Hero objects" className="flex min-w-0 flex-col gap-2">
+          <h4 className="m-0 text-small font-medium text-muted">Hero objects ({board.objects.length})</h4>
+          <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2">
+            {board.objects.map((o) => (
+              <li key={o.name} className="flex min-w-0 flex-col gap-1 rounded-card border border-border p-3 text-small">
+                <span className="font-medium">{o.name}</span>
+                <span className="text-muted [overflow-wrap:anywhere]">{o.what}</span>
+                <span className="text-faint [overflow-wrap:anywhere]">Parts: {o.parts.map((p) => p.name).join(", ")}{o.moves.length > 0 ? ` · Moves: ${o.moves.map((m) => m.name).join(", ")}` : ""}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      <ol className="m-0 flex list-none flex-col gap-3 p-0">
+        {board.shots.map((s) => (
+          <li key={s.id} className="flex min-w-0 flex-col gap-1.5 rounded-card border border-border p-4">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <span className="text-small font-medium tabular-nums">{s.id} · {s.line}</span>
+              <div className="flex flex-wrap gap-1.5">
+                <Pill tone="neutral">{s.type}</Pill>
+                {s.effect && s.effect !== "none" ? <Pill tone="warning">{s.effect}</Pill> : null}
+              </div>
+            </div>
+            {lineText.get(s.line) ? <p lang={lang} className="m-0 text-body font-medium [overflow-wrap:anywhere]">{lineText.get(s.line)}</p> : null}
+            <p className="m-0 text-small text-muted [overflow-wrap:anywhere]"><span className="font-medium text-ink">Shows:</span> {s.shows}</p>
+            {s.startState || s.action || s.endState ? (
+              <p className="m-0 rounded-control bg-raised px-3 py-2 text-small [overflow-wrap:anywhere]">
+                {s.startState ? <><span className="font-medium">Start:</span> {s.startState} </> : null}
+                {s.action ? <><span className="font-medium">→ Action:</span> {s.action} </> : null}
+                {s.endState ? <><span className="font-medium">→ End:</span> {s.endState}</> : null}
+              </p>
+            ) : null}
+            <p className="m-0 text-small text-muted [overflow-wrap:anywhere]"><span className="font-medium text-ink">Place:</span> {s.place} · <span className="font-medium text-ink">Learns (muted):</span> {s.learns}</p>
+            <p className="m-0 text-small text-faint [overflow-wrap:anywhere]">
+              {s.parts.length > 0 ? `Parts: ${s.parts.join(", ")} · ` : ""}
+              {s.headline ? `Headline: “${s.headline}” · ` : ""}
+              {s.labels.length > 0 ? `Labels: ${s.labels.join(", ")}` : "No labels"}
+            </p>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** `part` shows one of the sections, for a page with its own switch (and its own skipped-lines warning). */
+export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | "skipped" | "treatment" | "storyboard">; lang: string; part?: "lines" | "facts" | "plan" | "storyboard" }) {
   const treatment = (className: string) => <pre tabIndex={0} aria-label="Treatment text" data-testid="film-treatment" className={`m-0 whitespace-pre-wrap font-sans text-body [overflow-wrap:anywhere] ${className}`}>{c.treatment}</pre>;
   if (part === "plan") return treatment("");
+  if (part === "storyboard") return <StoryboardView c={c} lang={lang} />;
   return (
     <div data-testid={part === "facts" ? "film-facts" : "film-plan"} className="flex min-w-0 flex-col gap-5">
       {part === "facts" ? null : <section aria-label="Spoken lines" className="flex min-w-0 flex-col gap-2">
@@ -67,6 +124,15 @@ export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | 
         )}
         {!part && c.skipped.length > 0 ? <SkippedFacts skipped={c.skipped} /> : null}
       </section>}
+
+      {!part && c.storyboard ? (
+        <details open className="min-w-0 rounded-card border border-border">
+          <summary className="min-h-11 cursor-pointer px-4 py-3 text-body font-medium">Storyboard ({c.storyboard.shots.length} shots)</summary>
+          <div className="max-h-[60vh] overflow-auto border-t border-border p-4">
+            <StoryboardView c={c} lang={lang} />
+          </div>
+        </details>
+      ) : null}
 
       {part ? null : (
         <details className="min-w-0 rounded-card border border-border">

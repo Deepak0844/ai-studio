@@ -4,7 +4,7 @@ import { requireOwner } from "@/lib/auth/require-owner";
 import { localServiceBlockers, MAX_LOCAL_SERVICES, ownServiceConfigProblem } from "@/server/core/local-services";
 import { getPool } from "@/server/db/pool";
 import { FX_SOURCES, fxNote } from "@/server/core/fx-rate";
-import { loadEngineModel, loadEngineSwitch, loadFilmStopInr, loadInrAuto, loadInrRate, loadSystemSettings } from "@/server/db/system-settings";
+import { loadCutawayAo, loadEngineModel, loadEngineSwitch, loadFilmStopInr, loadInrAuto, loadInrRate, loadSystemSettings } from "@/server/db/system-settings";
 import { getSystemStatus, type SystemStatus } from "@/server/db/system-status";
 import { engineUsageSummary } from "@/server/db/engine-runs";
 import { Pill } from "@/ui/primitives/pill";
@@ -13,7 +13,7 @@ import { EngineNumbersSection } from "./engine-numbers-section";
 import { RateForm } from "./rate-form";
 import { RunNowForms } from "./run-now";
 import { BackupSection } from "./backup-section";
-import { CutoverForm, EngineSwitchForm, KillSwitchForm, LimitsForm, LocalServicesForm } from "./forms";
+import { CutawayAoForm, CutoverForm, EngineSwitchForm, KillSwitchForm, LimitsForm, LocalServicesForm } from "./forms";
 
 export const metadata = { title: "System" };
 
@@ -35,7 +35,7 @@ async function rateCard(db: ReturnType<typeof getPool>) {
 async function Owned() {
   await requireOwner();
   const db = getPool();
-  const [status, view, engine, engineOn, engineModel, filmLimitInr] = await Promise.all([getSystemStatus(db), loadSystemSettings(db), engineUsageSummary(db).catch(() => null), loadEngineSwitch(db), loadEngineModel(db), loadFilmStopInr(db)]);
+  const [status, view, engine, engineOn, engineModel, filmLimitInr, cutawayAoOn] = await Promise.all([getSystemStatus(db), loadSystemSettings(db), engineUsageSummary(db).catch(() => null), loadEngineSwitch(db), loadEngineModel(db), loadFilmStopInr(db), loadCutawayAo(db)]);
   const { renders, jobs, warnGb, longMinutes, services } = view;
   const blockers = localServiceBlockers();
   const configProblem = ownServiceConfigProblem();
@@ -65,6 +65,13 @@ async function Owned() {
           Off: no new film can start and no film step runs. Nothing is billed by Claude; the limit is counted at list price.
         </p>
         <EngineSwitchForm on={engineOn} model={engineModel} filmLimitInr={filmLimitInr} />
+      </section>
+      <section aria-labelledby="cutaway-ao-h" className="rounded-card border border-border bg-surface p-pad">
+        <h2 id="cutaway-ao-h" className="text-title font-semibold">Cutaway 3D detail</h2>
+        <p className="mt-1 mb-4 max-w-[60ch] text-body text-muted">
+          Optional post-processing for Cutaway 3D renders. Audited.
+        </p>
+        <CutawayAoForm on={cutawayAoOn} />
       </section>
       <section aria-labelledby="uploads-h" className="rounded-card border border-border bg-surface p-pad">
         <h2 id="uploads-h" className="text-title font-semibold">Uploads & cutover</h2>

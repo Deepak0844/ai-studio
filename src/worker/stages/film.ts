@@ -12,6 +12,7 @@ import { safeWorkPath } from "@/server/engine/mcp/work-paths";
 import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import type { ChildRegistry } from "@/server/render/child";
 import { filmScript } from "@/server/mango/content";
+import { parseStoryboard } from "@/server/mango/storyboard";
 import { labelsSection, parseLabels } from "@/server/mango/translation-check";
 import { filmDeps, type FilmWiring, type FilmWiringArgs } from "@/server/mango/deps";
 import { OBJECT_NAME } from "@/server/mango/model-file";
@@ -86,7 +87,9 @@ export function filmDraftAttempt(deps: FilmStageDeps): AttemptHandler {
     const labels = film.brief.source ? parseLabels(await read("film/labels.json")) : null;
     if (film.brief.source && !labels) throw new KnownFailure("The film's translated labels are not right.");
     const treatment = labels ? `${await read("film/TREATMENT.md")}\n\n${labelsSection(labels)}` : await read("film/TREATMENT.md");
-    const script = filmScript(film.brief.topic, lines, treatment, await read("film/FACTS.md"), state.appliedSendBack ?? null);
+    const rawBoard = await wiring.readWork("film/STORYBOARD.json");
+    const storyboard = rawBoard ? parseStoryboard(rawBoard) : null;
+    const script = filmScript(film.brief.topic, lines, treatment, await read("film/FACTS.md"), state.appliedSendBack ?? null, storyboard);
     return {
       files: [],
       content: [
@@ -190,7 +193,7 @@ async function lookCode(wiring: FilmWiring, cartoon: boolean): Promise<Array<str
   return (await Promise.all(names.map(async (n) => [`\0${n}\0`, await fileBytes(path.join(wiring.filmDir, n))]))).flat();
 }
 
-/** A 3D film's test pictures: voice, then the drawing code and 1 to 6 frames of it, which the owner approves before the long render. */
+/** A 3D film's test pictures: voice, then the drawing code and frames of it (one per shot with a storyboard), which the owner approves before the long render. */
 export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
   return async (ctx) => {
     const videoId = videoIdOf(ctx);
@@ -294,6 +297,6 @@ export function filmRenderAttempt(deps: FilmStageDeps): AttemptHandler {
       files.push(to);
     }
     const made = await objectFiles(wiring, ctx);
-    return { files: [...files, ...made.files], result: { warnings: [...outcome.failures, ...(state.warnings ?? []), ...(state.lookDrift ?? [])], objects: made.objects } };
+    return { files: [...files, ...made.files], result: { warnings: [...outcome.failures, ...(state.warnings ?? []), ...(state.lookDrift ?? []), ...(state.motionLeft ?? [])], objects: made.objects } };
   };
 }

@@ -1,0 +1,198 @@
+// Measures a shot's approved picture, so a small, cut off or covered subject is found by numbers and not by eye.
+// A shot's place() returns focus: [the things a viewer has to read] (not the whole scene).
+const pct = (x) => `${Math.round(x * 100)}%`;
+
+/** m: the focus's box and the labels' state in shares of the frame (0,0 top left), or null when the shot names no focus. */
+export function judge(id, m) {
+  if (!m) return [`${id}: place() returns no focus: list the things this shot is about, as focus: [object, ...]`];
+  const out = [];
+  const { x0, y0, x1, y1 } = m.box, w = x1 - x0, h = y1 - y0;
+  if (w < 0.45 && h < 0.3) out.push(`${id}: the focus is too small to read on a phone (${pct(w)} of the width, ${pct(h)} of the height): move the camera closer until it is at least 45% of the width or 30% of the height`);
+  if (x0 < -0.02 || y0 < -0.02 || x1 > 1.02 || y1 > 1.02) out.push(`${id}: the focus is cut off by the frame`);
+  if (m.seen < 0.6) out.push(`${id}: only ${pct(m.seen)} of the focus can be seen, the rest is behind other things: turn the camera, or cut away or remove what covers it`);
+  for (const name of m.floating ?? []) out.push(`${id}: ${name} floats: it touches nothing; stand it on the ground or fix it to what holds it`);
+  // A backdrop that is mostly one surface reads as a plain wall, not the place the shot is set in.
+  if (m.backdrop && m.backdrop.share >= 0.25 && m.backdrop.dominant > 0.6) out.push(`${id}: the backdrop is one flat surface (${pct(m.backdrop.dominant)} of it is a single wall): it reads as a plain wall, not the place this shot is set in: move the camera, or put windows, a bench, a lamp or signs where the camera looks`);
+  for (const o of m.hiddenObjects ?? []) out.push(`${id}: ${o.name} is only ${pct(o.seen)} in view, the rest is behind other things: turn the camera, or move what covers it`);
+  for (const name of m.cutObjects ?? []) out.push(`${id}: ${name} is cut off by the frame: move the camera back, or move it inside the picture`);
+  for (const text of m.hidden) out.push(`${id}: the label "${text}" points at something hidden behind another part`);
+  for (const [a, b] of m.overlaps ?? []) out.push(`${id}: "${a}" overlaps "${b}": move the label or gauge so nothing covers it`);
+  if ((m.labelCount ?? 0) > 3) out.push(`${id}: ${m.labelCount} labels shown (max 3): remove extra labels`);
+  return out;
+}
+
+/** Shots that cut to the same camera as the one before: the viewer sees no change, whatever the storyboard's framing says.
+ * shots: [{ id, camera: { pos, look } }] in film order. Near enough is within 3% of the distance to the target. */
+export function repeatedCameras(shots) {
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const out = [];
+  for (let i = 1; i < shots.length; i++) {
+    const a = shots[i - 1].camera, b = shots[i].camera;
+    if (!a || !b) continue;
+    const near = Math.max(dist(a.pos, a.look), 1e-6) * 0.03;
+    if (dist(a.pos, b.pos) <= near && dist(a.look, b.look) <= near) out.push(`${shots[i].id}: has the same camera as ${shots[i - 1].id}: change where it stands or what it looks at, so a "close-up" or "wide" shot looks different from the one before`);
+  }
+  return out;
+}
+
+const meshes = (THREE, roots) => {
+  const out = [];
+  const walk = (o) => {
+    if (!o.visible) return;
+    if (o.isMesh) out.push(o);
+    o.children.forEach(walk);
+  };
+  roots.forEach(walk);
+  return out;
+};
+
+const descendants = (root) => {
+  const out = new Set();
+  if (!root) return out;
+  const walk = (o) => { out.add(o); o.children.forEach(walk); };
+  walk(root);
+  return out;
+};
+
+const isTransparent = (material) => (Array.isArray(material) ? material.every((m) => Boolean(m?.transparent)) : Boolean(material?.transparent));
+
+/** The shot's objects that touch neither the ground (y = 0) nor anything else in the foreground (never `far`). */
+function floating(THREE, things, objects, far = null) {
+  const bg = descendants(far);
+  const all = meshes(THREE, things).filter((o) => !bg.has(o));
+  const boxes = all.map((o) => new THREE.Box3().setFromObject(o));
+  return objects.flatMap((object, i) => {
+    const own = new Set(meshes(THREE, [object]));
+    if (!own.size) return [];
+    const box = new THREE.Box3().setFromObject(object), size = box.getSize(new THREE.Vector3());
+    box.expandByScalar(Math.max(size.x, size.y, size.z) * 0.02);
+    if (box.min.y <= 0 && box.max.y >= 0) return [];
+    return all.some((o, k) => !own.has(o) && box.intersectsBox(boxes[k])) ? [] : [object.name || `object ${i + 1}`];
+  });
+}
+
+function textBounds(el) {
+  if (el.dataset?.headline === "1" && typeof document !== "undefined" && typeof document.createRange === "function") {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const r = range.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return r;
+  }
+  return el.getBoundingClientRect?.();
+}
+
+function textOverlaps(words) {
+  const boxes = words.flatMap((el) => {
+    if (!el || el.style?.display === "none") return [];
+    const text = (el.textContent ?? "").trim();
+    if (!text) return [];
+    const r = textBounds(el);
+    if (!r || r.width <= 0 || r.height <= 0) return [];
+    return [{ text, x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }];
+  });
+  const out = [];
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i], b = boxes[j];
+      if (a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1) out.push([a.text, b.text]);
+    }
+  }
+  return out;
+}
+
+/** Points on the surface of these meshes, in the world: a spread of their vertices, whatever kind of mesh each is. */
+function surfacePoints(THREE, list) {
+  const out = [];
+  for (const mesh of list) {
+    if (mesh.isInstancedMesh) {
+      mesh.computeBoundingBox();
+      const bb = mesh.boundingBox;
+      if (!bb) continue;
+      const mat = new THREE.Matrix4();
+      const step = Math.max(1, Math.floor(mesh.count / 25));
+      for (let k = 0; k < mesh.count; k += step) {
+        mesh.getMatrixAt(k, mat);
+        mat.premultiply(mesh.matrixWorld);
+        for (const cx of [bb.min.x, bb.max.x]) for (const cy of [bb.min.y, bb.max.y]) for (const cz of [bb.min.z, bb.max.z]) out.push(new THREE.Vector3(cx, cy, cz).applyMatrix4(mat));
+      }
+      continue;
+    }
+    const at = mesh.geometry?.attributes?.position;
+    if (!at?.count) continue;
+    for (let i = 0; i < at.count; i += Math.max(1, Math.floor(at.count / 200))) {
+      const p = new THREE.Vector3().fromBufferAttribute(at, i);
+      if (mesh.isSkinnedMesh) { mesh.applyBoneTransform(i, p); mesh.boundingSphere = null; } // a person is where the pose puts them
+      p.applyMatrix4(mesh.matrixWorld);
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+/** How much of the backdrop is one surface, over a grid of the frame. The ground does not count: a pavement is not a wall.
+ * share: how much of the frame shows backdrop; dominant: the biggest single surface's share of that. null: no backdrop. */
+function backdropOf(THREE, camera, far, cols = 12, rows = 20) {
+  const pieces = far ? meshes(THREE, [far]).filter((o) => !isTransparent(o.material)) : [];
+  if (!pieces.length) return null;
+  const upright = pieces.filter((o) => new THREE.Box3().setFromObject(o).max.y > 0.1);
+  const ray = new THREE.Raycaster(), count = new Map();
+  let hits = 0;
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+    ray.setFromCamera(new THREE.Vector2(((i + 0.5) / cols) * 2 - 1, 1 - ((j + 0.5) / rows) * 2), camera);
+    const first = ray.intersectObjects(pieces, false)[0]?.object;
+    if (!first || !upright.includes(first)) continue;
+    hits++;
+    count.set(first, (count.get(first) ?? 0) + 1);
+  }
+  return { share: hits / (cols * rows), dominant: hits ? Math.max(...count.values()) / hits : 0 };
+}
+
+export function measure(THREE, camera, things, focus, labels, objects = [], far = null, words = []) {
+  const mine = focus?.length ? meshes(THREE, focus) : [];
+  if (!mine.length) return null;
+  camera.updateMatrixWorld();
+  for (const o of [...things, ...focus]) o.updateWorldMatrix(true, true);
+  const own = new Set(mine);
+  const solid = meshes(THREE, things).filter((o) => !isTransparent(o.material));
+  const ray = new THREE.Raycaster();
+  const eye = camera.getWorldPosition(new THREE.Vector3());
+  /** The first solid thing before this point, if any. */
+  const before = (point) => {
+    const to = point.clone().sub(eye), dist = to.length();
+    if (dist === 0) return undefined;
+    ray.set(eye, to.normalize());
+    ray.far = dist * 0.98;
+    return ray.intersectObjects(solid, false)[0]?.object;
+  };
+  const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  const points = [];
+  const pushPoint = (p) => {
+    points.push(p);
+    const n = p.clone().project(camera), x = (n.x + 1) / 2, y = (1 - n.y) / 2;
+    box.x0 = Math.min(box.x0, x); box.x1 = Math.max(box.x1, x);
+    box.y0 = Math.min(box.y0, y); box.y1 = Math.max(box.y1, y);
+  };
+  for (const p of surfacePoints(THREE, mine)) pushPoint(p);
+  if (!points.length) return null;
+  const sample = points.filter((_, i) => i % Math.max(1, Math.floor(points.length / 120)) === 0);
+  const seen = sample.filter((p) => { const hit = before(p); return !hit || own.has(hit); }).length / sample.length;
+  const shownLabels = labels.filter((l) => l.el.style.display !== "none");
+  const hidden = shownLabels.filter((l) => { const hit = before(l.point); return hit && !own.has(hit); }).map((l) => l.el.textContent);
+  // The shot's other things, each held to the same rule: a thing the shot is about must be mostly in view.
+  const hiddenObjects = objects.flatMap((object, i) => {
+    const theirs = meshes(THREE, [object]), own2 = new Set(theirs);
+    const pts = surfacePoints(THREE, theirs);
+    if (!pts.length) return [];
+    const some = pts.filter((_, k) => k % Math.max(1, Math.floor(pts.length / 60)) === 0);
+    const inView = some.filter((p) => { const hit = before(p); return !hit || own2.has(hit); }).length / some.length;
+    return inView < 0.6 ? [{ name: object.name || `object ${i + 1}`, seen: inView }] : [];
+  });
+  // The shot's other things must also sit inside the frame, not only the focus.
+  const cutObjects = objects.flatMap((object, i) => {
+    const pts = surfacePoints(THREE, meshes(THREE, [object]));
+    if (!pts.length) return [];
+    const out = pts.some((p) => { const n = p.clone().project(camera), x = (n.x + 1) / 2, y = (1 - n.y) / 2; return x < -0.02 || x > 1.02 || y < -0.02 || y > 1.02; });
+    return out ? [object.name || `object ${i + 1}`] : [];
+  });
+  return { box, seen, hidden, hiddenObjects, cutObjects, backdrop: backdropOf(THREE, camera, far), floating: floating(THREE, things, objects, far), overlaps: textOverlaps(words), labelCount: shownLabels.length };
+}

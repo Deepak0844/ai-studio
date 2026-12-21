@@ -187,6 +187,8 @@ export const filmRequestSchema = z.object({
   checkPictures: z.boolean().optional(),
   /** Series: the film ends by teasing the next part. Nothing makes that part. */
   tease: z.boolean().optional(),
+  /** Optional for Cutaway 3D: hide burned-in spoken captions (HUD pills/labels/gauges stay). */
+  hideCaptions: z.boolean().optional(),
   slowerPct: z.literal(FILM_PACES, "Pick a voice pace from the list.").optional(),
   shape: z.enum(["explain", "ladder", "story", "tale", "riddle"], "Pick a script shape from the list.").optional(),
   genre: z.enum(GENRES.map((g) => g.id) as [GenreId, ...GenreId[]], "Pick a genre from the list.").optional(),
@@ -222,8 +224,8 @@ export type FilmRequest = FilmBrief & { channelId: string | null; requestId: str
 export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest } | { ok: false; message: string } {
   const r = filmRequestSchema.safeParse(raw);
   if (!r.success) return { ok: false, message: r.error.issues[0]?.message ?? "Check the form and try again." };
-  const { notes, seconds, checkPictures, also, tease, ...rest } = r.data;
-  return { ok: true, value: { ...rest, ...(tease ? { tease } : {}), seconds: [seconds[0], seconds[1]], ...(notes ? { notes } : {}), ...(checkPictures && (isCartoonWorld(rest.style) || isOpen3d(rest.style)) ? { checkPictures } : {}), ...(also?.length ? { also } : {}) } };
+  const { notes, seconds, checkPictures, also, tease, hideCaptions, ...rest } = r.data;
+  return { ok: true, value: { ...rest, ...(tease ? { tease } : {}), ...(hideCaptions && isCutaway3d(rest.style) ? { hideCaptions } : {}), seconds: [seconds[0], seconds[1]], ...(notes ? { notes } : {}), ...(checkPictures && (isCartoonWorld(rest.style) || isOpen3d(rest.style)) ? { checkPictures } : {}), ...(also?.length ? { also } : {}) } };
 }
 
 export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } | { ok: false; message: string } {
@@ -236,5 +238,5 @@ export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } 
       return { ok: false, message: "The extra language did not arrive. Reload the page and try again." };
     }
   }
-  return parseFilmRequest({ also, topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, checkPictures: g("checkPictures") ? true : undefined, tease: g("tease") ? true : undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, pictureBudgetInr: g("pictureBudgetInr") ? Number(g("pictureBudgetInr")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, genre: g("genre") || undefined, voice: g("voice") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
+  return parseFilmRequest({ also, topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, checkPictures: g("checkPictures") ? true : undefined, tease: g("tease") ? true : undefined, hideCaptions: g("hideCaptions") ? true : undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, pictureBudgetInr: g("pictureBudgetInr") ? Number(g("pictureBudgetInr")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, genre: g("genre") || undefined, voice: g("voice") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
 }

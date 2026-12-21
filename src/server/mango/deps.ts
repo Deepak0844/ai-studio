@@ -22,7 +22,7 @@ import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import { loadFilm, recordLiveSpend, saveFilmState, type FilmRow } from "@/server/db/films";
 import { loadKeyring } from "@/server/db/master-key";
-import { loadInrRate } from "@/server/db/system-settings";
+import { loadCutawayAo, loadInrRate } from "@/server/db/system-settings";
 import { loadWatermarkForVideo } from "@/server/db/watermark";
 import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
 import type { McpTool } from "@/server/engine/mcp/protocol";
@@ -50,17 +50,25 @@ import { blenderRenderer } from "./blender-renderer";
 import { cartoonRenderer } from "./cartoon-renderer";
 import { createMeter, noRoomToFix, noRoomToReload, overLimit } from "./budget";
 import { kitBypass, lineTimes, lookTimes } from "./review";
+import { parseStoryboard, shotTimes } from "./storyboard";
 import { renderAndCheck } from "./check";
 import { fontTool } from "./fonts";
 import { helperFromEnv, mangoRenderer, stillTime, SUBJECT_REPORT } from "./renderer";
 import { seedsFor } from "./seeds";
 import type { FilmDeps, FilmState } from "./steps";
 import { syncFilm } from "./sync";
-import { buildsObjects, ffmpegRunner, filmTools, type FilmToolDeps } from "./tools";
+import { drawObject } from "./object-draw";
+import { activeLessonRules, addLesson, parseMeasuredFaults } from "./lessons";
+import { copySaved, saveObjects, savedObjects } from "./object-library";
+import { measureMotion, motionFaults } from "./motion-delta";
+import { buildsObjects, ffmpegRunner, filmTools, type FilmToolDeps, objectPicture, shotFaults } from "./tools";
 import { stampWatermark } from "./watermark";
 import { castDir, castProblems, restoreCast } from "./cast";
 import { copyKept, retimeFilm, writeSeedFiles } from "./version";
 import { parseLines, voiceFilm, type FilmLine } from "./voice";
+
+/** The pictures a Cutaway 3D look is held to, put beside the stills and objects a checker sees. */
+const TARGET = path.resolve("engine-kit/anything-3d/starter-cutaway/target.jpg");
 
 // Everything the film steps (steps.ts) touch, wired to the real app: the AI runs with their rupee stop, the voice, the
 // renderers, the work folder and the saved progress. One of these is built for each run of a film stage.
@@ -158,6 +166,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   }
 
   const rate = await loadInrRate(db);
+  const cutawayAo = isCutaway3d(style) ? await loadCutawayAo(db) : false;
   const engineRoot = a.engine?.root ?? (ctx.config.engine.runner === "antigravity" ? agyEngineRoot() : defaultEngineRoot());
   const workDir = path.join(engineRoot, "videos", videoId, "engine", "work");
   const filmDir = path.join(root, "videos", videoId, "mango");
@@ -202,7 +211,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const subject = open && kitVersion === 2 && !film.sourceVideoId ? await loadSubject(db, videoId) : null;
   // Kit 2 films get real models through the app. The key is read per download and never leaves this process.
   const modelSources: SourceDeps = a.modelSources ?? vaultModelSources(db);
-  const drawer = a.renderer ?? (animi ? animiRenderer({ root, runner: pieces().runner, ffmpeg, finish: (c, v, o) => mangoRenderer(pieces()).finish(c, v, o) }) : blender ? blenderRenderer(pieces()) : cartoon ? cartoonRenderer({ ...pieces(), ffmpeg }) : open ? anythingRenderer({ ...pieces(), kitVersion, real: isReal3d(style), cutaway: isCutaway3d(style) }) : mangoRenderer(pieces()));
+  const drawer = a.renderer ?? (animi ? animiRenderer({ root, runner: pieces().runner, ffmpeg, finish: (c, v, o) => mangoRenderer(pieces()).finish(c, v, o) }) : blender ? blenderRenderer(pieces()) : cartoon ? cartoonRenderer({ ...pieces(), ffmpeg }) : open ? anythingRenderer({ ...pieces(), kitVersion, real: isReal3d(style), cutaway: isCutaway3d(style), cutawayAo, ...(brief.hideCaptions && { hideCaptions: true }) }) : mangoRenderer(pieces()));
   if (three) {
     const both = drawer as unknown as ThreeDExtras;
     // Asked before anything: a film that cannot be drawn must not use the AI or the voice first.
@@ -258,8 +267,141 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     }
   };
 
+  /** The page at these moments, small, on numbered sheets in the review folder: `across` in a row, at most 24 a sheet
+   *  (the renderer also draws at most 24 stills a job). Optionally measures start-vs-end motion per row before clearing `small`. */
+  const pictureSheets = async (times: number[], across: number, measureRows?: ReadonlyArray<{ shot: Parameters<typeof motionFaults>[0][number]["shot"]; startIndex: number; endIndex: number }>): Promise<{ faults: string[]; staticLines: string[] }> => {
+    const said: string[] = [];
+    let staticLines: string[] = [];
+    const small = await mkdtemp(path.join(ctx.attemptDir, "review-"));
+    try {
+      for (let from = 0; from < times.length; from += 24) {
+        const batch = times.slice(from, from + 24);
+        const drawn = await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "stills", times: batch.map(stillTime) } });
+        said.push(...drawn.lines);
+        for (const [i, t] of batch.entries()) {
+          const file = drawn.files.find((f) => f === `stills/t_${stillTime(t)}.jpg`);
+          if (!file) throw new KnownFailure(`No frame was made for t=${t}s.`);
+          await ffmpeg(["-y", "-v", "error", "-i", path.join(filmDir, file), "-vf", "scale=360:-2", "-q:v", "4", path.join(small, `f_${String(from + i).padStart(3, "0")}.jpg`)]);
+        }
+      }
+      for (let n = 0; n * 24 < times.length; n++) {
+        const rows = Math.ceil(Math.min(24, times.length - n * 24) / across);
+        await ffmpeg(["-y", "-v", "error", "-framerate", "1", "-start_number", String(n * 24), "-i", path.join(small, "f_%03d.jpg"), "-vf", `tile=${across}x${rows}:padding=8:color=red`, "-frames:v", "1", "-q:v", "4", path.join(reviewDir, `sheet-${n + 1}.jpg`)]);
+      }
+      if (measureRows?.length) {
+        // Run sequentially (bounded concurrency) against `small/` so earlier batches wiped from filmDir/stills/ still exist.
+        const checked: Array<Parameters<typeof motionFaults>[0][number]> = [];
+        for (const row of measureRows) {
+          const first = path.join(small, `f_${String(row.startIndex).padStart(3, "0")}.jpg`);
+          const last = path.join(small, `f_${String(row.endIndex).padStart(3, "0")}.jpg`);
+          checked.push({ shot: row.shot, delta: await measureMotion(ffmpeg, first, last) });
+        }
+        staticLines = motionFaults(checked);
+      }
+    } finally {
+      await rm(small, { recursive: true, force: true });
+    }
+    return { faults: shotFaults(said), staticLines };
+  };
+
+  /** A storyboard film's shots and when the page starts each line. */
+  const shotsAndTimes = async () => {
+    const board = parseStoryboard(await readWork("film/STORYBOARD.json"));
+    const starts = await lineStarts();
+    const dur = await readFile(path.join(filmDir, "events.json"), "utf8").then((t) => (JSON.parse(t) as { dur?: number }).dur ?? 0, () => 0);
+    if (!board || !Object.keys(starts).length || !(dur > 0)) throw new KnownFailure("The shots' times cannot be read from the film's page.");
+    return { shots: board.shots, starts, dur };
+  };
+  /** One row a shot (movement: early, middle, late) or one picture a shot (stills). False: not checked. */
+  const shotSheet = async (at: number[], only?: string[]): Promise<boolean> => {
+    try {
+      await restoreWork();
+      await syncFilm(workDir, filmDir, sync);
+      const { shots, starts, dur } = await shotsAndTimes();
+      const each = at.map((u) => shotTimes(shots, starts, dur, u));
+      const picked = shots.map((shot, i) => ({ shot, times: each.map((t) => t[i]!) })).filter((x) => !only || only.includes(x.shot.id));
+      if (!picked.length) return false;
+      await rm(reviewDir, { recursive: true, force: true });
+      await mkdir(reviewDir, { recursive: true });
+      const measureRows = at.length >= 2 ? picked.map((x, i) => ({ shot: x.shot, startIndex: i * at.length, endIndex: i * at.length + at.length - 1 })) : undefined;
+      const { faults, staticLines } = await pictureSheets(picked.flatMap((x) => x.times), at.length === 1 ? 4 : at.length, measureRows);
+      if (at.length === 1) await copyFile(TARGET, path.join(reviewDir, "target.jpg"));
+      // Only the stills are held to the measured framing faults: movement starts away from the approved pose.
+      await writeFile(path.join(reviewDir, "lines.txt"), [...picked.map((x, i) => `${i + 1} ${x.shot.id}`), ...(at.length === 1 ? faults : staticLines)].join("\n"));
+      return true;
+    } catch (e) {
+      ctx.signal.throwIfAborted();
+      ctx.log(`The shots were not checked: ${e instanceof Error ? e.message.slice(0, 300) : "unknown error"}`);
+      return false;
+    }
+  };
+
+  /** One object of the film drawn alone by the app's own page, in the processor container, from the work folder `from`. */
+  const lookAtObject = async (from: string, name: string) => {
+    await syncFilm(from, filmDir, sync);
+    const spec = parseStoryboard(await readWork("film/STORYBOARD.json"))?.objects.find((o) => o.name === name);
+    if (!spec) throw new KnownFailure(`"${name}" is not in the storyboard's objects.`);
+    const drawer = mangoRenderer({ ...pieces(), helper: null });
+    return drawObject({ filmDir, dir: path.join(root, "videos", videoId, "object-page"), spec, cutawayAo, draw: (dir, times) => drawer.drawPage(ctx, dir, times, "720x1280") });
+  };
+
   return {
+    ...(isCutaway3d(style) && {
+      savedObjects: () => savedObjects(root),
+      async useSaved(name: string) {
+        await restoreWork();
+        const text = await readWork("film/STORYBOARD.json");
+        const board = text ? parseStoryboard(text) : null;
+        if (!board) return null;
+        const spec = await copySaved(root, name, path.join(workDir, "film"));
+        if (!spec) return null;
+        const file = path.join(workDir, "film", "STORYBOARD.json");
+        await rm(file, { force: true });
+        await writeFile(file, JSON.stringify({ ...board, objects: board.objects.map((o) => (o.name === name ? spec : o)) }), { flag: "wx" });
+        await syncFilm(workDir, filmDir, sync);
+        return spec;
+      },
+      async keepObjects(names: string[]) {
+        await restoreWork();
+        const board = parseStoryboard(await readWork("film/STORYBOARD.json"));
+        await saveObjects(root, filmDir, board?.objects.filter((o) => names.includes(o.name)) ?? []);
+      },
+      async objectSheet(name: string) {
+        try {
+          await restoreWork();
+          await rm(reviewDir, { recursive: true, force: true });
+          await mkdir(reviewDir, { recursive: true });
+          if (!(await lstat(path.join(workDir, "film", "objects", `${name}.js`)).catch(() => null))) return { faults: [`film/objects/${name}.js was not written`] };
+          const got = await lookAtObject(workDir, name);
+          await objectPicture(ffmpeg, got.files, path.join(reviewDir, "sheet-1.jpg"));
+          await copyFile(TARGET, path.join(reviewDir, "target.jpg"));
+          return { faults: got.faults };
+        } catch (e) {
+          ctx.signal.throwIfAborted();
+          ctx.log(`${name} was not drawn: ${e instanceof Error ? e.message.slice(0, 300) : "unknown error"}`);
+          return null;
+        }
+      },
+      async shotStills() {
+        await restoreWork();
+        await syncFilm(workDir, filmDir, sync);
+        const { shots, starts, dur } = await shotsAndTimes();
+        return shotTimes(shots, starts, dur);
+      },
+      stillsSheet: (only?: string[]) => shotSheet([0.9], only),
+      motionSheet: (only?: string[]) => shotSheet([0.15, 0.5, 0.9], only),
+      async measuredFaults() {
+        const text = await readFile(path.join(reviewDir, "lines.txt"), "utf8").catch(() => null);
+        return parseMeasuredFaults(text);
+      },
+      lessons: () => activeLessonRules(root, style ?? "cutaway-3d"),
+      async recordLesson(rule, source) {
+        await addLesson(root, style ?? "cutaway-3d", { rule, source });
+      },
+    }),
     ...(open && { kit: kitVersion }),
+    // People come from hero.js, beside the ready parts.
+    ...(isCutaway3d(style) && { partNames: [...(JSON.parse(await readFile(path.resolve("engine-kit/anything-3d/parts/index.json"), "utf8")) as { name: string }[]).map((p) => p.name), "person"] }),
     ...(subject && { subject }),
     ...(subject?.status === "chosen" && {
       /** The app's own check that the drawing used the picked model: stills across the voice, and what the page said of each. */
@@ -271,7 +413,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const times = Array.from({ length: n }, (_, i) => stillTime((total * (i + 0.5)) / n));
         // Always in the processor container: the helper on this computer runs its own copy of the stills tool, which may be
         // older than the app's and write no report (proof film 6b2d8fe3 failed this way).
-        await (a.renderer ?? anythingRenderer({ ...pieces(), helper: null, kitVersion, real: isReal3d(style), cutaway: isCutaway3d(style) })).run(ctx, { videoId, size: brief.size, job: { kind: "stills", times } });
+        await (a.renderer ?? anythingRenderer({ ...pieces(), helper: null, kitVersion, real: isReal3d(style), cutaway: isCutaway3d(style), cutawayAo, ...(brief.hideCaptions && { hideCaptions: true }) })).run(ctx, { videoId, size: brief.size, job: { kind: "stills", times } });
         const file = path.join(filmDir, "stills", SUBJECT_REPORT);
         const report = await readFile(file, "utf8").then((t) => JSON.parse(t) as unknown, () => null);
         await rm(file, { force: true });
@@ -397,26 +539,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       if (!shown.length) return false;
       await rm(reviewDir, { recursive: true, force: true });
       await mkdir(reviewDir, { recursive: true });
-      const small = await mkdtemp(path.join(ctx.attemptDir, "review-"));
-      try {
-        // The renderer draws at most 24 stills a job, so each batch is made small before the next one is drawn.
-        for (let from = 0; from < shown.length; from += 24) {
-          const batch = shown.slice(from, from + 24);
-          const drawn = await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "stills", times: batch.map((x) => stillTime(x.t)) } });
-          for (const [i, x] of batch.entries()) {
-            const file = drawn.files.find((f) => f === `stills/t_${stillTime(x.t)}.jpg`);
-            if (!file) throw new KnownFailure(`No frame was made for t=${x.t}s.`);
-            await ffmpeg(["-y", "-v", "error", "-i", path.join(filmDir, file), "-vf", "scale=360:-2", "-q:v", "4", path.join(small, `f_${String(from + i).padStart(3, "0")}.jpg`)]);
-          }
-        }
-        // 24 pictures a sheet, 4 across: two lines a row, each line's two pictures side by side.
-        for (let n = 0; n * 24 < shown.length; n++) {
-          const rows = Math.ceil(Math.min(24, shown.length - n * 24) / 4);
-          await ffmpeg(["-y", "-v", "error", "-framerate", "1", "-start_number", String(n * 24), "-i", path.join(small, "f_%03d.jpg"), "-vf", `tile=4x${rows}:padding=8:color=red`, "-frames:v", "1", "-q:v", "4", path.join(reviewDir, `sheet-${n + 1}.jpg`)]);
-        }
-      } finally {
-        await rm(small, { recursive: true, force: true });
-      }
+      await pictureSheets(shown.map((x) => x.t), 4);
       const ids = [...new Set(shown.map((x) => x.id))];
       await writeFile(path.join(reviewDir, "lines.txt"), ids.map((id, i) => `${i + 1} ${id}: ${text.get(id) ?? ""}`).join("\n"));
       return true;
@@ -479,10 +602,11 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => {
             ctx.log(m);
             progress.milestone(m);
-          }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(open && { sync }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }) });
+          }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(open && { sync }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }), ...(r.step === "object" && { drawObject: (name: string) => lookAtObject(ws.workDir, name) }) });
           // A 3D film has no web fonts: its captions are drawn by the app.
           const mine = new Set(["milestone", "voice_lines", "sound_check", "events"]);
           const offered = r.step === "treatment" ? [...all.filter((t) => t.name === "milestone")]
+            : r.step === "board" ? [...all.filter((t) => t.name === "milestone"), ...(boxed ? boxTools({ box: box!, videoId, root, workDir: ws.workDir, signal: ctx.signal, ownModels: isReal3d(style) || isCutaway3d(style) }) : [])]
             : animi ? [...all.filter((t) => mine.has(t.name)), ...animiTools({ ctx, runner: pieces().runner, workDir: ws.workDir, filmDir, ffmpeg, onTool: (n) => progress.tool(n), ...(pictures && { turns: pictures.turns }) }), ...(pictures ? imageTools(pictures) : [])]
             : three ? all : [...all, fontTool({ filmDir }), ...(boxed ? boxTools({ box: box!, videoId, root, workDir: ws.workDir, signal: ctx.signal, ownModels: isReal3d(style) || isCutaway3d(style) }) : []),
               ...(boxed && kitVersion !== 1 && !isCutaway3d(style) ? modelTools({ box: box!, videoId, root, workDir: ws.workDir, filmDir, signal: ctx.signal, sources: modelSources, cache: modelCache(root), log: (l) => ctx.log(l) }) : [])];
