@@ -41,7 +41,7 @@ async function listed(root: string, rel: string, depth: number, out: Array<{ rel
   for (const e of await readdir(path.join(root, rel), { withFileTypes: true })) {
     const r = rel ? `${rel}/${e.name}` : e.name;
     if (e.isSymbolicLink()) throw refuse(`${r} is a link`);
-    if (!SEGMENT.test(e.name)) throw refuse(`${r} has a name that is not allowed (letters, digits, . _ - only)`);
+    if (!SEGMENT.test(e.name)) throw refuse(`${r} has a name that is not allowed: it starts with a letter or digit and then has only letters, digits, . _ - (rename it, for example _sea.js to sea.js, and fix the imports)`);
     // Whatever the capitals: on a Mac disk "Kept3d" and "kept3d" are one folder.
     if (!rel && (APP_MADE.has(e.name.toLowerCase()) || max.appMade?.includes(e.name.toLowerCase()))) throw refuse(`${r} is made by the app; leave it out of film/`);
     // On a Mac disk OBJ_crane.py is found as obj_crane.py: only the exact spelling is checked and approved.
