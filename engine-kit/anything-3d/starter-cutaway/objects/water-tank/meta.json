@@ -1,0 +1,56 @@
+{
+ "name": "water-tank",
+ "what": "an overhead water tank (blue plastic, round, moulded ribs) cut open at the front to show the water, with a brass float valve at the top, an arm and an orange float ball, fed by a pipe that comes up the outside and over the rim",
+ "size": [
+  1.4,
+  1.3,
+  1.2
+ ],
+ "parts": [
+  {
+   "name": "shell",
+   "on": "ground",
+   "shape": "round blue tank, cut open at the front, ribs and a lip",
+   "color": "#1f62ad"
+  },
+  {
+   "name": "water",
+   "on": "shell",
+   "shape": "clear blue water with a surface and ripples",
+   "color": "#3fa7dc"
+  },
+  {
+   "name": "inlet-pipe",
+   "on": "shell",
+   "shape": "grey pipe with rounded elbows, up the outside and over the rim",
+   "color": "#e8e4d8"
+  },
+  {
+   "name": "valve",
+   "on": "inlet-pipe",
+   "shape": "brass float valve body with a nozzle and pivot",
+   "color": "#c9a24a"
+  },
+  {
+   "name": "float",
+   "on": "valve",
+   "shape": "steel arm and orange float ball",
+   "color": "#f2a21b"
+  },
+  {
+   "name": "stream",
+   "on": "valve",
+   "shape": "clear stream of water from the nozzle with a splash",
+   "color": "#7cc8f0"
+  }
+ ],
+ "moves": [
+  {
+   "name": "fill",
+   "part": "water",
+   "how": "grow",
+   "direction": "water rises, the float and arm rise with it, then the valve closes and the stream stops",
+   "what": "u 0 to 1 is 5 seconds: filling until u 0.7, then the valve closes"
+  }
+ ]
+}
