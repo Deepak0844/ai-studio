@@ -64,6 +64,27 @@ describe("cutaway stage", () => {
     expect(f.words.map((w) => w.style.display)).toEqual(["", ""]);
   });
 
+  it("draws a shot's card and steps, clears them on the next shot, and does not judge a card's framing", () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const { f } = fakeKit();
+      const shown: unknown[][] = [];
+      const card = { layout: "steps", items: ["a", "b"] };
+      const render = stage({ ...f, THREE: { Group: Node, Raycaster: class {} } }, [
+        { id: "s01", line: "n01", place: () => ({ camera, card }) },
+        { id: "s02", line: "n02", place: () => ({ camera, steps: ["mic", "chip"] }) },
+        { id: "s03", line: "n03", place: () => ({ camera, card }) },
+      ], { n01: 0, n02: 5, n03: 6 }, 8, {}, {}, () => ({ show: (c: unknown, st: unknown) => shown.push([c, st]) }));
+      render(4.5);
+      expect(shown.at(-1)).toEqual([card, undefined]);
+      expect(err).not.toHaveBeenCalled(); // no "no focus" fault and no "same camera" fault for cards
+      render(5.5);
+      expect(shown.at(-1)).toEqual([undefined, ["mic", "chip"]]);
+    } finally {
+      err.mockRestore();
+    }
+  });
+
   it("says once, as a SHOT fault, when a shot has the same camera as the one before it", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
