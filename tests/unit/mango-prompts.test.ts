@@ -511,6 +511,17 @@ describe("storyboard film prompts", () => {
     expect(storyboardReviewPrompt).toContain("several moments");
     expect(stillsReviewPrompt).toContain("SHOT");
   });
+  it("keeps one-topic rules in the guide, not the task", () => {
+    const spec = { name: "fan", what: "a ceiling fan", size: [1.2, 0.3, 1.2] as [number, number, number], parts: [{ name: "hub", on: "ground", shape: "disc" }], moves: [] };
+    expect(stills).not.toContain("measure the actual mesh bounds");
+    expect(objectTask(spec)).not.toContain("translucent cap");
+    for (const task of [storyboardTask(), objectTask(spec)]) {
+      expect(task).not.toContain("dense 8-14 coil runs");
+      expect(task).not.toContain("fan shroud + pitched blades");
+      expect(task).not.toContain("dense coils, fan shroud");
+      expect(task).toContain("Technical anatomy");
+    }
+  });
   it("animates without touching the approved look", () => {
     for (const said of ["do not change film/look.js", "film/bed.py", "film/STORYBOARD.json", "ref/style/demo/app/moves.js"]) expect(animateTask()).toContain(said);
   });
