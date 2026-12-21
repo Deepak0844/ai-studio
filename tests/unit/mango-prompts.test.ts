@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { seedsFor } from "@/server/mango/seeds";
 import { createHash } from "node:crypto";
+import { CARD_LAYOUTS, PLACES, SHOT_KINDS, TOPIC_KINDS } from "@/server/mango/storyboard";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FONT_FAMILIES } from "@/server/mango/fonts";
@@ -520,6 +521,21 @@ describe("storyboard film prompts", () => {
     }
     expect(stillsReviewPrompt).toContain("Motion is added later");
     expect(storyboardFix([{ line: "s02", wrong: "a phone under water", show: "put it on land" }])).toContain("a phone under water");
+  });
+});
+
+describe("storyboard v2 and the fact check", () => {
+  it("asks for the topic, each shot's kind, place, people, steps and card", () => {
+    const task = storyboardTask();
+    for (const word of ['"topic"', '"people"', '"steps"', '"card"', ...SHOT_KINDS, ...PLACES, ...TOPIC_KINDS, ...CARD_LAYOUTS]) expect(task).toContain(word);
+    expect(task).toContain("Anything that moves in real life is shown moving in 3D; a card never stands in for it.");
+    expect(task).toContain("no person unless the shot needs one");
+    expect(task).not.toContain('"type":');
+  });
+  it("has the check compare the how-it-works notes with the facts, and the fix correct them", () => {
+    expect(storyboardReviewPrompt).toContain("input/refs.md");
+    expect(storyboardReviewPrompt).toContain('"line":"facts"');
+    expect(storyboardFix([{ line: "facts", wrong: "a", show: "b" }])).toContain("correct it in film/REFS.md");
   });
 });
 

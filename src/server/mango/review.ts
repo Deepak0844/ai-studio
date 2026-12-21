@@ -187,7 +187,7 @@ ${findingsNotes(f)}
 Fix each in that shot's file under film/shots/ only, in its animate(u): make what moves, and what it changes, plainly seen; never change film/objects/. Do not change film/look.js, the layout or the pose from u = 0.85 on. Look at close strips of only those shots, then stop.`;
 
 /** Before anything is drawn: the storyboard read as a silent film. */
-export const storyboardReviewPrompt = `Read input/lines.json and input/storyboard.json. Write no file.
+export const storyboardReviewPrompt = `Read input/lines.json, input/storyboard.json, input/refs.md and input/facts.md. Write no file.
 Someone else planned the pictures of a short explainer video; the pictures will be drawn exactly as written. Imagine watching it on a phone with the sound off, then read the lines.
 Report a shot when:
 - it asks one picture to show several moments, or two places side by side;
@@ -196,6 +196,8 @@ Report a shot when:
 - a silent viewer would not learn from it what its "learns" says;
 - its line states a result and no shot shows the cause;
 - it does not follow on from the shot before it, so the viewer would not know where they are.
+A card shot is a 2D card that shows its items over the scene: several items on one card are not several moments.
+Then check every claim in input/refs.md of what moves, what is fixed, what flows where and why, against input/facts.md and what is known about the real thing. Report each wrong claim as {"line":"facts","wrong":"what the note says","show":"what is true"}.
 These limits are fixed, so never ask to break them: one shot per line, at most 2 objects built, and people are the ready part "person", which is not listed.
 Report only clear faults, never taste.
 Answer with JSON only, at most 12 items, the worst first: [{"line":"s02","wrong":"what is wrong","show":"what to show instead"}], or [] if it works.`;
