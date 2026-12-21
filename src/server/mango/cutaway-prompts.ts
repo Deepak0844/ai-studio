@@ -15,9 +15,13 @@ export const CUTAWAY_TOOLS: Readonly<Record<CutawayStep, readonly string[]>> = {
   look: ["milestone", "still", "events", "copy_from_ref"],
   build: MOVING,
   fix: MOVING,
-  change: MOVING,
+  change: MOVING.filter((t) => t !== "voice_lines"), // the app voices only in build and fix runs
 };
 export const needsBox = (step: CutawayStep): boolean => CUTAWAY_TOOLS[step].includes("run");
+/** What a run is offered: a Cutaway storyboard run gets its step's tools and starts the box only if it uses it; null for any
+ *  other run (research, checkers, a language version with no storyboard), whose tools the caller decides as before. */
+export const cutawayOffer = (step: string, storyboard: boolean): { tools: readonly string[]; box: boolean } | null =>
+  storyboard && isCutawayStep(step) ? { tools: CUTAWAY_TOOLS[step], box: needsBox(step) } : null;
 
 const TOOL_LINES: Record<string, string> = {
   milestone: "milestone(name) reports progress.",

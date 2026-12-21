@@ -261,6 +261,45 @@ describe("filmDeps", () => {
     expect(JSON.parse(readFileSync(path.join(root, "videos", w.videoId, "box-hosts.json"), "utf8"))).toEqual(["polyhaven.com"]);
   }, 30_000);
 
+  const cutawayArgs = async (box: Box) => {
+    const { w, a } = await openArgs(box);
+    (a.film.brief as { style?: string }).style = "cutaway-3d";
+    a.film.state.storyboard = true;
+    return { w, a };
+  };
+
+  it("a Cutaway look run starts no box and cannot use one", async () => {
+    const { log, box } = openBox();
+    const { w, a } = await cutawayArgs(box);
+    const deps = await filmDeps(a);
+    log.length = 0;
+    const running = deps.ai({ ...request({ mode: "call", tool: "run", arguments: { command: "echo hi" } }), step: "look", seed: "film" });
+    await new Promise((r) => setTimeout(r, 2000)); // a tool that is not offered is never run
+    w.abort.abort(new Error("the owner stopped it"));
+    await running.catch(() => undefined);
+    expect(log).toEqual([]);
+  }, 30_000);
+
+  it("a Cutaway look run goes ahead when the box could not start", async () => {
+    let broken = false;
+    const { a } = await cutawayArgs(openBox(() => broken).box);
+    const deps = await filmDeps(a);
+    broken = true;
+    expect(await deps.ai({ ...request({ mode: "ok" }), step: "look", seed: "film" })).toMatchObject({ ok: true });
+  }, 30_000);
+
+  it("a Cutaway object run gets the box, and it is stopped afterwards", async () => {
+    const { log, box } = openBox();
+    const { w, a } = await cutawayArgs(box);
+    const deps = await filmDeps(a);
+    log.length = 0;
+    const running = deps.ai({ ...request({ mode: "call", tool: "run", arguments: { command: "echo hi" } }), step: "object", seed: "film" });
+    await until(async () => log.includes("run echo hi"));
+    w.abort.abort(new Error("the owner stopped it"));
+    await expect(running).rejects.toThrow(/owner stopped/);
+    expect(log).toEqual(["start", "run echo hi", "stop"]);
+  }, 30_000);
+
   it("a research run gets no box", async () => {
     const { log, box } = openBox();
     const { a } = await openArgs(box);
