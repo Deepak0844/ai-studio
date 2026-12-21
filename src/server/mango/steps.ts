@@ -109,7 +109,7 @@ export interface FilmDeps {
 export const BIG_CHAT_USD = 0.4;
 const DRAWING_STEPS: readonly AiStep[] = ["look", "build", "fix", "change"];
 /** Fix rounds an object gets before the film stops. */
-const OBJECT_FIXES = 2;
+const OBJECT_FIXES = 1;
 export type Gate = "treatment" | "look";
 export interface ReportRow { step: string; minutes: number; turns: number; input: number; output: number; cacheRead: number; cacheWrite: number; usd: number }
 export interface FilmState {
@@ -476,9 +476,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   };
   /** What a picture check looks at, how it asks, and how often it may send a drawing back. */
   const lineCheck = (): PictureCheck => ({ ready: !!deps.reviewSheet, sheet: (only) => deps.reviewSheet!(s.voice!.durations, only), prompt: reviewPrompt(s.brief.topic, s.brief.style), rounds: roundsFor(s.brief.style), redraw: redrawPrompt });
-  const stillsCheck = (): PictureCheck => ({ ready: !!deps.stillsSheet, sheet: (only) => deps.stillsSheet!(only), prompt: stillsReviewPrompt, rounds: 3, redraw: stillsRedraw, measured: "stills" });
-  const motionCheck = (): PictureCheck => ({ ready: !!deps.motionSheet, sheet: (only) => deps.motionSheet!(only), prompt: motionReviewPrompt, rounds: 2, redraw: motionRedraw, motion: true, measured: "motion" });
-  /** A drawing run, then the director check with at most FIX_ROUNDS redraws, each followed by another look. The stage is saved before each
+  const stillsCheck = (): PictureCheck => ({ ready: !!deps.stillsSheet, sheet: (only) => deps.stillsSheet!(only), prompt: stillsReviewPrompt, rounds: 1, redraw: stillsRedraw, measured: "stills" });
+  const motionCheck = (): PictureCheck => ({ ready: !!deps.motionSheet, sheet: (only) => deps.motionSheet!(only), prompt: motionReviewPrompt, rounds: 1, redraw: motionRedraw, motion: true, measured: "motion" });
+  /** A drawing run, then the director check with at most check.rounds redraws, each followed by another look. The stage is saved before each
    *  run, so a restart never repeats a check, and a paused redraw carries on without drawing the film again. */
   const drawAndReview = async (step: "look" | "build", task: string | null, check: PictureCheck = lineCheck()) => {
     if (task !== null && (!s.review || s.review.stage === "done")) await ai(step, task);
