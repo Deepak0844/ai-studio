@@ -88,9 +88,13 @@ async function layPlaces(filmDir: string, app: string, codeOnly: boolean): Promi
   const board = (await lstat(file).catch(() => null))?.isFile() ? parseStoryboard(await readText(file)) : null;
   const names = [...new Set(board?.shots.map((s) => s.place))].filter((p): p is string => p !== "plain" && (PLACES as readonly string[]).includes(p ?? ""));
   await writeFile(path.join(to, "list.js"), `export default ${JSON.stringify(names)};\n`);
+  // Places drawn by code (places.index.json: "ready") are their own file and need no model.
+  const index = JSON.parse(await readFile(path.join(OPEN, "starter-cutaway", "places", "index.json"), "utf8")) as Record<string, { ready?: boolean }>;
+  const inCode = names.filter((n) => index[n]?.ready);
+  for (const f of inCode.length ? ["kit", ...inCode] : []) await cp(path.join(OPEN, "starter-cutaway", "places", `ready-${f}.js`), path.join(to, `ready-${f}.js`));
   if (codeOnly || !names.length) return;
   const { objects } = JSON.parse(await readFile(path.join(LIBRARY, "catalog.json"), "utf8")) as { objects: Record<string, { file: string }> };
-  for (const name of names) {
+  for (const name of names.filter((n) => !inCode.includes(n))) {
     for (const ext of ["glb", "json"]) await cp(path.join(MANGO, "places", `${name}.${ext}`), path.join(to, `${name}.${ext}`));
     const { puts } = JSON.parse(await readFile(path.join(MANGO, "places", `${name}.json`), "utf8")) as { puts: Array<{ name: string }> };
     for (const put of new Set(puts.map((p) => p.name))) await cp(path.join(LIBRARY, "models", objects[put]!.file), path.join(to, "models", `${put}.glb`));

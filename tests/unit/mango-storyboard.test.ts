@@ -134,6 +134,9 @@ describe("storyboard v2: shot kinds, places and cards", () => {
     expect(problems([v2({ steps: ["a"] })])).toContain("s01 has 1 steps: give 2 or 3");
     expect(problems([v2({ steps: ["a", "b", "c", "d"] })])).toContain("s01 has 4 steps");
   });
+  it("treats an empty steps list as no steps", () => {
+    expect(problems([v2({ steps: [] })])).not.toContain("steps: give 2 or 3");
+  });
   it("needs the main subject built when a shot opens it", () => {
     expect(problems([v2({ parts: [] })], [])).toContain("no object is built for the subject shots");
   });

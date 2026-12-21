@@ -45,10 +45,28 @@ describe("library places of a cutaway film", () => {
     await lay(dir, 3, false, true, true);
     expect(readdirSync(app("places")).sort()).toEqual(["index.json", "list.js", "models.js", "surfaces.js"]);
   });
+  it("copies a place built in code as code alone, for the film and for the AI to read", async () => {
+    storyboard(["rooftop", "kitchen", "bathroom"]);
+    await lay(dir, 3, false, true);
+    expect(list()).toContain('["rooftop","kitchen","bathroom"]');
+    expect(readdirSync(app("places")).sort()).toEqual(["index.json", "list.js", "models.js", "ready-bathroom.js", "ready-kit.js", "ready-kitchen.js", "ready-rooftop.js", "surfaces.js"]);
+    await lay(dir, 3, false, true, true);
+    expect(readdirSync(app("places"))).toContain("ready-rooftop.js");
+  });
   it("says where to stand in every place the storyboard may name", () => {
     const index = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8")) as Record<string, { stand: number[]; about: string }>;
     expect(Object.keys(index).sort()).toEqual(PLACES.filter((p) => p !== "plain").sort());
     for (const p of Object.values(index)) expect(p.stand).toHaveLength(3);
+  });
+  it("gives every place built in code its file, a stand point and a camera", () => {
+    const index = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8")) as Record<string, { ready?: boolean; camera?: { pos: number[]; look: number[] } }>;
+    const ready = Object.entries(index).filter(([, p]) => p.ready);
+    expect(ready.map(([n]) => n).sort()).toEqual(["bathroom", "kitchen", "rooftop"]);
+    for (const [name, p] of ready) {
+      expect(p.camera?.pos).toHaveLength(3);
+      expect(p.camera?.look).toHaveLength(3);
+      expect(readFileSync(`engine-kit/anything-3d/starter-cutaway/places/ready-${name}.js`, "utf8")).toContain("export default function");
+    }
   });
 });
 
