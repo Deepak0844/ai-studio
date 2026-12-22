@@ -162,6 +162,7 @@ describe("filmDeps", () => {
     const w = await world();
     const a = await w.args();
     (a.film.brief as { style?: string }).style = "cutaway-3d";
+    a.box = openBox().box; // a Cutaway film starts its box; CI has no box image
     const film = path.join(root, "videos", w.videoId, "mango");
     const work = path.join(root, "engine", "videos", w.videoId, "engine", "work", "film");
     mkdirSync(work, { recursive: true });
