@@ -9,7 +9,7 @@ import { progressOf } from "@/server/mango/jobs";
 import type { ChildResult, ChildSpec } from "@/server/render/child";
 import { JOB_LABEL, daemonLimits, type HostLimits } from "@/server/render/runner";
 import { imageFor, mountable, NAME_PREFIX, parseRenderContainers, RENDER_NAME, renderLimits, renderPlan, WORKER_LABEL, type RenderJob, type RenderKind, type RenderRequest } from "@/server/render/render-job";
-import { parseProgress, resolveRenderImage, runRenderContainer } from "./run-container";
+import { lineKeeper, parseProgress, resolveRenderImage, runRenderContainer } from "./run-container";
 
 // The one way the worker runs a render. A renderer describes a job (render-job.ts); a ContainerRunner runs it. Two adapters:
 //  - dockerRunner: the worker calls docker itself (native Mac setup, and compose before the render service);
@@ -154,9 +154,9 @@ export function createHttpRunner(deps: HttpRunnerDeps): ContainerRunner {
       ctx.signal.addEventListener("abort", onAbort, { once: true });
       if (ctx.signal.aborted) onAbort();
       const timer = setTimeout(() => { timedOut = true; ac.abort(); }, limits.timeoutMs + margin);
-      const tail: string[] = [];
+      const kept = lineKeeper();
       const drawn = new Map<string, [number, number]>();
-      const interrupted = (): RenderRunResult => ({ r: { code: null, signal: null, timedOut, truncated: false, aborted: stageAborted && !timedOut }, tail, image: image.ref });
+      const interrupted = (): RenderRunResult => ({ r: { code: null, signal: null, timedOut, truncated: false, aborted: stageAborted && !timedOut }, tail: kept.lines(), image: image.ref });
       try {
         let res: Response;
         try {
@@ -178,8 +178,7 @@ export function createHttpRunner(deps: HttpRunnerDeps): ContainerRunner {
           const clean = redactLine(line).slice(0, 300);
           if (!clean.trim()) return;
           ctx.log(`render: ${clean}`);
-          tail.push(clean);
-          if (tail.length > 8) tail.shift();
+          kept.add(clean);
         };
         const handle = (text: string) => {
           if (!text.trim()) return;
@@ -212,7 +211,7 @@ export function createHttpRunner(deps: HttpRunnerDeps): ContainerRunner {
           if (ac.signal.aborted) return interrupted();
           throw new NotProcessedError("The render service stopped answering.");
         }
-        return { r: end, tail, image: image.ref };
+        return { r: end, tail: kept.lines(), image: image.ref };
       } finally {
         clearTimeout(timer);
         ctx.signal.removeEventListener("abort", onAbort);

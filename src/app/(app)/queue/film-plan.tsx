@@ -22,7 +22,7 @@ export function SkippedFacts({ skipped }: { skipped: string[] }) {
   );
 }
 
-function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "factFixes">; lang: string }) {
+function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "factFixes" | "boardOpen">; lang: string }) {
   const board = c.storyboard;
   if (!board) return <p className="m-0 text-body text-muted">No storyboard yet.</p>;
   const lineText = new Map(c.lines.map((l) => [l.id, l.text]));
@@ -61,6 +61,14 @@ function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "f
           <h4 className="m-0 text-small font-medium">Left for the drawing to guess ({notes.length})</h4>
           <ul className="m-0 pl-5 text-small [overflow-wrap:anywhere]">
             {notes.map((n, i) => <li key={i}>{n}</li>)}
+          </ul>
+        </section>
+      ) : null}
+      {c.boardOpen?.length ? (
+        <section aria-label="Still wrong after the fix" data-testid="film-board-open" className="flex min-w-0 flex-col gap-2 rounded-card bg-pill-warning-bg p-4 text-pill-warning-ink">
+          <h4 className="m-0 text-small font-medium">Still wrong after the fix ({c.boardOpen.length})</h4>
+          <ul className="m-0 pl-5 text-small [overflow-wrap:anywhere]">
+            {c.boardOpen.map((f, i) => <li key={i}>{f.line}: {f.wrong}{f.show ? ` → ${f.show}` : ""}</li>)}
           </ul>
         </section>
       ) : null}
@@ -125,7 +133,7 @@ function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "f
 }
 
 /** `part` shows one of the sections, for a page with its own switch (and its own skipped-lines warning). */
-export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | "skipped" | "treatment" | "storyboard" | "factFixes">; lang: string; part?: "lines" | "facts" | "plan" | "storyboard" }) {
+export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | "skipped" | "treatment" | "storyboard" | "factFixes" | "boardOpen">; lang: string; part?: "lines" | "facts" | "plan" | "storyboard" }) {
   const treatment = (className: string) => <pre tabIndex={0} aria-label="Treatment text" data-testid="film-treatment" className={`m-0 whitespace-pre-wrap font-sans text-body [overflow-wrap:anywhere] ${className}`}>{c.treatment}</pre>;
   if (part === "plan") return treatment("");
   if (part === "storyboard") return <StoryboardView c={c} lang={lang} />;

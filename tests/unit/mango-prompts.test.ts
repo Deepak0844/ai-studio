@@ -1,5 +1,5 @@
 import { animateTask, objectTask, stillsTask, storyboardFix, storyboardTask } from "@/server/mango/prompts";
-import { motionRedraw, objectReviewPrompt, motionReviewPrompt, scriptReviewPrompt, stillsRedraw, stillsReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
+import { LOOK_FAULTS, motionRedraw, objectReviewPrompt, motionReviewPrompt, scriptReviewPrompt, stillsRedraw, stillsReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { reviewPrompt } from "@/server/mango/review";
 import { tmpdir } from "node:os";
@@ -505,7 +505,7 @@ describe("storyboard film prompts", () => {
     expect(stills).not.toContain("run events once, then stop.\nLook");
     expect(stills).not.toContain("Look at a still of each shot, fix what is wrong");
     expect(stillsRedraw([{ line: "s01", wrong: "w", show: "s" }])).toContain("no SHOT");
-    expect(storyboardTask()).toContain("one moment");
+    expect(storyboardTask()).toContain("one continuous action in one place");
     expect(storyboardTask()).toContain("objects: at most 2 to build");
     expect(storyboardReviewPrompt).toContain("at most 2 objects built");
     expect(storyboardReviewPrompt).toContain("several moments");
@@ -514,6 +514,57 @@ describe("storyboard film prompts", () => {
     // One big picture a shot, matched to lines.txt by its number, not a grid read left to right.
     expect(stillsReviewPrompt).toContain("sheet-N.jpg is the shot on line N of lines.txt");
     expect(stillsReviewPrompt).not.toContain("left to right");
+  });
+  it("checks that a part sits where it does in life, without asking for the whole thing in every shot", () => {
+    for (const check of [stillsReviewPrompt, LOOK_FAULTS]) {
+      expect(check).toContain("held by what holds it there in life");
+      expect(check).toContain("a bare pole, rod or plate the real thing does not have holds it up");
+      expect(check).toContain("A close or cut-open view may show only a little of the thing round it");
+      expect(check).toContain("A thing shown on its own on purpose (a card, a part lifted out to be named, a cut-through on a plain place) is not this fault");
+      expect(check).toContain("A part that is round in life (a piston, a shaft, a pin, a hose, a bore) is flat or boxy");
+      expect(check).toContain("Arrows of a flow or of pressure are fatter than the pipe they run in, or could be taken for parts");
+    }
+    expect(stillsReviewPrompt).toContain("when its place is not where its subject is in life");
+    expect(objectReviewPrompt).toContain("a part that is round in life (a piston, a shaft, a pin, a bore) is flat or boxy, or a piston does not slide along its own bore");
+    expect(objectReviewPrompt).toContain("it builds what the shot's place gives");
+  });
+  it("gives a car's parts a car to sit in, and has the object round and fixed to it", () => {
+    const spec = { name: "x", what: "x", size: [0.2, 0.2, 0.2] as [number, number, number], parts: [{ name: "a", on: "ground", shape: "disc" }], moves: [] };
+    expect(storyboardTask()).toContain("car-wheel (what sits at a car's wheel");
+    expect(storyboardTask()).toContain("car-footwell (what sits under a car's dash");
+    expect(storyboardTask()).toContain("car-footwell has both faces of the firewall: the cabin side (pedals, the steering column) and the engine side (what is bolted to the firewall there: a brake booster, a master cylinder); one shot shows one side");
+    // a fix keeps a thing in the ready place it sits in, and a car part never goes to "plain"
+    expect(storyboardFix([{ line: "s03", wrong: "one camera cannot see both", show: "" }])).toContain("A thing that sits in a ready place stays in it when a shot is changed: a fix that cannot keep it in view from one side takes the place's other side or a closer camera there, never \"plain\"");
+    expect(storyboardTask()).toContain("a car's body, wheel, firewall or floor, and minor props are never objects");
+    expect(stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }])).toContain("(rooftop, kitchen, bathroom, car-wheel, car-footwell) is drawn in full");
+    expect(objectTask(spec)).toContain("a piston that slides in a bore is machine.piston");
+    expect(objectTask(spec)).toContain("Build nothing the shot's place gives");
+  });
+  it("seats a person who works a part at the place's seat and presses the part every frame; heat lights the part itself", () => {
+    const spec = { name: "x", what: "x", size: [0.2, 0.2, 0.2] as [number, number, number], parts: [{ name: "a", on: "ground", shape: "disc" }], moves: [] };
+    const stills = stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }]);
+    expect(stills).toContain("A person who works a part (a foot on a pedal, a hand on a lever) sits at the place's seat point (P.sitOn(place.anchor(...))) and holds it with P.press(limb, part) in every frame");
+    expect(objectTask(spec)).toContain("Heat in a solid part (a disc, a wire) is fx.heat(f, part): its own surface glows; never lay a glowing layer on a face");
+    const index = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8"));
+    expect(index["car-footwell"].about).toContain('place.anchor(\"driver-seat\") is the middle of the seat\'s cushion, for P.sitOn');
+  });
+  it("has a closed housing cut open towards each shot's camera, and checks the object from those cameras", () => {
+    const spec = { name: "x", what: "x", size: [0.2, 0.2, 0.2] as [number, number, number], parts: [{ name: "a", on: "ground", shape: "disc" }], moves: [] };
+    expect(objectTask(spec)).toContain("To show what is inside a closed housing, cut the housing with machine.section(f, housing): the cut turns to face each shot's camera, and the parts inside stay whole and round");
+    expect(objectTask(spec)).toContain("The app also looks at the object from the camera of each shot that names one of its parts (\"object/part\"), and a named part it cannot see there is a fault");
+    expect(objectReviewPrompt).toContain("then one picture from the camera of each shot that names its parts (input/object.json \"views\"), in that shot's end state");
+    expect(objectReviewPrompt).toContain("a part a shot names cannot be seen in that shot's picture");
+    expect(readFileSync("engine-kit/anything-3d/GUIDE-cutaway.md", "utf8")).toContain("A closed housing is cut with `machine.section(f, housing)`");
+  });
+  it("tells the drawing to fix its subject to a ready place's point, let covers open by themselves and never make a part see-through", () => {
+    const stills = stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }]);
+    expect(stills).toContain('place.anchor(name) is where a point the index names (the hub, the firewall) is in your shot: fix your subject there');
+    expect(stills).toContain("a part of the place in the way of your camera opens by itself; what holds your subject never does: turn the camera");
+    expect(stills).toContain("Never make a part, yours or the place's, see-through to show what is behind it");
+    expect(stills).toContain('A place with "sides" in the index (a wall seen from both faces) has a camera for each: place.side(name); take the side your subject is on');
+    const guide = readFileSync("engine-kit/anything-3d/GUIDE-cutaway.md", "utf8");
+    expect(guide).toContain("- To cut something open, leave the front off, with clean cut faces. `mats.ghost` is only for what is glass or clear in life");
+    expect(guide).not.toContain("or give the shell `mats.ghost` and `outline()`");
   });
   it("keeps one-topic rules in the guide, not the task", () => {
     const spec = { name: "fan", what: "a ceiling fan", size: [1.2, 0.3, 1.2] as [number, number, number], parts: [{ name: "hub", on: "ground", shape: "disc" }], moves: [] };
@@ -582,7 +633,7 @@ describe("shots are put together from passed objects", () => {
 
 describe("animation uses the checked moves", () => {
   it("drives objects through set, cause before effect, and the checker looks for loose parts and wrong centres", () => {
-    for (const said of ["set(move, u)", "cause is seen before its effect", "u = 0.85", "never change film/objects/"]) expect(animateTask()).toContain(said);
+    for (const said of ["set(move, u)", "cause is seen before its effect", "u = 0.85", "never change film/objects/", "lands on the word that names it", "input/words.json"]) expect(animateTask()).toContain(said);
     expect(motionRedraw([{ line: "s01", wrong: "w", show: "s" }])).toContain("never change film/objects/");
     for (const said of ["comes loose", "passes through", "wrong centre"]) expect(motionReviewPrompt).toContain(said);
   });
@@ -596,9 +647,12 @@ describe("the look is held to the target pictures", () => {
     expect(objectTask(spec, ["Use 8-14 parallel coil runs"])).toContain("Use 8-14 parallel coil runs");
     expect(stillsTask([{ id: "s01", seconds: 3, maxChars: 20 }], ["Keep arrows sleek"])).toContain("Keep arrows sleek");
   });
+  it("asks for the whole travelled path in frame", () => {
+    expect(stillsTask([{ id: "s01", seconds: 3, maxChars: 20 }])).toContain("shows the whole path inside the frame");
+  });
   it("asks the storyboard for placed parts, driven moves and each object's state, and the builders to keep them", () => {
     const task = storyboardTask();
-    for (const words of ['"at":', '"material":', '"follows":', '"state":', '"jump":', '"unsure":', "object/part", "starts where the last one left it"]) expect(task).toContain(words);
+    for (const words of ['"at":', '"material":', '"follows":', '"state":', '"jump":', '"unsure":', "object/part", "starts each move where the last one left it"]) expect(task).toContain(words);
     const spec = { name: "fan", what: "a fan", size: [1, 1, 1] as [number, number, number], parts: [{ name: "hub", on: "ground", shape: "disc" }], moves: [] };
     expect(objectTask(spec)).toContain("a driven part never moves on its own");
     expect(stillsTask([{ id: "s01", seconds: 3, maxChars: 20 }])).toContain("set each object to the end of its storyboard state");

@@ -1,10 +1,15 @@
 // Things nobody can see, made visible. Each returns { group, set(u) }: u 0 to 1 moves it, and the same u always gives the
 // same picture. Put group where it belongs; call set(u) from animate (or from an object's set(move, u)).
 //   import * as fx from "../app/effects.js";
-//   fx.flow(f, parent, { points, color, count, r })             air, current, data: arrows of light running along points
+//   fx.flow(f, parent, { points, color, count, r })             air, current, data, pressure in a liquid: slim arrows of
+//                                                               light running along points; inside a pipe or hose keep r
+//                                                               at most half its inner radius
 //   fx.ribbon(f, parent, { points, color, waves, amp, r })      sound, signal: a slim glowing wave from the first point to the second
 //   fx.glow(f, parent, { r, color, at })                        power, heat: a pulsing ball of light
 //   fx.liquid(f, parent, { w, h, d, color, at, level })         a liquid with a moving surface; level 0 to 1 fills it
+//   fx.heat(f, part, { color })                                 heat in a solid part (a disc, a wire): set(u) makes the
+//                                                               part's own surface glow, 0 cold to 1 red hot; it adds
+//                                                               nothing over it (a layer laid on a face flickers)
 // effect: light that runs or pulses on its own (flow, ribbon, glow), never a part's state: app/stage.js leaves it out when it
 // compares an object across a cut. A liquid's level is state, so it is not marked.
 const made = (f, parent, effect = true) => {
@@ -19,10 +24,16 @@ const curveOf = (f, points) => new f.THREE.CatmullRomCurve3(points.map((p) => ne
 
 export function flow(f, parent, { points, color = "#4cc9f0", count = 14, r = 0.012 }) {
   const group = made(f, parent), { THREE } = f, curve = curveOf(f, points), up = new THREE.Vector3(0, 1, 0);
-  const core = new THREE.ConeGeometry(r, r * 3.2, 12), halo = new THREE.SphereGeometry(r * 1.4, 12, 8);
+  // a slim arrow: a thin shaft and a small tip, along the path; a faint glow round it (a fat cone reads as a solid thing)
+  const shaft = new THREE.CylinderGeometry(r * 0.32, r * 0.32, r * 2.4, 10), tip = new THREE.ConeGeometry(r * 0.62, r * 1.3, 12);
+  const halo = new THREE.SphereGeometry(r * 0.95, 12, 8);
   const drops = Array.from({ length: count }, () => {
     const drop = made(f, group);
-    drop.add(new THREE.Mesh(core, solid(f, color)), new THREE.Mesh(halo, light(f, color, 0.14)));
+    const body = new THREE.Mesh(shaft, solid(f, color)), head = new THREE.Mesh(tip, solid(f, color));
+    head.position.y = r * 1.85;
+    const glow = new THREE.Mesh(halo, light(f, color, 0.1));
+    glow.scale.y = 2;
+    drop.add(body, head, glow);
     return drop;
   });
   const set = (u) => drops.forEach((drop, i) => {
@@ -82,4 +93,21 @@ export function liquid(f, parent, { w = 0.2, h = 0.15, d = 0.15, color = "#2f9bd
   };
   set(0);
   return { group, set };
+}
+
+/** Heat in a solid part: its own materials glow (copied first, so nothing else that shares them heats up). No layer is laid
+ *  over it. Not marked as an effect: how hot it is, is the part's state. */
+export function heat(f, part, { color = "#ff5a1f" } = {}) {
+  const hot = new f.THREE.Color(color), mats = [];
+  part.traverse((o) => {
+    if (!o.isMesh || o.name === "cut-face") return;
+    o.material = Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone();
+    mats.push(...[o.material].flat().filter((m) => m.emissive));
+  });
+  const set = (u) => {
+    const k = Math.min(1, Math.max(0, u));
+    for (const m of mats) { m.emissive.copy(hot); m.emissiveIntensity = 2.4 * k * k; }
+  };
+  set(0);
+  return { group: part, set };
 }

@@ -1,5 +1,6 @@
 // Measures a shot's approved picture, so a small, cut off or covered subject is found by numbers and not by eye.
 // A shot's place() returns focus: [the things a viewer has to read] (not the whole scene).
+import { firstSolid } from "./place-view.js";
 const pct = (x) => `${Math.round(x * 100)}%`;
 
 /** m: the focus's box and the labels' state in shares of the frame (0,0 top left), or null when the shot names no focus. */
@@ -9,7 +10,7 @@ export function judge(id, m) {
   const { x0, y0, x1, y1 } = m.box, w = x1 - x0, h = y1 - y0;
   if (w < 0.45 && h < 0.3) out.push(`${id}: the focus is too small to read on a phone (${pct(w)} of the width, ${pct(h)} of the height): move the camera closer until it is at least 45% of the width or 30% of the height`);
   if (x0 < -0.02 || y0 < -0.02 || x1 > 1.02 || y1 > 1.02) out.push(`${id}: the focus is cut off by the frame`);
-  if (m.seen < 0.6) out.push(`${id}: only ${pct(m.seen)} of the focus can be seen, the rest is behind other things: turn the camera, or cut away or remove what covers it`);
+  if (m.seen < 0.6) out.push(`${id}: only ${pct(m.seen)} of the focus can be seen, the rest is behind other things: turn the camera, or cut away or remove what covers it, never what holds the subject`);
   for (const name of m.floating ?? []) out.push(`${id}: ${name} floats: it touches nothing; stand it on the ground or fix it to what holds it`);
   // A backdrop that is mostly one surface reads as a plain wall, not the place the shot is set in.
   if (m.backdrop && m.backdrop.share >= 0.25 && m.backdrop.dominant > 0.6) out.push(`${id}: the backdrop is one flat surface (${pct(m.backdrop.dominant)} of it is a single wall): it reads as a plain wall, not the place this shot is set in: move the camera, or put windows, a bench, a lamp or signs where the camera looks`);
@@ -18,6 +19,18 @@ export function judge(id, m) {
   for (const text of m.hidden) out.push(`${id}: the label "${text}" points at something hidden behind another part`);
   for (const [a, b] of m.overlaps ?? []) out.push(`${id}: "${a}" overlaps "${b}": move the label or gauge so nothing covers it`);
   if ((m.labelCount ?? 0) > 3) out.push(`${id}: ${m.labelCount} labels shown (max 3): remove extra labels`);
+  return out;
+}
+
+/** A moving shot at its start or in its middle (when: "start" | "middle"), held only to what a viewer cannot follow: the subject
+ *  mostly outside the picture or behind other things, a label pointing outside the picture. Size, backdrop and the rest are
+ *  judged at the shot's end only: movement may pull wide on the way. */
+export function judgeMoving(id, when, m) {
+  if (!m) return [];
+  const at = when === "start" ? "at the start of the shot" : "in the middle of the shot", out = [];
+  if ((m.inFrame ?? 1) < 0.5) out.push(`${id}: ${at} only ${pct(m.inFrame)} of the focus is in the picture: keep what the shot is about in the picture from its first frame to its last (start it in view, or move the camera with it)`);
+  if (m.seen < 0.3) out.push(`${id}: ${at} only ${pct(m.seen)} of the focus can be seen, the rest is behind other things: turn the camera, or cut away or remove what covers it, never what holds the subject`);
+  for (const text of m.offFrame ?? []) out.push(`${id}: ${at} the label "${text}" points outside the picture: show it only while its part is in view`);
   return out;
 }
 
@@ -64,6 +77,15 @@ const descendants = (root) => {
 };
 
 const isTransparent = (material) => (Array.isArray(material) ? material.every((m) => Boolean(m?.transparent)) : Boolean(material?.transparent));
+/** Seen through on purpose: glass or a liquid marked so (material.userData.seeThrough, the kit's mats.ghost), anything inside an
+ *  effects.js group, or a fully clear helper. A solid part made see-through on the fly is not: it still covers what is behind. */
+const seeThrough = (mesh) => {
+  if (!isTransparent(mesh.material)) return false;
+  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  if (mats.every((m) => m?.userData?.seeThrough || m?.opacity === 0)) return true;
+  for (let o = mesh; o; o = o.parent) if (o.userData && ("effect" in o.userData || o.userData.seeThrough)) return true;
+  return false;
+};
 
 /** The shot's objects that touch neither the ground (y = 0) nor anything else in the foreground (never `far`). */
 function floating(THREE, things, objects, far = null) {
@@ -162,7 +184,7 @@ export function measure(THREE, camera, things, focus, labels, objects = [], far 
   camera.updateMatrixWorld();
   for (const o of [...things, ...focus]) o.updateWorldMatrix(true, true);
   const own = new Set(mine);
-  const solid = meshes(THREE, things).filter((o) => !isTransparent(o.material));
+  const solid = meshes(THREE, things).filter((o) => !seeThrough(o));
   const ray = new THREE.Raycaster();
   const eye = camera.getWorldPosition(new THREE.Vector3());
   /** The first solid thing before this point, if any. */
@@ -171,7 +193,7 @@ export function measure(THREE, camera, things, focus, labels, objects = [], far 
     if (dist === 0) return undefined;
     ray.set(eye, to.normalize());
     ray.far = dist * 0.98;
-    return ray.intersectObjects(solid, false)[0]?.object;
+    return firstSolid(ray.intersectObjects(solid, false))?.object;
   };
   const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   const points = [];
@@ -185,7 +207,10 @@ export function measure(THREE, camera, things, focus, labels, objects = [], far 
   if (!points.length) return null;
   const sample = points.filter((_, i) => i % Math.max(1, Math.floor(points.length / 120)) === 0);
   const seen = sample.filter((p) => { const hit = before(p); return !hit || own.has(hit); }).length / sample.length;
+  const inPicture = (p) => { const n = p.clone().project(camera); return Math.abs(n.x) <= 1 && Math.abs(n.y) <= 1 && n.z < 1; };
+  const inFrame = sample.filter(inPicture).length / sample.length;
   const shownLabels = labels.filter((l) => l.el.style.display !== "none");
+  const offFrame = shownLabels.filter((l) => !inPicture(l.point)).map((l) => l.el.textContent);
   const hidden = shownLabels.filter((l) => { const hit = before(l.point); return hit && !own.has(hit); }).map((l) => l.el.textContent);
   // The shot's other things, each held to the same rule: a thing the shot is about must be mostly in view.
   const hiddenObjects = objects.flatMap((object, i) => {
@@ -204,7 +229,7 @@ export function measure(THREE, camera, things, focus, labels, objects = [], far 
     const inside = pts.filter((p) => { const n = p.clone().project(camera); return Math.abs(n.x) <= 1.04 && Math.abs(n.y) <= 1.04; }).length;
     return inside < pts.length * 0.4 ? [object.name || `object ${i + 1}`] : [];
   });
-  return { box, seen, hidden, hiddenObjects, cutObjects, backdrop: backdropOf(THREE, camera, far), floating: floating(THREE, things, objects, far), overlaps: textOverlaps(words), labelCount: shownLabels.length };
+  return { box, seen, inFrame, offFrame, hidden, hiddenObjects, cutObjects, backdrop: backdropOf(THREE, camera, far), floating: floating(THREE, things, objects, far), overlaps: textOverlaps(words), labelCount: shownLabels.length };
 }
 
 /** Where each part of an object is at a cut, as stage.js measures it: { size, parts: { key: { c, s, on, label } } } with each

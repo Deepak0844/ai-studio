@@ -2,14 +2,17 @@
 <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
 <script type="module">
 // The app's picture of one object, alone. Made by the app, never by the film's AI.
-// t = 0 front, 1 side, 2 three-quarter; then, for each move, close on its part, three times in a row: at rest, half way, done.
+// t = 0 front, 1 side, 2 three-quarter; then, for each move, close on its part, three times in a row: at rest, half way, done;
+// then one picture from each camera of each shot that names its parts (spec.views), close on those parts, in the shot's end state.
+// A housing cut with machine.section turns its cut to every one of these cameras.
 import { createFilm } from "./app/kit.js";
-import { closeUp, judgeObject, measureObject } from "./app/object-check.js";
+import { closeUp, judgeObject, measureObject, viewFaults } from "./app/object-check.js";
 import look from "./look.js";
 
 const spec = await (await fetch("./object.json")).json();
 const moves = spec.moves ?? [];
-window.DUR = 3 + 3 * moves.length;
+const looks = (spec.views ?? []).flatMap((v) => v.from.map((d) => ({ v, d })));
+window.DUR = 3 + 3 * moves.length + looks.length;
 window.EV = [{ type: "line", id: "l1", t: 0 }];
 const f = createFilm({ fov: 30, sky: look.sky });
 const { THREE, scene, camera } = f;
@@ -18,6 +21,7 @@ try {
   const made = module.make(f, scene);
   const measured = measureObject(THREE, made, spec);
   for (const fault of judgeObject(spec, measured)) console.error(`OBJECT ${fault}`);
+  for (const fault of viewFaults(THREE, made, spec, spec.views ?? [])) console.error(`OBJECT ${fault}`);
   const box = new THREE.Box3().setFromObject(made.group);
   const mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
   const away = (side) => (Math.max(side, 0.01) * 1.25) / (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.min(1, camera.aspect));
@@ -29,12 +33,25 @@ try {
     try {
       const view = t < 3 ? Math.round(t) : 2, i = Math.floor((t - 3) / 3);
       for (const m of moves) made.set?.(m.name, 0);
+      const shot = looks[Math.round(t) - 3 - 3 * moves.length];
+      if (shot) {
+        for (const [move, u] of Object.entries(shot.v.state ?? {})) made.set?.(move, u);
+        const named = shot.v.parts.map((n) => made.parts?.[n]).filter(Boolean), box = new THREE.Box3();
+        for (const p of named.length ? named : [made.group]) box.union(new THREE.Box3().setFromObject(p));
+        const at = box.getCenter(new THREE.Vector3()), from = away(Math.max(box.getSize(new THREE.Vector3()).length() * 0.9, Math.max(size.x, size.y, size.z) * 0.35));
+        camera.position.copy(at).addScaledVector(new THREE.Vector3(...shot.d).normalize(), from);
+        camera.lookAt(at);
+        made.group.traverse((o) => o.userData?.section?.aim(camera.position));
+        f.draw();
+        return;
+      }
       if (t >= 3 && moves[i]) made.set?.(moves[i].name, (Math.round(t - 3) % 3) / 2);
       const close = t >= 3 && moves[i] ? closeUp(measured, moves[i]) : null;
       const turn = close ? close.turn : [0, Math.PI / 2, Math.PI / 5][view];
       const at = close ? new THREE.Vector3(...close.mid) : mid, from = close ? away(close.size) : far;
       camera.position.set(at.x + Math.sin(turn) * from, at.y + from * 0.18, at.z + Math.cos(turn) * from);
       camera.lookAt(at);
+      made.group.traverse((o) => o.userData?.section?.aim(camera.position));
       f.draw();
     } catch (e) {
       const msg = String(e?.message ?? e).slice(0, 300);

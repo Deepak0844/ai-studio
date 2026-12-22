@@ -68,6 +68,20 @@ export async function realDir(p: string, what: string): Promise<void> {
   }
 }
 
+/** The last 8 output lines, after up to 40 in which a page reports what is wrong with its pictures (SHOT, OBJECT): picture
+ *  names printed later must not push those out. Both runners (docker here, the render service in container-runner.ts) keep lines so. */
+export function lineKeeper() {
+  const tail: string[] = [], faults = new Set<string>();
+  return {
+    add(clean: string) {
+      if (/\b(SHOT s\d{2}|OBJECT [a-z0-9-]+): /.test(clean) && faults.size < 40) faults.add(clean);
+      tail.push(clean);
+      if (tail.length > 8) tail.shift();
+    },
+    lines: () => [...[...faults].filter((l) => !tail.includes(l)), ...tail],
+  };
+}
+
 /**
  * Runs one `docker run` (args from renderArgs) and always removes the container afterwards. PROGRESS lines go to
  * ctx.progress; other lines are redacted, logged and the last 8 kept in `tail`, after up to 40 lines in which a page
@@ -89,8 +103,7 @@ export async function runRenderContainer(
     if (ids.length > 0) await docker(["rm", "-f", ...ids]);
   };
 
-  const tail: string[] = [];
-  const faults = new Set<string>();
+  const kept = lineKeeper();
   const drawn = new Map<string, [number, number]>(); // the film video tool counts frames per worker
   let r: ChildResult;
   try {
@@ -103,9 +116,7 @@ export async function runRenderContainer(
         const clean = redactLine(line).slice(0, 300);
         if (!clean.trim()) return;
         ctx.log(`render: ${clean}`);
-        if (/\b(SHOT s\d{2}|OBJECT [a-z0-9-]+): /.test(clean) && faults.size < 40) faults.add(clean);
-        tail.push(clean);
-        if (tail.length > 8) tail.shift();
+        kept.add(clean);
       },
     });
   } finally {
@@ -115,5 +126,5 @@ export async function runRenderContainer(
     await sweepByLabel();
     setTimeout(() => void sweepByLabel(), deps.sweepDelayMs ?? 1000).unref();
   }
-  return { r, tail: [...[...faults].filter((l) => !tail.includes(l)), ...tail] };
+  return { r, tail: kept.lines() };
 }

@@ -4,7 +4,13 @@
 // size: your units for one metre. turn: radians about up. places/index.json says what is where in each place.
 // A place marked "ready" there is drawn in code and has a sharp front part: pass near: group (the shot's own), and keep
 // look.blur at 1 or less so that its far part still reads. It returns the group; group.camera is a view that works.
+// A ready place also gives place.anchor("hub") (a point places/index.json names, where it is in your shot) and place.near (its
+// front part). Its parts have roles: a cover in the way of your camera opens by itself for that view (app/stage.js); what
+// holds your subject (a mount) never opens, so turn the camera instead. place.open("dashboard") opens a cover by hand.
+// A place with "sides" (a wall seen from both faces) gives place.side("engine"): that side's camera, { pos, look }.
+// Never make a place's part, or your own, see-through to show what is behind it.
 import * as THREE from "three";
+import { placePoint } from "./place-view.js";
 import { Models } from "./places/models.js";
 import names from "./places/list.js";
 
@@ -56,12 +62,33 @@ export function backdrop(name, parent, { at = [0, 0, 0], size = 1, turn = 0, nea
     return group;
   };
   if (index[name].ready) {
-    if (near) put(place.near, near);
+    const front = put(place.near, near ?? parent);
+    front.userData.near = true;
+    front.userData.roles = index[name].layers ?? {};
+    if (index[name].sides) front.userData.sides = index[name].sides;
     const group = put(place.far, parent);
-    if (!near) put(place.near, parent);
+    const where = (p) => placePoint({ at, size, turn }, stand, p);
     const { pos, look } = index[name].camera;
-    const seen = (p) => p.map((v, i) => at[i] + (v - stand[i]) * size);
-    group.camera = { pos: seen(pos), look: seen(look) };
+    group.camera = { pos: where(pos), look: where(look) };
+    group.near = front;
+    const sides = index[name].sides ?? {};
+    group.side = (side) => {
+      if (!sides[side]) throw new Error(`The place "${name}" has no side "${side}". It has sides: ${Object.keys(sides).join(", ") || "none"}.`);
+      return { pos: where(sides[side].camera.pos), look: where(sides[side].camera.look) };
+    };
+    const anchors = index[name].anchors ?? {};
+    group.anchor = (point) => {
+      if (!anchors[point]) throw new Error(`The place "${name}" has no point "${point}". It has: ${Object.keys(anchors).join(", ") || "none"}.`);
+      return where(anchors[point]);
+    };
+    group.open = (...parts) => {
+      for (const part of parts) {
+        const role = front.userData.roles[part];
+        if (role !== "cover") throw new Error(`"${part}" of ${name} ${role ? `is ${role === "mount" ? "what holds the subject" : "the scene round it"} and never opens: turn the camera instead` : "is not a part that opens"}. Its covers: ${Object.entries(front.userData.roles).filter(([, r]) => r === "cover").map(([p]) => p).join(", ") || "none"}.`);
+        const thing = front.getObjectByName(part);
+        if (thing) thing.visible = false;
+      }
+    };
     return group;
   }
   const group = put(place, parent), inner = group.children[0];

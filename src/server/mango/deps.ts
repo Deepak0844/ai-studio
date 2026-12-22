@@ -13,7 +13,7 @@ import { vaultModelSources } from "@/server/models/vault-sources";
 import { loadSubject } from "@/server/models/subject";
 import { subjectProblem } from "@/server/models/subject-check";
 import { placeSubject } from "./subject-place";
-import { anythingRenderer, kitVersionOf, copyRefPhotos } from "./anything-renderer";
+import { anythingRenderer, kitVersionOf, copyRefPhotos, placesIndex } from "./anything-renderer";
 import { checkAssets, rememberHosts } from "./credits";
 import { ANYTHING_SYNC } from "./sync";
 import { filmStyle, frameOf, type FilmStyle, is3d, isBlender, isCartoonWorld, isCutaway3d, isOpen3d, isReal3d, isWide } from "@/server/core/film-form";
@@ -50,7 +50,7 @@ import { blenderRenderer } from "./blender-renderer";
 import { cartoonRenderer } from "./cartoon-renderer";
 import { createMeter, noRoomToFix, noRoomToReload, overLimit } from "./budget";
 import { kitBypass, lineTimes, lookTimes } from "./review";
-import { parseStoryboard, runsThroughCut, shotTimes } from "./storyboard";
+import { motionMeasured, parseStoryboard, shotTimes } from "./storyboard";
 import { renderAndCheck } from "./check";
 import { fontTool } from "./fonts";
 import { helperFromEnv, mangoRenderer, stillTime, SUBJECT_REPORT } from "./renderer";
@@ -58,8 +58,8 @@ import { seedsFor } from "./seeds";
 import type { FilmDeps, FilmState } from "./steps";
 import { syncFilm } from "./sync";
 import { cutawayOffer } from "./cutaway-prompts";
-import { drawObject } from "./object-draw";
-import { activeLessonRules, addLesson, parseMeasuredFaults } from "./lessons";
+import { drawObject, objectViews } from "./object-draw";
+import { activeLessonRules, addLesson, parseMeasuredFaults, parseSheetShots } from "./lessons";
 import { copySaved, saveObjects, savedObjects } from "./object-library";
 import { measureMotion, motionFaults } from "./motion-delta";
 import { buildsObjects, ffmpegRunner, filmTools, type FilmToolDeps, objectPicture, shotFaults } from "./tools";
@@ -266,6 +266,16 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     }
   };
 
+  /** Puts an object's earlier drawing back in the work folder (the next draw copies it to the film), only under film/objects/. */
+  const writeWork = async (rel: string, text: string): Promise<void> => {
+    if (!/^film\/objects\/[a-z0-9-]+\.js$/.test(rel)) throw new KnownFailure(`${rel} is not an object's file.`);
+    await restoreWork();
+    const full = safeWorkPath(workDir, rel);
+    if (!full) throw new KnownFailure(`${rel} is outside the work folder.`);
+    await noLinks(workDir, full);
+    await writeFile(full, text);
+  };
+
   /** When each line starts, as the film itself says now; empty when it cannot say. */
   const lineStarts = async (): Promise<Record<string, number>> => {
     try {
@@ -340,10 +350,10 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       // Stills are judged one shot to a picture, large; movement rows stay small, three to a row.
       const { faults, staticLines } = await pictureSheets(picked.flatMap((x) => x.times), at.length === 1 ? 1 : at.length, measureRows, at.length === 1);
       if (at.length === 1) await copyFile(TARGET, path.join(reviewDir, "target.jpg"));
-      // Only the stills are held to the measured framing faults: movement starts away from the approved pose. Movement is held
-      // to the jumps measured at its cuts, but not where the storyboard says time has passed (jump).
-      const cuts = faults.filter((f) => f.includes(": at the cut from ") && !shots.find((x) => f.startsWith(`SHOT ${x.id}:`))?.jump && !runsThroughCut(f, shots, objects));
-      await writeFile(path.join(reviewDir, "lines.txt"), [...picked.map((x, i) => `${i + 1} ${x.shot.id}`), ...(at.length === 1 ? faults : [...staticLines, ...cuts])].join("\n"));
+      // Only the stills are held to the measured framing of a shot's end: movement starts away from the approved pose. Movement is
+      // held to the jumps at its cuts and to what is wrong at a shot's start or middle (storyboard.ts motionMeasured).
+      const moving = motionMeasured(faults, shots, objects);
+      await writeFile(path.join(reviewDir, "lines.txt"), [...picked.map((x, i) => `${i + 1} ${x.shot.id}`), ...(at.length === 1 ? faults : [...staticLines, ...moving])].join("\n"));
       return true;
     } catch (e) {
       ctx.signal.throwIfAborted();
@@ -355,10 +365,13 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   /** One object of the film drawn alone by the app's own page, in the processor container, from the work folder `from`. */
   const lookAtObject = async (from: string, name: string) => {
     await syncFilm(from, filmDir, sync);
-    const spec = parseStoryboard(await readWork("film/STORYBOARD.json"))?.objects.find((o) => o.name === name);
-    if (!spec) throw new KnownFailure(`"${name}" is not in the storyboard's objects.`);
+    const board = parseStoryboard(await readWork("film/STORYBOARD.json"));
+    const spec = board?.objects.find((o) => o.name === name);
+    if (!board || !spec) throw new KnownFailure(`"${name}" is not in the storyboard's objects.`);
     const drawer = mangoRenderer({ ...pieces(), helper: null });
-    return drawObject({ filmDir, dir: path.join(root, "videos", videoId, "object-page"), spec, cutawayAo, draw: (dir, times) => drawer.drawPage(ctx, dir, times, "720x1280") });
+    // Also seen from the camera of each shot that names its parts, so a cut on the wrong side is found before the stills.
+    const views = objectViews(board, name, await placesIndex());
+    return drawObject({ filmDir, dir: path.join(root, "videos", videoId, "object-page"), spec, views, cutawayAo, draw: (dir, times) => drawer.drawPage(ctx, dir, times, "720x1280") });
   };
 
   return {
@@ -373,7 +386,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         if (!spec) return null;
         const file = path.join(workDir, "film", "STORYBOARD.json");
         await rm(file, { force: true });
-        await writeFile(file, JSON.stringify({ ...board, objects: board.objects.map((o) => (o.name === name ? spec : o)) }), { flag: "wx" });
+        await writeFile(file, JSON.stringify({ ...board, faults: undefined, objects: board.objects.map((o) => (o.name === name ? spec : o)) }), { flag: "wx" });
         await syncFilm(workDir, filmDir, sync);
         return spec;
       },
@@ -411,6 +424,9 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const text = await readFile(path.join(reviewDir, "lines.txt"), "utf8").catch(() => null);
         return parseMeasuredFaults(text);
       },
+      async sheetShots() {
+        return parseSheetShots(await readFile(path.join(reviewDir, "lines.txt"), "utf8").catch(() => null));
+      },
       lessons: () => activeLessonRules(root, style ?? "cutaway-3d"),
       async recordLesson(rule, source) {
         await addLesson(root, style ?? "cutaway-3d", { rule, source });
@@ -442,6 +458,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     outDir,
     restoreWork,
     readWork,
+    writeWork,
     ...(blender && { object: (name: string) => extras!.object(ctx, videoId, name) }),
     save,
     voice: speak,

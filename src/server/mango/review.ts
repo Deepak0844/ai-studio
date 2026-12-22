@@ -1,10 +1,17 @@
 import { z } from "zod";
 import { checksItsLook, isCutaway3d, isOpen3d, type FilmStyle } from "@/server/core/film-form";
+import { SHOT_RULES } from "./storyboard";
 
 // The director check: a fresh AI that never saw the plan or the code looks at two pictures of every spoken line and says
 // what a first-time viewer cannot see. Pure helpers only; steps.ts runs it.
 
-export interface Finding { line: string; wrong: string; show: string }
+/** What kind of fault a storyboard check found, as its prompt names them: two answers about one shot are matched by it. */
+export const FAULT_KINDS = ["moment", "place", "object", "path", "anatomy", "follows", "state", "real", "learn", "cause", "order", "facts"] as const;
+export type FaultKind = (typeof FAULT_KINDS)[number];
+/** `was`: in a check of a fixed storyboard, the id of the earlier fault this one repeats (input/earlier.json). */
+export interface Finding { line: string; wrong: string; show: string; was?: string; kind?: FaultKind }
+/** In a check of a fixed storyboard: an earlier fault the check says is put right, and what puts it right. */
+export interface Cleared { was: string; fixed: string; line?: string }
 
 const round = (t: number): number => Math.round(t * 10) / 10;
 
@@ -14,23 +21,83 @@ export const lineTimes = (starts: Record<string, number>, durations: Record<stri
     .sort((a, b) => a.t - b.t);
 
 const short = z.string().min(1).transform((v) => v.slice(0, 300));
-const findings = z.array(z.object({ line: short, wrong: short, show: short }));
+const id = z.string().min(1).max(20);
+// A kind the prompt does not name is left out, never a failed check: it only helps match two answers.
+const kind = z.unknown().optional().transform((k): FaultKind | undefined => (FAULT_KINDS as readonly unknown[]).includes(k) ? (k as FaultKind) : undefined);
+const finding = z.object({ line: short, wrong: short, show: short, was: id.optional(), kind }).transform(({ kind: k, was, ...f }): Finding => ({ ...f, ...(was && { was }), ...(k && { kind: k }) }));
+// An item that says what is wrong is never taken as put right.
+const cleared = z.object({ was: id, fixed: short, line: short.optional(), wrong: z.never().optional() });
 
-/** Null when the answer is not a findings list: the film was then not checked. */
-export function parseFindings(text: string | null | undefined): Finding[] | null {
-  const from = text?.indexOf("[") ?? -1;
-  if (!text || from < 0) return null;
+/** The JSON of an answer: the whole answer, or one ```json block that holds it (the two forms 202 real check answers came
+ *  in, 2026-12-22). Never taken out of other words or from among several blocks. */
+function answerJson(text: string | null | undefined): unknown {
+  const t = text?.trim();
+  if (!t) return undefined;
+  const block = /^```(?:json)?[ \t]*\n([\s\S]*?)\n?[ \t]*```$/.exec(t);
+  const body = block ? (block[1] ?? "") : t;
+  if (block && body.includes("```")) return undefined;
   try {
-    const read = findings.safeParse(JSON.parse(text.slice(from, text.lastIndexOf("]") + 1)));
-    return read.success ? read.data.slice(0, 12) : null;
+    return JSON.parse(body);
   } catch {
-    return null;
+    return undefined;
   }
+}
+
+/** Null when the answer is not a findings list: the film was then not checked. A list is never taken out of an object. */
+export function parseFindings(text: string | null | undefined): Finding[] | null {
+  const read = z.array(finding).safeParse(answerJson(text));
+  return read.success ? read.data.slice(0, 12) : null;
+}
+
+/** A check of a fixed storyboard: its faults (earlier ones it repeats carry `was`), and the earlier faults it says are put
+ *  right. Null when any item is neither. */
+export function parseRecheck(text: string | null | undefined): { findings: Finding[]; cleared: Cleared[] } | null {
+  const read = z.array(z.union([finding, cleared])).safeParse(answerJson(text));
+  if (!read.success) return null;
+  const findings = read.data.filter((x): x is Finding => "wrong" in x);
+  return { findings: findings.slice(0, 24), cleared: read.data.filter((x): x is Cleared => !("wrong" in x)) };
 }
 
 /** A fault that only says the two stills of a line look alike, or that something never moves. Two stills cannot show motion, so a
  *  redraw cannot cure it and only costs another full drawing run. */
 const MOTION_ONLY = /\b(?:same|identical) (?:height|position|in both)\b|\blooks? (?:almost |nearly )?(?:the same|identical)\b|\bnever (?:sinks|moves|rises|falls|shrinks|tips)\b/i;
+/** How a check by a fresh AI went. Only "passed" and "found" are an answer: every other status means it was not checked. */
+export type CheckStatus = "passed" | "found" | "failed" | "malformed" | "timed-out" | "skipped";
+export interface CheckResult { status: CheckStatus; findings: Finding[]; cleared?: Cleared[]; message?: string }
+export const answered = (c: CheckResult | undefined): c is CheckResult & { status: "passed" | "found" } => c?.status === "passed" || c?.status === "found";
+
+/** A check's answer, or why there is none. The caller handles a usage limit and a refused start first (pause, stop).
+ *  shortcut: the engines say a timeout only in words ("took too long"); give AiOutcome a field if that wording changes. */
+export function checkResult(r: { ok: true; text?: string } | { ok: false; limit: boolean; message?: string }, max = 12, recheck = false): CheckResult {
+  if (!r.ok) {
+    const message = (r.message ?? (r.limit ? "the usage limit was reached" : "the check did not finish")).slice(0, 300);
+    return { status: /took too long/i.test(message) ? "timed-out" : "failed", findings: [], message };
+  }
+  const read: { findings: Finding[]; cleared?: Cleared[] } | null = recheck ? parseRecheck(r.text) : (() => { const f = parseFindings(r.text); return f && { findings: f }; })();
+  if (!read) return { status: "malformed", findings: [], message: `the answer is not a list of faults: ${r.text?.trim() ? r.text.trim().slice(0, 200) : "it was empty"}` };
+  return { status: read.findings.length ? "found" : "passed", findings: read.findings.slice(0, recheck ? 24 : max), ...(read.cleared && { cleared: read.cleared }) };
+}
+
+/** The earlier faults (ids f1, f2, ... in order, as input/earlier.json gives them) against a check of the fixed storyboard.
+ *  Open: the answer names its id, repeats its words, or has a fault of the same kind on the same shot (it said in other
+ *  words). Fixed: only when the answer says it is put right (`cleared`) and no other fault on its shot may be it. Unsure:
+ *  everything else, also an id the answer says nothing about. Every fault of the answer stays open. */
+export function settle(earlier: readonly Finding[], now: readonly Finding[], cleared: readonly Cleared[] = []): { fixed: Finding[]; unsure: Finding[] } {
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const repeats = (n: Finding, e: Finding, i: number) => n.was === `f${i + 1}` || (n.line === e.line && same(n.wrong, e.wrong));
+  // A fault of the answer that repeats no earlier one: on its shot, an earlier fault may have been said again in other words.
+  const loose = now.filter((n) => !earlier.some((e, i) => repeats(n, e, i)));
+  const fixed: Finding[] = [], unsure: Finding[] = [];
+  earlier.forEach((e, i) => {
+    const near = loose.filter((n) => n.line === e.line);
+    if (now.some((n) => repeats(n, e, i)) || near.some((n) => e.kind && n.kind === e.kind)) return;
+    const said = cleared.some((c) => c.was === `f${i + 1}`);
+    // A fault of another kind on its shot is a different one; with a kind missing on either side, it may be this one.
+    (said && near.every((n) => e.kind && n.kind && n.kind !== e.kind) ? fixed : unsure).push(e);
+  });
+  return { fixed, unsure };
+}
+
 export const dropMotionOnly = (f: Finding[]): Finding[] => f.filter((x) => !MOTION_ONLY.test(x.wrong));
 
 /** True when a recheck found no fault gone: every open line was already open before the redraw. */
@@ -105,6 +172,9 @@ export const SEEN_FAULTS = `- Things that fit or touch (a nozzle in a tank, a ha
 
 /** The look faults only the styles that check their look (up to 3 rounds) are held to; drawer and checker both read them. */
 export const LOOK_FAULTS = `- A part floats, hangs from its wires, or is not fixed to anything.
+- A part of something bigger (a car's wheel or pedal part, a house's pipe, a machine's gear) is not where it sits in that thing, held by what holds it there in life: it stands alone in a street or room it does not belong to, or a bare pole, rod or plate the real thing does not have holds it up. A close or cut-open view may show only a little of the thing round it, enough to tell where it is. A thing shown on its own on purpose (a card, a part lifted out to be named, a cut-through on a plain place) is not this fault.
+- A part that is round in life (a piston, a shaft, a pin, a hose, a bore) is flat or boxy.
+- Arrows of a flow or of pressure are fatter than the pipe they run in, or could be taken for parts.
 - A part is the wrong length or size against the rest.
 - The thing being explained is too small to read on a phone.
 - Something that matters is cropped by the frame or hidden behind another part.
@@ -187,27 +257,37 @@ export const motionRedraw = (f: Finding[]): string => `A viewer with the sound o
 ${findingsNotes(f)}
 Fix each in that shot's file under film/shots/ only, in its animate(u): make what moves, and what it changes, plainly seen; never change film/objects/. Do not change film/look.js, the layout or the pose from u = 0.85 on. Look at close strips of only those shots, then stop.`;
 
-/** Before anything is drawn: the storyboard read as a silent film. */
+/** Before anything is drawn: the storyboard read as a silent film. It judges, and its advice keeps, the very rules the
+ *  storyboard was written to (SHOT_RULES), so the fix it asks for is never a fault of the next check. */
 export const storyboardReviewPrompt = `Read input/lines.json, input/storyboard.json, input/refs.md and input/facts.md. Write no file.
 Someone else planned the pictures of a short explainer video; the pictures will be drawn exactly as written. Imagine watching it on a phone with the sound off, then read the lines.
-Report a shot when:
-- it asks one picture to show several moments, or two places side by side;
-- a shot needs an object that is not listed, or an object lists a part that nothing really holds;
-- a cause reaches its effect through something between them (air, water, a pull along a cable, heat through metal, a signal) and no shot shows that thing moving from one to the other;
-- an object lacks a working part that input/refs.md says the real thing has and a shot shows or its line names, or a part's "at" puts it where it is not on the real thing;
-- a move that something else causes in real life does not follow that move, or a shot's state moves what its line does not say moves;
-- it cannot be true in real life (a phone under water, a thing floating, a part with nothing holding it, two places that cannot both be there);
-- a silent viewer would not learn from it what its "learns" says;
-- its line states a result and no shot shows the cause;
-- it does not follow on from the shot before it, so the viewer would not know where they are.
-A card shot is a 2D card that shows its items over the scene: several items on one card are not several moments.
-Then check every claim in input/refs.md of what moves, what is fixed, what flows where and why, against input/facts.md and what is known about the real thing. Report each wrong claim as {"line":"facts","wrong":"what the note says","show":"what is true"}.
+The storyboard was written to these picture rules:
+${SHOT_RULES}
+Report a shot when (the word before each is the fault's kind):
+- moment: it holds several separate moments (a cut, a jump in time, a split screen, a before and after); movements that follow on without a break are one continuous action, never this fault;
+- place: it breaks the place rules above;
+- object: a shot needs an object that is not listed, or an object lists a part that nothing really holds;
+- path: a cause reaches its effect through something between them (air, water, a pull along a cable, heat through metal, a signal) and no shot shows that thing moving from one to the other (where the two sit apart, shots in turn, one place each);
+- anatomy: an object lacks a working part that input/refs.md says the real thing has and a shot shows or its line names, or a part's "at" puts it where it is not on the real thing;
+- follows: a move that something else causes in real life does not follow that move;
+- state: a shot's state moves what its line does not say moves, or breaks the state rules above;
+- real: it cannot be true in real life (a phone under water, a thing floating, a part with nothing holding it, two places that cannot both be there);
+- learn: a silent viewer would not learn from it what its "learns" says;
+- cause: its line states a result and no shot shows the cause;
+- order: it does not follow on from the shot before it, so the viewer would not know where they are.
+A card shot is a 2D card that shows its items over the scene: several items on one card are not several moments. A part "on" "ground" stands on the floor or is fixed in the place (a wall, a frame, a car): that is not a fault.
+Then check every claim in input/refs.md of what moves, what is fixed, what flows where and why, against input/facts.md and what is known about the real thing. Report each wrong claim as {"line":"facts","kind":"facts","wrong":"what the note says","show":"what is true"}.
 These limits are fixed, so never ask to break them: one shot per line, at most 2 objects built, and people are the ready part "person", which is not listed.
+Every "show" keeps the picture rules and these limits: never ask for two places in one picture, for a shot to start a move other than where the last shot left it, or for a movement the shot is there to teach to be frozen or taken out.
 Report only clear faults, never taste.
-Answer with JSON only, at most 12 items, the worst first: [{"line":"s02","wrong":"what is wrong","show":"what to show instead"}], or [] if it works.`;
+Answer with JSON only, at most 12 items, the worst first: [{"line":"s02","kind":"place","wrong":"what is wrong","show":"what to show instead"}], or [] if it works.`;
+
+/** The same check on the storyboard after its one fix round: a verdict on each earlier fault by its id, then new ones. */
+export const storyboardRecheckPrompt = `${storyboardReviewPrompt}
+The storyboard was fixed after an earlier check. input/earlier.json lists what that check found, each with an id. Judge each again against the storyboard as it is now and the rules above: its "show" was only a suggestion, and a fault put right another way that keeps the rules is put right. Answer one item for every id, which does not count in the 12: {"was":"f1","line":"s07","kind":"place","wrong":"what is still wrong","show":"what to show instead"} when it is still wrong, even in part or in other words, or {"was":"f1","line":"s07","fixed":"what in the storyboard now puts it right"} when it is put right. Then each new fault, without "was".`;
 
 export const objectReviewPrompt = `Read input/object.json and every picture ref/review/sheet-*.jpg. Write no file.
-The pictures show one object on its own, built in code for an explainer film: left to right, top to bottom: front, side, three-quarter, then three frames (rest, half, done) of each of its moves, taken close on the part that moves. It is a clean, smooth, colourful 3D drawing, not a photograph: never ask for realism. ref/review/target.jpg shows the finish wanted (other subjects).
+The pictures show one object on its own, built in code for an explainer film: left to right, top to bottom: front, side, three-quarter, then three frames (rest, half, done) of each of its moves, taken close on the part that moves, then one picture from the camera of each shot that names its parts (input/object.json "views"), in that shot's end state, as many as fit (a part they name that cannot be seen is measured even without its picture). It is a clean, smooth, colourful 3D drawing, not a photograph: never ask for realism. ref/review/target.jpg shows the finish wanted (other subjects).
 ref/review/photo-*.jpg, where there are any, are real photos of this film's things. Compare each main part with the photos that show it, and report a part whose shape or place does not match the real one (compare shape only, never realism, light or background).
 Report a fault when:
 - a person who was not told its name could not name it from these pictures;
@@ -217,6 +297,9 @@ Report a fault when:
 - the object's main colour does not match what the real thing looks like (e.g. defaulting to teal/green when the real thing is cream, steel, slate, black, yellow, red, or blue);
 - a move does not go the way it would in real life, or is too small to see;
 - a part whose move follows another does not move with it;
+- a part that is round in life (a piston, a shaft, a pin, a bore) is flat or boxy, or a piston does not slide along its own bore;
+- a part a shot names cannot be seen in that shot's picture (hidden inside a closed housing, or behind another part);
+- it builds what the shot's place gives (a car's body, wheel, firewall or floor, a room's wall): those are never part of an object;
 - it is far less finished than the target pictures: bare shapes (plain cylinders, balls and boxes with no detail), one flat colour, or all dull grey.
 Report only clear faults, never taste.
 Answer with JSON only, at most 6 items: [{"line":"the object's name","wrong":"what is wrong","show":"what it should look like"}], or [] if it passes.`;
@@ -225,7 +308,7 @@ export const stillsReviewPrompt = `Read input/storyboard.json, ref/review/lines.
 ref/review/target.jpg shows the look wanted (other subjects). Report too a picture far behind it: a small subject in much empty space, bare shapes with no detail, a plain empty background.
 A card shot (kind "card") is a 2D card over a blurred, darkened scene: judge only that its items are all there, readable and match the storyboard; the blurred scene and the lack of 3D things are intended.
 There is one still picture per shot: sheet-N.jpg is the shot on line N of lines.txt, which names each picture's shot. A SHOT line there is a fault measured from the page: report it under its shot. Motion is added later: never report that nothing moves or that an action has not happened yet.
-Report a shot when its picture does not show what the storyboard's "shows", "place" and "parts" say, when a viewer could not name what they see, when flow arrows look like oversized/chunky cones, when coils/pipes are sloppy zig-zags or unseated, when the hero object uses an unrealistic default teal/green colour instead of its real-life colour, when a cutaway block sits over a large empty flat grey slab instead of edge-to-edge ground/strata, when a building or mount sits like a detached box with no foundation pad or slope transition, when an underwater/underground/atmospheric subject sits on a bare flat floor without real medium ambience (rippled seabed/soil, gradient water/sky backdrop, light rays, haze, or bubbles/particles), or for any of these:
+Report a shot when its picture does not show what the storyboard's "shows", "place" and "parts" say, when its place is not where its subject is in life (a car's part with no car round it), when a viewer could not name what they see, when flow arrows look like oversized/chunky cones, when coils/pipes are sloppy zig-zags or unseated, when the hero object uses an unrealistic default teal/green colour instead of its real-life colour, when a cutaway block sits over a large empty flat grey slab instead of edge-to-edge ground/strata, when a building or mount sits like a detached box with no foundation pad or slope transition, when an underwater/underground/atmospheric subject sits on a bare flat floor without real medium ambience (rippled seabed/soil, gradient water/sky backdrop, light rays, haze, or bubbles/particles), or for any of these:
 ${SEEN_FAULTS}
 ${LOOK_FAULTS}
 Report only clear faults, never taste.

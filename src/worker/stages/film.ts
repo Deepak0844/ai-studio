@@ -16,7 +16,7 @@ import { parseStoryboard } from "@/server/mango/storyboard";
 import { labelsSection, parseLabels } from "@/server/mango/translation-check";
 import { filmDeps, type FilmWiring, type FilmWiringArgs } from "@/server/mango/deps";
 import { OBJECT_NAME } from "@/server/mango/model-file";
-import { runFilm, type FilmDeps, type FilmOutcome } from "@/server/mango/steps";
+import { ownerWarnings, runFilm, type FilmDeps, type FilmOutcome } from "@/server/mango/steps";
 import { parseLines, type FilmLine } from "@/server/mango/voice";
 import { videoIdOf, type AttemptHandler, type StageOutput } from "./attempt";
 import type { StageDeps } from "./deps";
@@ -89,7 +89,7 @@ export function filmDraftAttempt(deps: FilmStageDeps): AttemptHandler {
     const treatment = labels ? `${await read("film/TREATMENT.md")}\n\n${labelsSection(labels)}` : await read("film/TREATMENT.md");
     const rawBoard = await wiring.readWork("film/STORYBOARD.json");
     const storyboard = rawBoard ? parseStoryboard(rawBoard) : null;
-    const script = filmScript(film.brief.topic, lines, treatment, await read("film/FACTS.md"), state.appliedSendBack ?? null, storyboard, state.boardFacts?.map(({ wrong, show }) => ({ wrong, show })));
+    const script = filmScript(film.brief.topic, lines, treatment, await read("film/FACTS.md"), state.appliedSendBack ?? null, storyboard, state.boardFacts?.map(({ wrong, show }) => ({ wrong, show })), state.boardOpen);
     return {
       files: [],
       content: [
@@ -235,7 +235,8 @@ export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
       files.push(name);
     }
     const captions = await lookCaptions(wiring.filmDir, outcome.files, state.voice?.durations ?? {});
-    const check = state.review ? { checked: state.review.checked, open: state.review.open, ...(state.review.unfixed && { unfixed: state.review.unfixed }) } : null;
+    const r = state.review;
+    const check = r ? { checked: r.checked, open: r.open, ...(r.unfixed && { unfixed: r.unfixed }), ...(r.measured && { measured: r.measured }), ...(r.picture && { picture: r.picture }), ...(r.looked && { looked: r.looked }) } : null;
     return { files, content: [{ kind: "look_frames", body: { files, filmSha, objects, back: state.appliedLookSendBack ?? null, captions, check } }], result: { pictures: files.length } };
   };
 }
@@ -297,6 +298,6 @@ export function filmRenderAttempt(deps: FilmStageDeps): AttemptHandler {
       files.push(to);
     }
     const made = await objectFiles(wiring, ctx);
-    return { files: [...files, ...made.files], result: { warnings: [...outcome.failures, ...(state.warnings ?? []), ...(state.lookDrift ?? []), ...(state.motionLeft ?? [])], objects: made.objects } };
+    return { files: [...files, ...made.files], result: { warnings: [...outcome.failures, ...ownerWarnings(state)], objects: made.objects } };
   };
 }

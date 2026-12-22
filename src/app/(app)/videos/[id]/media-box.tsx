@@ -3,6 +3,7 @@ import type { VideoPage } from "@/server/db/video-page";
 import { GateContentView, Player } from "../../queue/gate-card";
 import { Box } from "./box";
 import { FilmChat } from "./film-chat";
+import { FilmWarnings } from "./film-warnings";
 import { NewObjects } from "./new-objects";
 
 /** The pictures or the video, with what must be seen beside them: caption warnings, the frame check, the downloads. */
@@ -22,6 +23,7 @@ export function MediaBox({ p, card, rate, title }: { p: VideoPage; card: GateIte
       )}
       <Chat p={p} card={card} />
       {p.frameReviewNote ? <p data-testid="frame-review-note" className={`m-0 text-body ${p.frameReviewNote.warn ? "text-warning" : "text-muted"}`}>{p.frameReviewNote.text}</p> : null}
+      {p.film ? <FilmWarnings warnings={p.film.warnings} /> : null}
       {p.film && p.film.objects.length > 0 ? <NewObjects videoId={p.head.id} objects={p.film.objects} /> : null}
       {p.film && p.film.downloads.length > 0 ? (
         <ul aria-label="Film downloads" className="m-0 flex list-none flex-wrap gap-x-4 p-0">

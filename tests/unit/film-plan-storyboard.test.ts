@@ -21,4 +21,29 @@ describe("the storyboard on the plan card", () => {
     expect(html).toContain("water-tank fill 0.2 → 0.6");
     expect(html).toContain("<details");
   });
+  it("shows what the check of the fixed storyboard still found, apart from what the fix put right", () => {
+    const storyboard = parseStoryboard(JSON.stringify({ world: { who: "a", start: "b", end: "c", places: "d" }, shots: [{ id: "s01", line: "n01", place: "seabed", shows: "a cable", moves: ["flow"], causes: "c", parts: [], headline: "", labels: [], learns: "l" }] }));
+    const c = { storyboard, lines: [{ id: "n01", text: "Hi." }], factFixes: [{ wrong: "the coils spin", show: "the shell spins" }], boardOpen: [{ line: "s01", wrong: "a phone under water", show: "put it on land" }] };
+    const html = renderToStaticMarkup(createElement(FilmPlan, { c: c as never, lang: "en", part: "storyboard" }));
+    expect(html).toContain("Still wrong after the fix (1)");
+    expect(html).toContain("s01: a phone under water → put it on land");
+    expect(html).toContain("Fixed after the fact check");
+    const none = renderToStaticMarkup(createElement(FilmPlan, { c: { ...c, boardOpen: [] } as never, lang: "en", part: "storyboard" }));
+    expect(none).not.toContain("Still wrong after the fix");
+  });
+});
+
+describe("a finished film's warnings", () => {
+  it("are read from the finished film step only, and only as words", async () => {
+    const { filmWarnings } = await import("@/server/core/film-view");
+    expect(filmWarnings({ status: "succeeded", result: { warnings: ["a", 3, "", "b"] } })).toEqual(["a", "b"]);
+    expect(filmWarnings({ status: "failed", result: { warnings: ["a"] } })).toEqual([]);
+    expect(filmWarnings({ status: "succeeded", result: null })).toEqual([]);
+    expect(filmWarnings({ result: { warnings: ["a"] } })).toEqual([]);
+  });
+  it("are listed beside the video, and nothing is shown when there are none", async () => {
+    const { FilmWarnings } = await import("@/app/(app)/videos/[id]/film-warnings");
+    expect(renderToStaticMarkup(createElement(FilmWarnings, { warnings: ["The script check gave no answer (failed: boom)."] }))).toContain("The script check gave no answer (failed: boom).");
+    expect(renderToStaticMarkup(createElement(FilmWarnings, { warnings: [] }))).toBe("");
+  });
 });

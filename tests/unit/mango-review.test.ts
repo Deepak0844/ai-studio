@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropMotionOnly, findingsNotes, kitBypass, lineTimes, LOOK_FAULTS, lookTimes, noProgress, parseFindings, redrawPrompt, reviewPrompt, scriptReviewPrompt, SEEN_FAULTS } from "@/server/mango/review";
+import { checkResult, dropMotionOnly, findingsNotes, settle, kitBypass, lineTimes, LOOK_FAULTS, lookTimes, noProgress, parseFindings, redrawPrompt, reviewPrompt, scriptReviewPrompt, SEEN_FAULTS } from "@/server/mango/review";
 import { PROMPTS } from "@/server/mango/prompts";
 
 describe("director check helpers", () => {
@@ -181,5 +181,113 @@ describe("the look checklist", () => {
     expect(reviewPrompt("fans", "cartoon-3d")).not.toContain(LOOK_FAULTS);
     expect(PROMPTS.build(false, "cartoon-3d", undefined, 3)).not.toContain(LOOK_FAULTS);
     expect(reviewPrompt("fans", "cutaway-3d")).not.toMatch(/flat-colour box|close cartoon face/);
+  });
+});
+
+describe("a check's answer is read whole, as the prompts ask for it (bug C)", () => {
+  const item = { line: "s01", wrong: "a phone under water", show: "put it on land" };
+  const list = JSON.stringify([item]);
+  const ok = (text?: string) => ({ ok: true as const, ...(text !== undefined && { text }) });
+  it("reads a plain list and a list in one json block, the two forms 202 real answers came in", () => {
+    expect(checkResult(ok("[]"))).toEqual({ status: "passed", findings: [] });
+    expect(checkResult(ok(list))).toEqual({ status: "found", findings: [item] });
+    expect(checkResult(ok(`  \n${list}\n `))).toEqual({ status: "found", findings: [item] });
+    expect(checkResult(ok("```json\n[]\n```"))).toEqual({ status: "passed", findings: [] });
+    expect(checkResult(ok(`\`\`\`\n${list}\n\`\`\``))).toEqual({ status: "found", findings: [item] });
+  });
+  it("never takes a list out of an object it was wrapped in", () => {
+    for (const text of ['{"faults":[]}', `{"faults":${list}}`, `{"result":{"items":${list}}}`, "{}"]) expect(checkResult(ok(text)).status).toBe("malformed");
+  });
+  it("never takes one of several lists, or a list with words before or after it", () => {
+    for (const text of [`[] ${list}`, `${list}\n[]`, `Here is my answer: ${list}`, "[]\nAll the shots read clearly.", "Shot [s01] is fine. Answer: []", "```json\n[]\n```\nDone.", "```json\n[]\n```\n```json\n[]\n```"]) expect(checkResult(ok(text)).status).toBe("malformed");
+  });
+  it("calls broken, empty, wrongly shaped and refusing answers malformed, never passed", () => {
+    for (const text of ['[{"line":"s01",', "", "   ", undefined, '[{"shot":"s01","problem":"x"}]', '[{"line":"s01","wrong":"","show":"x"}]', "[1, 2]", '"[]"', "I can't help with that.", "null"]) {
+      const r = checkResult(ok(text));
+      expect(r.status).toBe("malformed");
+      expect(r.findings).toEqual([]);
+    }
+  });
+  it("keeps the earlier fault an answer says it repeats", () => {
+    expect(checkResult(ok('[{"line":"s01","wrong":"w","show":"s","was":"f2"}]')).findings).toEqual([{ line: "s01", wrong: "w", show: "s", was: "f2" }]);
+  });
+  it("names a failed, timed-out or limited call, and never calls it passed", () => {
+    expect(checkResult({ ok: false, limit: false, message: "engine crashed" })).toEqual({ status: "failed", findings: [], message: "engine crashed" });
+    expect(checkResult({ ok: false, limit: false, message: "Claude Code took too long and was stopped." }).status).toBe("timed-out");
+    expect(checkResult({ ok: false, limit: true }).status).toBe("failed");
+  });
+});
+
+describe("what a check of the fixed storyboard says of the earlier faults", () => {
+  const a = { line: "s01", wrong: "a phone under water", show: "put it on land" };
+  const b = { line: "s03", wrong: "the cable floats", show: "lay it on the seabed" };
+  const fixedA = { was: "f1", fixed: "the phone is now in a hand on the beach" };
+  const fixedB = { was: "f2", fixed: "the cable lies on the seabed" };
+  it("calls an earlier fault put right only when the check says so and nothing on its shot may be it", () => {
+    expect(settle([a, b], [], [fixedA, fixedB])).toEqual({ fixed: [a, b], unsure: [] });
+    expect(settle([a, b], [{ line: "s02", wrong: "a new fault", show: "x" }], [fixedA, fixedB])).toEqual({ fixed: [a, b], unsure: [] });
+  });
+  it("never calls a fault put right when the check says nothing of it", () => {
+    // 2026-12-22: the real check left out every id; silence is no evidence.
+    expect(settle([a, b], [], [fixedA])).toEqual({ fixed: [a], unsure: [b] });
+    expect(settle([a, b], [])).toEqual({ fixed: [], unsure: [a, b] });
+  });
+  it("keeps an earlier fault open when the answer names it, even in other words, and even if it also says put right", () => {
+    expect(settle([a, b], [{ line: "s01", wrong: "the handset is still in the sea", show: "x", was: "f1" }], [fixedB])).toEqual({ fixed: [b], unsure: [] });
+    expect(settle([a], [{ line: "s01", wrong: "the handset is still in the sea", show: "x", was: "f1" }], [fixedA])).toEqual({ fixed: [], unsure: [] });
+  });
+  it("keeps an earlier fault open when the answer repeats its words, with a changed fix", () => {
+    expect(settle([a], [{ ...a, wrong: " A phone under water ", show: "something else" }], [fixedA])).toEqual({ fixed: [], unsure: [] });
+  });
+  it("does not take a fault repeated in the same words for a rewording of another fault on that shot", () => {
+    const c = { line: "s01", wrong: "the cable floats", show: "lay it down" };
+    expect(settle([a, c], [{ ...a }], [{ was: "f2", fixed: "laid down" }])).toEqual({ fixed: [c], unsure: [] });
+  });
+  it("calls an earlier fault unsure, not put right, when its shot has a fault in other words that names no earlier one", () => {
+    expect(settle([a, b], [{ line: "s01", wrong: "the handset is still in the sea", show: "x" }], [fixedA, fixedB])).toEqual({ fixed: [b], unsure: [a] });
+    expect(settle([a], [{ line: "s01", wrong: "other words", show: "x", was: "f9" }], [fixedA])).toEqual({ fixed: [], unsure: [a] });
+  });
+  // The brake film of 2026-12-22, in the words its two checks really used.
+  const twoPlaces = { line: "s06", kind: "place" as const, wrong: "One wide frame holds the pedal with its foot arrow and the wheel brake with its glowing disc.", show: "Show one place: the wheel brake under the wheel arch." };
+  const noPush = { line: "s06", kind: "cause" as const, wrong: "Line n06 says 'a light push', but the shot shows only a disc, a wheel arch and an arrow.", show: "Show the push." };
+  it("keeps a fault open when the check finds one of the same kind on its shot in other words, without its id", () => {
+    const reworded = { line: "s06", kind: "place" as const, wrong: "The pedal in the cabin and the caliper at the wheel share one picture.", show: "Keep to the wheel." };
+    expect(settle([twoPlaces], [reworded], [{ was: "f1", fixed: "moved to the wheel" }])).toEqual({ fixed: [], unsure: [] });
+  });
+  it("calls a fault put right beside a new one of another kind on its shot, and unsure when either has no kind", () => {
+    expect(settle([noPush], [twoPlaces], [{ was: "f1", fixed: "a small foot arrow now presses the pedal" }])).toEqual({ fixed: [noPush], unsure: [] });
+    const noKind = { line: twoPlaces.line, wrong: twoPlaces.wrong, show: twoPlaces.show };
+    expect(settle([noPush], [noKind], [{ was: "f1", fixed: "a small foot arrow now presses the pedal" }])).toEqual({ fixed: [], unsure: [noPush] });
+  });
+});
+
+describe("the check of a fixed storyboard answers for every earlier fault", () => {
+  it("reads a verdict per id beside the faults, and the kinds it names", () => {
+    const text = JSON.stringify([
+      { was: "f1", line: "s07", fixed: "the release now stays at the wheel" },
+      { was: "f2", line: "s03", kind: "place", wrong: "still pans from the cylinder to the caliper", show: "end the hose at the frame's edge" },
+      { line: "s04", kind: "state", wrong: "the disc slows before n05", show: "hold it at full speed" },
+    ]);
+    expect(checkResult({ ok: true, text }, 12, true)).toEqual({
+      status: "found",
+      findings: [
+        { was: "f2", line: "s03", kind: "place", wrong: "still pans from the cylinder to the caliper", show: "end the hose at the frame's edge" },
+        { line: "s04", kind: "state", wrong: "the disc slows before n05", show: "hold it at full speed" },
+      ],
+      cleared: [{ was: "f1", line: "s07", fixed: "the release now stays at the wheel" }],
+    });
+  });
+  it("passes when every earlier fault is put right and nothing new is found", () => {
+    expect(checkResult({ ok: true, text: '[{"was":"f1","fixed":"done"}]' }, 12, true)).toEqual({ status: "passed", findings: [], cleared: [{ was: "f1", fixed: "done" }] });
+  });
+  it("never takes an item that says what is wrong for a fault put right, and calls such an answer malformed", () => {
+    expect(checkResult({ ok: true, text: '[{"was":"f1","fixed":"done","wrong":"but the pedal still shows"}]' }, 12, true).status).toBe("malformed");
+    expect(checkResult({ ok: true, text: '[{"was":"f1"}]' }, 12, true).status).toBe("malformed");
+  });
+  it("leaves out a kind it does not know, never failing the check over it", () => {
+    expect(parseFindings('[{"line":"s02","kind":"vibes","wrong":"w","show":"s"}]')).toEqual([{ line: "s02", wrong: "w", show: "s" }]);
+  });
+  it("does not let a first check answer with verdicts", () => {
+    expect(checkResult({ ok: true, text: '[{"was":"f1","fixed":"done"}]' }).status).toBe("malformed");
   });
 });

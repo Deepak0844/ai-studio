@@ -1,8 +1,15 @@
+import { createHash } from "node:crypto";
 import { KnownFailure } from "@/server/core/paid-call";
 import { describe, expect, it } from "vitest";
 import type { FilmBrief } from "@/server/mango/prompts";
-import { BIG_CHAT_USD, newFilmState, report, runFilm, type AiRequest, type FilmDeps, type FilmState } from "@/server/mango/steps";
+import { BIG_CHAT_USD, newFilmState, ownerWarnings, report, runFilm, type AiRequest, type FilmDeps, type FilmState } from "@/server/mango/steps";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { filmWarnings } from "@/server/core/film-view";
+import { FilmWarnings } from "@/app/(app)/videos/[id]/film-warnings";
 import { cutawayHere } from "@/server/mango/cutaway-prompts";
+import { SHOT_RULES } from "@/server/mango/storyboard";
+import type { Finding } from "@/server/mango/review";
 
 // The order of a film's steps, what each AI run may see, the two approval stops, pauses and the single fix round.
 const brief: FilmBrief = { topic: "How a microwave heats food", size: "1080x1920", seconds: [60, 90], lang: "en" };
@@ -568,12 +575,12 @@ describe("the director check", () => {
     const { w, s, out } = await drawn(() => says("[]"));
     expect(steps(w.runs)).toEqual(["treatment", "look", "review"]);
     expect(out).toMatchObject({ status: "waiting", gate: "look" });
-    expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [], picture: "clear" });
   });
   it("redraws once when the second look is clean", async () => {
     const { w, s } = await drawn((n) => says(n === 1 ? fault : "[]"));
     expect(steps(w.runs)).toEqual(["treatment", "look", "review", "look", "review"]);
-    expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [], picture: "clear" });
   });
   it("does not pay for a second redraw when the first cleared none of the faults", async () => {
     const { w, s } = await drawn(() => says(fault));
@@ -584,7 +591,7 @@ describe("the director check", () => {
   it("does not redraw for a fault that only says two stills look the same", async () => {
     const { w, s } = await drawn(() => says('[{"line":"n05","wrong":"The barrel looks the same in both pictures, so the sinking is not visible","show":"x"}]'));
     expect(steps(w.runs)).toEqual(["treatment", "look", "review"]);
-    expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [], picture: "clear" });
   });
   it("redraws once at most, in the drawing session, even when the faults change", async () => {
     const { w, s } = await drawn((n) => says(`[{"line":"n0${n}","wrong":"no ferry","show":"a ferry"}]`));
@@ -611,7 +618,7 @@ describe("the director check", () => {
     const { w, s } = await drawn(() => says("[]"), { ...brief, style: "anything-3d" });
     expect(steps(w.runs)).toEqual(["treatment", "look", "review"]);
     expect(w.runs.find((r) => r.step === "review")!.prompt).toMatch(/close cartoon face/);
-    expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [], picture: "clear" });
   });
   it("sends an Anything in 3D page back once when it bypasses the kit without paying for judge first", async () => {
     const bypass = { line: "kit", wrong: "14 hand-made materials", show: "use mat.*" };
@@ -624,7 +631,7 @@ describe("the director check", () => {
     await runFilm(w.deps, s, { approve: true });
     expect(steps(w.runs)).toEqual(["treatment", "look", "look", "review"]);
     expect(w.runs[2]!.prompt).toContain("14 hand-made materials");
-    expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [], picture: "clear" });
   });
   it("keeps the kit finding when the second page still bypasses it, and still looks at the pictures", async () => {
     const bypass = { line: "kit", wrong: "still hand-made", show: "use mat.*" };
@@ -635,7 +642,7 @@ describe("the director check", () => {
     await runFilm(w.deps, s);
     await runFilm(w.deps, s, { approve: true });
     expect(steps(w.runs)).toEqual(["treatment", "look", "look", "review"]); // no second paid try at the kit finding
-    expect(s.review).toEqual({ stage: "done", checked: true, open: [bypass] });
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [bypass], picture: "clear" });
   });
   it("preserves the treatment session into drawing for Anything in 3D and checks kitBypass after build too", async () => {
     const bypass = { line: "kit", wrong: "post-look raw materials", show: "use mat.*" };
@@ -650,7 +657,19 @@ describe("the director check", () => {
     await runFilm(w.deps, s, { approve: true });
     expect(steps(w.runs)).toEqual(["treatment", "look", "review", "build", "build"]);
     expect(w.runs[4]!.prompt).toContain("post-look raw materials");
-    expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [], picture: "clear" });
+  });
+  it("never turns an unanswered look into checked when the build fixes a kit bypass", async () => {
+    const bypass = { line: "kit", wrong: "post-look raw materials", show: "use mat.*" };
+    let calls = 0;
+    const w = world({ ai: (r) => (r.step === "review" ? says("fine") : undefined) });
+    w.deps.reviewSheet = async () => true;
+    w.deps.kitBypass = async () => (++calls === 2 ? bypass : null);
+    const s = newFilmState({ ...brief, style: "anything-3d" }, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    await runFilm(w.deps, s, { approve: true });
+    expect(s.review).toEqual({ stage: "done", checked: false, open: [], picture: "failed" });
   });
   it("never runs the kit check for Cartoon world", async () => {
     let calls = 0;
@@ -673,7 +692,7 @@ describe("the director check", () => {
     for (const answer of [says("fine"), { ok: false as const, limit: false as const, notStarted: true, message: "over", usd: 0 }]) {
       const { s, out } = await drawn(() => answer);
       expect(out).toMatchObject({ status: "waiting", gate: "look" });
-      expect(s.review).toEqual({ stage: "done", checked: false, open: [] });
+      expect(s.review).toEqual({ stage: "done", checked: false, open: [], picture: "failed" });
     }
   });
   it("is not run again, nor is the film redrawn, after a restart in the middle of it", async () => {
@@ -691,7 +710,7 @@ describe("the director check", () => {
     await runFilm(w.deps, s, { notes: "closer" });
     expect(steps(w.runs.slice(before))).toEqual(["look", "review"]);
     expect(w.runs.at(-1)!.inputs).toMatchObject({ "notes.md": "closer" });
-    expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [], picture: "clear" });
   });
   it("shows the pictures when there is no room left for the redraw", async () => {
     let looks = 0;
@@ -971,6 +990,43 @@ describe("the script editor", () => {
     }
   });
 
+  it("keeps how the script check went, and tells the owner when it gave no answer instead of calling the script checked", async () => {
+    const cases = [
+      { answer: ok("[]"), status: "passed" },
+      { answer: ok("no idea"), status: "malformed" },
+      { answer: { ok: false as const, limit: false as const, message: "boom", noSession: false, usd: 0 }, status: "failed" },
+      { answer: { ok: false as const, limit: false as const, message: "Claude Code took too long and was stopped.", usd: 0 }, status: "timed-out" },
+    ];
+    for (const { answer, status } of cases) {
+      const w = edited((r) => (r.step === "review" ? answer : undefined));
+      const s = newFilmState(brief);
+      await runFilm(w.deps, s);
+      expect(s.scriptCheck?.status).toBe(status);
+      if (status === "passed") expect(ownerWarnings(s)).toEqual([]);
+      else expect(ownerWarnings(s).join()).toContain(`The script check gave no answer (${status}`);
+    }
+    const w = edited((r) => (r.step === "review" ? ok(JSON.stringify(found)) : undefined));
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    expect(s.scriptCheck?.status).toBe("found");
+  });
+
+  it("keeps the script check's warning through the render, beside the render's own warnings, for the finished film's page", async () => {
+    const w = edited((r) => (r.step === "review" ? ok("not json") : undefined));
+    w.deps.render = async () => ({ finalPath: "final.mp4", failures: [], warnings: ["assets/a.glb: no source given."] });
+    const s = newFilmState(brief);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "done" });
+    expect(s.warnings).toEqual(["assets/a.glb: no source given."]);
+    const result = [...ownerWarnings(s)];
+    expect(result).toEqual(["assets/a.glb: no source given.", expect.stringContaining("The script check gave no answer (malformed")]);
+    const shown = filmWarnings({ status: "succeeded", result: { warnings: result } });
+    const html = renderToStaticMarkup(createElement(FilmWarnings, { warnings: shown }));
+    expect(html).toContain("Check before publishing");
+    expect(html).toContain("The script check gave no answer (malformed");
+    expect(html).toContain("assets/a.glb: no source given.");
+  });
+
   it("a usage limit while applying the edits resumes with them: no new research, no second editor", async () => {
     const resumeAt = new Date("2026-11-30T10:00:00Z");
     const w = edited((r, n) => (r.step === "review" ? ok(JSON.stringify(found)) : n === 3 ? { ok: false, limit: true, resumeAt, usd: 0 } : undefined));
@@ -1029,7 +1085,7 @@ describe("storyboard films (new Cutaway 3D)", () => {
   it("repairs once when the check finds a fault, and names a line that has no shot", async () => {
     const w = make(fault);
     await runFilm(w.deps, newFilmState(cutaway));
-    expect(names(w.runs)).toEqual(["treatment", "board", "board-check", "board"]);
+    expect(names(w.runs)).toEqual(["treatment", "board", "board-check", "board", "board-check"]);
     expect(w.runs[3]!.prompt).toContain("a phone under water");
 
     const short = make("[]", (r) => {
@@ -1050,7 +1106,7 @@ describe("storyboard films (new Cutaway 3D)", () => {
     fail = false;
     w.runs.length = 0;
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting" });
-    expect(names(w.runs)).toEqual(["board", "board-check", "board"]);
+    expect(names(w.runs)).toEqual(["board", "board-check", "board", "board-check"]);
 
     let paused = true;
     const p = make(fault, (r) => (r.step === "board" && r.prompt.includes("a phone under water") && paused ? { ok: false, limit: true, resumeAt: new Date(0), usd: 0 } : undefined));
@@ -1059,7 +1115,7 @@ describe("storyboard films (new Cutaway 3D)", () => {
     paused = false;
     p.runs.length = 0;
     await runFilm(p.deps, ps);
-    expect(names(p.runs)).toEqual(["board"]);
+    expect(names(p.runs)).toEqual(["board", "board-check"]);
     expect(p.runs[0]!.session.resume).toBe(true);
   });
 
@@ -1077,7 +1133,7 @@ describe("storyboard films (new Cutaway 3D)", () => {
 
   it("fact-checks the how-it-works notes and keeps the fixes for the owner", async () => {
     const wrong = { line: "facts", wrong: "the coils spin", show: "the shell spins round the fixed coils" };
-    const w = make(JSON.stringify([wrong]));
+    const w = make(JSON.stringify([wrong]), (r) => (r.inputs["earlier.json"] ? ok('[{"was":"f1","line":"facts","fixed":"REFS.md now says the shell spins"}]') : undefined));
     w.files["film/REFS.md"] = "the coils spin";
     const s = newFilmState(cutaway);
     await runFilm(w.deps, s);
@@ -1096,6 +1152,165 @@ describe("storyboard films (new Cutaway 3D)", () => {
     w.runs.length = 0;
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
     expect(names(w.runs)).toEqual(["board-check"]);
+  });
+
+  it("never counts a storyboard check that gave no answer as passed: it stops, keeps why, and Run again checks again", async () => {
+    const answers: Array<{ said: Awaited<ReturnType<FilmDeps["ai"]>>; status: string }> = [
+      { said: ok("I think it is fine."), status: "malformed" },
+      { said: ok(), status: "malformed" },
+      { said: { ok: false, limit: false, message: "the engine crashed", usd: 0.05 }, status: "failed" },
+      { said: { ok: false, limit: false, message: "Claude Code took too long and was stopped.", usd: 0.05 }, status: "timed-out" },
+    ];
+    for (const { said, status } of answers) {
+      let broken = true;
+      const w = make("[]", (r) => (r.inputs["storyboard.json"] && broken ? said : undefined));
+      const s = newFilmState(cutaway);
+      const out = await runFilm(w.deps, s);
+      expect(out).toMatchObject({ status: "failed" });
+      expect("message" in out && out.message).toContain(`The storyboard check gave no answer (${status}`);
+      expect("message" in out && out.message).toContain("Run again checks it again, which costs money");
+      expect(s.board).toBe("checking");
+      expect(s.boardCheck?.first?.status).toBe(status);
+      broken = false;
+      w.runs.length = 0;
+      expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+      expect(names(w.runs)).toEqual(["board-check"]);
+      expect(s.boardCheck?.first?.status).toBe("passed");
+    }
+  });
+
+  it("pauses at a usage limit in the storyboard check and buys it once when it goes on", async () => {
+    let limited = true;
+    const w = make("[]", (r) => (r.inputs["storyboard.json"] && limited ? { ok: false, limit: true, resumeAt: new Date(0), usd: 0 } : undefined));
+    const s = newFilmState(cutaway);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "paused" });
+    expect(s.boardCheck?.first).toBeUndefined();
+    limited = false;
+    w.runs.length = 0;
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting" });
+    expect(names(w.runs)).toEqual(["board-check"]);
+  });
+
+  it("checks the fixed storyboard again, and keeps what is still wrong apart from what was put right", async () => {
+    const phone = { line: "s01", wrong: "a phone under water", show: "put it on land" };
+    const cable = { line: "s01", wrong: "the cable floats", show: "lay it on the seabed" };
+    const w = make(JSON.stringify([phone, cable]), (r) => (r.inputs["earlier.json"] ? ok(JSON.stringify([{ ...phone, wrong: "A phone under water " }, { was: "f2", fixed: "the cable lies on the seabed" }])) : undefined));
+    const s = newFilmState(cutaway);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(names(w.runs)).toEqual(["treatment", "board", "board-check", "board", "board-check"]);
+    const recheck = w.runs[4]!;
+    expect(JSON.parse(recheck.inputs["earlier.json"]!)).toEqual([{ id: "f1", ...phone }, { id: "f2", ...cable }]);
+    expect(recheck.prompt).toContain('"was"');
+    expect(recheck.prompt).toContain("Answer one item for every id");
+    expect(recheck.prompt).toContain("input/earlier.json");
+    expect(recheck.inputs["storyboard.json"]).toBeDefined();
+    expect(s.boardCheck).toMatchObject({ first: { status: "found" }, fix: [phone, cable], after: { status: "found" }, fixed: [cable], unsure: [] });
+    expect(s.boardOpen).toEqual([{ ...phone, wrong: "A phone under water " }]);
+    expect(s.board).toBe("done");
+    expect(s.rows.map((r) => r.step)).toEqual(expect.arrayContaining(["storyboard check", "storyboard recheck"]));
+  });
+
+  it("calls nothing put right when the recheck reports it again, and fixes only once", async () => {
+    const wrong = { line: "facts", wrong: "the coils spin", show: "the shell spins round the fixed coils" };
+    const w = make(JSON.stringify([wrong]));
+    const s = newFilmState(cutaway);
+    await runFilm(w.deps, s);
+    expect(names(w.runs).filter((n) => n === "board")).toHaveLength(2); // the storyboard and its one fix: never a second
+    expect(s.boardOpen).toEqual([wrong]);
+    expect(s.boardFacts).toEqual([]);
+  });
+
+  it("stops when the recheck gives no answer, and Run again asks only the recheck, never a second fix", async () => {
+    let broken = true;
+    const w = make(fault, (r) => (r.inputs["earlier.json"] ? (broken ? ok("not json") : ok('[{"was":"f1","fixed":"done"}]')) : undefined));
+    const s = newFilmState(cutaway);
+    const out = await runFilm(w.deps, s);
+    expect(out).toMatchObject({ status: "failed" });
+    expect("message" in out && out.message).toContain("The check of the fixed storyboard gave no answer (malformed");
+    expect(s.boardCheck?.after?.status).toBe("malformed");
+    broken = false;
+    w.runs.length = 0;
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(names(w.runs)).toEqual(["board-check"]);
+    expect(s.boardOpen).toEqual([]);
+  });
+
+  it("asks no recheck when the check found nothing and only the app's own notes were fixed", async () => {
+    const w = make("[]");
+    w.files["film/lines.json"] = '[{"id":"n01","text":"Hi."},{"id":"n02","text":"Bye."}]';
+    const fixed = board([shot, { ...shot, id: "s02", line: "n02" }]);
+    w.deps.ai = ((inner) => async (r: AiRequest) => { const got = await inner(r); if (r.step === "board" && r.prompt.includes("line n02 has no shot")) w.files["film/STORYBOARD.json"] = fixed; return got; })(w.deps.ai);
+    const s = newFilmState(cutaway);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting" });
+    expect(names(w.runs)).toEqual(["treatment", "board", "board-check", "board"]);
+    expect(s.boardCheck?.fix).toEqual([]);
+  });
+
+  it("never buys the second check when the fix leaves a fault that fails the film, and Run again fixes once more, then checks once", async () => {
+    let fixes = 0;
+    const w = make(fault, (r) => {
+      if (r.step === "board" && r.prompt.includes("found these faults") && ++fixes === 2) w.files["film/STORYBOARD.json"] = board([shot, { ...shot, id: "s02", line: "n02" }]);
+      return r.inputs["earlier.json"] ? ok('[{"was":"f1","fixed":"done"}]') : undefined;
+    });
+    w.files["film/lines.json"] = '[{"id":"n01","text":"Hi."},{"id":"n02","text":"Bye."}]';
+    const s = newFilmState(cutaway);
+    const out = await runFilm(w.deps, s);
+    expect(out).toMatchObject({ status: "failed" });
+    expect("message" in out && out.message).toContain("line n02 has no shot");
+    expect(names(w.runs)).toEqual(["treatment", "board", "board-check", "board"]); // no second check bought
+    expect(s.boardCheck?.after).toBeUndefined();
+    w.runs.length = 0;
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(names(w.runs)).toEqual(["board", "board-check"]); // one more fix, then exactly one second check
+    expect(w.runs[1]!.inputs["earlier.json"]).toBeDefined();
+    expect(s.boardCheck).toMatchObject({ after: { status: "passed" }, fixed: [JSON.parse(fault)[0]] });
+  });
+
+  it("calls a reworded fault on the same shot unsure, never put right, and still shows it", async () => {
+    const phone = { line: "facts", wrong: "the coils spin", show: "the shell spins" };
+    const reworded = { line: "facts", wrong: "it says the coils turn", show: "the shell turns" };
+    const w = make(JSON.stringify([phone]), (r) => (r.inputs["earlier.json"] ? ok(JSON.stringify([reworded])) : undefined));
+    const s = newFilmState(cutaway);
+    await runFilm(w.deps, s);
+    expect(s.boardCheck).toMatchObject({ fixed: [], unsure: [phone] });
+    expect(s.boardOpen).toEqual([reworded, { ...phone, wrong: "Maybe still wrong: the coils spin" }]);
+    expect(s.boardFacts).toEqual([]);
+  });
+
+  it("never calls an earlier fault put right when the check of the fix says nothing of it, and still shows it", async () => {
+    // 2026-12-22, the brake film: the check of the fix answered with no ids at all.
+    const pedal = { line: "s02", kind: "place", wrong: "the pedal and the wheel brake share one wide picture", show: "keep to the wheel" };
+    const w = make(JSON.stringify([pedal]), (r) => (r.inputs["earlier.json"] ? ok("[]") : undefined));
+    const s = newFilmState(cutaway);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(s.boardCheck).toMatchObject({ after: { status: "passed" }, fixed: [], unsure: [pedal] });
+    expect(s.boardOpen).toEqual([{ ...pedal, wrong: "Maybe still wrong: the pedal and the wheel brake share one wide picture" }]);
+  });
+
+  it("gives the fix the check's faults by the ids the next check judges them by, the app's notes apart, and the picture rules over any suggestion", async () => {
+    const pedal = { line: "s02", kind: "place", wrong: "the pedal and the wheel brake share one wide picture", show: "keep to the wheel" };
+    const w = make(JSON.stringify([pedal]));
+    w.files["film/lines.json"] = '[{"id":"n01","text":"Hi."},{"id":"n02","text":"Bye."}]';
+    const fixed = board([shot, { ...shot, id: "s02", line: "n02" }]);
+    w.deps.ai = ((inner) => async (r: AiRequest) => { const got = await inner(r); if (r.step === "board" && r.prompt.includes("line n02 has no shot")) w.files["film/STORYBOARD.json"] = fixed; return got; })(w.deps.ai);
+    const s = newFilmState(cutaway);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    const fix = w.runs.filter((r) => r.step === "board")[1]!.prompt;
+    expect(fix).toContain("- f1, s02: the pedal and the wheel brake share one wide picture -> keep to the wheel");
+    expect(fix).toContain("- storyboard: film/STORYBOARD.json: line n02 has no shot");
+    expect(fix).toContain(SHOT_RULES);
+    expect(fix).toContain("only a suggestion");
+    expect(JSON.parse(w.runs.find((r) => r.inputs["earlier.json"])!.inputs["earlier.json"]!)).toEqual([{ id: "f1", ...pedal }]);
+  });
+
+  it("reads what an older film's storyboard check found, without buying it again", async () => {
+    const phone = { line: "s01", wrong: "a phone under water", show: "put it on land" };
+    const w = make("[]");
+    const s = Object.assign(newFilmState(cutaway), { board: "checking" as const, boardFound: [phone], session: "x" });
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(names(w.runs)).toEqual(["board", "board-check"]); // its fix, then the recheck: the first check is not bought again
+    expect(JSON.parse(w.runs[1]!.inputs["earlier.json"]!)).toEqual([{ id: "f1", ...phone }]);
+    expect(s).not.toHaveProperty("boardFound");
   });
 
   it("leaves a film without the flag as it was", async () => {
@@ -1257,6 +1472,48 @@ describe("storyboard films: every object is built and passed before any picture"
     expect(s.objects?.wheel).toMatchObject({ kept: true, faults: [{ wrong: "it looks like a plate" }] }); // the one fix is used up
   });
 
+  it("keeps the first drawing when its one fix made it worse, with that drawing's faults", async () => {
+    let n = 0;
+    const w = make({ measured: [["OBJECT wheel: piston 0% behind disc"], ["OBJECT wheel: piston 0% behind disc", "OBJECT wheel: rim and hub flicker"]] });
+    w.files["film/objects/wheel.js"] = "first";
+    const written: Array<[string, string]> = [];
+    Object.assign(w.deps, { writeWork: async (rel: string, text: string) => { written.push([rel, text]); w.files[rel] = text; } });
+    const ai = w.deps.ai;
+    w.deps.ai = async (r) => { if (r.step === "object" && r.prompt.includes("objects/wheel.js") && n++ === 1) w.files["film/objects/wheel.js"] = "fixed"; return ai(r); };
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(written).toEqual([["film/objects/wheel.js", "first"]]);
+    expect(s.objects?.wheel).toMatchObject({ stage: "passed", kept: true, faults: [{ wrong: "OBJECT wheel: piston 0% behind disc" }] });
+    expect(s.objects?.wheel?.hash).toBe(createHash("sha256").update("first").digest("hex"));
+    expect(JSON.stringify(s.objects?.wheel)).not.toContain('"first"'); // the copy is not left in the film's state
+  });
+  it("keeps the fixed drawing when its fix made it better or no worse", async () => {
+    let n = 0;
+    const w = make({ measured: [["OBJECT wheel: a"], ["OBJECT wheel: b"]] }); // as bad as before: the fix is kept
+    w.files["film/objects/wheel.js"] = "first";
+    const written: string[] = [];
+    Object.assign(w.deps, { writeWork: async (rel: string) => { written.push(rel); } });
+    const ai = w.deps.ai;
+    w.deps.ai = async (r) => { if (r.step === "object" && r.prompt.includes("objects/wheel.js") && n++ === 1) w.files["film/objects/wheel.js"] = "fixed"; return ai(r); };
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(written).toEqual([]);
+    expect(s.objects?.wheel).toMatchObject({ kept: true, faults: [{ wrong: "OBJECT wheel: b" }] });
+    expect(s.objects?.wheel?.hash).toBe(createHash("sha256").update("fixed").digest("hex"));
+  });
+  it("counts a drawing the page measured as wrong as worse than one only the picture check found wrong", async () => {
+    let n = 0;
+    const w = make({ measured: [[], ["OBJECT wheel: rim does not touch ground"]], reviews: ['[{"line":"wheel","wrong":"a","show":"x"},{"line":"wheel","wrong":"b","show":"y"}]'] });
+    w.files["film/objects/wheel.js"] = "first";
+    const written: string[] = [];
+    Object.assign(w.deps, { writeWork: async (rel: string, text: string) => { written.push(text); w.files[rel] = text; } });
+    const ai = w.deps.ai;
+    w.deps.ai = async (r) => { if (r.step === "object" && r.prompt.includes("objects/wheel.js") && n++ === 1) w.files["film/objects/wheel.js"] = "fixed"; return ai(r); };
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(written).toEqual(["first"]);
+    expect(s.objects?.wheel?.faults.map((f) => f.wrong)).toEqual(["a", "b"]);
+  });
   it("fixes an object at most once, then keeps it as drawn", async () => {
     const wheelBad = '[{"line":"wheel","wrong":"too small","show":"x"}]';
     const w = make({ reviews: [wheelBad, wheelBad, wheelBad] });
@@ -1418,6 +1675,70 @@ describe("storyboard films: every object is built and passed before any picture"
     expect(stillsChecks).toHaveLength(1); // Vision Judge skipped on pass 1!
     expect(stillsChecks[0]!.prompt).toContain("Use dense parallel coil runs");
     expect(w.runs.filter((r) => r.step === "look")[1]!.prompt).toContain('"LV output" overlaps "Volts"');
+  });
+
+  // Film b95e04b2: measured faults were left on every shot after the one redraw, so the AI never looked, yet the stills
+  // were shown as checked. The measured check and the AI picture check each say what happened, apart.
+  const floats = { line: "s01", wrong: "only 8% of the focus can be seen", show: "turn the camera" };
+  const measuring = (w: ReturnType<typeof make>, faults: () => Finding[], shots: string[], asked: Array<string[] | undefined> = []) =>
+    Object.assign(w.deps, { measuredFaults: async () => faults(), sheetShots: async () => shots, stillsSheet: async (only?: string[]) => { asked.push(only); return true; } });
+
+  it("says the AI picture check was skipped, never checked, when every shot still has a measured fault", async () => {
+    const w = make();
+    measuring(w, () => [floats], ["s01"]);
+    const s = newFilmState(cutaway);
+    expect(await w.toStills(s)).toMatchObject({ status: "waiting", gate: "look" });
+    expect(w.runs.filter(isStillsCheck)).toHaveLength(0);
+    expect(s.review).toMatchObject({ stage: "done", checked: false, measured: "found", picture: "skipped", open: [floats] });
+  });
+
+  it("still has the AI look at the shots that measured clean, and says which it looked at", async () => {
+    const w = make({ ai: (r) => (isStillsCheck(r) ? ok('[{"line":"s02","wrong":"the pad is flat","show":"x"}]') : undefined) });
+    const asked: Array<string[] | undefined> = [];
+    measuring(w, () => [floats], ["s01", "s02"], asked);
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(asked).toContainEqual(["s02"]);
+    expect(s.review).toMatchObject({ stage: "done", checked: true, measured: "found", picture: "found", looked: ["s02"] });
+    expect(s.review!.open.map((f) => f.line).sort()).toEqual(["s01", "s02"]);
+  });
+
+  it("says passed only when both checks ran and found nothing", async () => {
+    const w = make();
+    measuring(w, () => [], ["s01"]);
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [], measured: "clear", picture: "clear" });
+  });
+
+  it("says the AI picture check failed, and never passed, when it gives no answer", async () => {
+    const w = make({ ai: (r) => (isStillsCheck(r) ? { ok: false, limit: false, notStarted: true, message: "over", usd: 0 } : undefined) });
+    measuring(w, () => [], ["s01"]);
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(s.review).toMatchObject({ stage: "done", checked: false, measured: "clear", picture: "failed", open: [] });
+  });
+
+  it("says the second look failed, not checked, when the look after the redraw gives no answer", async () => {
+    let looks = 0;
+    const w = make({ ai: (r) => (isStillsCheck(r) ? (++looks === 1 ? ok(wheelFloats) : { ok: false, limit: false, notStarted: true, message: "over", usd: 0 }) : undefined) });
+    measuring(w, () => [], ["s01"]);
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(s.review).toMatchObject({ stage: "done", checked: false, picture: "failed", open: [{ line: "s01", wrong: "the wheel floats" }] });
+  });
+
+  it("says a check whose end was never seen did not finish", async () => {
+    const w = make();
+    measuring(w, () => [], ["s01"]);
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    s.gate = null;
+    s.review = { stage: "checking", checked: false, open: [] };
+    w.runs.length = 0;
+    await runFilm(w.deps, s);
+    expect(w.runs.filter(isStillsCheck)).toHaveLength(0);
+    expect(s.review).toMatchObject({ stage: "done", checked: false, picture: "unseen" });
   });
 });
 

@@ -5,6 +5,7 @@ import { chromium } from 'playwright-core';
 import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 import { serve, pageURL } from './serve.mjs';
 import { warpWindow } from './page-warp.mjs';
+import { missingFile } from './missing-file.mjs';
 import { createRequire } from 'module';
 import { EXE, ARGS, SANDBOX, lockArgs, warnIfSoftwareGL, WATCH_GL_LOST, GL_LOST_HELP, glLost } from './browser.mjs';
 export { GL_LOST_HELP, glLost };
@@ -68,14 +69,16 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
     if (fontsMissing.length && /network error/i.test(e.message)) console.error(`  that is the missing font file${fontsMissing.length > 1 ? 's' : ''} above (${fontsMissing.join(', ')})`);
     quit();
   });
-  page.on('response', r => {
+  page.on('response', async r => {
     if (r.status() < 400) return;
     const u = r.url(), p = new URL(u).pathname, type = r.request().resourceType();
     if (p === '/favicon.ico') return;
     if (FATAL.has(type)) {
       if (quitting) return;
       note(`[page] ${r.status()} ${u}`);
-      console.error(`the page needs ${p} (a ${type}) but the server answered ${r.status()}. Check the path: pages use absolute URLs like /core/lib.js (see core/README.md)`); quit(); return;
+      const from = await r.request().headerValue('referer').catch(() => null);   // a module import's referer is the file that imports it
+      if (quitting) return;
+      console.error(missingFile({ path: p, type, status: r.status(), from })); quit(); return;
     }
     if (warned.has(u)) return; warned.add(u);
     if (type === 'font') {   // the text would come out in another face: say which file, and where fonts come from

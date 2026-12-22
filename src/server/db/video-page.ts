@@ -2,7 +2,7 @@ import type { FilmState } from "@/server/mango/steps";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { coverStillFiles } from "@/server/mango/cover-stills";
-import { objectNames, filmUsedInr, nextFilmLimit, memoryNote } from "@/server/core/film-view";
+import { filmWarnings, objectNames, filmUsedInr, nextFilmLimit, memoryNote } from "@/server/core/film-view";
 import { listKept } from "@/server/storage/model-library";
 import { storageRoot } from "@/server/storage/paths";
 import type pg from "pg";
@@ -66,6 +66,8 @@ export interface FilmPanelData {
   downloads: Array<{ label: string; href: string }>;
   /** The owner and the AI about this film (Anything in 3D only); `pending` is a note being worked on now. */
   chat?: { messages: NonNullable<FilmState["chat"]>; pending: string | null };
+  /** What the finished film step said to check before publishing; empty before it is made. */
+  warnings: string[];
   /** The made film's new objects. `kept`: this video's one is in the owner's library. */
   objects: Array<{ name: string; src: string | null; kept: boolean }>;
   /** Anything in 3D kit 2: the subject model picker on the script step. `pictures` are the pieces pictures, signed. */
@@ -208,7 +210,7 @@ async function filmSubject(db: pg.Pool, film: FilmRow, sign: Awaited<ReturnType<
   return { needed, words, state, pictures };
 }
 
-async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<StageName, RunFact>>, results: ReadonlyMap<string, unknown>, live: boolean): Promise<Omit<FilmPanelData, "downloads" | "objects">> {
+async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<StageName, RunFact>>, results: ReadonlyMap<string, unknown>, live: boolean): Promise<Omit<FilmPanelData, "downloads" | "objects" | "warnings">> {
   const rate = await loadInrRate(db);
   const usedInr = filmUsedInr(film.liveUsd, film.state.spentUsd, rate);
   let running: FilmPanelData["running"] = null;
@@ -300,7 +302,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
       return { ...s, detail, label: FILM_STEP_LABELS[step], ...(running && { detail: `${FILM_STEP_VERBS[step]}${s.percent !== null ? ` about ${s.percent}%` : ""}` }) };
     });
   }
-  const panel = film ? { ...(await filmPanel(db, film, facts, new Map([...newest].map(([name, r]) => [name, r.result])), live)), subject: await filmSubject(db, film, sign), downloads: filmDownloads(film.videoId, { status: runStatus.render, result: newest.get("render")?.result }, sign), objects: await filmNewObjects(film.videoId, { status: runStatus.render, result: newest.get("render")?.result }, sign) } : null;
+  const panel = film ? { ...(await filmPanel(db, film, facts, new Map([...newest].map(([name, r]) => [name, r.result])), live)), subject: await filmSubject(db, film, sign), downloads: filmDownloads(film.videoId, { status: runStatus.render, result: newest.get("render")?.result }, sign), warnings: filmWarnings({ status: runStatus.render, result: newest.get("render")?.result }), objects: await filmNewObjects(film.videoId, { status: runStatus.render, result: newest.get("render")?.result }, sign) } : null;
 
   // Content. The script shown is the one the owner approved, else the newest draft.
   const body = async (kind: ContentKind) => latestContent(db, videoId, kind);

@@ -4,6 +4,22 @@ import { cn, focusRing } from "@/ui/lib/cn";
 // A 3D film's test pictures on their approval card. A picture opens full size in a new tab.
 
 type Look = Extract<GateContent, { kind: "film_look" }>;
+type Check = NonNullable<Look["check"]>;
+
+/** What the AI picture check did, said plainly: only "clear" and "found" mean an AI looked. */
+const PICTURE: Record<NonNullable<Check["picture"]>, string> = {
+  clear: "The AI picture check looked and found nothing wrong.",
+  found: "The AI picture check looked and found what is listed below.",
+  skipped: "The AI picture check did not run: every shot still had a measured fault.",
+  failed: "The AI picture check gave no answer, so the pictures were not checked by AI.",
+  unseen: "The AI picture check did not finish, so the pictures were not checked by AI.",
+};
+function CheckStatus({ check }: { check: Check }) {
+  if (!check.picture) return check.checked ? null : <p data-testid="film-check" className="m-0 text-body text-muted">The pictures were not checked by the second AI.</p>;
+  const measured = check.measured ? `Measured check: ${check.measured === "found" ? "found faults." : "nothing wrong."} ` : "";
+  const looked = check.looked ? ` It looked only at ${check.looked.join(", ")}: the other shots still had measured faults.` : "";
+  return <p data-testid="film-check-status" className="m-0 text-body text-muted [overflow-wrap:anywhere]">{measured}{PICTURE[check.picture]}{looked}</p>;
+}
 
 export function FilmLook({ c }: { c: Look }) {
   return (
@@ -23,7 +39,7 @@ export function FilmLook({ c }: { c: Look }) {
           ))}
         </ul>
       )}
-      {c.check && !c.check.checked ? <p data-testid="film-check" className="m-0 text-body text-muted">The pictures were not checked by the second AI.</p> : null}
+      {c.check ? <CheckStatus check={c.check} /> : null}
       {c.check && c.check.open.length > 0 ? (
         <div data-testid="film-check" className="text-body">
           {c.check.unfixed ? (

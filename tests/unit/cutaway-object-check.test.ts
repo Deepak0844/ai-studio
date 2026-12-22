@@ -136,3 +136,126 @@ describe("the starter's teal on an object", () => {
     expect(tealParts(made, ["motor"])).toEqual(["motor"]);
   });
 });
+
+describe.skipIf(!existsSync(path.resolve("engine-kit/mango/node_modules/three/build/three.module.js")))("an object seen from the cameras of the shots that show its parts", async () => {
+  const T = await import(/* @vite-ignore */ path.resolve("engine-kit/mango/node_modules/three/build/three.module.js"));
+  const { viewFaults } = await import("../../engine-kit/anything-3d/starter-cutaway/object-check.js");
+  const { section } = await import("../../engine-kit/anything-3d/starter-cutaway/machine.js");
+  const spec = { name: "caliper", size: [0.2, 0.12, 0.12], parts: [{ name: "housing", on: "ground" }, { name: "piston", on: "housing" }], moves: [{ name: "squeeze", part: "piston" }] };
+  /** A closed housing with a round piston inside; squeeze moves the piston out along +z. */
+  const caliper = (cut: boolean) => {
+    const group = new T.Group(), housing = new T.Group();
+    housing.add(new T.Mesh(new T.BoxGeometry(0.2, 0.12, 0.12), new T.MeshStandardMaterial()));
+    const piston = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, 0.04, 24), new T.MeshStandardMaterial());
+    group.add(housing, piston);
+    if (cut) section({ THREE: T, renderer: null }, housing, { toward: [0, 0, -5] }); // cut facing away: the check must turn it
+    const moved: number[] = [];
+    return { group, parts: { housing, piston }, set: (_: string, u: number) => { moved.push(u); piston.position.z = 0.02 * u; }, moved };
+  };
+  const view = { id: "s03", place: "car-wheel", parts: ["piston"], from: [[0, 0.2, 1]], state: { squeeze: 1 } };
+
+  it("finds a part the shot must show that its camera cannot see, and says which shot and how to open it", () => {
+    const out = viewFaults(T, caliper(false), spec, [view]).join(" | ");
+    expect(out).toBe("caliper: from s03's camera (the car-wheel view) these parts it names are hidden (share in view, and what stands in front): piston 0% behind housing. Open what stands in front: a closed body round them is cut with machine.section(f, thatBody), which turns the cut to each shot's camera; a part they sit behind (a disc, a cover) is moved or cut back so they show; never make anything see-through");
+  });
+  it("names the part in front when it is not the housing, so the fix opens the right one", () => {
+    const made = caliper(true), disc = new T.Mesh(new T.CylinderGeometry(0.2, 0.2, 0.01, 32), new T.MeshStandardMaterial());
+    disc.rotation.x = Math.PI / 2; disc.position.z = 0.1; // a disc between the camera and the cut housing
+    made.group.add(disc);
+    const out = viewFaults(T, { ...made, parts: { ...made.parts, disc } }, spec, [view]).join();
+    expect(out).toContain("piston 0% behind disc");
+    expect(out).not.toContain("behind housing");
+  });
+  it("sees it through a housing cut with machine.section, which turns to that camera", () => {
+    expect(viewFaults(T, caliper(true), spec, [view])).toEqual([]);
+  });
+  it("puts the object in the shot's end state to look, and back at rest after", () => {
+    const made = caliper(true);
+    viewFaults(T, made, spec, [view]);
+    expect(made.moved).toEqual([1, 0]);
+  });
+  it("lets a place with two sides pass when the part shows from one of them", () => {
+    const made = caliper(false);
+    made.parts.housing.position.z = -0.2; // the piston sits in front of the housing, seen from +z only
+    expect(viewFaults(T, made, spec, [{ ...view, from: [[0, 0, -1], [0, 0, 1]] }])).toEqual([]);
+    expect(viewFaults(T, caliper(false), spec, [{ ...view, from: [[0, 0, -1], [0, 0, 1]] }]).join()).toContain("(the car-wheel view from either side)");
+  });
+  it("leaves a part that was not built to the other checks", () => {
+    expect(viewFaults(T, caliper(false), spec, [{ ...view, parts: ["pad"] }])).toEqual([]);
+  });
+});
+
+describe("two faces in the same place", () => {
+  it("says which parts have them and how to fix it", () => {
+    const m = { ...good, overlaps: [["disc", "heat-ring"]] };
+    expect(faults(m)).toContain("lamp: disc and heat-ring have faces in the same place, so they flicker: move one off the other by a millimetre, or light the part itself with fx.heat");
+    expect(faults({ ...good, overlaps: [["disc", "disc"]] })).toContain("lamp: disc has two faces in the same place, so they flicker:");
+  });
+});
+
+describe.skipIf(!existsSync(path.resolve("engine-kit/mango/node_modules/three/build/three.module.js")))("finding faces in the same place, and heat that lights the part itself", async () => {
+  const T = await import(/* @vite-ignore */ path.resolve("engine-kit/mango/node_modules/three/build/three.module.js"));
+  const { sameFaces } = await import("../../engine-kit/anything-3d/starter-cutaway/object-check.js");
+  const { heat } = await import("../../engine-kit/anything-3d/starter-cutaway/effects.js");
+  const { section } = await import("../../engine-kit/anything-3d/starter-cutaway/machine.js");
+  /** A disc plate with a glow ring laid on its front face (z = 0.005), or lifted off it by gap. */
+  const brake = (gap: number) => {
+    const group = new T.Group(), disc = new T.Group(), ring = new T.Group();
+    const plate = new T.Mesh(new T.CylinderGeometry(0.15, 0.15, 0.01, 48), new T.MeshStandardMaterial());
+    plate.rotation.x = Math.PI / 2;
+    disc.add(plate);
+    const glow = new T.Mesh(new T.RingGeometry(0.08, 0.14, 48), new T.MeshBasicMaterial({ transparent: true, opacity: 0.6, side: T.DoubleSide }));
+    glow.position.z = 0.005 + gap;
+    ring.add(glow);
+    group.add(disc, ring);
+    group.updateMatrixWorld(true);
+    return { group, parts: { disc, "heat-ring": ring } };
+  };
+  it("is measured with the rest of the object, so the page says it", async () => {
+    const { measureObject } = await import("../../engine-kit/anything-3d/starter-cutaway/object-check.js");
+    const spec = { name: "brake", size: [0.3, 0.3, 0.01], parts: [{ name: "disc", on: "ground" }, { name: "heat-ring", on: "disc" }], moves: [] };
+    expect(measureObject(T, brake(0), spec).overlaps).toEqual([["disc", "heat-ring"]]);
+  });
+  it("finds a glow laid flat on a face, by the parts it belongs to, also inside one part", () => {
+    expect(sameFaces(T, brake(0))).toEqual([["disc", "heat-ring"]]);
+    const one = brake(0);
+    expect(sameFaces(T, { group: one.group, parts: { disc: one.group } })).toEqual([["disc", "disc"]]);
+  });
+  it("lets through faces in the same place that look the same (one rubber boot's cap on its sleeve), since nothing shows", () => {
+    const group = new T.Group(), rubber = new T.MeshStandardMaterial({ color: "#1c1c1e" });
+    const sleeve = new T.Mesh(new T.CylinderGeometry(0.01, 0.01, 0.024, 20), rubber);
+    const cap = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.003, 20), new T.MeshStandardMaterial({ color: "#1c1c1e" }));
+    cap.position.y = 0.0105; // its top on the sleeve's top
+    group.add(sleeve, cap);
+    expect(sameFaces(T, { group, parts: { boot: group } })).toEqual([]);
+  });
+  it("lets through parts that only touch back to back, like a bolt head sitting on a plate", () => {
+    const group = new T.Group(), plate = new T.Mesh(new T.BoxGeometry(0.2, 0.01, 0.2), new T.MeshStandardMaterial({ color: "#3a6ea5", side: T.DoubleSide }));
+    const head = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.01, 6), new T.MeshStandardMaterial({ color: "#c0c4ca", side: T.DoubleSide }));
+    head.position.y = 0.01; // its underside on the plate's top
+    group.add(plate, head);
+    expect(sameFaces(T, { group, parts: { plate, bolt: head } })).toEqual([]);
+  });
+  it("lets through a glow lifted a millimetre off, and a housing's own cut faces", () => {
+    expect(sameFaces(T, brake(0.001))).toEqual([]);
+    const made = brake(0.001);
+    section({ THREE: T, renderer: null }, made.parts.disc, { toward: [0, 0, 5] });
+    expect(sameFaces(T, made)).toEqual([]);
+  });
+  it("heats the part's own surface, with nothing laid over it", () => {
+    const shared = new T.MeshStandardMaterial({ color: "#888888" });
+    const disc = new T.Group(), other = new T.Mesh(new T.BoxGeometry(), shared);
+    disc.add(new T.Mesh(new T.CylinderGeometry(0.15, 0.15, 0.01, 48), shared));
+    const before = disc.children.length;
+    const hot = heat({ THREE: T }, disc, { color: "#ff5a1f" });
+    expect(disc.children.length).toBe(before);
+    const mat = (disc.children[0] as InstanceType<typeof T.Mesh>).material as InstanceType<typeof T.MeshStandardMaterial>;
+    hot.set(0);
+    expect(mat.emissiveIntensity).toBe(0);
+    hot.set(1);
+    expect(mat.emissiveIntensity).toBeGreaterThan(1);
+    expect(mat.emissive.getHexString()).toBe("ff5a1f");
+    expect(shared.emissiveIntensity).toBe(1); // a material another part shares is never heated with it
+    expect((other.material as typeof shared).emissive.getHexString()).toBe("000000");
+  });
+});

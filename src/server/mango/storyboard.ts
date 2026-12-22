@@ -19,14 +19,25 @@ const PERSON_WHAT = /ready person|people kit/i;
 /** What a storyboard is about. Set on a v2 storyboard only: the v2 rules below apply when it is there. */
 export const TOPIC_KINDS = ["machine", "system", "body", "money"] as const;
 export const SHOT_KINDS = ["subject", "section", "place", "card"] as const;
-export const PLACES = ["home", "street", "village", "city", "datacentre", "space", "underwater", "beach", "rooftop", "kitchen", "bathroom", "plain"] as const;
+export const PLACES = ["home", "street", "village", "city", "datacentre", "space", "underwater", "beach", "rooftop", "kitchen", "bathroom", "car-wheel", "car-footwell", "plain"] as const;
 export const CARD_LAYOUTS = ["steps", "compare", "number", "graph", "example"] as const;
 const KIND_LABEL = { subject: "3D subject", section: "3D cross-section", place: "3D place", card: "card" } as const;
+
+/** The picture rules of a storyboard, given word for word to the AI that writes it, to the check, to the fix round and to the
+ *  check after the fix (2026-12-22: a check asked the fix to put two places in one picture, and the next check faulted it). */
+export const SHOT_RULES = `- One shot is one continuous action in one place, seen from its start to its end: what does something, to what, and what changes. Movements that follow on from each other without a break are one continuous action, and the shot shows them in order (a key turns, the bolt slides back, the door swings open). Several separate moments are not: no cut, no jump in time, no split screen, no before and after inside a shot.
+- A shot that moves keeps moving: never freeze or take out a movement the shot is there to teach.
+- One place is one spot in the real world that one camera takes in at once. Built objects share a shot when they really sit together in that spot (a caliper and its disc, a tap and its basin): one place is not one object.
+- Two things that sit apart in real life (a switch on the wall and the lamp on the ceiling, a tap in the kitchen and the tank on the roof) are never brought into one picture to show how they are linked: no pull-back, pan or follow that carries the camera from one to the other, nothing set side by side. Shots in turn show it, one place each: the thing between them (water in a pipe, current in a wire, a pull on a cable) runs out of one picture at the frame's edge and into the next.
+- The next shot that shows an object starts each move where the last one left it, unless jump says why time has passed.
+- A state given for an object the shot does not show, whose move drives a move the shot shows, is how that drive is placed: it is not something moving out of sight.
+- A thing that sits in a ready place stays in it when a shot is changed: a fix that cannot keep it in view from one side takes the place's other side or a closer camera there, never "plain".
+- Never bend the real world to make a picture easier.`;
 
 const words = z.string().trim().min(1).max(2000); // only stops a runaway file: the AI is not told a length
 const name = z.string().regex(OBJECT_NAME);
 const side = z.number().positive().max(10_000);
-const u = z.number().transform((v) => Math.min(1, Math.max(0, v)));
+const u = z.number().min(0).max(1); // tidy() leaves out a value outside 0 to 1, with a note
 /** One object the app builds in code: what a viewer must recognise, what its parts are joined to, and how it moves. */
 export const objectSchema = z.object({
   name, what: words, size: z.tuple([side, side, side]), free: z.boolean().optional(),
@@ -59,17 +70,112 @@ const shotSchema = z.object({
   parts: z.array(words).max(20),
   headline: z.string().max(100), labels: z.array(words).max(3), learns: words,
 });
-const boardSchema = z.object({ topic: z.enum(TOPIC_KINDS).optional(), world: z.object({ who: words, start: words, end: words, places: words }), objects: z.array(objectSchema).max(12).default([]), shots: z.array(shotSchema).min(1).max(MAX_SHOTS) });
+// faults: what tidy() left out or read another way, kept with the board so the plan page shows the same notes.
+const boardSchema = z.object({ faults: z.array(z.string()).optional(), topic: z.enum(TOPIC_KINDS).optional(), world: z.object({ who: words, start: words, end: words, places: words }), objects: z.array(objectSchema).max(12).default([]), shots: z.array(shotSchema).min(1).max(MAX_SHOTS) });
 export type ObjectSpec = z.infer<typeof objectSchema>;
 export type Shot = z.infer<typeof shotSchema>;
 export type Storyboard = z.infer<typeof boardSchema>;
+
+/** The fields each part of a storyboard may leave out, read from its schema. */
+const mayLeaveOut = (schema: z.ZodObject): ReadonlySet<string> => new Set(Object.entries(schema.shape).filter(([, f]) => (f as z.ZodType).safeParse(undefined).success).map(([k]) => k));
+const MAY = {
+  board: mayLeaveOut(boardSchema), object: mayLeaveOut(objectSchema), shot: mayLeaveOut(shotSchema),
+  part: mayLeaveOut(objectSchema.shape.parts.element), move: mayLeaveOut(objectSchema.shape.moves.unwrap().element),
+};
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const shown = (v: unknown): string => JSON.stringify(v)?.slice(0, 60) ?? String(v);
+const inRange = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+/** Null or text with nothing in it: a field written but not given. */
+const blank = (v: unknown): boolean => v === null || (typeof v === "string" && !v.trim());
+
+/** One move's state as the AI wrote it: [start, end] from 0 to 1; one number is a move held there (said in a note). */
+function tidyValue(v: unknown, where: string, notes: string[]): [number, number] | null {
+  const bad = (why: string) => { notes.push(`${where} as ${shown(v)}, which ${why}: left out`); return null; };
+  const pair: unknown = typeof v === "number" ? [v, v] : v;
+  if (!Array.isArray(pair) || pair.length !== 2 || !inRange(pair[0]) || !inRange(pair[1])) return bad("is not [start, end] from 0 to 1");
+  const [a, b] = pair as [number, number];
+  if ([a, b].some((n) => n < 0 || n > 1)) return bad("is outside 0 to 1");
+  if (typeof v === "number") notes.push(`${where} one number (${v}): read as held at ${v} for the whole shot; give [start, end] if it moves`);
+  return [a, b];
+}
+
+/** The blueprint fields are optional: one in the wrong form is left out with a note (blueprintNotes shows it), so it never
+ *  makes the whole storyboard unreadable. Nothing is guessed: only one number becomes a held move, and that is said too. */
+function tidy(raw: unknown): string[] {
+  const notes: string[] = [];
+  if (!isObj(raw)) return notes;
+  // A null in a field that may be left out is that field not given (the brake film wrote "card": null in every shot, and
+  // the whole storyboard went unread). A null where a field must be given still fails, by its name.
+  const unset = (o: unknown, may: ReadonlySet<string>) => { if (isObj(o)) for (const k of Object.keys(o)) if (o[k] === null && may.has(k)) delete o[k]; };
+  unset(raw, MAY.board);
+  for (const o of Array.isArray(raw.objects) ? raw.objects : []) {
+    unset(o, MAY.object);
+    if (isObj(o)) for (const p of Array.isArray(o.parts) ? o.parts : []) unset(p, MAY.part);
+    if (isObj(o)) for (const m of Array.isArray(o.moves) ? o.moves : []) unset(m, MAY.move);
+  }
+  for (const sh of Array.isArray(raw.shots) ? raw.shots : []) unset(sh, MAY.shot);
+  /** Drops `o[key]` unless `ok`. Absent, null or blank text is simply not given (the tank film wrote "jump": "" in every
+   *  shot): only a value that says something in the wrong form gets a note. */
+  const keep = (o: Record<string, unknown>, key: string, ok: (v: unknown) => boolean, where: string, form: string) => {
+    if (o[key] === undefined) return;
+    if (!blank(o[key]) && ok(o[key])) return;
+    if (!blank(o[key])) notes.push(`${where} ${key} is ${shown(o[key])}, not ${form}: left out`);
+    delete o[key];
+  };
+  const text = (max: number) => (v: unknown) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
+  for (const o of Array.isArray(raw.objects) ? raw.objects : []) {
+    if (!isObj(o)) continue;
+    const name = String(o.name);
+    for (const p of Array.isArray(o.parts) ? o.parts : []) {
+      if (!isObj(p)) continue;
+      keep(p, "at", text(2000), `${name}: ${String(p.name)}`, "a spot in words");
+      keep(p, "material", text(2000), `${name}: ${String(p.name)}`, "a material in words");
+    }
+    for (const m of Array.isArray(o.moves) ? o.moves : []) {
+      if (!isObj(m)) continue;
+      keep(m, "follows", text(300), `${name}: ${String(m.name)}`, "the name of a move");
+      keep(m, "runs", (v) => typeof v === "boolean", `${name}: ${String(m.name)}`, "true or false");
+      keep(m, "direction", text(300), `${name}: ${String(m.name)}`, "a direction in words");
+    }
+    keep(o, "unsure", Array.isArray, name, "a list of guesses");
+    if (Array.isArray(o.unsure)) {
+      const good = o.unsure.filter(text(2000));
+      const bad = o.unsure.filter((v) => !blank(v) && !text(2000)(v)).length;
+      if (bad) notes.push(`${name} unsure: ${bad} guess(es) not in words: left out`);
+      o.unsure = good.slice(0, 12);
+      if (!good.length) delete o.unsure;
+    }
+  }
+  for (const s of Array.isArray(raw.shots) ? raw.shots : []) {
+    if (!isObj(s)) continue;
+    const id = String(s.id);
+    keep(s, "jump", text(2000), id, "a reason in words");
+    if (s.state === undefined || s.state === null) { delete s.state; continue; }
+    if (!isObj(s.state)) { notes.push(`${id} gives its state as ${shown(s.state)}, which is not {"object": {"move": [start, end]}}: left out`); delete s.state; continue; }
+    for (const [obj, moves] of Object.entries(s.state)) {
+      if (moves === null) { delete s.state[obj]; continue; }
+      if (!isObj(moves)) { notes.push(`${id} gives ${obj} as ${shown(moves)}, which is not {"move": [start, end]}: left out`); delete s.state[obj]; continue; }
+      for (const [move, v] of Object.entries(moves)) {
+        if (v === null) { delete moves[move]; continue; }
+        const pair = tidyValue(v, `${id} gives ${obj} ${move}`, notes);
+        if (pair) moves[move] = pair;
+        else delete moves[move];
+      }
+    }
+  }
+  return notes;
+}
 
 function read(text: string | null): { board: Storyboard } | { why: string } {
   if (!text) return { why: "the file is missing" };
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return { why: "it is not valid JSON" }; }
+  const before = isObj(raw) && Array.isArray(raw.faults) ? raw.faults.filter((f): f is string => typeof f === "string") : [];
+  if (isObj(raw)) delete raw.faults;
+  const faults = [...new Set([...before, ...tidy(raw)])];
   const said = boardSchema.safeParse(raw);
-  if (said.success) return { board: said.data };
+  if (said.success) return { board: faults.length ? { ...said.data, faults } : said.data };
   return { why: said.error.issues.slice(0, 6).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") };
 }
 
@@ -78,21 +184,59 @@ export function parseStoryboard(text: string | null): Storyboard | null {
   return "board" in r ? r.board : null;
 }
 
-/** Whether `m` leads within its object: nothing of the same object drives it (another object's move may). */
-const leads = (o: ObjectSpec, m: ObjectSpec["moves"][number]): boolean => !m.follows || !o.moves.some((x) => x.name === m.follows);
+type Move = ObjectSpec["moves"][number];
+/** A move of the board, as "object/move". */
+const keyOf = (o: string, m: string): string => `${o}/${m}`;
+const split = (key: string): [string, string] => { const i = key.indexOf("/"); return [key.slice(0, i), key.slice(i + 1)]; };
 
-/** The move that drives `m` at the end of its follows chain within its object (itself when nothing there drives it). */
-function leader(o: ObjectSpec, m: ObjectSpec["moves"][number]): string {
-  const seen = new Set<string>();
-  let at = m;
-  while (at.follows && !seen.has(at.name)) {
-    seen.add(at.name);
-    const next = o.moves.find((x) => x.name === at.follows);
-    if (!next) break;
-    at = next;
-  }
-  return at.name;
+/** Whether `m` names itself as what drives it, by its own name or as object/move. */
+const followsItself = (o: ObjectSpec, m: Move): boolean => m.follows === m.name || m.follows === keyOf(o.name, m.name);
+
+/** What drives `m`, as "object/move": one of its object's own moves (by name, or as object/move with its own object's
+ *  name), or another listed object's. Null when nothing does, or when follows names itself or a move nobody has
+ *  (blueprintNotes says so): such a move moves on its own. */
+function drivenBy(board: Storyboard, o: ObjectSpec, m: Move): string | null {
+  if (!m.follows || followsItself(o, m)) return null;
+  if (o.moves.some((x) => x.name === m.follows)) return keyOf(o.name, m.follows);
+  const [other, move] = m.follows.includes("/") ? split(m.follows) : ["", ""];
+  return board.objects.some((x) => x.name === other && x.moves.some((y) => y.name === move)) ? keyOf(other, move) : null;
 }
+
+/** `key`'s chain of drives: the moves from it up to the one that leads it, which nothing drives. `back` is the move the
+ *  chain came back to when it runs in a circle (then nothing leads it). Every rule on drives below walks this one chain. */
+function chainOf(board: Storyboard, key: string): { path: string[]; back: string | null } {
+  const path: string[] = [];
+  let at: string | null = key;
+  while (at !== null && !path.includes(at)) {
+    path.push(at);
+    const [on, name] = split(at);
+    const o = board.objects.find((x) => x.name === on);
+    const m = o?.moves.find((x) => x.name === name);
+    at = o && m ? drivenBy(board, o, m) : null;
+  }
+  return { path, back: at };
+}
+
+/** The move that leads `key`'s chain; null when the chain runs in a circle. */
+function leadOf(board: Storyboard, key: string): string | null {
+  const { path, back } = chainOf(board, key);
+  return back === null ? (path[path.length - 1] ?? null) : null;
+}
+
+/** The last move up `m`'s chain that is still in its own object: the one whose set() moves `m` too. */
+function leader(board: Storyboard, o: ObjectSpec, m: Move): string {
+  let at = m.name;
+  for (const k of chainOf(board, keyOf(o.name, m.name)).path.slice(1)) {
+    const [on, name] = split(k);
+    if (on !== o.name) break;
+    at = name;
+  }
+  return at;
+}
+
+/** A shot's [start, end] in words, and which way it goes (0: holds). Within 0.05 is holding, as the cut rule takes it. */
+const way = ([a, b]: readonly [number, number]): number => (Math.abs(b - a) <= 0.05 ? 0 : Math.sign(b - a));
+const said = (v: readonly [number, number]): string => (way(v) ? `goes ${v[0]} → ${v[1]}` : `holds at ${v[0]}`);
 
 /** What is wrong with the objects' list: every part must be held by another, down to the ground. */
 function objectProblems(objects: readonly ObjectSpec[], ready: readonly string[]): string[] {
@@ -182,55 +326,100 @@ export function storyboardProblems(text: string | null, lineIds: readonly string
 const shows = (s: Shot, o: ObjectSpec) => s.parts.some((p) => p === o.name || p.startsWith(`${o.name}/`));
 
 /** What the blueprint fields (at, follows, state, jump) leave unclear: a fix round is asked to close it, and what is left is
- *  shown to the owner, never a failed film. The spots and states are asked of v2 storyboards only (kept objects are built). */
+ *  shown to the owner, never a failed film. The spots and states are asked of v2 storyboards only (kept objects are built).
+ *  A move another object drives needs no state of its own: the state of the move that leads its chain places it too. */
 export function blueprintNotes(board: Storyboard, saved: readonly string[] = []): string[] {
-  const out: string[] = [];
+  const out: string[] = [...(board.faults ?? [])];
+  const circles = new Set<string>();
   for (const o of board.objects) {
-    const moves = new Map(o.moves.map((m) => [m.name, m]));
     for (const m of o.moves) {
       if (!m.follows) continue;
-      const [other, move] = m.follows.split("/");
-      if (m.follows === m.name) out.push(`${o.name}: ${m.name} follows itself`);
-      else if (!moves.has(m.follows) && !board.objects.some((x) => x.name === other && x.name !== o.name && x.moves.some((y) => y.name === move))) out.push(`${o.name}: ${m.name} follows "${m.follows}": give the name of one of its own moves, or object/move for a move of another listed object`);
+      if (followsItself(o, m)) out.push(`${o.name}: ${m.name} follows itself`);
+      else if (!drivenBy(board, o, m)) out.push(`${o.name}: ${m.name} follows "${m.follows}": give the name of one of its own moves, or object/move for a move of another listed object`);
     }
-    const circle = o.moves.filter((m) => {
-      let at = m.follows, n = 0;
-      while (at && at !== m.name && n++ < o.moves.length) at = moves.get(at)?.follows;
-      return at === m.name && m.follows !== m.name;
-    });
-    if (circle.length) out.push(`${o.name}: ${circle.map((m) => m.name).join(", ")} drive each other in a circle: one of them must be moved by nothing else`);
+    for (const m of o.moves) {
+      // A move whose chain of drives comes back to it: the chain is that loop.
+      const { path: loop, back } = chainOf(board, keyOf(o.name, m.name));
+      if (back !== keyOf(o.name, m.name)) continue;
+      const id = [...loop].sort().join();
+      if (circles.has(id)) continue;
+      circles.add(id);
+      // In the board's order of objects and moves, as written.
+      const order = board.objects.flatMap((x) => x.moves.map((y) => keyOf(x.name, y.name)));
+      loop.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+      const one = loop.every((k) => split(k)[0] === o.name);
+      out.push(`${one ? `${o.name}: ${loop.map((k) => split(k)[1]).join(", ")}` : loop.join(", ")} drive each other in a circle: one of them must be moved by nothing else`);
+    }
   }
+  const value = (s: Shot, key: string) => { const [on, name] = split(key); return s.state?.[on]?.[name]; };
+  /** The objects whose moves drive a move of an object the shot shows: a shot may give their state without showing them. */
+  const drivers = (s: Shot): Set<string> => new Set(board.objects.filter((o) => shows(s, o)).flatMap((o) => o.moves.flatMap((m) => chainOf(board, keyOf(o.name, m.name)).path.slice(1).map((k) => split(k)[0]))));
   for (const s of board.shots) for (const [name, given] of Object.entries(s.state ?? {})) {
     const o = board.objects.find((x) => x.name === name);
     if (!o) { out.push(`${s.id} gives a state for ${name}, which is not in objects`); continue; }
-    if (!shows(s, o)) out.push(`${s.id} gives a state for ${name}, which it does not show (its parts do not name it)`);
+    if (!shows(s, o) && !drivers(s).has(name)) out.push(`${s.id} gives a state for ${name}, which it does not show (its parts do not name it)`);
     for (const move of Object.keys(given)) {
       const m = o.moves.find((x) => x.name === move);
+      const by = m && drivenBy(board, o, m);
       if (!m) out.push(`${s.id} gives a state for "${move}", which is not a move of ${name}`);
-      else if (!leads(o, m)) out.push(`${s.id}: ${move} follows ${leader(o, m)}: give only ${leader(o, m)}'s state, which moves it too`);
+      else if (by && split(by)[0] === o.name) { if (leadOf(board, by)) out.push(`${s.id}: ${move} follows ${leader(board, o, m)}: give only ${leader(board, o, m)}'s state, which moves it too`); }
+      else if (by && leadOf(board, by)) {
+        // Another object drives it and the shot gives both: the driven move moves with its nearest given driver, the same way.
+        const up = chainOf(board, keyOf(name, move)).path.slice(1).find((k) => value(s, k));
+        const own = given[move], theirs = up ? value(s, up) : undefined;
+        if (up && own && theirs && way(own) !== way(theirs)) out.push(`${s.id}: ${name} ${move} ${said(own)} while ${split(up).join(" ")}, which drives it, ${said(theirs)}: a driven move moves only with what drives it, the same way; give only ${split(up).join(" ")}'s state, or make them agree`);
+      }
     }
   }
   if (!board.topic) return out;
   for (const o of board.objects) if (!saved.includes(o.name)) for (const p of o.parts) if (p.on !== "ground" && !p.at) out.push(`${o.name}: ${p.name} is on ${p.on} but does not say where (at): give the spot on ${p.on} it is fixed to`);
-  /** Where each object's move was left: "tank/fill" -> the shot and its end value. */
+  /** Where each move was left: "tank/fill" -> the shot and its end value. */
   const left = new Map<string, { id: string; u: number }>();
+  /** A move's start against where the shot before left it. */
+  const carries = (s: Shot, key: string, given: readonly [number, number]) => {
+    const was = left.get(key);
+    if (was && Math.abs(given[0] - was.u) > 0.05 && !s.jump) out.push(`${s.id} starts ${split(key).join(" ")} at ${given[0]}, but ${was.id} left it at ${was.u}: start it there, or say in jump why time has passed`);
+  };
   for (const s of board.shots) {
+    const placed = new Set<string>();
     for (const o of board.objects) {
       if (!shows(s, o)) continue;
-      const first = o.moves.filter((m) => leads(o, m)).map((m) => m.name);
-      const given = s.state?.[o.name] ?? {};
-      for (const m of first) {
-        const was = left.get(`${o.name}/${m}`);
-        if (!was) continue;
-        if (!given[m]) out.push(`${s.id} shows ${o.name} but gives no state for ${m}, which ${was.id} left at ${was.u}`);
-        else if (Math.abs(given[m][0] - was.u) > 0.05 && !s.jump) out.push(`${s.id} starts ${o.name} ${m} at ${given[m][0]}, but ${was.id} left it at ${was.u}: start it there, or say in jump why time has passed`);
+      // The moves this shot must place: those nothing drives, and those another object drives (its lead's state places them
+      // as well). A move driven inside its object moves with its leader's set().
+      const first = o.moves.flatMap((m): Array<{ m: Move; lead: string | null }> => {
+        const by = drivenBy(board, o, m);
+        if (!by) return [{ m, lead: null }];
+        if (split(by)[0] === o.name) return [];
+        const lead = leadOf(board, by);
+        return lead ? [{ m, lead }] : []; // a circle has its own note
+      });
+      const placedBy = (x: (typeof first)[number]) => value(s, keyOf(o.name, x.m.name)) ?? (x.lead ? value(s, x.lead) : undefined);
+      for (const x of first) {
+        const key = keyOf(o.name, x.m.name);
+        const own = value(s, key);
+        const was = left.get(key), leadWas = x.lead ? left.get(x.lead) : undefined;
+        if (!placedBy(x) && was) out.push(`${s.id} shows ${o.name} but gives no state for ${x.m.name}, which ${was.id} left at ${was.u}`);
+        else if (!placedBy(x) && x.lead && leadWas) out.push(`${s.id} shows ${o.name} but gives no state for ${x.m.name} or for ${split(x.lead).join(" ")}, which drives it: ${leadWas.id} left ${split(x.lead).join(" ")} at ${leadWas.u}`);
+        if (own) {
+          carries(s, key, own);
+          placed.add(key);
+          const d = Math.round(Math.abs(own[1] - own[0]) * 100) / 100; // 1 - 0.8 is 0.19999...: a change of 0.2 is 0.2
+          if (d > 0 && d < 0.2 && !x.m.runs) out.push(`${s.id}: ${o.name} ${x.m.name} changes only ${d} (${own[0]} to ${own[1]}), too small to see: give it a change of 0.2 or more, or hold it still`);
+          left.set(key, { id: s.id, u: own[1] });
+        } else if (x.lead && value(s, x.lead)) left.delete(key); // placed by its lead from here on
       }
-      if (s.kind !== "card" && first.length && !s.state?.[o.name] && !first.some((m) => left.has(`${o.name}/${m}`))) out.push(`${s.id} shows ${o.name} but gives no state: give ${first.join(", ")} at the shot's start and end (0 is rest, 1 is done)`);
-      for (const m of first) {
-        const d = given[m] ? Math.abs(given[m][1] - given[m][0]) : 0;
-        if (d > 0 && d < 0.2 && !o.moves.find((x) => x.name === m)?.runs) out.push(`${s.id}: ${o.name} ${m} changes only ${Math.round(d * 100) / 100} (${given[m]![0]} to ${given[m]![1]}), too small to see: give it a change of 0.2 or more, or hold it still`);
-      }
-      for (const m of first) if (given[m]) left.set(`${o.name}/${m}`, { id: s.id, u: given[m][1] });
+      const placedHere = first.some((x) => placedBy(x));
+      const leftBefore = first.some((x) => left.has(keyOf(o.name, x.m.name)) || (x.lead && left.has(x.lead)));
+      if (s.kind !== "card" && first.length && !placedHere && !leftBefore) out.push(`${s.id} shows ${o.name} but gives no state: give ${first.map((x) => (x.lead ? `${x.m.name} (or ${split(x.lead).join(" ")}, which drives it)` : x.m.name)).join(", ")} at the shot's start and end (0 is rest, 1 is done)`);
+    }
+    // A leading move given for an object the shot does not show (it drives one it does) carries on from shot to shot too.
+    for (const [on, moves] of Object.entries(s.state ?? {})) for (const [name, given] of Object.entries(moves)) {
+      const key = keyOf(on, name);
+      const o = board.objects.find((x) => x.name === on);
+      const m = o?.moves.find((x) => x.name === name);
+      if (!o || !m || placed.has(key) || shows(s, o) || drivenBy(board, o, m)) continue;
+      carries(s, key, given);
+      left.set(key, { id: s.id, u: given[1] });
     }
   }
   return out;
@@ -258,6 +447,13 @@ export function textLimits(shots: readonly Shot[], durations: Record<string, num
     const seconds = (durations[s.line] ?? 0) / shots.filter((x) => x.line === s.line).length;
     return { id: s.id, seconds: round(seconds), maxChars: Math.max(0, Math.floor((seconds - 1.5) * 15)) };
   });
+}
+
+/** The page's measured faults movement is held to: the jumps at its cuts (not where the storyboard says time has passed, nor of
+ *  an object still running then) and what is wrong at a moving shot's start or middle (stage.js, framing.js judgeMoving). The
+ *  framing of a shot's end is the stills' to judge: movement starts away from the approved pose. */
+export function motionMeasured(faults: readonly string[], shots: readonly Shot[], objects: readonly ObjectSpec[]): string[] {
+  return faults.filter((f) => /^SHOT s\d{2}: (at the start|in the middle) of the shot /.test(f) || (f.includes(": at the cut from ") && !shots.find((x) => f.startsWith(`SHOT ${x.id}:`))?.jump && !runsThroughCut(f, shots, objects)));
 }
 
 /** A page's cut fault (stage.js "SHOT s03: at the cut from s02, wheel jumps ...") about an object that was still running (a

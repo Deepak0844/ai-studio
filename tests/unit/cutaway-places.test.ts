@@ -19,7 +19,7 @@ const list = () => readFileSync(app("places", "list.js"), "utf8");
 describe("ready machine parts and effects", () => {
   it("are beside the page, in the AI's reading copy and on the object page", async () => {
     await lay(dir, 3, false, true, true);
-    expect(readdirSync(app())).toEqual(expect.arrayContaining(["machine.js", "effects.js"]));
+    expect(readdirSync(app())).toEqual(expect.arrayContaining(["machine.js", "effects.js", "place-view.js"])); // place-view: what a place opens for a camera
   });
 });
 
@@ -53,6 +53,12 @@ describe("library places of a cutaway film", () => {
     await lay(dir, 3, false, true, true);
     expect(readdirSync(app("places"))).toContain("ready-rooftop.js");
   });
+  it("copies the car places, so a car's part is drawn in its car and not in a street", async () => {
+    storyboard(["car-footwell", "car-wheel"]);
+    await lay(dir, 3, false, true);
+    expect(list()).toContain('["car-footwell","car-wheel"]');
+    expect(readdirSync(app("places"))).toEqual(expect.arrayContaining(["ready-car-footwell.js", "ready-car-wheel.js", "ready-kit.js"]));
+  });
   it("says where to stand in every place the storyboard may name", () => {
     const index = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8")) as Record<string, { stand: number[]; about: string }>;
     expect(Object.keys(index).sort()).toEqual(PLACES.filter((p) => p !== "plain").sort());
@@ -61,7 +67,7 @@ describe("library places of a cutaway film", () => {
   it("gives every place built in code its file, a stand point and a camera", () => {
     const index = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8")) as Record<string, { ready?: boolean; camera?: { pos: number[]; look: number[] } }>;
     const ready = Object.entries(index).filter(([, p]) => p.ready);
-    expect(ready.map(([n]) => n).sort()).toEqual(["bathroom", "kitchen", "rooftop"]);
+    expect(ready.map(([n]) => n).sort()).toEqual(["bathroom", "car-footwell", "car-wheel", "kitchen", "rooftop"]);
     for (const [name, p] of ready) {
       expect(p.camera?.pos).toHaveLength(3);
       expect(p.camera?.look).toHaveLength(3);

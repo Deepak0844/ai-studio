@@ -204,7 +204,7 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
     brass: metal(0xf2c14e, 0.28),
     copper: metal(0xd9783c, 0.3),
     dark: paint("#1d2b30"),
-    ghost: new THREE.MeshPhysicalMaterial({ color: 0x8ff0e0, transparent: true, opacity: 0.14, roughness: 0.05, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }),
+    ghost: Object.assign(new THREE.MeshPhysicalMaterial({ color: 0x8ff0e0, transparent: true, opacity: 0.14, roughness: 0.05, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }), { userData: { seeThrough: true } }), // glass: seen through on purpose (app/framing.js)
   };
   const edge = new THREE.LineBasicMaterial({ color: 0xc9fff4, transparent: true, opacity: 0.75 });
 

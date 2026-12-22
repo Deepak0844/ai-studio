@@ -95,7 +95,7 @@ describe("realistic-3d", () => {
     let laid: string[] = [];
     const inner = { run: async () => { laid = await readdir(path.join(film, "app")); throw new Error("stop here"); }, finish: async () => { throw new Error("unused"); } };
     await expect(anythingRenderer({ root, helper: null, runner: {} as never, inner, kitVersion: 3, cutaway: true }).run({} as never, { videoId: id, size: "1080x1920", job: { kind: "events" } })).rejects.toThrow("stop here");
-    expect(laid).toEqual(expect.arrayContaining(["kit.js", "layout.js", "hero.js", "captions.js"]));
+    expect(laid).toEqual(expect.arrayContaining(["kit.js", "layout.js", "hero.js", "limb.js", "captions.js"]));
     expect(laid).not.toContain("people.js");
     expect(await readFile(path.join(film, "app", "captions.js"), "utf8")).toBe(await readFile("engine-kit/anything-3d/starter-real/captions.js", "utf8"));
   });
