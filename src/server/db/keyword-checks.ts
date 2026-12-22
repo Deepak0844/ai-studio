@@ -70,8 +70,11 @@ export async function setSearchPhrase(db: Db, ideaId: string, phrase: string): P
 
 type RankChannel = { id: string; channelId: string; language: string; type: string };
 
-/** The Ideas page's Check button: one idea, on its own channel. An older idea without a phrase gets one from its topic first. */
-export async function checkIdeaRank(db: pg.Pool, ideaId: string, depsFor: (ch: RankChannel) => RankDeps, sessionId: string, now: Date = new Date()): Promise<CheckResult> {
+/**
+ * The Ideas page's Check button: one idea, on its own channel. `typed` is the phrase the owner typed (already cleaned with cleanPhrase);
+ * it replaces the saved one. With none, an older idea without a phrase gets one from its topic first.
+ */
+export async function checkIdeaRank(db: pg.Pool, ideaId: string, depsFor: (ch: RankChannel) => RankDeps, sessionId: string, now: Date = new Date(), typed: string | null = null): Promise<CheckResult> {
   const { rows } = await db.query<{ topic: string; channel_id: string | null; search_phrase: string | null }>(
     "select topic, channel_id, search_phrase from ideas where id = $1 and status <> 'dismissed'", [ideaId]);
   const idea = rows[0];
@@ -80,7 +83,10 @@ export async function checkIdeaRank(db: pg.Pool, ideaId: string, depsFor: (ch: R
   const ch = (await ideaChannels(db)).find((c) => c.channelId === idea.channel_id);
   if (!ch) return { ok: false, reason: "This idea's channel is not connected." };
   let phrase = idea.search_phrase?.trim() ?? "";
-  if (!phrase) {
+  if (typed && typed !== phrase) {
+    phrase = typed;
+    await setSearchPhrase(db, ideaId, phrase);
+  } else if (!phrase) {
     phrase = ideaPhrase(idea.topic, []);
     await setSearchPhrase(db, ideaId, phrase);
   }

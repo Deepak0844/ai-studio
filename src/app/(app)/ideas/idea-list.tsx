@@ -7,6 +7,8 @@ import type { IdeaRow } from "@/server/db/ideas";
 import { cn, fade, focusRing } from "@/ui/lib/cn";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger } from "@/ui/primitives/alert-dialog";
 import { Button } from "@/ui/primitives/button";
+import { Input } from "@/ui/primitives/input";
+import { Label } from "@/ui/primitives/label";
 import { Pill } from "@/ui/primitives/pill";
 import { checkRankAction, createSeriesFromIdeaAction, dismissIdeaAction, dismissUnprovenAction, type IdeaFormState } from "./actions";
 
@@ -31,7 +33,6 @@ function proofLine(i: IdeaRow): string {
 /** The chance to rank: the saved check and its reason, and the button that spends one search (a check from the last week is reused). */
 function RankCheck({ idea }: { idea: IdeaRow }) {
   const [state, check, checking] = useActionState<IdeaFormState, FormData>(checkRankAction, {});
-  const stale = !idea.rank || idea.rank.stale;
   return (
     <div className="flex flex-col gap-2">
       {idea.rank ? (
@@ -42,10 +43,16 @@ function RankCheck({ idea }: { idea: IdeaRow }) {
           </p>
         </div>
       ) : null}
-      {idea.status !== "proposed" || !stale ? null : idea.channelId ? (
-        <form action={check}>
+      {idea.status !== "proposed" ? null : idea.channelId ? (
+        // keyed by the saved phrase, so the box shows what was saved after a check and when another idea is picked
+        <form key={`${idea.id}:${idea.searchPhrase ?? ""}`} action={check} className="flex flex-col gap-1.5">
           <input type="hidden" name="id" value={idea.id} />
-          <Button type="submit" variant="secondary" loading={checking}>{idea.rank ? "Check again" : "Check chance to rank"}</Button>
+          <Label htmlFor={`phrase-${idea.id}`}>Search phrase</Label>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input id={`phrase-${idea.id}`} name="phrase" defaultValue={idea.searchPhrase ?? ""} maxLength={80} placeholder="What a viewer would type" className="min-w-0 flex-1 basis-56" />
+            <Button type="submit" variant="secondary" loading={checking}>{idea.rank ? "Check again" : "Check chance to rank"}</Button>
+          </div>
+          <p className="m-0 text-small text-muted">One check uses about 100 of today&rsquo;s YouTube units. The same phrase is free for 7 days.</p>
         </form>
       ) : (
         <p className="m-0 text-small text-muted">Pick a channel for this idea to check it.</p>

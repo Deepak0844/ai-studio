@@ -51,6 +51,14 @@ export function ideaPhrase(topic: string, cited: readonly Evidence[]): string {
   return [...phrase].slice(0, PHRASE_MAX).join("").trim(); // by code points, the way the database counts char_length
 }
 
+/** A phrase the owner typed: plain text, single spaces, 3 to 80 characters. Empty = keep the saved phrase. */
+export function cleanPhrase(raw: unknown): { ok: true; phrase: string | null } | { ok: false; message: string } {
+  const p = cleanText(raw, 1000);
+  if (!p) return { ok: true, phrase: null };
+  const n = [...p].length;
+  return n >= 3 && n <= PHRASE_MAX ? { ok: true, phrase: p } : { ok: false, message: "Type a search phrase of 3 to 80 characters." };
+}
+
 export const phraseKey = (phrase: string): string => phrase.trim().replace(/\s+/g, " ").toLowerCase();
 
 /** The search.list query: the page a viewer sees. No duration or date filter. */

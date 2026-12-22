@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Evidence } from "@/server/core/idea-score";
-import { ideaPhrase, phraseKey, rankChance, rankSearchParams } from "@/server/core/rank-chance";
+import { cleanPhrase, ideaPhrase, phraseKey, rankChance, rankSearchParams } from "@/server/core/rank-chance";
 
 const hit = (subs: number | null, ageDays = 30) => ({ videoId: "v", views: 1000, ageDays, subs });
 const big = (n: number) => Array.from({ length: n }, () => hit(9_000_000));
@@ -73,5 +73,26 @@ describe("rankSearchParams", () => {
   });
   it("no_language_or_safe_search_when_not_asked", () => {
     expect(rankSearchParams("microwave heats", "fr", false)).toEqual({ part: "snippet", type: "video", order: "relevance", maxResults: "10", q: "microwave heats" });
+  });
+});
+
+describe("cleanPhrase", () => {
+  it("keeps_a_typed_phrase_with_single_spaces", () => {
+    expect(cleanPhrase("  kolkata   underwater metro ")).toEqual({ ok: true, phrase: "kolkata underwater metro" });
+  });
+  it("empty_means_use_the_saved_phrase", () => {
+    expect(cleanPhrase("   ")).toEqual({ ok: true, phrase: null });
+    expect(cleanPhrase(null)).toEqual({ ok: true, phrase: null });
+  });
+  it("refuses_too_short_or_too_long", () => {
+    expect(cleanPhrase("ab")).toEqual({ ok: false, message: "Type a search phrase of 3 to 80 characters." });
+    expect(cleanPhrase("a".repeat(81))).toEqual({ ok: false, message: "Type a search phrase of 3 to 80 characters." });
+  });
+  it("strips_markup_and_control_characters", () => {
+    expect(cleanPhrase("kolkata <b>metro</b>\u0000")).toMatchObject({ ok: true });
+    expect((cleanPhrase("kolkata <b>metro</b>") as { phrase: string }).phrase).not.toContain("<");
+  });
+  it("keeps_tamil", () => {
+    expect(cleanPhrase("கொல்கத்தா மெட்ரோ")).toEqual({ ok: true, phrase: "கொல்கத்தா மெட்ரோ" });
   });
 });

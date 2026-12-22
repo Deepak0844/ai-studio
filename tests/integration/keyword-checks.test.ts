@@ -65,6 +65,22 @@ describe("checkIdeaRank", () => {
     expect((await db.ownerPool.query("select search_phrase from ideas where id = $1", [id])).rows[0].search_phrase).toBe("microwave heats food");
   });
 
+  it("a_typed_phrase_replaces_the_saved_one_and_is_searched", async () => {
+    const calls: string[] = [];
+    const id = await addIdea("The true story of India's first underwater metro", "UCa", "true story india");
+    await checkIdeaRank(db.pool, id, withSearch(calls), SESSION, NOW, "kolkata underwater metro");
+    expect(calls).toEqual(["kolkata underwater metro"]);
+    expect((await listIdeas(db.pool)).find((i) => i.id === id)!).toMatchObject({ searchPhrase: "kolkata underwater metro", rank: { phrase: "kolkata underwater metro", label: "easy" } });
+  });
+
+  it("the_same_typed_phrase_within_7_days_is_free", async () => {
+    const calls: string[] = [];
+    const id = await addIdea("The true story of India's first underwater metro", "UCa", "kolkata underwater metro");
+    await checkIdeaRank(db.pool, id, withSearch(calls), SESSION, NOW);
+    expect(await checkIdeaRank(db.pool, id, withSearch(calls), SESSION, NOW, "Kolkata  Underwater Metro")).toMatchObject({ ok: true, reused: true });
+    expect(calls).toHaveLength(1);
+  });
+
   it("refuses_an_idea_with_no_channel_or_a_missing_idea_without_searching", async () => {
     const calls: string[] = [];
     const general = await addIdea("How a microwave heats food", null);
