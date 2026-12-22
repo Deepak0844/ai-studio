@@ -575,7 +575,7 @@ export function make(f, parent) {
   const group = new f.THREE.Group(); parent.add(group);
   return { group, parts: { rim, hub }, set(move, u) {} }; // parts: every listed part by its name. u 0 to 1; 0 is rest
 }
-Metres, y up, the front facing +z, standing on y = 0. No camera, no background, no words, no labels, no random numbers.`;
+Metres, y up, the front facing +z, standing on y = 0. An object with free: true hangs in the air on purpose and sets group.userData.free = true; no other object sets it. No camera, no background, no words, no labels, no random numbers.`;
 
 export const objectTask = (spec: ObjectSpec, lessons: readonly string[] = []): string => `Your task now: build one object, film/objects/${spec.name}.js. Only this object: no shot, no page.
 Read first, all in one reply: ref/style/STYLE.md, ref/style/target.jpg (the finish your object must have: match its detail, materials and colour, do not copy its subjects), ref/style/demo/shots/s01.js, the first 45 lines of each of ref/style/demo/app/kit.js, machine.js and effects.js (they list every call; do not read the rest), film/REFS.md, and the photos in film/assets/ that show it.

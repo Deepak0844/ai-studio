@@ -11,7 +11,7 @@ The storyboard fixes the shots; build each one as it says. Start every film from
 - Every shot stands in a real place where the thing is found or used: never bare ground, an empty sky or a plain backdrop.
 - Anything that moves in life moves in 3D. A card is only for charts, numbers, rules and comparisons, never in place of motion.
 - No person in the background unless the shot needs one.
-- Nothing hangs from its wires or floats.
+- Nothing hangs from its wires or floats, except what hangs in the air on purpose (a cloud, a falling flake): its object is free in the storyboard.
 
 ## Styling (two-tier hierarchy: sharp hero, soft simple background)
 **Fill the frame.** The hero subject is large: at least 45% of the width or 30% of the height (the app measures this), and more where the shot allows. Seen from a little above or to one side, never flat from the front. Empty sky or bare floor is at most a quarter of the frame.

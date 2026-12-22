@@ -87,14 +87,15 @@ const seeThrough = (mesh) => {
   return false;
 };
 
-/** The shot's objects that touch neither the ground (y = 0) nor anything else in the foreground (never `far`). */
+/** The shot's objects that touch neither the ground (y = 0) nor anything else in the foreground (never `far`). An object
+ * marked userData.free hangs in the air on purpose (a cloud, a falling flake): the object page checks that mark. */
 function floating(THREE, things, objects, far = null) {
   const bg = descendants(far);
   const all = meshes(THREE, things).filter((o) => !bg.has(o));
   const boxes = all.map((o) => new THREE.Box3().setFromObject(o));
   return objects.flatMap((object, i) => {
     const own = new Set(meshes(THREE, [object]));
-    if (!own.size) return [];
+    if (!own.size || object.userData?.free) return [];
     const box = new THREE.Box3().setFromObject(object), size = box.getSize(new THREE.Vector3());
     box.expandByScalar(Math.max(size.x, size.y, size.z) * 0.02);
     if (box.min.y <= 0 && box.max.y >= 0) return [];
@@ -184,7 +185,9 @@ export function measure(THREE, camera, things, focus, labels, objects = [], far 
   camera.updateMatrixWorld();
   for (const o of [...things, ...focus]) o.updateWorldMatrix(true, true);
   const own = new Set(mine);
-  const solid = meshes(THREE, things).filter((o) => !seeThrough(o));
+  // The far layer is drawn first, soft, and the subject sharp over it (kit.js draw): nothing in it covers the subject.
+  const bg = descendants(far);
+  const solid = meshes(THREE, things).filter((o) => !seeThrough(o) && !bg.has(o));
   const ray = new THREE.Raycaster();
   const eye = camera.getWorldPosition(new THREE.Vector3());
   /** The first solid thing before this point, if any. */

@@ -539,6 +539,7 @@ describe("storyboard film prompts", () => {
     expect(stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }])).toContain("(rooftop, kitchen, bathroom, car-wheel, car-footwell) is drawn in full");
     expect(objectTask(spec)).toContain("a piston that slides in a bore is machine.piston");
     expect(objectTask(spec)).toContain("Build nothing the shot's place gives");
+    expect(objectTask(spec)).toContain("An object with free: true hangs in the air on purpose and sets group.userData.free = true; no other object sets it");
   });
   it("seats a person who works a part at the place's seat and presses the part every frame; heat lights the part itself", () => {
     const spec = { name: "x", what: "x", size: [0.2, 0.2, 0.2] as [number, number, number], parts: [{ name: "a", on: "ground", shape: "disc" }], moves: [] };

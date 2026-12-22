@@ -226,6 +226,30 @@ describe.skipIf(!THREE)("measuring a real scene", () => {
     expect(run().offFrame).toEqual([]);
   });
 
+  // Film d4e3b220: s05's crystal sat inside the cloud balls of the shot's far layer and was reported 0% seen, though the page
+  // draws the far layer first, soft, and the subject sharp over it: nothing in the far layer can cover the subject on screen.
+  it("never counts the far layer as covering the subject, and still counts a near thing", () => {
+    const g = new THREE.Group(), far = new THREE.Group();
+    const flake = new THREE.Group(); flake.name = "flake"; box(1, 1, 0.1, 0, 0, 0, flake);
+    g.add(flake);
+    const cloud = box(4, 4, 1, 0, 0, 3, far);
+    const run = () => { [g, far].forEach((o) => o.updateMatrixWorld(true)); return measure(THREE, camera(), [g, far], [flake], [], [flake], far as never, [])!; };
+    expect(run().seen).toBe(1);
+    expect(run().hiddenObjects).toEqual([]);
+    g.add(cloud);
+    expect(run().seen).toBe(0);
+  });
+
+  it("names an object that floats, and not one marked free (a cloud, a falling flake)", () => {
+    const g = new THREE.Group();
+    const flake = new THREE.Group(); flake.name = "flake"; box(0.2, 0.2, 0.2, 0, 3, 0, flake);
+    g.add(flake);
+    const run = () => { g.updateMatrixWorld(true); return measure(THREE, camera(), [g], [flake], [], [flake], null, [])!.floating; };
+    expect(run()).toEqual(["flake"]);
+    (flake as unknown as { userData: Record<string, unknown> }).userData.free = true;
+    expect(run()).toEqual([]);
+  });
+
   it("lets a background object be cropped, and names one that is mostly out of the picture", () => {
     const g = new THREE.Group();
     const plug = new THREE.Group(); plug.name = "plug"; box(1, 1, 0.2, 0, 0, 0, plug);

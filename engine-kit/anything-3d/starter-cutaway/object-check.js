@@ -5,18 +5,26 @@ import { firstSolid } from "./place-view.js";
 /** spec: the storyboard's object. m: the boxes of its parts at rest and during each move (world, metres). */
 export function judgeObject(spec, m) {
   const say = (why) => `${spec.name}: ${why}`;
-  const built = Object.values(m.rest);
-  if (!built.length) return [say("nothing was drawn: make() must add the object to parent and return parts")];
+  // Rest is every move at 0, as the pictures show it; full is every move at 1. A part that grows from nothing is only in full.
+  const states = [m.rest, m.full].filter(Boolean);
+  const at = (name) => m.rest[name] ?? m.full?.[name];
+  const extent = (built) => {
+    const low = [0, 1, 2].map((i) => Math.min(...built.map((b) => b.min[i])));
+    const high = [0, 1, 2].map((i) => Math.max(...built.map((b) => b.max[i])));
+    return Math.max(...high.map((v, i) => v - low[i]));
+  };
+  if (!states.some((st) => Object.keys(st).length)) return [say("nothing was drawn: make() must add the object to parent and return parts")];
   const out = [];
-  const low = [0, 1, 2].map((i) => Math.min(...built.map((b) => b.min[i])));
-  const high = [0, 1, 2].map((i) => Math.max(...built.map((b) => b.max[i])));
-  const big = Math.max(...high.map((v, i) => v - low[i]));
+  const big = Math.max(...states.filter((st) => Object.keys(st).length).map((st) => extent(Object.values(st))));
   const near = big * 0.02;
   // shortcut: boxes, so a gap inside two overlapping boxes is missed; the AI that looks at the pictures covers that.
   const touch = (a, b) => [0, 1, 2].every((i) => a.min[i] - near <= b.max[i] && b.min[i] - near <= a.max[i]);
   // "ground" is wherever the object is fixed (floor, ceiling, wall): the shot's own check sees whether it rests on something.
-  const joined = (boxes, part) => part.on === "ground" || !boxes[part.on] || touch(boxes[part.name], boxes[part.on]);
-  for (const p of spec.parts) if (!m.rest[p.name]) out.push(say(`the part ${p.name} was not built (make() returns parts: { "${p.name}": ... })`));
+  const side = (b) => Math.max(...[0, 1, 2].map((i) => b.max[i] - b.min[i]));
+  // A holder still growing (under half its full size) has nothing to hold yet: the part growing on it is not loose.
+  const growing = (boxes, name) => !!m.full?.[name] && side(boxes[name]) < side(m.full[name]) * 0.5;
+  const joined = (boxes, part) => part.on === "ground" || !boxes[part.on] || growing(boxes, part.on) || touch(boxes[part.name], boxes[part.on]);
+  for (const p of spec.parts) if (!at(p.name)) out.push(say(`the part ${p.name} was not built (make() returns parts: { "${p.name}": ... })`));
   const held = spec.free ? [] : spec.parts.filter((p) => m.rest[p.name]);
   const loose = held.filter((p) => !joined(m.rest, p));
   for (const p of loose) out.push(say(`${p.name} does not touch ${p.on}: join them`));
@@ -28,15 +36,18 @@ export function judgeObject(spec, m) {
   // A main part that is one plain shape reads as a placeholder. A thin plate (screen, board), a rod or wire and glass are
   // what they are; a part under half the object's longest side is a detail.
   for (const [name, shape] of Object.entries(m.plain ?? {})) {
-    const at = m.rest[name];
-    if (!at) continue;
-    const sides = [0, 1, 2].map((i) => at.max[i] - at.min[i]).sort((a, b) => a - b);
+    const box = at(name);
+    if (!box) continue;
+    const sides = [0, 1, 2].map((i) => box.max[i] - box.min[i]).sort((a, b) => a - b);
     if (sides[2] >= big * 0.5 && sides[0] >= sides[2] * 0.12) out.push(say(`${name} is only a bare ${shape}: give it the real thing's shape and detail (app/machine.js has ready parts)`));
   }
   for (const name of m.teal ?? []) {
     if (spec.parts.find((p) => p.name === name)?.color?.toLowerCase() !== "#128577") out.push(say(`${name} is the starter's teal (#128577): use the real thing's colour`));
   }
   for (const [a, b] of m.overlaps ?? []) out.push(say(`${a === b ? `${a} has two faces` : `${a} and ${b} have faces`} in the same place, so they flicker: move one off the other by a millimetre, or light the part itself with fx.heat`));
+  // The shots skip a marked object when they look for things that float, so the mark must match the storyboard's free.
+  if (m.free === false && spec.free) out.push(say("it hangs in the air on purpose (free): set group.userData.free = true, so the shots do not report it floating"));
+  if (m.free && !spec.free) out.push(say("it is not free in the storyboard: remove group.userData.free and fix it to what holds it"));
   const want = Math.max(...spec.size);
   if (big > want * 2 || big < want / 2) out.push(say(`its size is ${big.toFixed(2)} m, listed ${want} m: build it to size`));
   return out;
@@ -131,6 +142,9 @@ function state(group) {
 
 export function measureObject(THREE, made, spec) {
   const names = spec.parts.map((p) => p.name);
+  // At rest as the object page's pictures draw it: every move set to 0, in the storyboard's order.
+  const zero = () => { for (const move of spec.moves ?? []) made.set?.(move.name, 0); };
+  zero();
   const rest = boxes(THREE, made, names), still = state(made.group);
   const moves = {};
   for (const move of spec.moves ?? []) {
@@ -144,7 +158,10 @@ export function measureObject(THREE, made, spec) {
     made.set?.(move.name, 0);
     moves[move.name] = { changed, at };
   }
-  return { rest, moves, plain: plainParts(made, names), teal: tealParts(made, names), overlaps: sameFaces(THREE, made) };
+  for (const move of spec.moves ?? []) made.set?.(move.name, 1);
+  const full = boxes(THREE, made, names);
+  zero();
+  return { rest, full, moves, plain: plainParts(made, names), teal: tealParts(made, names), overlaps: sameFaces(THREE, made), free: !!made.group?.userData?.free };
 }
 
 /** The visible meshes under o. */

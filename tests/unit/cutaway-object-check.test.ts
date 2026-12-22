@@ -22,6 +22,28 @@ describe("faults of one object", () => {
   it("names a part that touches nothing it is on", () => {
     expect(faults({ ...good, rest: { ...rest, pole: box(0.18, 0.4, 0.22, 1.1) } })).toContain("pole does not touch base");
   });
+  // A snow film's flakes and cloud hang in the air on purpose: the object marks itself so the shots' floating check skips it,
+  // and the mark is measured against the storyboard, so a grounded thing cannot use it to hide a real float.
+  it("asks a free object to mark itself free, and a grounded one not to", () => {
+    expect(faults({ ...good, free: false }, { ...lamp, free: true })).toContain("set group.userData.free = true");
+    expect(faults({ ...good, free: true }, { ...lamp, free: true })).toBe("");
+    expect(faults({ ...good, free: true })).toContain("remove group.userData.free");
+    expect(faults({ ...good, free: false })).toBe("");
+  });
+  it("counts a part that only grows from nothing as built, and sizes the object by its biggest state", () => {
+    const seedOnly = { base: box(0.19, 0, 0.21, 0.02) };
+    const grown = { base: box(0.19, 0, 0.21, 0.02), pole: box(0.18, 0.02, 0.22, 1) };
+    const spec = { ...lamp, parts: [{ name: "base", on: "ground" }, { name: "pole", on: "base" }] };
+    expect(faults({ rest: seedOnly, full: grown, moves: { tip: { changed: true, at: [grown] } } }, spec)).toBe("");
+    expect(faults({ rest: seedOnly, full: seedOnly, moves: { tip: { changed: true, at: [seedOnly] } } }, spec)).toContain("pole was not built");
+  });
+  it("lets a part grow on a holder that is still growing, and names one that comes loose from a grown holder", () => {
+    const full = { base: box(0, 0, 0.4, 0.1), pole: box(0.18, 0.1, 0.22, 1) };
+    const growing = { base: box(0.19, 0, 0.21, 0.01), pole: box(0.3, 0.1, 0.34, 1) };
+    const loose = { base: box(0, 0, 0.4, 0.1), pole: box(0.7, 0.1, 0.75, 1) };
+    expect(faults({ rest: full, full, moves: { tip: { changed: true, at: [growing] } } })).toBe("");
+    expect(faults({ rest: full, full, moves: { tip: { changed: true, at: [loose] } } })).toContain("comes loose from base during tip");
+  });
   it("names a part that comes loose during its move", () => {
     expect(faults({ ...good, moves: { tip: { changed: true, at: [{ ...rest, pole: box(0.7, 0.1, 0.75, 1) }] } } })).toContain("comes loose from base during tip");
   });
@@ -95,6 +117,30 @@ describe.skipIf(!THREE)("measuring one object", () => {
     expect(m.moves.spin!.changed).toBe(true); // a ring turned about its centre has the same box
     expect(m.moves.none!.changed).toBe(false);
     expect(thing.parts.rim.rotation.z).toBe(0);
+  });
+
+  // Film d4e3b220: a snow crystal built full, whose set("grow-arms", 0) took its arms away, was measured full and passed, while
+  // its pictures (every move at 0) showed a bare seed. Rest is now measured as the pictures show it; a part that only grows
+  // from nothing counts as built, and the size is the biggest state's.
+  const crystal = (dodge = false) => {
+    const group = new THREE.Group(), seed = new THREE.Mesh(new THREE.SphereGeometry(0.01), new THREE.MeshStandardMaterial());
+    const arms = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.01, 0.01), new THREE.MeshStandardMaterial());
+    seed.position.y = 0.01; arms.position.y = 0.01; group.add(seed, arms);
+    return { group, parts: { seed, arms }, set: (move: string, u: number) => { if (move === "grow-arms") arms.visible = u > 0; if (dodge && move === "tumble") arms.visible = true; } };
+  };
+  const growSpec = { name: "crystal", size: [0.12, 0.02, 0.12], parts: [{ name: "seed", on: "ground" }, { name: "arms", on: "seed" }], moves: [{ name: "grow-arms", part: "arms", how: "grow" }] };
+
+  it("measures rest with every move at 0, as the pictures show it", () => {
+    const m = measureObject(THREE, crystal(), growSpec) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(m.rest.arms).toBeUndefined();
+    expect(m.full.arms).toBeDefined();
+    expect(judgeObject(growSpec, m)).toEqual([]);
+  });
+
+  it("resets the moves in the pictures' order, so a move that regrows the rest is seen as the pictures see it", () => {
+    const spec = { ...growSpec, moves: [...growSpec.moves, { name: "tumble", part: "seed" }] };
+    const m = measureObject(THREE, crystal(true), spec) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(m.rest.arms).toBeDefined();
   });
 });
 
