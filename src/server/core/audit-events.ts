@@ -168,6 +168,7 @@ export const AUDIT_EVENTS = {
   "object.removed": "The owner removed a kept object",
   // Phase 6.3 ideas (detail: idea id, video id, session id, counts; never idea text or source links)
   "idea.added": "The owner added an idea to the backlog (detail: idea id, source count, session id)",
+  "ideas.rank_checked": "One relevance search scored an idea's search phrase Easy, Medium or Hard; nothing was drafted or approved (detail: who asked, channel, phrase, label, units)",
   "ideas.researched": "The idea researcher ran one capped model call and added proposed ideas; nothing was drafted or approved (detail: who asked, ideas added, model cost in micro-USD)",
   "idea.filmed": "The owner started a film from an idea with the New video form (detail: idea id, video id, session id)",
   "idea.dismissed_unproven": "The owner dismissed every waiting idea that had no proof (detail: how many, session id)",
