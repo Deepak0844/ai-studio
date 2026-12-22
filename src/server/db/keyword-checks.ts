@@ -1,0 +1,67 @@
+import type pg from "pg";
+import { typeRules } from "@/server/core/idea-research";
+import { CHECK_UNITS, RECHECK_DAYS, phraseKey, rankChance, type RankChance, type RankLabel } from "@/server/core/rank-chance";
+import type { Keyring } from "@/server/core/vault-crypto";
+import { QUOTA_KEPT_FOR_UPLOADS } from "./idea-evidence";
+import { searchTop, type SearchTopResult } from "./research";
+import { quotaLeft, type GoogleHttp } from "./youtube-channels";
+
+// One chance-to-rank check for a phrase: reuse a result younger than a week, else one guarded search (never into the quota kept
+// for uploads), scored by the pure rule and saved per channel and phrase. A failed search saves nothing and is not retried here.
+
+type Db = Pick<pg.Pool, "query">;
+const DAY_MS = 86_400_000;
+
+export interface RankDeps {
+  search(phrase: string): Promise<SearchTopResult>;
+  quotaLeft(): Promise<number>;
+  saved(key: string): Promise<(RankChance & { checkedAt: Date }) | null>;
+  save(key: string, r: RankChance, ownSubs: number | null): Promise<void>;
+}
+export type CheckResult = { ok: true; check: RankChance; reused: boolean } | { ok: false; reason: string };
+
+export async function checkRank(deps: RankDeps, phrase: string, now: Date = new Date()): Promise<CheckResult> {
+  const key = phraseKey(phrase);
+  if (!key) return { ok: false, reason: "there is no search phrase to check" };
+  const old = await deps.saved(key);
+  if (old && now.getTime() - old.checkedAt.getTime() < RECHECK_DAYS * DAY_MS) {
+    return { ok: true, check: { label: old.label, beatable: old.beatable, results: old.results, reason: old.reason }, reused: true };
+  }
+  if ((await deps.quotaLeft()) < QUOTA_KEPT_FOR_UPLOADS + CHECK_UNITS) return { ok: false, reason: "the rest of today's quota is kept for uploads" };
+  let r: SearchTopResult;
+  try {
+    r = await deps.search(phrase.trim());
+  } catch {
+    return { ok: false, reason: "YouTube search failed" };
+  }
+  if (!r.ok) return { ok: false, reason: r.reason };
+  const check = rankChance(r.hits, r.ownSubs);
+  await deps.save(key, check, r.ownSubs);
+  return { ok: true, check, reused: false };
+}
+
+/** The real sources for one channel: `ch.id` is the youtube_channels row, `ch.channelId` the UC id the checks are kept under. */
+export function rankDeps(db: pg.Pool, ring: Keyring | (() => Keyring), http: GoogleHttp, ch: { id: string; channelId: string; language: string; type: string }, now: Date = new Date()): RankDeps {
+  return {
+    search: (phrase) => searchTop(db, ring, http, ch.id, phrase, ch.language.split("-")[0] || "en", typeRules(ch.type) === "kids", now),
+    quotaLeft: () => quotaLeft(db, now),
+    saved: async (key) => {
+      const { rows } = await db.query<{ label: RankLabel; beatable: number; results: number; reason: string; checked_at: Date }>(
+        "select label, beatable, results, reason, checked_at from keyword_checks where channel_id = $1 and phrase_key = $2", [ch.channelId, key]);
+      const r = rows[0];
+      return r ? { label: r.label, beatable: r.beatable, results: r.results, reason: r.reason, checkedAt: r.checked_at } : null;
+    },
+    save: async (key, r, ownSubs) => {
+      await db.query(
+        `insert into keyword_checks (channel_id, phrase_key, label, beatable, results, own_subs, reason, checked_at) values ($1, $2, $3, $4, $5, $6, $7, now())
+         on conflict (channel_id, phrase_key) do update set label = excluded.label, beatable = excluded.beatable, results = excluded.results,
+           own_subs = excluded.own_subs, reason = excluded.reason, checked_at = excluded.checked_at`,
+        [ch.channelId, key, r.label, r.beatable, r.results, ownSubs, r.reason],
+      );
+    },
+  };
+}
+
+export async function setSearchPhrase(db: Db, ideaId: string, phrase: string): Promise<void> {
+  await db.query("update ideas set search_phrase = $2, updated_at = now() where id = $1", [ideaId, phrase.trim().slice(0, 80)]);
+}
