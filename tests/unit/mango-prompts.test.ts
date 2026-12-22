@@ -1,5 +1,5 @@
 import { animateTask, objectTask, stillsTask, storyboardFix, storyboardTask } from "@/server/mango/prompts";
-import { motionRedraw, objectReviewPrompt, motionReviewPrompt, stillsRedraw, stillsReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
+import { motionRedraw, objectReviewPrompt, motionReviewPrompt, scriptReviewPrompt, stillsRedraw, stillsReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { reviewPrompt } from "@/server/mango/review";
 import { tmpdir } from "node:os";
@@ -509,6 +509,7 @@ describe("storyboard film prompts", () => {
     expect(storyboardTask()).toContain("objects: at most 2 to build");
     expect(storyboardReviewPrompt).toContain("at most 2 objects built");
     expect(storyboardReviewPrompt).toContain("several moments");
+    expect(storyboardReviewPrompt).toContain("no shot shows that thing moving from one to the other");
     expect(stillsReviewPrompt).toContain("SHOT");
     // One big picture a shot, matched to lines.txt by its number, not a grid read left to right.
     expect(stillsReviewPrompt).toContain("sheet-N.jpg is the shot on line N of lines.txt");
@@ -610,6 +611,9 @@ describe("the look is held to the target pictures", () => {
     expect(task).toContain("a change under 0.2 is too small to see");
     expect(objectTask(spec)).toContain("same picture at u and u + 1");
     expect(objectTask(spec)).toContain("A real move too small to see");
+    expect(task).toContain("a shot shows that thing moving from one to the other");
+    expect(task).toContain("never a cut-out block held up or set apart");
+    expect(scriptReviewPrompt).toContain("is the explanation, not an obvious detail: shorten it or merge it, never cut it");
     expect(animateTask()).toContain("turns * (a * u + (b - a) * u * u / 2)");
     expect(animateTask()).toContain('a SHOT line "at the cut from"');
   });

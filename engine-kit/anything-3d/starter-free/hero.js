@@ -6,6 +6,8 @@
 // Walking: an adult's walk clip covers 1.2 m a second, so at = metres walked / 1.2 and the feet do not slide.
 // P.where(bone) = world position of a bone, e.g. "upperarmL". P.reach(limb, target, pole), limb = armL armR legL legR:
 // after update(), puts that hand or ankle on the world point; the elbow or knee bends toward the pole direction.
+// P.sitOn(seat): after update({ act: "sit", ... }), moves the person so they sit on that world point (the middle of the seat's top),
+// never sunk into it or hovering: set the turn (P.g.rotation.y) first.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
@@ -50,6 +52,14 @@ export function makePerson(scene, { who = "hero", outfit = "everyday" } = {}) {
     const side = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
     aim(u, l, a.clone().addScaledVector(dir, k).addScaledVector(side, h));
     aim(l, e, a.clone().addScaledVector(dir, d));
+  };
+  /** Hip joints sit this far above what the body rests on. shortcut: one figure for every body; measure per model if a child or elder sinks. */
+  const SEAT = 0.09;
+  P.sitOn = (seat) => {
+    g.updateMatrixWorld(true);
+    const hip = at3(bone("thighL")).add(at3(bone("thighR"))).multiplyScalar(0.5);
+    g.position.add(new THREE.Vector3(seat.x - hip.x, seat.y + SEAT - hip.y, seat.z - hip.z));
+    g.updateMatrixWorld(true);
   };
   /** World position of the ankle nearer the camera. */
   P.ankle = () => { g.updateMatrixWorld(true); return feet.map((f) => f.getWorldPosition(new THREE.Vector3())).sort((a, b) => b.z - a.z)[0]; };
