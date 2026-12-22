@@ -183,8 +183,9 @@ describe("the starter's teal on an object", () => {
   });
 });
 
-describe.skipIf(!existsSync(path.resolve("engine-kit/mango/node_modules/three/build/three.module.js")))("an object seen from the cameras of the shots that show its parts", async () => {
-  const T = await import(/* @vite-ignore */ path.resolve("engine-kit/mango/node_modules/three/build/three.module.js"));
+// A skipped describe still runs its body to collect its tests: use the guarded THREE, never import the engine here.
+describe.skipIf(!THREE)("an object seen from the cameras of the shots that show its parts", async () => {
+  const T = THREE;
   const { viewFaults } = await import("../../engine-kit/anything-3d/starter-cutaway/object-check.js");
   const { section } = await import("../../engine-kit/anything-3d/starter-cutaway/machine.js");
   const spec = { name: "caliper", size: [0.2, 0.12, 0.12], parts: [{ name: "housing", on: "ground" }, { name: "piston", on: "housing" }], moves: [{ name: "squeeze", part: "piston" }] };
@@ -239,8 +240,9 @@ describe("two faces in the same place", () => {
   });
 });
 
-describe.skipIf(!existsSync(path.resolve("engine-kit/mango/node_modules/three/build/three.module.js")))("finding faces in the same place, and heat that lights the part itself", async () => {
-  const T = await import(/* @vite-ignore */ path.resolve("engine-kit/mango/node_modules/three/build/three.module.js"));
+// A skipped describe still runs its body to collect its tests: use the guarded THREE, never import the engine here.
+describe.skipIf(!THREE)("finding faces in the same place, and heat that lights the part itself", async () => {
+  const T = THREE;
   const { sameFaces } = await import("../../engine-kit/anything-3d/starter-cutaway/object-check.js");
   const { heat } = await import("../../engine-kit/anything-3d/starter-cutaway/effects.js");
   const { section } = await import("../../engine-kit/anything-3d/starter-cutaway/machine.js");
