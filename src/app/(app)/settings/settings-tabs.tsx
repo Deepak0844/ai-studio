@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn, focusRing } from "@/ui/lib/cn";
+import { LinkUnderline } from "@/ui/primitives/link-pending";
 import { isActive, visibleAreas } from "@/ui/shell/nav-config";
 
 /** Horizontal hub tabs for the current Settings group (You, AI and media, Money and safety, System). */
@@ -23,12 +24,13 @@ export function SettingsTabs() {
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "-mb-px inline-flex min-h-10 items-center border-b-2 pb-2 text-body transition-colors sm:min-h-8",
+              "relative -mb-px inline-flex min-h-10 items-center border-b-2 pb-2 text-body transition-colors sm:min-h-8",
               active ? "border-text font-medium text-text" : "border-transparent text-muted hover:text-text",
               focusRing,
             )}
           >
             {item.label}
+            <LinkUnderline />
           </Link>
         );
       })}

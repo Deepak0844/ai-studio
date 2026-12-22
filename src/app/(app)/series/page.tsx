@@ -11,6 +11,7 @@ import { loadInrRate } from "@/server/db/system-settings";
 import { Button } from "@/ui/primitives/button";
 import { Progress } from "@/ui/primitives/progress";
 import { CostLine } from "./series-parts";
+import { LinkBusy } from "@/ui/primitives/link-pending";
 
 export const metadata = { title: "Series" };
 
@@ -35,11 +36,11 @@ async function Owned() {
           <p className="m-0 text-body text-muted">{series.length} series · shared channel, language, and look</p>
         </div>
         <Button asChild>
-          <Link href="/series/new">New series</Link>
+          <Link href="/series/new">New series<LinkBusy /></Link>
         </Button>
       </header>
       {series.length === 0 ? (
-        <EmptyState icon={ListVideo} title="No series yet" body="Plan a run of episodes sharing one channel, language, and look." action={<Button asChild><Link href="/series/new">New series</Link></Button>} />
+        <EmptyState icon={ListVideo} title="No series yet" body="Plan a run of episodes sharing one channel, language, and look." action={<Button asChild><Link href="/series/new">New series<LinkBusy /></Link></Button>} />
       ) : (
         <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(360px,100%),1fr))] gap-3 p-0">
           {series.map((s) => {

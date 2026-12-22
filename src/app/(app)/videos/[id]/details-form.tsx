@@ -1,87 +1,151 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useState } from "react";
+import type { Check } from "@/server/core/seo";
 import type { UploadDetails } from "@/server/core/upload-details";
 import { Button } from "@/ui/primitives/button";
-import { cn } from "@/ui/lib/cn";
+import { Pill } from "@/ui/primitives/pill";
+import { cn, focusRing } from "@/ui/lib/cn";
+import { StatusLine } from "@/ui/states/status-line";
 import { saveDetailsAction, type DetailsState } from "./details-actions";
+import { CopyField } from "./copy-field";
 
-const FIELD = "w-full rounded-control border border-control bg-page px-3 py-2 text-body";
+const FIELD = "w-full rounded-control border border-control bg-page px-3 py-2 text-body text-text transition-colors hover:border-faint";
+const SECTION = "flex min-w-0 flex-col gap-2 border-b border-border py-4 first:pt-0 last:border-b-0";
+const HEAD = "flex min-w-0 flex-wrap items-center justify-between gap-2";
+const LABEL = "text-small font-semibold text-text";
+const ANGLE: Record<string, string> = { premise: "Build challenge", clear: "Clear", curiosity: "Curiosity", number: "Number or surprise" };
+export type TitleOption = { angle: string; text: string; checks: Check[] };
 
-function YesNo({ name, label, hint, value }: { name: string; label: string; hint: string; value: boolean }) {
+/** No / Yes as two real radio buttons drawn as a switch: always visible, no folded box to open first. */
+function YesNo({ name, label, value }: { name: string; label: string; value: boolean }) {
   return (
-    <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-      <legend className="p-0 text-body font-medium">{label}</legend>
-      <p className="m-0 text-small text-muted">{hint}</p>
-      <div className="flex flex-wrap gap-4">
-        <label className="flex items-center gap-2 text-body"><input type="radio" name={name} value="no" defaultChecked={!value} /> No</label>
-        <label className="flex items-center gap-2 text-body"><input type="radio" name={name} value="yes" defaultChecked={value} /> Yes</label>
+    <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
+      <legend className="mb-1.5 p-0 text-small text-muted">{label}</legend>
+      <div className="inline-flex w-fit gap-0.5 rounded-control bg-raised p-0.5">
+        {(["no", "yes"] as const).map((v) => (
+          <label key={v} className="relative">
+            <input type="radio" name={name} value={v} defaultChecked={(v === "yes") === value} className="peer sr-only" />
+            <span className={cn("block cursor-pointer rounded-[5px] px-3.5 py-1 text-body font-medium text-muted transition-colors hover:text-text peer-checked:bg-surface peer-checked:text-text peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:outline-text")}>{v === "no" ? "No" : "Yes"}</span>
+          </label>
+        ))}
       </div>
     </fieldset>
   );
 }
 
-/** Upload details: title, description, tags, category, language, made for kids, synthetic content. Saving never uploads anything. */
-export function UploadDetailsForm({ videoId, details, saved, channelTitle, chapterLines = null, pickedTitle }: { videoId: string; details: UploadDetails; saved: boolean; channelTitle: string | null; chapterLines?: string | null; pickedTitle?: { text: string; seq: number } | null }) {
+/** Upload details as one form in sections: title (with the suggested titles under it), description, tags, pinned comment, settings.
+ *  Each text has its own Copy button. One bar at the bottom says whether anything is unsaved. Saving never uploads anything. */
+export function UploadDetailsForm({ videoId, details, saved, channelTitle, chapterLines = null, options = [], lang, descriptionChecks = [], pinnedComment = null, headAction }: {
+  videoId: string; details: UploadDetails; saved: boolean; channelTitle: string | null; chapterLines?: string | null;
+  options?: TitleOption[]; lang?: string; descriptionChecks?: Check[]; pinnedComment?: string | null; headAction?: React.ReactNode;
+}) {
   const [state, run, pending] = useActionState<DetailsState, FormData>(saveDetailsAction, {});
   const [title, setTitle] = useState(details.title);
-  const [lastPick, setLastPick] = useState(0);
-  if (pickedTitle && pickedTitle.seq !== lastPick) {
-    setLastPick(pickedTitle.seq);
-    setTitle(pickedTitle.text);
-  }
-  const description = useRef<HTMLTextAreaElement>(null);
-  // Adds the chapter lines once, at the end. The owner still reads, edits and saves the description: nothing changes by itself.
+  const [description, setDescription] = useState(details.description);
+  const [tags, setTags] = useState(details.tags.join(", "));
+  // Unsaved = changed since the last answer from the server, or the last save failed.
+  const [changedAt, setChangedAt] = useState<DetailsState | null>(null);
+  const dirty = changedAt !== null && (changedAt === state || !state.ok);
+  const setDirty = () => setChangedAt(state);
   const addChapters = () => {
-    const el = description.current;
-    if (!el || !chapterLines || el.value.includes(chapterLines)) return;
-    el.value = `${el.value.trimEnd()}${el.value.trim() === "" ? "" : "\n\n"}${chapterLines}`;
+    if (!chapterLines || description.includes(chapterLines)) return;
+    setDescription(`${description.trimEnd()}${description.trim() === "" ? "" : "\n\n"}${chapterLines}`);
+    setDirty();
   };
+  const tagCount = tags.split(",").map((t) => t.trim()).filter(Boolean).length;
   return (
-    <form action={run} data-testid="details-form" className="flex min-w-0 flex-col gap-3">
+    <>
+    {/* The regenerate button is its own form, so it sits above this one: a form can't hold another form. */}
+    {headAction ? <div className="flex flex-wrap items-center justify-between gap-2 pb-3"><span className="text-small text-muted">Pick a suggested title or write your own.</span>{headAction}</div> : null}
+    <form action={run} onChange={() => setDirty()} data-testid="details-form" className="flex min-w-0 flex-col">
       <input type="hidden" name="videoId" value={videoId} />
-      <label className="flex flex-col gap-1 text-small font-medium text-muted">
-        Title
-        <input name="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} className={cn(FIELD, "text-text")} required />
-      </label>
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center justify-between gap-2">
-          <label htmlFor={`desc-${videoId}`} className="text-small font-medium text-muted">Description</label>
-          {chapterLines ? (
-            <button type="button" onClick={addChapters} className="cursor-pointer border-0 bg-transparent p-0 text-small font-medium text-text hover:underline">+ Add chapters</button>
-          ) : null}
+
+      <div className={SECTION}>
+        <div className={HEAD}>
+          <label htmlFor={`title-${videoId}`} className={LABEL}>Title</label>
+          <span className="text-small text-muted tabular-nums">{[...title].length} / 100</span>
         </div>
-        <textarea id={`desc-${videoId}`} ref={description} name="description" defaultValue={details.description} rows={3} className={cn(FIELD, "text-text")} />
+        <input id={`title-${videoId}`} name="title" lang={lang} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} className={FIELD} required />
+        {options.length > 0 ? (
+          <ul aria-label="Suggested titles" className="m-0 flex list-none flex-col gap-1.5 p-0">
+            {options.map((o, i) => {
+              const on = title === o.text;
+              const bad = o.checks.filter((c) => !c.ok);
+              return (
+                <li key={i} data-testid="title-option">
+                  <button type="button" aria-pressed={on} onClick={() => { setTitle(o.text); setDirty(); }}
+                    className={cn("flex w-full min-w-0 items-center justify-between gap-3 rounded-control border px-3 py-2 text-left transition-colors", on ? "border-text bg-raised" : "border-border hover:border-faint hover:bg-raised", focusRing)}>
+                    <span lang={lang} className="min-w-0 text-body [overflow-wrap:anywhere]">{o.text}</span>
+                    <span className="shrink-0 text-small text-muted">{ANGLE[o.angle] ?? o.angle} · <span className="tabular-nums">{[...o.text].length}</span>{bad.length ? " · Check" : ""}</span>
+                  </button>
+                  {bad.length ? <ul className="m-0 mt-1 flex list-none flex-wrap gap-1.5 p-0">{bad.map((c) => <li key={c.id}><Pill tone="warning">Check: {c.label}</Pill></li>)}</ul> : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
       </div>
-      {chapterLines ? (
-        <pre data-testid="chapter-lines" className="m-0 max-w-[68ch] whitespace-pre-wrap rounded-control border border-border bg-ground/60 p-2.5 text-small text-muted [overflow-wrap:anywhere]">{chapterLines}</pre>
+
+      <div className={SECTION}>
+        <div className={HEAD}>
+          <label htmlFor={`desc-${videoId}`} className={LABEL}>Description</label>
+          <span className="flex items-center gap-2">
+            {chapterLines ? <Button variant="ghost" size="sm" onClick={addChapters}>+ Add chapters</Button> : null}
+            <CopyField value={description} label="Copy description" />
+          </span>
+        </div>
+        <textarea id={`desc-${videoId}`} name="description" lang={lang} value={description} onChange={(e) => setDescription(e.target.value)} rows={5} className={FIELD} />
+        {chapterLines ? <pre data-testid="chapter-lines" className="m-0 whitespace-pre-wrap rounded-control bg-raised p-2.5 text-small text-muted [overflow-wrap:anywhere]">{chapterLines}</pre> : null}
+        {descriptionChecks.length ? <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">{descriptionChecks.map((c) => <li key={c.id}><Pill tone={c.ok ? "positive" : "warning"}>{c.ok ? "OK" : "Check"}: {c.label}</Pill></li>)}</ul> : null}
+      </div>
+
+      <div className={SECTION}>
+        <div className={HEAD}>
+          <label htmlFor={`tags-${videoId}`} className={LABEL}>Tags</label>
+          <span className="flex items-center gap-2"><span className="text-small text-muted tabular-nums">{tagCount} tags · {tags.length} / 500</span><CopyField value={tags} label="Copy tags" /></span>
+        </div>
+        <input id={`tags-${videoId}`} name="tags" lang={lang} value={tags} onChange={(e) => setTags(e.target.value)} className={FIELD} />
+      </div>
+
+      {pinnedComment ? (
+        <div className={SECTION}>
+          <div className={HEAD}>
+            <span className={LABEL}>Pinned comment</span>
+            <CopyField value={pinnedComment} label="Copy pinned comment" />
+          </div>
+          <p lang={lang} className="m-0 rounded-control bg-raised px-3 py-2 text-body [overflow-wrap:anywhere]">{pinnedComment}</p>
+          <p className="m-0 text-small text-muted">Posted right after a public upload, and on the Reel once it is posted, when comment dry run is off. Pin it yourself in each app.</p>
+        </div>
       ) : null}
-      <label className="flex flex-col gap-1 text-small font-medium text-muted">
-        Tags
-        <input name="tags" defaultValue={details.tags.join(", ")} className={cn(FIELD, "text-text")} />
-      </label>
-      <details className="rounded-control border border-border bg-ground/40 px-3 py-2">
-        <summary className="cursor-pointer text-small font-medium text-muted">Channel &amp; compliance settings (category {details.category_id}, {details.language})</summary>
-        <div className="flex flex-col gap-3 pt-3">
-          <p className="m-0 text-small text-muted">
-            {saved ? "Saved details." : "Not saved yet: these are suggestions."} {channelTitle ? `Defaults come from "${channelTitle}".` : "No channel chosen yet; using general defaults."}
-          </p>
-          <div className="flex flex-wrap gap-4">
-            <label className="flex flex-col gap-1 text-body">Category number (27 = Education)
-              <input name="category_id" type="number" min={1} max={99} defaultValue={details.category_id} className="w-28 rounded-control border border-control bg-ground px-3 py-2 text-body" required />
+
+      <div className={SECTION}>
+        <div className={HEAD}>
+          <span className={LABEL}>Upload settings</span>
+          <span className="text-small text-muted">{channelTitle ? `From "${channelTitle}"` : "General defaults"}</span>
+        </div>
+        <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-4">
+          <YesNo name="made_for_kids" label="Made for kids?" value={details.made_for_kids} />
+          <YesNo name="synthetic_content" label="Looks real but is made or changed by AI?" value={details.synthetic_content} />
+          <div className="flex gap-3">
+            <label className="flex flex-col gap-1.5 text-small text-muted">Category
+              <input name="category_id" type="number" min={1} max={99} defaultValue={details.category_id} title="27 = Education" className={cn(FIELD, "w-20")} required />
             </label>
-            <label className="flex flex-col gap-1 text-body">Language code
-              <input name="language" defaultValue={details.language} maxLength={12} className="w-28 rounded-control border border-control bg-ground px-3 py-2 text-body" required />
+            <label className="flex flex-col gap-1.5 text-small text-muted">Language
+              <input name="language" defaultValue={details.language} maxLength={12} className={cn(FIELD, "w-20")} required />
             </label>
           </div>
-          <YesNo name="made_for_kids" label="Is this video made for kids?" hint="Your choice, shown every time. It starts from the channel setting (No unless the channel says yes)." value={details.made_for_kids} />
-          <YesNo name="synthetic_content" label="Does it show altered or synthetic content that looks real?" hint="YouTube asks this. It starts from the channel default." value={details.synthetic_content} />
         </div>
-      </details>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" variant="secondary" loading={pending}>Save details</Button>
-        {state.message ? <p role={state.ok ? "status" : "alert"} className={state.ok ? "m-0 text-body text-pill-positive-ink" : "m-0 text-body text-pill-negative-ink"}>{state.message}</p> : null}
+      </div>
+
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface py-3">
+        <div className="min-w-0">
+          <span className={cn("text-small", dirty ? "font-medium text-pill-warning-ink" : "text-muted")}>{dirty ? "Unsaved changes" : saved || state.ok ? "All saved" : "Not saved yet: these are suggestions"}</span>
+          <StatusLine tone={state.ok ? "ok" : "error"} className="min-h-0">{state.ok ? null : state.message}</StatusLine>
+        </div>
+        <Button type="submit" loading={pending} variant={dirty || !saved ? "primary" : "secondary"}>Save details</Button>
       </div>
     </form>
+    </>
   );
 }

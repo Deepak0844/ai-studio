@@ -11,6 +11,8 @@ import { Label } from "@/ui/primitives/label";
 import { Pill } from "@/ui/primitives/pill";
 import { Progress } from "@/ui/primitives/progress";
 import { dropPartAction, forgetCastAction, redoPartAction, movePartAction, planPartsAction, type SeriesFormState } from "./actions";
+import { StatusLine } from "@/ui/states/status-line";
+import { LinkBusy } from "@/ui/primitives/link-pending";
 
 const areaClass = cn("w-full rounded-control border border-control bg-surface px-4 py-2 text-body text-text", control, fade, focusRing);
 
@@ -47,7 +49,7 @@ export function CostLine({ spentMicroUsd, capMicroUsd, state, pct, rate }: { spe
 }
 
 function Msg({ s }: { s: SeriesFormState }) {
-  return s.error ? <p role="alert" className="m-0 text-small text-pill-negative-ink">{s.error}</p> : null;
+  return <StatusLine tone="error">{s.error}</StatusLine>;
 }
 
 export function PlanPartsForm({ seriesId }: { seriesId: string }) {
@@ -107,21 +109,21 @@ export function PartCard({ seriesId, part, capReached }: { seriesId: string; par
           {part.format === "long" || capReached ? (
             <Button disabled>Start this part</Button>
           ) : (
-            <Button asChild><Link href={`/videos/new?series=${seriesId}&part=${part.partNo}`}>Start this part</Link></Button>
+            <Button asChild><Link href={`/videos/new?series=${seriesId}&part=${part.partNo}`}>Start this part<LinkBusy /></Link></Button>
           )}
           <form action={move}>
             {hidden}
             <input type="hidden" name="dir" value="up" />
-            <Button type="submit" variant="secondary" disabled={moving || !part.canUp}>Move up</Button>
+            <Button loading={moving} type="submit" variant="secondary" disabled={moving || !part.canUp}>Move up</Button>
           </form>
           <form action={move}>
             {hidden}
             <input type="hidden" name="dir" value="down" />
-            <Button type="submit" variant="secondary" disabled={moving || !part.canDown}>Move down</Button>
+            <Button loading={moving} type="submit" variant="secondary" disabled={moving || !part.canDown}>Move down</Button>
           </form>
           <form action={drop}>
             {hidden}
-            <Button type="submit" variant="ghost" disabled={dropping}>Drop</Button>
+            <Button loading={dropping} type="submit" variant="ghost" disabled={dropping}>Drop</Button>
           </form>
         </div>
       ) : null}

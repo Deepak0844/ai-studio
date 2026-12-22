@@ -24,7 +24,7 @@ describe("Button", () => {
   it("secondary is bordered, primary is solid text colour", () => {
     render(<><Button>One</Button><Button variant="secondary">Two</Button></>);
     expect(screen.getByRole("button", { name: "One" }).className).toContain("bg-text");
-    expect(screen.getByRole("button", { name: "Two" }).className).toContain("border-border");
+    expect(screen.getByRole("button", { name: "Two" }).className).toContain("border-control");
   });
 });
 

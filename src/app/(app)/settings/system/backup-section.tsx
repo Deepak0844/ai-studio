@@ -1,7 +1,7 @@
 import { describeBackup } from "@/server/core/backup";
 import { extraBackupDir, lastBackup } from "@/server/db/backup";
 import { getPool } from "@/server/db/pool";
-import { Button } from "@/ui/primitives/button";
+import { SubmitButton } from "@/ui/primitives/submit-button";
 import { backUpNowAction } from "./backup-actions";
 import { ExtraDirForm } from "./extra-dir-form";
 
@@ -23,7 +23,7 @@ export async function BackupSection() {
         <p data-testid="backup-last" className="mb-4 text-body text-muted">{view.text}</p>
       )}
       <form action={backUpNowAction}>
-        <Button type="submit">Back up now</Button>
+        <SubmitButton>Back up now</SubmitButton>
       </form>
       <h3 className="mt-6 mb-1 text-body font-semibold">Extra copy</h3>
       <p className="mb-3 max-w-[60ch] text-small text-muted">Optional: also copy every backup to a folder you name, such as an external drive (on a Mac it starts with /Volumes/). Off until you set one. If the app&apos;s disk fails, the backups inside it fail with it, so an outside copy is worth having.</p>

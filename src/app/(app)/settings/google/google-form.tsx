@@ -93,8 +93,8 @@ export function GoogleForm({ vault, maskedId, secretHint, secretStored }: { vaul
         {state.status === "saved" ? <p className="text-positive">{state.message}</p> : null}
       </div>
       <div>
-        <Button type="submit" disabled={off || pending}>
-          {pending ? "Saving…" : "Save to vault"}
+        <Button loading={pending} type="submit" disabled={off || pending}>
+          Save to vault
         </Button>
       </div>
     </form>
@@ -114,8 +114,8 @@ export function FormatTest({ disabled }: { disabled: boolean }) {
     <form action={action} className="flex flex-col gap-3">
       <p className="text-small text-faint">Checks the shape of what you saved. Nothing is sent to Google; a real sign-in test arrives with channel connection.</p>
       <div>
-        <Button type="submit" variant="secondary" disabled={disabled || pending}>
-          {pending ? "Checking…" : "Check format"}
+        <Button loading={pending} type="submit" variant="secondary" disabled={disabled || pending}>
+          Check format
         </Button>
       </div>
       <div aria-live="polite">

@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useActionState } from "react";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
@@ -26,11 +27,11 @@ export function FindButtons({ row }: { row: string }) {
       <div className="flex flex-wrap items-center gap-3">
         <form action={find}>
           <input type="hidden" name="row" value={row} />
-          <Button type="submit" loading={finding}>{finding ? "Looking…" : "Find competitors"}</Button>
+          <Button type="submit" loading={finding}>Find competitors</Button>
         </form>
         <form action={mine}>
           <input type="hidden" name="row" value={row} />
-          <Button type="submit" variant="secondary" disabled={mining}>{mining ? "Refreshing…" : "Refresh watched videos"}</Button>
+          <Button loading={mining} type="submit" variant="secondary" disabled={mining}>Refresh watched videos</Button>
         </form>
       </div>
       <Msg s={found} id="find-msg" />
@@ -42,12 +43,12 @@ export function FindButtons({ row }: { row: string }) {
 export function DecideButtons({ channel, competitor, title }: { channel: string; competitor: string; title: string }) {
   const [state, action, pending] = useActionState<ResearchState, FormData>(decideAction, {});
   return (
-    <form action={action} className="flex flex-wrap items-center gap-2">
+    <form action={action} className="grid grid-cols-2 gap-2">
       <input type="hidden" name="channel" value={channel} />
       <input type="hidden" name="competitor" value={competitor} />
       <Button type="submit" name="decision" value="watch" loading={pending} aria-label={`Watch ${title}`}>Watch</Button>
-      <Button type="submit" name="decision" value="reject" variant="ghost" loading={pending} aria-label={`Not relevant: ${title}`}>Not relevant</Button>
-      {state.message ? <span role="alert" className="text-small text-pill-negative-ink">{state.message}</span> : null}
+      <Button type="submit" name="decision" value="reject" variant="ghost" disabled={pending} aria-label={`Not relevant: ${title}`}>Not relevant</Button>
+      {state.message ? <span role="alert" className="col-span-2 text-small text-pill-negative-ink">{state.message}</span> : null}
     </form>
   );
 }
@@ -58,7 +59,7 @@ export function RemoveWatch({ row, competitor, title }: { row: string; competito
     <form action={action}>
       <input type="hidden" name="row" value={row} />
       <input type="hidden" name="competitor" value={competitor} />
-      <Button type="submit" variant="ghost" size="sm" loading={pending} aria-label={`Remove ${title}`}>Remove</Button>
+      <Button type="submit" variant="ghost" size="sm" loading={pending} aria-label={`Remove ${title}`} title="Stop watching" className="size-9 px-0 opacity-60 group-hover:opacity-100 focus-visible:opacity-100 not-disabled:hover:bg-pill-negative-bg not-disabled:hover:text-pill-negative-ink"><X size={16} aria-hidden /></Button>
       {state.message ? <span role="alert" className="text-small text-pill-negative-ink">{state.message}</span> : null}
     </form>
   );
@@ -67,11 +68,11 @@ export function RemoveWatch({ row, competitor, title }: { row: string; competito
 export function AddChannelForm({ row }: { row: string }) {
   const [state, action, pending] = useActionState<ResearchState, FormData>(addChannelAction, {});
   return (
-    <form action={action} className="flex flex-wrap items-end gap-4">
+    <form action={action} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="row" value={row} />
-      <div className="flex min-w-0 flex-col gap-2">
-        <Label htmlFor="r-ref">Channel handle, URL, or id</Label>
-        <input id="r-ref" name="ref" type="text" required maxLength={256} placeholder="@handle, channel URL, or UC…" className={field} />
+      <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1.5">
+        <Label htmlFor="r-ref" className="sr-only">Channel handle, URL, or id</Label>
+        <input id="r-ref" name="ref" type="text" required maxLength={256} placeholder="Add a channel: @handle, channel link or UC… id" className={cn(field, "w-full")} />
       </div>
       <Button type="submit" loading={pending}>Add channel</Button>
       <Msg s={state} id="add-msg" />
@@ -106,7 +107,7 @@ export function FindWinners({ row }: { row: string }) {
             {SUBS_CEILINGS.map((n) => <option key={n} value={n}>Under {num(n)} subscribers</option>)}
           </select>
         </div>
-        <Button type="submit" loading={pending}>{pending ? "Searching…" : "Find winners"}</Button>
+        <Button type="submit" loading={pending}>Find winners</Button>
       </form>
       <p className="m-0 text-small text-muted">Shorts from the last 90 days. Uses one of today&apos;s searches. Results are shown here and not saved.</p>
       {state.message ? <p role={state.ok ? "status" : "alert"} data-testid="winners-msg" className={state.ok ? "text-body text-pill-positive-ink" : "text-body text-pill-negative-ink"}>{state.message}</p> : null}

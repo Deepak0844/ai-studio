@@ -6,6 +6,7 @@ import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import { cn, control, focusRing } from "@/ui/lib/cn";
 import { saveCutawayAoAction, saveCutoverAction, saveEngineSwitchAction, saveKillSwitchAction, saveLimitsAction, saveLocalServicesAction, type FormState } from "./actions";
+import { StatusLine } from "@/ui/states/status-line";
 
 const field = "flex min-w-0 flex-col gap-2";
 
@@ -24,7 +25,7 @@ function Result({ state }: { state: FormState }) {
       </div>
     );
   }
-  return state.ok ? <p role="status" className="text-body text-pill-positive-ink">Saved.</p> : <p role="status" className="sr-only" />;
+  return <StatusLine tone="ok">{state.ok ? "Saved." : null}</StatusLine>;
 }
 
 export function LimitsForm(props: { renders: number; jobs: number; warnGb: number; longMinutes: number; renderTimeoutS: number }) {

@@ -17,7 +17,7 @@ export function ChannelSettingsForm({ children }: { children: React.ReactNode })
     <form onSubmit={submit} className="flex flex-col gap-4 pt-2">
       {children}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" loading={pending}>{pending ? "Saving…" : "Save channel settings"}</Button>
+        <Button type="submit" loading={pending}>Save channel settings</Button>
         {state.message && !pending ? (
           <span role="status" className={state.ok ? "text-small text-pill-positive-ink" : "text-small text-pill-negative-ink"}>{state.message}</span>
         ) : null}

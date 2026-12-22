@@ -84,7 +84,7 @@ export function PublishTabs({
       ) : (
         <section data-testid="instagram" aria-label="Instagram Reel" className="flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface">
           {headerBar}
-          <div className="flex min-w-0 flex-col gap-4 p-pad">{igNode}</div>
+          <div className="flex min-w-0 flex-col gap-4 bg-ground/60 p-pad">{igNode}</div>
         </section>
       )}
     </div>

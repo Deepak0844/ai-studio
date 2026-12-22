@@ -1,5 +1,5 @@
 import type { IgAccountView } from "@/server/db/instagram-accounts";
-import { Button } from "@/ui/primitives/button";
+import { SubmitButton } from "@/ui/primitives/submit-button";
 import { Pill } from "@/ui/primitives/pill";
 import { confirmInstagramAction, connectInstagramAction, disconnectInstagramAction } from "./actions";
 
@@ -37,14 +37,14 @@ export function InstagramAccounts({ accounts, hasIgApp, hasApp }: { accounts: Ig
               {a.status === "unconfirmed" ? (
                 <form action={confirmInstagramAction}>
                   <input type="hidden" name="id" value={a.id} />
-                  <Button type="submit">Confirm, post here</Button>
+                  <SubmitButton>Confirm, post here</SubmitButton>
                 </form>
               ) : null}
               <form action={disconnectInstagramAction}>
                 <input type="hidden" name="id" value={a.id} />
-                <Button type="submit" variant="secondary">
+                <SubmitButton variant="secondary">
                   Disconnect
-                </Button>
+                </SubmitButton>
               </form>
             </div>
           </li>
@@ -53,15 +53,15 @@ export function InstagramAccounts({ accounts, hasIgApp, hasApp }: { accounts: Ig
       <div className="flex flex-wrap gap-3">
         <form action={connectInstagramAction}>
           <input type="hidden" name="way" value="facebook" />
-          <Button type="submit" disabled={!hasApp}>
+          <SubmitButton disabled={!hasApp}>
             Connect with Facebook
-          </Button>
+          </SubmitButton>
         </form>
         <form action={connectInstagramAction}>
           <input type="hidden" name="way" value="instagram" />
-          <Button type="submit" variant="secondary" disabled={!hasIgApp}>
+          <SubmitButton variant="secondary" disabled={!hasIgApp}>
             Connect with Instagram
-          </Button>
+          </SubmitButton>
         </form>
       </div>
       <p className="text-small text-faint">Use Facebook login for accounts linked to a Facebook Page. Use Instagram login for the others. Reconnect is the same button. An account a Facebook login finds can be posted to only after you confirm it.</p>

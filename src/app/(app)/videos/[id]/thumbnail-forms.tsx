@@ -28,7 +28,7 @@ export function MakeThumbnailForm({ videoId, again, disabled, pictures }: { vide
         Write the title on it
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" variant="secondary" disabled={pending || disabled}>{again ? "Make the thumbnail again" : "Make the thumbnail"}</Button>
+        <Button loading={pending} type="submit" variant="secondary" disabled={pending || disabled}>{again ? "Make the thumbnail again" : "Make the thumbnail"}</Button>
         <Msg s={state} />
       </div>
     </form>

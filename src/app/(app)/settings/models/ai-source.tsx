@@ -48,7 +48,7 @@ export function AiSourceForm({ source }: { source: "api" | LocalAi }) {
       </label>
       <div className="flex flex-wrap items-center gap-4">
         <Button type="submit" loading={pending}>
-          {pending ? "Switching" : "Switch"}
+          Switch
         </Button>
         <Status state={state} />
       </div>
@@ -68,8 +68,8 @@ export function TestClaudeCodeButton({ disabled, ai }: { disabled: boolean; ai: 
   return (
     <form action={action} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
       <input type="hidden" name="ai" value={ai} />
-      <Button type="submit" variant="secondary" disabled={pending || disabled}>
-        {pending ? "Testing" : "Test connection"}
+      <Button loading={pending} type="submit" variant="secondary" disabled={pending || disabled}>
+        Test connection
       </Button>
       <span className="text-small text-faint">One tiny call. Counts toward the daily cap. At most once every 10 seconds.</span>
       <Status state={state} />
@@ -106,8 +106,8 @@ export function ConnectClaudeForm({ ai, waitingUrl, connect }: { ai: LocalAi; wa
         ) : null}
         <form action={startAction} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
           <input type="hidden" name="ai" value={ai} />
-          <Button type="submit" variant="secondary" disabled={starting}>
-            {starting ? "Starting" : connect === "not_connected" ? `Connect ${name}` : "Connect again"}
+          <Button loading={starting} type="submit" variant="secondary" disabled={starting}>
+            {connect === "not_connected" ? `Connect ${name}` : "Connect again"}
           </Button>
           <span className="text-small text-faint">Signs this app in to {program} with your {account}. No terminal needed.</span>
           <Status state={sent.ok !== undefined || sent.error ? sent : started.error ? started : cancelled} />
@@ -127,8 +127,8 @@ export function ConnectClaudeForm({ ai, waitingUrl, connect }: { ai: LocalAi; wa
         <input type="hidden" name="ai" value={ai} />
         <label className="sr-only" htmlFor={`${ai}-paste`}>Code from the sign-in page</label>
         <Input id={`${ai}-paste`} name="code" required autoComplete="off" spellCheck={false} placeholder="Paste the code" className="min-h-11 sm:min-h-9 sm:max-w-md" />
-        <Button type="submit" disabled={sending}>{sending ? "Checking" : "Connect"}</Button>
-        <Button type="submit" variant="ghost" formAction={cancelAction} formNoValidate disabled={sending || cancelling}>Cancel</Button>
+        <Button loading={sending} type="submit" disabled={sending}>Connect</Button>
+        <Button loading={sending} type="submit" variant="ghost" formAction={cancelAction} formNoValidate disabled={sending || cancelling}>Cancel</Button>
       </form>
       <Status state={sent} />
     </div>

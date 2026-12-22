@@ -5,7 +5,9 @@ import { GOOGLE_SCOPES, scopeLabel } from "@/server/core/youtube-oauth";
 import { getPool } from "@/server/db/pool";
 import { listWatermarks } from "@/server/db/watermark";
 import { listAccounts } from "@/server/db/youtube-channels";
-import { Button } from "@/ui/primitives/button";
+import { SubmitButton } from "@/ui/primitives/submit-button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/primitives/tabs";
+import { DisconnectChannel } from "./disconnect-button";
 import { Pill } from "@/ui/primitives/pill";
 import { LANGUAGE_ORDER, LANGUAGE_WORDS } from "@/server/core/videos-view";
 import { Input } from "@/ui/primitives/input";
@@ -64,7 +66,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/chan
           <p className="m-0 text-body text-muted">Connected channels, defaults, and watermarks.</p>
         </div>
         <form action={connectChannelAction}>
-          <Button type="submit">Connect channel</Button>
+          <SubmitButton>Connect channel</SubmitButton>
         </form>
       </header>
 
@@ -94,24 +96,26 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/chan
                     {c.status === "unconfirmed" ? (
                       <form action={confirmChannelAction}>
                         <input type="hidden" name="id" value={c.id} />
-                        <Button type="submit">Yes, this is my channel</Button>
+                        <SubmitButton>Yes, this is my channel</SubmitButton>
                       </form>
                     ) : null}
                     {c.status === "needs_reconnect" ? (
                       <form action={connectChannelAction}>
-                        <Button type="submit" variant="secondary">
+                        <SubmitButton variant="secondary">
                           Reconnect
-                        </Button>
+                        </SubmitButton>
                       </form>
                     ) : null}
-                    <form action={disconnectChannelAction}>
-                      <input type="hidden" name="id" value={c.id} />
-                      <Button type="submit" variant="destructive">
-                        Disconnect
-                      </Button>
-                    </form>
                     {c.status === "connected" ? <RefreshDescription id={c.id} /> : null}
+                    <DisconnectChannel id={c.id} title={c.title || "this channel"} action={disconnectChannelAction} />
                   </div>
+                  <Tabs defaultValue="summary" className="flex min-w-0 flex-col gap-3">
+                    <TabsList aria-label="Channel settings">
+                      <TabsTrigger value="summary">Summary</TabsTrigger>
+                      <TabsTrigger value="safety">Safety and defaults</TabsTrigger>
+                      <TabsTrigger value="watermark">Watermark</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="summary">
                   <dl className="m-0 grid grid-cols-2 gap-3 rounded-control border border-border bg-raised p-3 text-small sm:grid-cols-4">
                     <div>
                       <dt className="text-faint">Language</dt>
@@ -130,9 +134,8 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/chan
                       <dd className="m-0 font-medium text-text">{c.settings.allowPublic ? "Public allowed" : "Private / unlisted"}</dd>
                     </div>
                   </dl>
-                  <div className="flex flex-col divide-y divide-rule rounded-control border border-border px-3">
-                  <details className="basis-full">
-                    <summary className="min-h-11 cursor-pointer py-2 text-body font-medium">Safety and defaults</summary>
+                    </TabsContent>
+                    <TabsContent value="safety">
                     <ChannelSettingsForm>
                       <input type="hidden" name="id" value={c.id} />
                       <p className="max-w-[60ch] text-small text-muted">
@@ -185,14 +188,11 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/chan
                         Production channel (no uploads until the go-live cutover in System settings)
                       </label>
                     </ChannelSettingsForm>
-                  </details>
-                  <details className="basis-full">
-                    <summary className="min-h-11 cursor-pointer py-2 text-body font-medium">Watermark</summary>
-                    <div className="pb-3">
+                    </TabsContent>
+                    <TabsContent value="watermark">
                       <WatermarkForm id={c.id} saved={savedMark(c.id)} />
-                    </div>
-                  </details>
-                  </div>
+                    </TabsContent>
+                  </Tabs>
                 </li>
               );
             })}

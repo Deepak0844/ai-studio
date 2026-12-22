@@ -24,6 +24,7 @@ import { BreakerForm, RequeueForm } from "./forms";
 import { GateCard, ageLabel } from "./gate-card";
 import { LiveFeed } from "./live-feed";
 import { UploadsSection } from "./uploads-section";
+import { LinkBusy } from "@/ui/primitives/link-pending";
 
 export const metadata = { title: "Queue" };
 
@@ -192,7 +193,7 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
                   <Pill tone="neutral">Running</Pill>
                 </div>
                 <div>
-                  <Button asChild><Link href={`/videos/${selectedRun.videoId}`}>Open video →</Link></Button>
+                  <Button asChild><Link href={`/videos/${selectedRun.videoId}`}>Open video →<LinkBusy /></Link></Button>
                 </div>
               </article>
             ) : (
@@ -208,7 +209,7 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
                 <Pill tone="negative">Failed</Pill>
               </div>
               <div>
-                <Button asChild><Link href={`/videos/${selectedFail.videoId}`}>Inspect & retry →</Link></Button>
+                <Button asChild><Link href={`/videos/${selectedFail.videoId}`}>Inspect & retry →<LinkBusy /></Link></Button>
               </div>
             </article>
           ) : (

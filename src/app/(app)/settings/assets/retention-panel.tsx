@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Button } from "@/ui/primitives/button";
 import { retentionAction, type RetentionState } from "./retention-actions";
+import { StatusLine } from "@/ui/states/status-line";
 
 const mb = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 
@@ -17,7 +18,7 @@ export function RetentionPanel() {
           Show what would be deleted
         </Button>
       </form>
-      {state.error ? <p role="alert" className="text-body text-pill-negative-ink">{state.error}</p> : null}
+      <StatusLine tone="error">{state.error}</StatusLine>
       {p ? (
         <div className="flex min-w-0 flex-col gap-2">
           <p role="status" className="m-0 text-body">

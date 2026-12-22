@@ -35,7 +35,7 @@ export async function PublishStep({ p, gate, rate: _rate, focusInstagram = false
   const ytNode = (
     <>
       <TitlesTabPanel p={p} />
-      <div className="flex min-w-0 flex-col gap-3 rounded-control border border-border bg-ground/40 p-3">
+      {ask && pubContent || !yt ? <div className="flex min-w-0 flex-col gap-3 rounded-control border border-border bg-ground/40 p-3">
         {ask && pubContent ? (
           <>
             <PublishChoiceForm
@@ -55,7 +55,7 @@ export async function PublishStep({ p, gate, rate: _rate, focusInstagram = false
         ) : yt ? null : (
           <p className="m-0 text-small text-muted">Publish approval appears after evidence check.</p>
         )}
-      </div>
+      </div> : null}
     </>
   );
 

@@ -36,8 +36,8 @@ export function MetaAppForm({ view, disabled }: { view: MetaAppView | null; disa
         <Field id="igSecret" label="Instagram app secret" secret error={e.igSecret} hint={view?.igSecretStored ? "Stored. Leave empty to keep it." : "Shown next to the Instagram app ID."} />
       </fieldset>
       <div className="flex items-center gap-3">
-        <Button type="submit" disabled={disabled || pending}>
-          {pending ? "Saving…" : "Save"}
+        <Button loading={pending} type="submit" disabled={disabled || pending}>
+          Save
         </Button>
         <p role="status" className={`text-small ${state.status === "error" ? "text-negative" : "text-muted"}`}>
           {state.message ?? ""}

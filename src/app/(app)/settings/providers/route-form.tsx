@@ -58,8 +58,8 @@ export function RouteForm({ providers, scopes, models }: { providers: { id: stri
         </select>
       </div>
       <div className="flex flex-wrap items-center gap-3 md:col-span-3">
-        <Button type="submit" disabled={pending || providers.length === 0}>
-          {pending ? "Saving…" : "Use for this"}
+        <Button loading={pending} type="submit" disabled={pending || providers.length === 0}>
+          Use for this
         </Button>
         <p role="status" aria-live="polite" className={cn("text-small", state.error ? "text-pill-negative-ink" : "text-muted")}>
           {state.error ?? (state.ok ? "Saved." : providers.length === 0 ? "Switch on a priced provider first." : "")}

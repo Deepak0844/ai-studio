@@ -10,5 +10,5 @@ export const focusRing =
 /** Colour-only transition, switched off under reduced motion (Doc 3 §8). */
 export const fade = "transition-colors duration-150 motion-reduce:transition-none";
 
-/** 32 px on desktop (spec §4.1 density), 44 px touch target on phone. */
-export const control = "min-h-11 sm:min-h-8";
+/** 36 px on desktop, 44 px touch target on phone. */
+export const control = "min-h-11 sm:min-h-9";

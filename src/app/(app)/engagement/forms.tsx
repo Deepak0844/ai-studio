@@ -20,7 +20,7 @@ export function SyncForm() {
   return (
     <form action={run} className="flex flex-wrap items-center gap-3">
       <Button type="submit" loading={pending}>
-        {pending ? "Reading…" : "Run now"}
+        Run now
       </Button>
       <Result state={state} />
     </form>
@@ -56,7 +56,7 @@ export function ApproveForm({ replyId, seen, needsEyes, dryRun }: { replyId: str
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" loading={pending}>
-          {pending ? "Working…" : "Approve and post"}
+          Approve and post
         </Button>
         <Result state={state} />
       </div>

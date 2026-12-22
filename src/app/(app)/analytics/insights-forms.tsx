@@ -18,7 +18,7 @@ export function RunOptimizerForm() {
   return (
     <form action={run} className="flex flex-wrap items-center gap-3">
       <Button type="submit" variant="secondary" loading={pending}>
-        {pending ? "Thinking…" : "Run optimizer now"}
+        Run optimizer now
       </Button>
       <Note state={state} testId="optimizer-note" />
     </form>
@@ -30,7 +30,7 @@ export function RunReviewForm() {
   return (
     <form action={run} className="flex flex-wrap items-center gap-3">
       <Button type="submit" loading={pending}>
-        {pending ? "Writing…" : "Run review now"}
+        Run review now
       </Button>
       <Note state={state} testId="review-note" />
     </form>

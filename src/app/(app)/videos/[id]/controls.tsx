@@ -32,7 +32,7 @@ export function ForceRerunForm({ videoId, stage, label, hint, changed }: { video
       {changed ? <p data-testid="voice-changed" className="m-0 text-small text-pill-negative-ink">The narration voice setting changed. Re-run narration to use it.</p> : null}
       <label className="flex items-center gap-2 text-small"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /> Yes, run {label} again</label>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" variant="secondary" disabled={pending || !sure} aria-label={`Re-run ${label}`}>Re-run this step</Button>
+        <Button loading={pending} type="submit" variant="secondary" disabled={pending || !sure} aria-label={`Re-run ${label}`}>Re-run this step</Button>
         {state.message ? <p role={state.ok ? "status" : "alert"} className={state.ok ? "m-0 text-body text-pill-positive-ink" : "m-0 text-body text-pill-negative-ink"}>{state.message}</p> : null}
       </div>
     </form>

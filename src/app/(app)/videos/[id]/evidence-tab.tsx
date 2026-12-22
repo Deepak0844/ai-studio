@@ -8,8 +8,8 @@ const ist = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "sho
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 // The Evidence tab: the claims behind the script, editable by the owner, with the result of the last check.
-export async function EvidenceTabPanel({ p }: { p: VideoPage }) {
-  const ev = await loadEvidence(getPool(), p.head.id);
+export async function EvidenceTabPanel({ p, ev: given }: { p: VideoPage; ev?: Awaited<ReturnType<typeof loadEvidence>> }) {
+  const ev = given ?? await loadEvidence(getPool(), p.head.id);
   const rows: ClaimRow[] = ev.claims.map((c) => {
     const o = c as unknown as Record<string, unknown>;
     return { text: str(o.text), kind: o.kind === "computed" ? "computed" : "sourced", source_url: str(o.source_url), quote: str(o.quote), method: str(o.method) };

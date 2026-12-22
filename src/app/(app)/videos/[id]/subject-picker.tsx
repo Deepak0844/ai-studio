@@ -110,7 +110,7 @@ function Body({ videoId, subject, approved }: { videoId: string; subject: Subjec
         <p className="m-0 text-body">{m.name} <span className="text-muted">({m.licence} by {m.author})</span>: each colour is one piece, numbered biggest first.</p>
         <div className="grid grid-cols-3 gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element -- signed, private media links: not for the image optimiser */}
-          {subject.pictures.map((src, i) => <img key={src} src={src} alt={`Pieces, view ${i + 1}`} className="w-full rounded-control border border-border" />)}
+          {subject.pictures.map((src, i) => <img key={src} src={src} alt={`Pieces, view ${i + 1}`} className="aspect-square w-full rounded-control border border-border bg-raised object-contain" />)}
         </div>
         <ol className="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-0.5 p-0 text-small text-muted sm:grid-cols-3">
           {m.pieces.map((p) => <li key={p.n}><span className="font-semibold text-text">{p.n}</span> · {metres(p.size)}</li>)}

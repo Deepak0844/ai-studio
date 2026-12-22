@@ -6,6 +6,7 @@ import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import { addVoiceServiceAction, type FormState } from "../system/actions";
 import { saveVoiceServerAction, type VoiceFormState } from "./voice-actions";
+import { FormStatus } from "@/ui/states/status-line";
 
 export interface VoiceServerView {
   field: "voicestudio_url" | "local_url" | "azure_region";
@@ -31,8 +32,7 @@ function AddToList({ field, entry }: { field: string; entry: string }) {
       </label>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" loading={pending}>Add {entry}</Button>
-        {state.error ? <p role="alert" className="text-body text-pill-negative-ink">{state.error}</p> : null}
-        {state.ok ? <p role="status" className="text-body text-pill-positive-ink">Added.</p> : null}
+        <FormStatus state={state} ok="Added." />
       </div>
     </form>
   );
@@ -53,8 +53,7 @@ function Field({ v }: { v: VoiceServerView }) {
         </div>
         <p id={`${id}-help`} className="max-w-[60ch] text-small text-faint">{v.help}</p>
         <p className="text-small text-muted">Now: {v.value ? <code className="font-mono">{v.value}</code> : "not set"}</p>
-        {state.error ? <p role="alert" className="text-body text-pill-negative-ink">{state.error}</p> : null}
-        {state.ok ? <p role="status" className="text-body text-pill-positive-ink">Saved.</p> : null}
+        <FormStatus state={state} />
       </form>
       {v.missing ? <AddToList field={v.field} entry={v.missing} /> : null}
     </div>

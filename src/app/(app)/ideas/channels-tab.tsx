@@ -7,16 +7,21 @@ const card = "flex min-w-0 flex-col gap-4 rounded-card border border-border bg-s
 const n = (v: number) => v.toLocaleString("en-US");
 const SHOWN = 8; // suggestions listed before "Show more"
 
+/** "topic overlap 2 word(s); language matches; 253 subscribers" as short tags. */
+const tags = (reason: string) => reason.split(/;\s*/).map((t) => t.replace(/\((s)\)/g, "s").replace(/^topic overlap (\d+) words?/, "$1 topic words").trim()).filter(Boolean);
+const initial = (t: string) => [...t.trim()][0]?.toUpperCase() ?? "?";
+
 function Suggestion({ channel, s }: { channel: string; s: ResearchView["suggestions"][number] }) {
   return (
-    <li className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-rule pb-3 last:border-0 last:pb-0" data-testid="suggestion-row">
-      <span className="min-w-0 flex-1 basis-64 text-body">
-        <a href={`https://www.youtube.com/channel/${s.competitorId}`} target="_blank" rel="noopener noreferrer" className="break-words font-medium underline">{s.title || s.competitorId}</a>{" "}
-        <span className="text-muted">score {s.score}</span>
-        <br />
-        <span className="text-small text-muted">{s.reason}</span>
-      </span>
-      <DecideButtons channel={channel} competitor={s.competitorId} title={s.title || s.competitorId} />
+    <li className="flex min-w-0 flex-col gap-3 rounded-card border border-border p-3 transition-colors hover:border-faint" data-testid="suggestion-row">
+      <div className="flex min-w-0 items-start justify-between gap-2">
+        <a href={`https://www.youtube.com/channel/${s.competitorId}`} target="_blank" rel="noopener noreferrer" className="min-w-0 text-body font-semibold [overflow-wrap:anywhere] hover:underline">{s.title || s.competitorId}</a>
+        <span className="shrink-0 rounded-control bg-pill-positive-bg px-1.5 text-small font-semibold tabular-nums text-pill-positive-ink" title="Score">{s.score}</span>
+      </div>
+      <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+        {tags(s.reason).map((t) => <li key={t} className="rounded-full bg-raised px-2 text-small text-muted">{t}</li>)}
+      </ul>
+      <div className="mt-auto"><DecideButtons channel={channel} competitor={s.competitorId} title={s.title || s.competitorId} /></div>
     </li>
   );
 }
@@ -32,39 +37,45 @@ export function ChannelsTab({ channel, v }: { channel: { id: string; channelId: 
         <FindButtons row={channel.id} />
       </section>
 
-      <section aria-labelledby="watch-h" className={card}>
-        <h2 id="watch-h" className="text-title font-semibold">Watching</h2>
+      <section aria-labelledby="watch-h" className={`${card} xl:col-span-2`}>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="watch-h" className="text-title font-semibold">Watching <span className="text-body font-normal text-muted">· {v.watching.length}</span></h2>
+          {v.watching[0] ? <span className="text-small text-muted">Refreshed {v.watching[0].refreshedAtIst} IST</span> : null}
+        </div>
+        <AddChannelForm row={channel.id} />
         {v.watching.length === 0 ? (
           <p className="text-body text-muted">You are not watching any channel yet.</p>
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-1 p-0">
             {v.watching.map((w) => (
-              <li key={w.competitorId} className="flex min-w-0 flex-wrap items-center justify-between gap-3 text-body" data-testid="watch-row">
+              <li key={w.competitorId} className="group grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 rounded-control px-2 py-1.5 transition-colors hover:bg-raised" data-testid="watch-row">
+                <span aria-hidden className="grid size-8 place-items-center rounded-full bg-pill-warning-bg text-small font-semibold text-pill-warning-ink">{initial(w.title || w.competitorId)}</span>
                 <span className="min-w-0">
-                  <span className="font-medium">{w.title || w.competitorId}</span>
-                  <span className="text-muted"> · {w.videos} videos · refreshed {w.refreshedAtIst} IST</span>
+                  <span className="block truncate text-body font-medium">{w.title || w.competitorId}</span>
+                  <span className="block text-small text-muted">{w.videos} videos</span>
                 </span>
                 <RemoveWatch row={channel.id} competitor={w.competitorId} title={w.title || w.competitorId} />
               </li>
             ))}
           </ul>
         )}
-        <AddChannelForm row={channel.id} />
       </section>
 
-      <section aria-labelledby="sug-h" className={card}>
-        <h2 id="sug-h" className="text-title font-semibold">Suggested channels</h2>
+      <section aria-labelledby="sug-h" className={`${card} xl:col-span-2`}>
+        <h2 id="sug-h" className="text-title font-semibold">Suggested channels <span className="text-body font-normal text-muted">· {v.suggestions.length}</span></h2>
         {v.suggestions.length === 0 ? (
           <p className="text-body text-muted">No suggestions yet. Press Find competitors.</p>
         ) : (
           <>
-            <ul className="flex flex-col gap-3">
+            <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-3 p-0">
               {v.suggestions.slice(0, SHOWN).map((s) => <Suggestion key={s.competitorId} channel={channel.channelId} s={s} />)}
             </ul>
             {v.suggestions.length > SHOWN ? (
-              <details>
-                <summary className="cursor-pointer text-body text-muted">Show {v.suggestions.length - SHOWN} more</summary>
-                <ul className="mt-3 flex flex-col gap-3">
+              <details className="group">
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-control border border-control px-4 text-body font-medium transition-colors hover:border-faint hover:bg-raised sm:min-h-9 [&::-webkit-details-marker]:hidden">
+                  <span className="group-open:hidden">Show {v.suggestions.length - SHOWN} more</span><span className="hidden group-open:inline">Show fewer</span>
+                </summary>
+                <ul className="m-0 mt-3 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-3 p-0">
                   {v.suggestions.slice(SHOWN).map((s) => <Suggestion key={s.competitorId} channel={channel.channelId} s={s} />)}
                 </ul>
               </details>

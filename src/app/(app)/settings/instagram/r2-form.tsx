@@ -40,8 +40,8 @@ export function R2Form({ view, disabled }: { view: R2View | null; disabled: bool
           <Field id="secretAccessKey" label="Secret access key" secret error={e.secretAccessKey} hint={view ? "Stored. Leave empty to keep it." : "Shown once, when you create the token."} />
         </fieldset>
         <div className="flex items-center gap-3">
-          <Button type="submit" disabled={disabled || pending}>
-            {pending ? "Testing…" : "Save and test"}
+          <Button loading={pending} type="submit" disabled={disabled || pending}>
+            Save and test
           </Button>
           <p role="status" className={`text-small ${state.status === "error" ? "text-negative" : "text-muted"}`}>
             {state.message ?? ""}

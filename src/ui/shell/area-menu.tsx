@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cn, fade, focusRing } from "../lib/cn";
+import { LinkSpinnerEnd } from "../primitives/link-pending";
 import { areaFor, isActive, visibleAreas, type Area, type NavItem } from "./nav-config";
 import { AREA_ICONS } from "./rail";
 
@@ -11,7 +12,7 @@ function MenuLink({ item, active, count }: { item: NavItem; active: string | nul
         href={item.href}
         aria-current={on ? "page" : undefined}
         className={cn(
-          "flex min-h-11 items-center rounded-control border px-2.5 text-body sm:min-h-8",
+          "relative flex min-h-11 items-center rounded-control border px-2.5 text-body sm:min-h-9",
           on ? "border-border bg-page font-medium text-text" : "border-transparent text-muted hover:bg-raised/80 hover:text-text",
           fade,
           focusRing,
@@ -24,6 +25,7 @@ function MenuLink({ item, active, count }: { item: NavItem; active: string | nul
             <span className="sr-only"> waiting</span>
           </span>
         ) : null}
+        <LinkSpinnerEnd />
       </Link>
     </li>
   );

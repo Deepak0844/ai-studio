@@ -9,6 +9,7 @@ import { TimeAgo } from "@/ui/states/time-ago";
 import { BellCloser } from "@/ui/shell/bell-closer";
 import { BellLink } from "@/ui/shell/bell-link";
 import { cn, focusRing } from "@/ui/lib/cn";
+import { PendingIcon } from "@/ui/primitives/submit-button";
 
 const ICON = { needs_you: CircleAlert, problems: CircleX, good_news: CircleCheck } as const;
 const TONE = { needs_you: "text-pill-warning-ink bg-pill-warning-bg", problems: "text-pill-negative-ink bg-pill-negative-bg", good_news: "text-pill-positive-ink bg-pill-positive-bg" } as const;
@@ -56,9 +57,9 @@ export async function NotificationBell() {
             <button
               type="submit"
               disabled={unread === 0}
-              className={cn("flex items-center gap-1.5 rounded-control px-1.5 py-1 text-small text-muted hover:bg-raised hover:text-text disabled:pointer-events-none disabled:opacity-50", focusRing)}
+              className={cn("flex items-center gap-1.5 rounded-control px-1.5 py-1 text-small text-muted transition-colors hover:bg-raised hover:text-text disabled:pointer-events-none disabled:opacity-50", focusRing)}
             >
-              <CheckCheck size={14} aria-hidden />
+              <PendingIcon><CheckCheck size={14} aria-hidden /></PendingIcon>
               Mark all read
             </button>
           </form>
@@ -113,7 +114,7 @@ export async function NotificationBell() {
                         title="Mark as read"
                         className={cn("flex size-7 items-center justify-center rounded-full border border-border bg-surface text-muted transition-colors hover:border-text hover:text-text", focusRing)}
                       >
-                        <Check size={14} aria-hidden />
+                        <PendingIcon><Check size={14} aria-hidden /></PendingIcon>
                       </button>
                     </form>
                   ) : null}

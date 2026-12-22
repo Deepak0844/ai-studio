@@ -114,7 +114,7 @@ export function ReelCover({ src, title, videoId, canPost = false, stills = [] }:
                   className={`min-h-11 overflow-hidden rounded-control border-2 p-0 ${pick === i ? "border-[var(--color-accent,currentColor)]" : "border-transparent"}`}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- a signed media link, not an optimisable asset */}
-                  <img src={s} alt="" className="block h-16 w-auto" loading="lazy" />
+                  <img src={s} alt="" width={36} height={64} className="block aspect-[9/16] h-16 w-9 bg-raised object-cover" loading="lazy" />
                 </button>
               ))}
             </div>
@@ -131,7 +131,7 @@ export function ReelCover({ src, title, videoId, canPost = false, stills = [] }:
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="secondary" onClick={download} disabled={!ready}>Download cover</Button>
           {canPost ? (
-            <Button type="button" variant="secondary" disabled={!ready || saving} onClick={() => canvas.current?.toBlob((b) => {
+            <Button loading={saving} type="button" variant="secondary" disabled={!ready || saving} onClick={() => canvas.current?.toBlob((b) => {
               if (!b) return;
               const f = new FormData();
               f.set("videoId", videoId);

@@ -5,6 +5,7 @@ import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import { saveInrAutoAction, saveInrRateAction, updateInrRateNowAction, type RateState } from "./rate-action";
+import { FormStatus } from "@/ui/states/status-line";
 
 export function RateForm({ rate, auto, note, credits }: { rate: number; auto: boolean; /** Where the rate came from, already in words (IST), or null when typed by hand. */ note: string | null; credits: string }) {
   const [state, action, pending] = useActionState<RateState, FormData>(saveInrRateAction, {});
@@ -22,7 +23,7 @@ export function RateForm({ rate, auto, note, credits }: { rate: number; auto: bo
           <Input id="inr_rate" name="inr_rate" type="text" inputMode="decimal" required defaultValue={String(rate)} />
         </div>
         <Button type="submit" loading={pending}>Save</Button>
-        {state.error ? <p role="alert" className="text-body text-pill-negative-ink">{state.error}</p> : state.ok ? <p role="status" className="text-body text-pill-positive-ink">Saved.</p> : null}
+        <FormStatus state={state} ok="Saved." />
       </form>
       <p data-testid="rate-note" className="mt-3 mb-0 max-w-[60ch] text-body text-muted">{note ?? "This rate was typed by you."}</p>
       <div className="mt-4 flex flex-col gap-3 border-t border-border pt-4">
@@ -32,11 +33,11 @@ export function RateForm({ rate, auto, note, credits }: { rate: number; auto: bo
             <input type="checkbox" name="auto" defaultChecked={auto} disabled={autoPending} onChange={(e) => e.currentTarget.form?.requestSubmit()} className="size-5 accent-[var(--text)]" />
             Update the rate automatically each day (about 9 am IST)
           </label>
-          {autoState.error ? <p role="alert" className="text-body text-pill-negative-ink">{autoState.error}</p> : autoState.ok ? <p role="status" className="text-body text-pill-positive-ink">Saved.</p> : null}
+          <FormStatus state={autoState} ok="Saved." />
         </form>
         <form action={nowAction} className="flex flex-wrap items-center gap-4">
           <Button type="submit" loading={nowPending}>Update now</Button>
-          {nowState.error ? <p role="alert" className="text-body text-pill-negative-ink">{nowState.error}</p> : nowState.ok ? <p role="status" className="text-body text-pill-positive-ink">Updated.</p> : null}
+          <FormStatus state={nowState} ok="Updated." />
         </form>
         <p className="m-0 max-w-[60ch] text-small text-muted">
           Free public rate services, no account and no AI: {credits}. A typed rate is replaced at the next automatic update unless you turn this off.

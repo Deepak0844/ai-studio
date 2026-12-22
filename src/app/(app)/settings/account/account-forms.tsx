@@ -41,7 +41,7 @@ export function SignOutOthersForm({ others }: { others: number }) {
   const [state, run, pending] = useActionState<AccountState, FormData>(signOutOthersAction as (s: AccountState, f: FormData) => Promise<AccountState>, {});
   return (
     <form action={run} data-testid="signout-others" className="flex flex-wrap items-center gap-3">
-      <Button type="submit" variant="secondary" disabled={pending || others === 0}>Sign out all other sign-ins</Button>
+      <Button loading={pending} type="submit" variant="secondary" disabled={pending || others === 0}>Sign out all other sign-ins</Button>
       <Msg s={state} />
     </form>
   );

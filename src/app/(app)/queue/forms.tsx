@@ -67,7 +67,7 @@ export function GateForms({ fields, approveLabel, canApprove, topic, captionsTic
           placeholder="Director note — what should change? (3 to 1000 characters)"
           className="min-h-10 min-w-0 flex-1 resize-y rounded-control border border-control bg-page px-3 py-2 text-body text-text placeholder:text-faint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text"
         />
-        <Button type="submit" variant="secondary" disabled={sending || changed} aria-label={`Send back: ${topic}`}>
+        <Button loading={sending} type="submit" variant="secondary" disabled={sending || changed} aria-label={`Send back: ${topic}`}>
           Send back
         </Button>
       </div>
@@ -88,7 +88,7 @@ export function GateForms({ fields, approveLabel, canApprove, topic, captionsTic
         className="min-h-20 w-full rounded-card border border-control bg-surface p-3 text-body text-text placeholder:text-faint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text"
       />
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" variant="secondary" disabled={sending || changed} aria-label={`Send back: ${topic}`}>
+        <Button loading={sending} type="submit" variant="secondary" disabled={sending || changed} aria-label={`Send back: ${topic}`}>
           Send back
         </Button>
         <Result state={sent} />
@@ -115,7 +115,7 @@ export function GateForms({ fields, approveLabel, canApprove, topic, captionsTic
             I checked the captions
           </label>
         ) : null}
-        <Button type="submit" disabled={approving || !canApprove || changed} aria-label={`${approveLabel}: ${topic}`}>
+        <Button loading={approving} type="submit" disabled={approving || !canApprove || changed} aria-label={`${approveLabel}: ${topic}`}>
           {approveLabel}
         </Button>
         <Result state={approved} />
