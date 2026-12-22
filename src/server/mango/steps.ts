@@ -384,7 +384,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   const storyboard = async (checkLines: () => Promise<string[]>) => {
     if (s.board === "done") return;
     const lines = async () => parseLines(await need("film/lines.json"));
-    const codeProblems = async () => storyboardProblems(await deps.readWork("film/STORYBOARD.json"), (await lines()).map((l) => l.id), deps.partNames ?? [], ((await deps.savedObjects?.()) ?? []).map((o) => o.name));
+    const codeProblems = async (soft = true) => storyboardProblems(await deps.readWork("film/STORYBOARD.json"), (await lines()).map((l) => l.id), deps.partNames ?? [], ((await deps.savedObjects?.()) ?? []).map((o) => o.name), soft);
     if (s.board !== "checking") {
       s.board = "writing";
       await deps.save(s);
@@ -407,7 +407,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     const found = [...(await codeProblems()).map((p) => ({ line: "storyboard", wrong: p, show: "" })), ...s.boardFound];
     if (found.length) {
       await ai("board", storyboardFix(found), { saved: () => { s.boardFound = []; } });
-      const left = [...(await codeProblems()), ...(await checkLines())];
+      // Blueprint gaps left after the fix (a part's spot, an object's state) are shown with the storyboard, never a failed film.
+      const left = [...(await codeProblems(false)), ...(await checkLines())];
       if (left.length) throw new Stop({ status: "failed", message: left.join(" ").slice(0, 900) });
     }
     s.board = "done";
@@ -442,7 +443,11 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       // The check's end was never seen: it is not bought again unless the owner says Run again.
       if (o.stage === "reviewing") await stop("checking", `The check of ${spec.name} did not finish. Run again checks it again, which costs money.`);
       // Kept from an earlier film: brought over and only measured, so nothing is paid to build or judge it again.
-      if (o.stage === "building" && !o.round) {
+      // Only when it has every part and move the storyboard lists: a storyboard that added some (an arm, an outlet) gets it built
+      // again, never quietly swapped for the smaller kept one.
+      const old = (await deps.savedObjects?.())?.find((x) => x.name === spec.name);
+      const fits = !!old && spec.parts.every((p) => old.parts.some((q) => q.name === p.name)) && spec.moves.every((m) => old.moves.some((q) => q.name === m.name));
+      if (o.stage === "building" && !o.round && fits) {
         const kept = await deps.useSaved?.(spec.name);
         if (kept) { spec = kept; Object.assign(o, { stage: "checking", saved: true }); await deps.save(s); }
       }

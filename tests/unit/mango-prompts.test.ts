@@ -595,6 +595,24 @@ describe("the look is held to the target pictures", () => {
     expect(objectTask(spec, ["Use 8-14 parallel coil runs"])).toContain("Use 8-14 parallel coil runs");
     expect(stillsTask([{ id: "s01", seconds: 3, maxChars: 20 }], ["Keep arrows sleek"])).toContain("Keep arrows sleek");
   });
+  it("asks the storyboard for placed parts, driven moves and each object's state, and the builders to keep them", () => {
+    const task = storyboardTask();
+    for (const words of ['"at":', '"material":', '"follows":', '"state":', '"jump":', '"unsure":', "object/part", "starts where the last one left it"]) expect(task).toContain(words);
+    const spec = { name: "fan", what: "a fan", size: [1, 1, 1] as [number, number, number], parts: [{ name: "hub", on: "ground", shape: "disc" }], moves: [] };
+    expect(objectTask(spec)).toContain("a driven part never moves on its own");
+    expect(stillsTask([{ id: "s01", seconds: 3, maxChars: 20 }])).toContain("set each object to the end of its storyboard state");
+    expect(animateTask()).toContain("from the start of the shot's storyboard state to its end");
+    expect(storyboardReviewPrompt).toContain("does not follow that move");
+    expect(objectReviewPrompt).toContain("does not move with it");
+    expect(motionReviewPrompt).toContain("A SHOT line there is a jump at a cut");
+    expect(task).toContain("runs: true for a move that keeps going");
+    expect(task).toContain("builds up while its cause holds still");
+    expect(task).toContain("a change under 0.2 is too small to see");
+    expect(objectTask(spec)).toContain("same picture at u and u + 1");
+    expect(objectTask(spec)).toContain("A real move too small to see");
+    expect(animateTask()).toContain("turns * (a * u + (b - a) * u * u / 2)");
+    expect(animateTask()).toContain('a SHOT line "at the cut from"');
+  });
   it("tells the builders to open them and the checkers to compare against them", () => {
     const spec = { name: "wheel", what: "a ring", size: [1, 1, 0.1] as [number, number, number], parts: [{ name: "rim", on: "ground", shape: "ring" }], moves: [] };
     expect(objectTask(spec)).toContain("ref/style/target.jpg");

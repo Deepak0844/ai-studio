@@ -86,6 +86,15 @@ describe("film tools", () => {
     expect(out.match(/SHOT s01: the focus is cut off/g)).toHaveLength(1);
     expect(out).not.toContain("optional file");
   });
+  it("still: after the owner approved the cameras, hides only the faults a new camera would fix", async () => {
+    stillLines = ["[page] SHOT s06: the focus is too small to read on a phone (26% of the width, 10% of the height): move the camera closer", "[page] SHOT s06: wheel is cut off by the frame"];
+    const out = text(await tools({ approvedCameras: true })("still", { times: [1] }));
+    const before = text(await tools()("still", { times: [1] }));
+    stillLines = [];
+    expect(out).not.toContain("too small to read");
+    expect(out).toContain("wheel is cut off by the frame");
+    expect(before).toContain("too small to read");
+  });
   it("still: more than six, a bad time or an extra field is refused before anything runs", async () => {
     const run = tools();
     for (const bad of [{ times: [1, 2, 3, 4, 5, 6, 7] }, { times: [] }, { times: [-1] }, { times: ["1"] }, {}]) await expect(run("still", bad)).rejects.toMatchObject({ toolMessage: true });

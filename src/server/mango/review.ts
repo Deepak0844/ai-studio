@@ -175,7 +175,7 @@ Fix every one in the drawing code. Work in as few replies as you can: read the f
 /** After the movement is added: does it explain? */
 export const motionReviewPrompt = `Read input/storyboard.json, ref/review/lines.txt and every picture ref/review/sheet-*.jpg. Write no file.
 Each row holds three pictures of each shot of a short explainer, early (u=0.15), middle (u=0.50) and late (u=0.90), and lines.txt names the row's shot. You watch with the sound off.
-A MOTION line in lines.txt is a static-shot fault measured from the pixels: report it under its shot.
+A MOTION line in lines.txt is a static-shot fault measured from the pixels: report it under its shot. A SHOT line there is a jump at a cut measured from the page: report it under its shot.
 A card shot (kind "card") is a 2D card over a blurred scene: its movement is its items appearing one after another, never report that nothing else moves.
 Compare the early and late pictures against startState, action, endState (when present) and moves/causes/learns in storyboard.json.
 Report a shot when the movement in its "moves" or "action" is not seen to happen across the three pictures, when what "causes" says is not shown (what does it, to what, and what changes), or when a muted viewer would not learn what "learns" says.
@@ -193,6 +193,8 @@ Someone else planned the pictures of a short explainer video; the pictures will 
 Report a shot when:
 - it asks one picture to show several moments, or two places side by side;
 - a shot needs an object that is not listed, or an object lists a part that nothing really holds;
+- an object lacks a working part that input/refs.md says the real thing has and a shot shows or its line names, or a part's "at" puts it where it is not on the real thing;
+- a move that something else causes in real life does not follow that move, or a shot's state moves what its line does not say moves;
 - it cannot be true in real life (a phone under water, a thing floating, a part with nothing holding it, two places that cannot both be there);
 - a silent viewer would not learn from it what its "learns" says;
 - its line states a result and no shot shows the cause;
@@ -213,6 +215,7 @@ Report a fault when:
 - coils, radiators or pipes look like sloppy floppy zig-zags instead of neat parallel runs with clean U-bends, or fail to seat into a fitting/collar;
 - the object's main colour does not match what the real thing looks like (e.g. defaulting to teal/green when the real thing is cream, steel, slate, black, yellow, red, or blue);
 - a move does not go the way it would in real life, or is too small to see;
+- a part whose move follows another does not move with it;
 - it is far less finished than the target pictures: bare shapes (plain cylinders, balls and boxes with no detail), one flat colour, or all dull grey.
 Report only clear faults, never taste.
 Answer with JSON only, at most 6 items: [{"line":"the object's name","wrong":"what is wrong","show":"what it should look like"}], or [] if it passes.`;

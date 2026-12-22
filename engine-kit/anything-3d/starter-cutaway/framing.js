@@ -206,3 +206,24 @@ export function measure(THREE, camera, things, focus, labels, objects = [], far 
   });
   return { box, seen, hidden, hiddenObjects, cutObjects, backdrop: backdropOf(THREE, camera, far), floating: floating(THREE, things, objects, far), overlaps: textOverlaps(words), labelCount: shownLabels.length };
 }
+
+/** Where each part of an object is at a cut, as stage.js measures it: { size, parts: { key: { c, s, on, label } } } with each
+ * mesh's box centre c and size s in the object's own frame, keyed by its place in the object's tree.
+ * cuts: [{ from, to, name, end, start }]: the object at the end of shot `from` and the start of shot `to`. A part that moves or
+ * changes size by more than 5% of the object, or appears or vanishes, is a jump the viewer sees at the cut. Parts under 8% of
+ * the object's size are left out: flow dots and drops move through every shot on their own. */
+export function cutJumps(cuts) {
+  const out = [];
+  for (const k of cuts) {
+    const size = Math.max(k.end.size, k.start.size, 1e-6);
+    let worst = null;
+    for (const [key, a] of Object.entries(k.end.parts)) {
+      const b = k.start.parts[key];
+      if (!b || (!a.on && !b.on) || Math.max(...a.s, ...b.s) < 0.08 * size) continue;
+      const d = a.on !== b.on ? Math.max(...(a.on ? a.s : b.s)) / size : Math.max(...[0, 1, 2].flatMap((i) => [Math.abs(a.c[i] - b.c[i]), Math.abs(a.s[i] - b.s[i])])) / size;
+      if (d > 0.05 && (!worst || d > worst.d)) worst = { d, label: a.label || b.label, how: a.on === b.on ? `moves ${Math.round(d * 100)}% of its size` : a.on ? "vanishes" : "appears" };
+    }
+    if (worst) out.push(`${k.to}: at the cut from ${k.from}, ${k.name} jumps (${worst.label ? `its ${worst.label}` : "a part"} ${worst.how}): start each of its moves where ${k.from} left it, as the storyboard's state says, unless the storyboard's jump says time has passed`);
+  }
+  return out;
+}

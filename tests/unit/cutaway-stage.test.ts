@@ -44,7 +44,8 @@ describe("cutaway stage", () => {
       expect(at.index).toBe(i);
       expect(at.u).toBeCloseTo(0.9);
     });
-    expect(shotAt(shots, { n01: 0.5, n02: 5 }, 8, 0)).toEqual({ index: 0, u: 0 });
+    expect(shotAt(shots, { n01: 0.5, n02: 5 }, 8, 0)).toMatchObject({ index: 0, u: 0 });
+    expect(shotAt(shots, starts, 8, 6)).toEqual({ index: 2, u: 1 / 3, since: 1, each: 3 });
   });
 
   it("shows only the current shot's things, however its file added them", () => {
@@ -122,6 +123,36 @@ describe("cutaway stage", () => {
     } finally {
       err.mockRestore();
     }
+  });
+
+  it("dissolves each cut between 3D shots: the shot before, as it ended, fades out while the new words fade in", () => {
+    const { f, said } = fakeKit();
+    const fades: number[] = [], snaps: number[] = [], heads: number[] = [], ends: number[] = [];
+    const kit = { ...f, snap: () => snaps.push(1), fade: (k: number) => fades.push(k), headline: (t: string, k = 1) => { said.push(t); heads.push(k); } };
+    const render = stage(kit, [
+      { id: "s01", line: "n01", place: () => ({ camera, headline: "One", animate: (u: number) => { ends.push(u); } }) },
+      { id: "s02", line: "n02", place: () => ({ camera, headline: "Two" }) },
+    ], starts, 10);
+    render(5.1); // 0.1 s into s02 (5 s long): the 0.3 s dissolve is a third through
+    expect(snaps).toHaveLength(1);
+    expect(ends.at(-1)).toBe(1); // s01 is drawn as it ended
+    expect(fades.at(-1)).toBeGreaterThan(0.5);
+    expect(heads.at(-1)).toBeLessThan(0.5);
+    render(6);
+    expect(snaps).toHaveLength(1);
+    expect([fades.at(-1), heads.at(-1)]).toEqual([0, 1]);
+    render(0.05); // the first shot has nothing before it
+    expect(snaps).toHaveLength(1);
+  });
+
+  it("keeps the camera creeping in to the end of a shot, and exactly on the approved pose at the still", () => {
+    const { f } = fakeKit();
+    const at: number[][] = [];
+    const render = stage({ ...f, camera: { position: { set: (...p: number[]) => at.push(p) }, lookAt() {} } }, [{ id: "s01", line: "n01", place: () => ({ camera }) }], { n01: 0 }, 10);
+    for (const t of [0, 9, 9.5, 10]) render(t);
+    const z = at.map((p) => p[2]!);
+    expect(z[1]).toBeCloseTo(10); // u = 0.9: the still
+    expect(z[0]! > z[1]! && z[1]! > z[2]! && z[2]! > z[3]!).toBe(true); // never still, not even after every move has ended
   });
 
   it("ends every move by 0.85 and holds the approved pose", () => {

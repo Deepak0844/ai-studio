@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { judge, measure, repeatedCameras } from "../../engine-kit/anything-3d/starter-cutaway/framing.js";
+import { cutJumps, judge, measure, repeatedCameras } from "../../engine-kit/anything-3d/starter-cutaway/framing.js";
 
 // What the page measures of a shot's approved picture, in shares of the frame.
 const good = { box: { x0: 0.2, y0: 0.3, x1: 0.8, y1: 0.7 }, seen: 0.9, hidden: [] };
@@ -75,6 +75,33 @@ describe("two shots in a row that look the same from one place", () => {
   });
   it("judges shots with no named place by the exact camera only", () => {
     expect(repeatedCameras([{ id: "s01", camera: { pos: [14.5, 9.5, 13], look: [1.6, 1.5, -1.5] } }, { id: "s02", camera: { pos: [13, 10, 16.5], look: [3.7, 1.8, 0.3] } }])).toEqual([]);
+  });
+});
+
+describe("an object that jumps at a cut", () => {
+  const part = (c: number[], s: number[], on = true, label = "") => ({ c, s, on, label });
+  const tank = (water: number, stream = true) => ({ size: 1.2, parts: { "/0": part([0, 0.6, 0], [1, 1.2, 1], true, "shell"), "/1": part([0, water / 2, 0], [0.9, water, 0.9], true, "water"), "/2": part([0, 1, 0], [0.02, 0.3, 0.02], stream, "stream") } });
+  const cut = (end: ReturnType<typeof tank>, start: ReturnType<typeof tank>) => cutJumps([{ from: "s02", to: "s03", name: "water-tank", end, start }]);
+  it("names the later shot when a part starts far from where the shot before left it (the tank film: full, then a third full)", () => {
+    const out = cut(tank(1.2), tank(0.36));
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatch(/^s03: at the cut from s02, water-tank jumps \(its water moves 70% of its size\)/);
+  });
+  it("names a part that appears or vanishes at the cut", () => {
+    expect(cut(tank(1.2, false), tank(1.2, true))[0]).toContain("its stream appears");
+  });
+  it("lets a cut through where everything carries on, or wobbles a little", () => {
+    expect(cut(tank(0.96), tank(0.96))).toEqual([]);
+    expect(cut(tank(0.96), tank(1.0))).toEqual([]); // 3%: a ripple, not a jump
+  });
+  it("leaves out small parts that move through every shot on their own (flow dots, drops)", () => {
+    const dots = (y: number) => ({ ...tank(1), parts: { ...tank(1).parts, "/7": part([0, y, 0], [0.06, 0.06, 0.06]) } });
+    expect(cut(dots(0.1), dots(1.1))).toEqual([]);
+  });
+  it("leaves parts out that only one shot has (a shot's own extra pieces) and parts hidden in both", () => {
+    const extra = { ...tank(1), parts: { ...tank(1).parts, "/9": part([5, 5, 5], [1, 1, 1]) } };
+    expect(cut(tank(1), extra)).toEqual([]);
+    expect(cut(tank(1, false), { ...tank(1, false), parts: { ...tank(1, false).parts, "/2": part([3, 3, 3], [0.02, 0.3, 0.02], false) } })).toEqual([]);
   });
 });
 

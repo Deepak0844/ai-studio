@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotProcessedError } from "@/server/core/error-class";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
@@ -65,6 +65,12 @@ describe("renderAndCheck", () => {
     expect((await renderAndCheck(deps({ dur: 20 }))).failures.join()).toMatch(/film is 20 s long; the brief asks for 3 to 5/);
     expect((await renderAndCheck(deps({ readcheck: ["BAD cap need 3s got 1s"] }))).failures.join()).toMatch(/BAD cap/);
     expect((await renderAndCheck(deps({ heard: "something else" }))).failures.join()).toMatch(/narration words are heard/);
+    vi.stubEnv("MANGO_SKIP_VOICE", "1");
+    try {
+      expect((await renderAndCheck(deps({ heard: "something else" }))).failures.join()).not.toMatch(/narration words are heard/); // a tone stands in for the voice
+    } finally {
+      vi.unstubAllEnvs();
+    }
   }, 120_000);
   it("captions must carry the approved lines word for word; split cues and punctuation are fine", async () => {
     mkdirSync(dir("work/film"), { recursive: true });

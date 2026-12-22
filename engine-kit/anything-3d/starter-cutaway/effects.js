@@ -5,8 +5,11 @@
 //   fx.ribbon(f, parent, { points, color, waves, amp, r })      sound, signal: a slim glowing wave from the first point to the second
 //   fx.glow(f, parent, { r, color, at })                        power, heat: a pulsing ball of light
 //   fx.liquid(f, parent, { w, h, d, color, at, level })         a liquid with a moving surface; level 0 to 1 fills it
-const made = (f, parent) => {
+// effect: light that runs or pulses on its own (flow, ribbon, glow), never a part's state: app/stage.js leaves it out when it
+// compares an object across a cut. A liquid's level is state, so it is not marked.
+const made = (f, parent, effect = true) => {
   const g = new f.THREE.Group();
+  g.userData.effect = effect;
   parent.add(g);
   return g;
 };
@@ -64,7 +67,7 @@ export function glow(f, parent, { r = 0.05, color = "#ff8c42", at = [0, 0, 0] } 
 }
 
 export function liquid(f, parent, { w = 0.2, h = 0.15, d = 0.15, color = "#2f9bd6", at = [0, 0, 0], level = 0.7 } = {}) {
-  const group = made(f, parent), { THREE } = f;
+  const group = made(f, parent, false), { THREE } = f;
   group.position.set(...at); // the middle of its floor
   const geometry = new THREE.BoxGeometry(w, 1, d, 32, 1, 8), pos = geometry.attributes.position;
   const top = Array.from({ length: pos.count }, (_, i) => pos.getY(i) > 0);

@@ -50,7 +50,7 @@ import { blenderRenderer } from "./blender-renderer";
 import { cartoonRenderer } from "./cartoon-renderer";
 import { createMeter, noRoomToFix, noRoomToReload, overLimit } from "./budget";
 import { kitBypass, lineTimes, lookTimes } from "./review";
-import { parseStoryboard, shotTimes } from "./storyboard";
+import { parseStoryboard, runsThroughCut, shotTimes } from "./storyboard";
 import { renderAndCheck } from "./check";
 import { fontTool } from "./fonts";
 import { helperFromEnv, mangoRenderer, stillTime, SUBJECT_REPORT } from "./renderer";
@@ -323,14 +323,14 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     const starts = await lineStarts();
     const dur = await readFile(path.join(filmDir, "events.json"), "utf8").then((t) => (JSON.parse(t) as { dur?: number }).dur ?? 0, () => 0);
     if (!board || !Object.keys(starts).length || !(dur > 0)) throw new KnownFailure("The shots' times cannot be read from the film's page.");
-    return { shots: board.shots, starts, dur };
+    return { shots: board.shots, starts, dur, objects: board.objects };
   };
   /** One row a shot (movement: early, middle, late) or one picture a shot (stills). False: not checked. */
   const shotSheet = async (at: number[], only?: string[]): Promise<boolean> => {
     try {
       await restoreWork();
       await syncFilm(workDir, filmDir, sync);
-      const { shots, starts, dur } = await shotsAndTimes();
+      const { shots, starts, dur, objects } = await shotsAndTimes();
       const each = at.map((u) => shotTimes(shots, starts, dur, u));
       const picked = shots.map((shot, i) => ({ shot, times: each.map((t) => t[i]!) })).filter((x) => !only || only.includes(x.shot.id));
       if (!picked.length) return false;
@@ -340,8 +340,10 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       // Stills are judged one shot to a picture, large; movement rows stay small, three to a row.
       const { faults, staticLines } = await pictureSheets(picked.flatMap((x) => x.times), at.length === 1 ? 1 : at.length, measureRows, at.length === 1);
       if (at.length === 1) await copyFile(TARGET, path.join(reviewDir, "target.jpg"));
-      // Only the stills are held to the measured framing faults: movement starts away from the approved pose.
-      await writeFile(path.join(reviewDir, "lines.txt"), [...picked.map((x, i) => `${i + 1} ${x.shot.id}`), ...(at.length === 1 ? faults : staticLines)].join("\n"));
+      // Only the stills are held to the measured framing faults: movement starts away from the approved pose. Movement is held
+      // to the jumps measured at its cuts, but not where the storyboard says time has passed (jump).
+      const cuts = faults.filter((f) => f.includes(": at the cut from ") && !shots.find((x) => f.startsWith(`SHOT ${x.id}:`))?.jump && !runsThroughCut(f, shots, objects));
+      await writeFile(path.join(reviewDir, "lines.txt"), [...picked.map((x, i) => `${i + 1} ${x.shot.id}`), ...(at.length === 1 ? faults : [...staticLines, ...cuts])].join("\n"));
       return true;
     } catch (e) {
       ctx.signal.throwIfAborted();
@@ -620,7 +622,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => {
             ctx.log(m);
             progress.milestone(m);
-          }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(open && { sync }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }), ...(maxPictures !== undefined && { maxPictures }), ...(r.step === "object" && { drawObject: (name: string) => lookAtObject(ws.workDir, name) }) });
+          }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(isCutaway3d(style) && (r.step === "build" || r.step === "fix") && { approvedCameras: true }), ...(open && { sync }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }), ...(maxPictures !== undefined && { maxPictures }), ...(r.step === "object" && { drawObject: (name: string) => lookAtObject(ws.workDir, name) }) });
           // A 3D film has no web fonts: its captions are drawn by the app.
           const mine = new Set(["milestone", "voice_lines", "sound_check", "events"]);
           const offered = r.step === "treatment" ? [...all.filter((t) => t.name === "milestone")]

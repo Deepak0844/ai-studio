@@ -1425,9 +1425,9 @@ describe("storyboard films: kept objects", () => {
   const cutaway: FilmBrief = { topic: "How a wheel turns", size: "1080x1920", seconds: [15, 25], lang: "en", style: "cutaway-3d" };
   const wheel = { name: "wheel", what: "a ring", size: [1, 1, 0.1] as [number, number, number], parts: [{ name: "rim", on: "ground", shape: "ring" }], moves: [] };
   const shot = { id: "s01", line: "n01", type: "cutaway", place: "road", shows: "a wheel", startState: "wheel still", action: "wheel spins", endState: "wheel turned", moves: ["none"], causes: "it turns", parts: ["wheel"], headline: "", labels: [], learns: "wheels turn" };
-  function make(saved: (typeof wheel)[] = []) {
+  function make(saved: (typeof wheel)[] = [], listed: object = wheel) {
     const kept: string[][] = [], sheets: string[] = [];
-    const w = world({ ai: (r) => (r.seed === "review" || r.inputs["storyboard.json"] ? { ok: true, usd: 0, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, costUsdEquiv: 0 }, turns: 1, text: "[]" } : undefined), files: { "film/STORYBOARD.json": JSON.stringify({ world: { who: "a", start: "b", end: "c", places: "d" }, objects: [wheel], shots: [shot] }) } });
+    const w = world({ ai: (r) => (r.seed === "review" || r.inputs["storyboard.json"] ? { ok: true, usd: 0, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, costUsdEquiv: 0 }, turns: 1, text: "[]" } : undefined), files: { "film/STORYBOARD.json": JSON.stringify({ world: { who: "a", start: "b", end: "c", places: "d" }, objects: [listed], shots: [shot] }) } });
     Object.assign(w.deps, {
       partNames: ["person"],
       objectSheet: async (name: string) => { sheets.push(name); return { faults: [] }; },
@@ -1466,5 +1466,17 @@ describe("storyboard films: kept objects", () => {
     expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "waiting", gate: "look" });
     expect(w.runs.filter((r) => r.step === "object" || r.inputs["object.json"])).toEqual([]);
     expect(w.sheets).toEqual(["wheel"]);
+  });
+  it("builds a kept object again when the storyboard gave it parts it lacks, instead of swapping in the smaller one", async () => {
+    const w = make([wheel], { ...wheel, parts: [...wheel.parts, { name: "hub", on: "rim", at: "the rim's centre", shape: "disc" }] });
+    const used: string[] = [];
+    const bring = w.deps.useSaved!;
+    w.deps.useSaved = async (name: string) => { used.push(name); return bring(name); };
+    const s = newFilmState(cutaway);
+    await runFilm(w.deps, s);
+    w.runs.length = 0;
+    await runFilm(w.deps, s, { approve: true });
+    expect(used).toEqual([]);
+    expect(w.runs.find((r) => r.step === "object")?.prompt).toContain('"hub"');
   });
 });
