@@ -41,6 +41,13 @@ describe("checkIdeaRank", () => {
     expect(await audits()).toEqual([expect.objectContaining({ by: "session", sessionId: SESSION, ideaId: id, label: "easy", units: 102 })]);
   });
 
+  it("shows_the_label_for_a_phrase_with_the_letter_s", async () => {
+    // The SQL fold once sent '\s+' as 's+' (a JS template literal drops the backslash), so "story" never matched its check.
+    const id = await addIdea("The true story of India's first underwater metro", "UCa", "true story india");
+    await checkIdeaRank(db.pool, id, withSearch([]), SESSION, NOW);
+    expect((await listIdeas(db.pool)).find((i) => i.id === id)!.rank).toMatchObject({ label: "easy", phrase: "true story india" });
+  });
+
   it("a_second_press_within_7_days_reuses_and_spends_nothing", async () => {
     const calls: string[] = [];
     const id = await addIdea("How a bloom filter says maybe", "UCa", "bloom filter");

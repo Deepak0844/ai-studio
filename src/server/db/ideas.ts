@@ -54,7 +54,7 @@ export async function listIdeas(db: pg.Pool): Promise<IdeaRow[]> {
             coalesce((select jsonb_agg(jsonb_build_object('n', e.n, 'kind', e.kind, 'url', e.url, 'title', e.title, 'views', e.views, 'subs', e.subs, 'ageDays', e.age_days) order by e.views desc nulls last, e.n) from idea_evidence e where e.idea_id = i.id), '[]'::jsonb) as evidence
        from ideas i left join youtube_channels c on c.channel_id = i.channel_id
        -- the same fold as phraseKey(): trimmed, single spaces, lower case
-       left join keyword_checks k on k.channel_id = i.channel_id and k.phrase_key = lower(regexp_replace(btrim(i.search_phrase), '\s+', ' ', 'g'))
+       left join keyword_checks k on k.channel_id = i.channel_id and k.phrase_key = lower(regexp_replace(btrim(i.search_phrase), '\\s+', ' ', 'g'))
       where i.status <> 'dismissed' order by (i.status = 'proposed') desc, i.proof_score desc nulls last, (i.created_at at time zone 'Asia/Kolkata')::date desc, i.score desc, i.created_at`,
     [RECHECK_DAYS],
   );
