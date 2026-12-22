@@ -71,7 +71,7 @@ describe("login basics", () => {
     expect(r.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const idle = r.expiresAt.getTime();
     const abs = r.absoluteExpiresAt.getTime();
-    expect(abs - idle).toBeGreaterThan(6.6 * 86400000);
+    expect(Math.abs(abs - idle)).toBeLessThan(60_000); // owner choice 2026-12-23: the idle window is the full 7 days
     const { rows } = await q("select * from sessions");
     expect(rows).toHaveLength(1);
     expect(rows[0].user_agent).toHaveLength(255);
@@ -303,12 +303,12 @@ describe("sessions", () => {
 
   it("idle_expiry_via_time_travel_and_exact_boundary", async () => {
     const { token } = await session();
-    await q("update sessions set created_at = created_at - interval '9 hours', last_seen_at = last_seen_at - interval '9 hours'");
+    await q("update sessions set created_at = created_at - interval '8 days', last_seen_at = last_seen_at - interval '8 days'");
     expect(await validateSession(db.pool, token)).toEqual({ ok: false });
     await q("update sessions set created_at = '2030-01-01T00:00:00Z', last_seen_at = '2030-01-01T00:00:00Z'");
     const t0 = new Date("2030-01-01T00:00:00Z").getTime();
-    expect((await validateSession(db.pool, token, { now: new Date(t0 + 8 * 3600_000 - 1) })).ok).toBe(true);
-    expect((await validateSession(db.pool, token, { now: new Date(t0 + 8 * 3600_000) })).ok).toBe(false);
+    expect((await validateSession(db.pool, token, { now: new Date(t0 + 7 * 86400_000 - 1) })).ok).toBe(true);
+    expect((await validateSession(db.pool, token, { now: new Date(t0 + 7 * 86400_000) })).ok).toBe(false);
   });
 
   it("absolute_expiry_even_if_recently_seen_and_exact_boundary", async () => {
@@ -429,7 +429,7 @@ describe("sessions", () => {
     const oldRevoked = await session();
     await session(); // revoked recently
     const h = async (t: string) => (await q("select id from sessions where token_hash = encode(sha256($1::bytea),'hex')", [t])).rows[0].id as string;
-    await q("update sessions set created_at = created_at - interval '9 hours', last_seen_at = last_seen_at - interval '9 hours' where id = $1", [await h(idle.token)]);
+    await q("update sessions set created_at = created_at - interval '8 days', last_seen_at = last_seen_at - interval '8 days' where id = $1", [await h(idle.token)]);
     await q("update sessions set created_at = created_at - interval '8 days', absolute_expires_at = absolute_expires_at - interval '8 days' where id = $1", [await h(abs.token)]);
     await q("update sessions set revoked_at = now() - interval '31 days', created_at = created_at - interval '32 days', last_seen_at = last_seen_at - interval '32 days' where id = $1", [await h(oldRevoked.token)]);
     await q("update sessions set revoked_at = now() where id = (select id from sessions order by created_at desc limit 1)");
@@ -603,7 +603,7 @@ describe("purge", () => {
     const oldRevoked = await session();
     const recentRevoked = await session();
     const h = async (t: string) => (await q("select id from sessions where token_hash = encode(sha256($1::bytea),'hex')", [t])).rows[0].id as string;
-    await q("update sessions set created_at = created_at - interval '9 hours', last_seen_at = last_seen_at - interval '9 hours' where id = $1", [await h(idle.token)]);
+    await q("update sessions set created_at = created_at - interval '8 days', last_seen_at = last_seen_at - interval '8 days' where id = $1", [await h(idle.token)]);
     await q("update sessions set created_at = created_at - interval '8 days', absolute_expires_at = absolute_expires_at - interval '8 days' where id = $1", [await h(abs.token)]);
     await q("update sessions set revoked_at = now() - interval '31 days' where id = $1", [await h(oldRevoked.token)]);
     await q("update sessions set revoked_at = now() - interval '29 days' where id = $1", [await h(recentRevoked.token)]);

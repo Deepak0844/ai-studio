@@ -325,17 +325,17 @@ describe("approvals survive the session purge", () => {
     return id;
   };
   // Away for 9 h: idle long enough for purge. expires_at stays after decided_at, as it was when the decision was made.
-  const idle9h = (id: string) => db.ownerPool.query("update sessions set created_at = created_at - interval '9 hours', last_seen_at = clock_timestamp() - interval '9 hours' where id = $1", [id]);
+  const idleWeek = (id: string) => db.ownerPool.query("update sessions set created_at = created_at - interval '8 days', last_seen_at = clock_timestamp() - interval '8 days' where id = $1", [id]);
   const sessionExists = async (id: string) => (await db.ownerPool.query("select 1 from sessions where id = $1", [id])).rows.length === 1;
   const approveAs = (v: string, h: string, sessionId: string) => approveGate(db.pool, { videoId: v, gate: "script", seenHash: h, actor: { kind: "session", sessionId } });
 
-  it("purge_keeps_a_session_an_approval_names_and_the_gate_still_counts_9h_later", async () => {
+  it("purge_keeps_a_session_an_approval_names_and_the_gate_still_counts_a_week_later", async () => {
     const v = await seedVideo(db.pool);
     const s = await newSession();
     const unrelated = await newSession();
     expect(await approveAs(v, await live(v), s)).toMatchObject({ ok: true });
-    await idle9h(s);
-    await idle9h(unrelated);
+    await idleWeek(s);
+    await idleWeek(unrelated);
     await purgeExpired(db.pool, { audit: false });
     expect(await sessionExists(s)).toBe(true);
     expect(await sessionExists(unrelated)).toBe(false); // unreferenced dead sessions still go
