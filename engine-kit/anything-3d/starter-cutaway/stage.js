@@ -9,6 +9,9 @@ import { shotAt } from "./layout.js";
 import { judge, measure, repeatedCameras } from "./framing.js";
 import { createCards } from "./cards.js";
 
+// The place a shot stands in, as places.js backdrop() marked it; none for a shot that builds its own.
+const placeOf = (b) => b.things.flatMap((o) => o.children ?? []).find((c) => c.userData?.place)?.userData.place;
+
 export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = createCards) {
   const built = shots.map((shot) => {
     const group = new f.THREE.Group(), far = new f.THREE.Group();
@@ -41,7 +44,7 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     // Shots are compared with each other once, before the first still is judged.
     if (!compared) {
       compared = true;
-      for (const fault of repeatedCameras(shots.flatMap((shot, i) => (built[i].card ? [] : [{ id: shot.id, camera: built[i].camera }])))) console.error(`SHOT ${fault}`);
+      for (const fault of repeatedCameras(shots.flatMap((shot, i) => (built[i].card ? [] : [{ id: shot.id, camera: built[i].camera, place: placeOf(built[i]) }])))) console.error(`SHOT ${fault}`);
     }
     // Each shot's approved pose is measured once; what is wrong with it is said in the page's messages (the still tool passes them on).
     if (f.THREE.Raycaster && !now.card && !checked.has(index) && (!now.animate || u >= 0.85)) {

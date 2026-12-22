@@ -51,6 +51,7 @@ export function backdrop(name, parent, { at = [0, 0, 0], size = 1, turn = 0, nea
     group.position.set(...at);
     group.scale.setScalar(size);
     group.rotation.y = turn;
+    group.userData.place = name;
     into.add(group);
     return group;
   };

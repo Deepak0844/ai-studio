@@ -103,6 +103,27 @@ describe("cutaway stage", () => {
     }
   });
 
+  it("says, as a SHOT fault, when the next shot in the same place looks the same", () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { f } = fakeKit();
+      const inPlace = (name: string, cam: { pos: number[]; look: number[] }) => ({ far }: { far: Node }) => {
+        const backdrop = Object.assign(new Node(), { userData: { place: name } });
+        far.add(backdrop);
+        return { camera: cam, focus: [] };
+      };
+      const render = stage(f, [
+        { id: "s01", line: "n01", place: inPlace("beach", { pos: [14.5, 9.5, 13], look: [1.6, 1.5, -1.5] }) },
+        { id: "s02", line: "n01", place: inPlace("beach", { pos: [13, 10, 16.5], look: [3.7, 1.8, 0.3] }) },
+      ], starts, 10);
+      render(0);
+      const said = err.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("looks the same"));
+      expect(said).toEqual([expect.stringMatching(/^SHOT s02: looks the same as s01/)]);
+    } finally {
+      err.mockRestore();
+    }
+  });
+
   it("ends every move by 0.85 and holds the approved pose", () => {
     const pose = { pos: [3, 2, 12], look: [1, 0, 0] };
     const names = MOVES.filter((m) => m !== "none").map((m) => m.replace(/-(\w)/g, (_, c: string) => c.toUpperCase()));

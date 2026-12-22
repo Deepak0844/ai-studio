@@ -22,15 +22,24 @@ export function judge(id, m) {
 }
 
 /** Shots that cut to the same camera as the one before: the viewer sees no change, whatever the storyboard's framing says.
- * shots: [{ id, camera: { pos, look } }] in film order. Near enough is within 3% of the distance to the target. */
+ * shots: [{ id, camera: { pos, look }, place? }] in film order. Near enough is within 3% of the distance to the target.
+ * Two shots in one named place also repeat when the second looks the same way (under 20 degrees apart), from about the
+ * same distance (within 25%) at about the same point (moved under a fifth of the distance): a "close-up" taken where the "wide" stood. */
 export function repeatedCameras(shots) {
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const out = [];
   for (let i = 1; i < shots.length; i++) {
     const a = shots[i - 1].camera, b = shots[i].camera;
     if (!a || !b) continue;
-    const near = Math.max(dist(a.pos, a.look), 1e-6) * 0.03;
-    if (dist(a.pos, b.pos) <= near && dist(a.look, b.look) <= near) out.push(`${shots[i].id}: has the same camera as ${shots[i - 1].id}: change where it stands or what it looks at, so a "close-up" or "wide" shot looks different from the one before`);
+    const da = Math.max(dist(a.pos, a.look), 1e-6), db = Math.max(dist(b.pos, b.look), 1e-6);
+    const near = da * 0.03;
+    if (dist(a.pos, b.pos) <= near && dist(a.look, b.look) <= near) {
+      out.push(`${shots[i].id}: has the same camera as ${shots[i - 1].id}: change where it stands or what it looks at, so a "close-up" or "wide" shot looks different from the one before`);
+      continue;
+    }
+    if (!shots[i].place || shots[i].place !== shots[i - 1].place) continue;
+    const cos = [0, 1, 2].reduce((s, k) => s + (a.look[k] - a.pos[k]) * (b.look[k] - b.pos[k]), 0) / (da * db);
+    if (cos > Math.cos((20 * Math.PI) / 180) && db / da > 0.8 && db / da < 1.25 && dist(a.look, b.look) < da * 0.2) out.push(`${shots[i].id}: looks the same as ${shots[i - 1].id}: both look at ${shots[i].place} from the same side and distance. Come much closer (a close-up is under half the distance), or look from another side, so the cut shows something new`);
   }
   return out;
 }

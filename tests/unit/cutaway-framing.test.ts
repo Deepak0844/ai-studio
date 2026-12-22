@@ -58,6 +58,26 @@ describe("two shots in a row with the same camera", () => {
   });
 });
 
+describe("two shots in a row that look the same from one place", () => {
+  const at = (place: string, pos: number[], look: number[]) => ({ place, camera: { pos, look } });
+  it("names the later shot when it stands on the same side at the same distance (the ocean film's s02 and s03)", () => {
+    const out = repeatedCameras([{ id: "s02", ...at("beach", [14.5, 9.5, 13], [1.6, 1.5, -1.5]) }, { id: "s03", ...at("beach", [13, 10, 16.5], [3.7, 1.8, 0.3]) }]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatch(/^s03: looks the same as s02/);
+  });
+  it("names the water tank film's close-up and medium shot taken from one spot", () => {
+    expect(repeatedCameras([{ id: "s03", ...at("rooftop", [1.3, 1.7, 4.3], [0, 0.85, 0]) }, { id: "s04", ...at("rooftop", [0.9, 1.7, 4.4], [-0.2, 1.05, 0]) }])).toHaveLength(1);
+  });
+  it("lets a turn to another side, a push-in or another place through", () => {
+    expect(repeatedCameras([{ id: "s01", ...at("beach", [0, 3, 6], [0, 0, 0]) }, { id: "s02", ...at("beach", [4, 3, 6], [0, 0, 0]) }])).toEqual([]); // from the side
+    expect(repeatedCameras([{ id: "s01", ...at("beach", [0, 3, 6], [0, 0, 0]) }, { id: "s02", ...at("beach", [0, 3, 3], [0, 0, 0]) }])).toEqual([]); // closer
+    expect(repeatedCameras([{ id: "s01", ...at("beach", [14.5, 9.5, 13], [1.6, 1.5, -1.5]) }, { id: "s02", ...at("underwater", [13, 10, 16.5], [3.7, 1.8, 0.3]) }])).toEqual([]);
+  });
+  it("judges shots with no named place by the exact camera only", () => {
+    expect(repeatedCameras([{ id: "s01", camera: { pos: [14.5, 9.5, 13], look: [1.6, 1.5, -1.5] } }, { id: "s02", camera: { pos: [13, 10, 16.5], look: [3.7, 1.8, 0.3] } }])).toEqual([]);
+  });
+});
+
 describe("a backdrop that reads as one flat wall", () => {
   it("names a shot whose backdrop is mostly one surface", () => {
     expect(judge("s01", { ...good, backdrop: { share: 0.4, dominant: 0.93 } }).join()).toMatch(/s01: .*backdrop.*93%/);
