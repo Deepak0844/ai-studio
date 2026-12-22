@@ -13,6 +13,9 @@ const KIT_3D = path.resolve("engine-kit/blender");
 const WORLD = path.resolve("engine-kit/cartoon-world");
 const KIT_WEB = path.resolve("engine-kit/mango-world");
 const KIT_OPEN = path.resolve("engine-kit/anything-3d");
+const STUDIO_LOOKS = ["history-map", "code-data"];
+/** A flat look's folder: our own looks live outside the pinned mango kit. */
+export const lookDir = (style: string): string => STUDIO_LOOKS.includes(style) ? path.resolve("engine-kit/studio-looks", style) : path.join(KIT, "styles", style);
 
 export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: FilmStyle, filmDir?: string, kitVersion: KitVersion = 1): Promise<WorkspaceSeeds> {
   const three = is3d(style);
@@ -52,13 +55,13 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
     return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: styleDir, to: "style" }, { from: kitDir, to: "kit" }, { from: worldDir, to: "world" }, { from: path.join(KIT, "core"), to: "core" }] };
   }
   if (!three && seed === "film") {
-    return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: path.join(KIT, "styles", style), to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };
+    return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: lookDir(style), to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };
   }
   const guides = path.join(scratch, "guides");
   const styleDir = path.join(scratch, "style");
   for (const d of [guides, styleDir]) await mkdir(d, { recursive: true });
   await cp(path.join(KIT, "guides", "DIRECTOR.md"), path.join(guides, "DIRECTOR.md"));
-  await cp(three ? path.join(KIT_3D, "style", "STYLE.md") : path.join(KIT, "styles", style, "STYLE.md"), path.join(styleDir, "STYLE.md"));
+  await cp(three ? path.join(KIT_3D, "style", "STYLE.md") : path.join(lookDir(style), "STYLE.md"), path.join(styleDir, "STYLE.md"));
   const refDirs = [{ from: guides, to: "guides" }, { from: styleDir, to: "style" }];
   if (!three || seed !== "film") return { refDirs };
 

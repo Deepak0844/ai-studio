@@ -1,0 +1,10 @@
+{
+ "slug": "code-data",
+ "en": "Code & Data",
+ "category_en": "Coding & Data",
+ "film": "Binary search",
+ "line": "One name in a million, found in twenty steps: each try throws away half of what is left.",
+ "uses": ["Algorithms and how code works", "Data and charts", "Tech explained", "Beginner to expert in one film"],
+ "frame_sec": 16.2,
+ "dur": 32.78
+}
