@@ -76,10 +76,10 @@ describe("sessionExpiry", () => {
   const H = 3_600_000;
   const created = new Date("2026-01-01T00:00:00Z");
   const at = (ms: number) => new Date(created.getTime() + ms);
-  it("idle: not expired just before 8h, expired exactly at 8h", () => {
-    expect(sessionExpiry(at(8 * H - 1), created, created).idleExpired).toBe(false);
-    expect(sessionExpiry(at(8 * H), created, created).idleExpired).toBe(true);
-    expect(sessionExpiry(at(8 * H + 1), created, created).idleExpired).toBe(true);
+  it("idle: a night away keeps you signed in; expired exactly at 7 days idle", () => {
+    expect(sessionExpiry(at(14 * H), created, created).idleExpired).toBe(false);
+    expect(sessionExpiry(at(7 * 24 * H - 1), created, created).idleExpired).toBe(false);
+    expect(sessionExpiry(at(7 * 24 * H), created, created).idleExpired).toBe(true);
   });
   it("absolute: not expired just before 7d, expired exactly at 7d", () => {
     const d = 24 * H;

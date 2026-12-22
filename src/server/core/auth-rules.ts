@@ -54,7 +54,7 @@ export function normalizeUsername(input: string): string | null {
   return n.length <= 254 && EMAIL.test(n) ? n : null;
 }
 
-export const SESSION_IDLE_MS = 8 * 3_600_000;
+export const SESSION_IDLE_MS = 7 * 24 * 3_600_000; // owner choice 2026-12-23: stay signed in overnight
 export const SESSION_ABSOLUTE_MS = 7 * 24 * 3_600_000;
 
 function validDate(d: unknown, name: string): number {
