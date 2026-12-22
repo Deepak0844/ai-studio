@@ -8,7 +8,7 @@ const asked = { topic: "How a lock works", size: "1080x1920", seconds: [60, 90],
 
 describe("film styles in the form", () => {
   it("lists the ten picture styles after the first three, in a stable order", () => {
-    expect(FILM_STYLES.map((s) => s.id)).toEqual(["iso-infographic", "whiteboard", "blender-3d", "cartoon-world", "anything-3d", "realistic-3d", "cartoon-3d", "cutaway-3d", "scifi-toon", "isometric-picture-book", "rubber-hose", "crayon-book", "risograph", "urban-sketch", "watercolor", "sketchnote", "stick-explainer", "flat-space-explainer", "cel-anime-80s", "midcentury-toon", "crayon-world", "impasto", "colored-pencil", "paper-lantern", "paper-popup", "shadow-puppet", "ink-wash", "papercut-red", "brick-toy", "tilt-shift", "pixel-rpg", "hd-2d", "chalkboard", "clay", "papercraft", "tin", "felt", "cardboard", "wood", "crochet", "fabric"]);
+    expect(FILM_STYLES.map((s) => s.id)).toEqual(["iso-infographic", "whiteboard", "blender-3d", "cartoon-world", "anything-3d", "realistic-3d", "cartoon-3d", "cutaway-3d", "scifi-toon", "isometric-picture-book", "rubber-hose", "crayon-book", "risograph", "urban-sketch", "watercolor", "sketchnote", "stick-explainer", "flat-space-explainer", "cel-anime-80s", "midcentury-toon", "crayon-world", "impasto", "colored-pencil", "paper-lantern", "paper-popup", "shadow-puppet", "ink-wash", "papercut-red", "brick-toy", "tilt-shift", "pixel-rpg", "hd-2d", "chalkboard", "history-map", "code-data", "clay", "papercraft", "tin", "felt", "cardboard", "wood", "crochet", "fabric"]);
   });
   it("accepts every listed style and refuses an unknown one", () => {
     for (const s of FILM_STYLES) expect(parseFilmRequest({ ...asked, style: s.id, ...(isAnimiStyle(s.id) && { pictureBudgetInr: 600 }) }), s.id).toMatchObject({ ok: true });
@@ -19,6 +19,15 @@ describe("film styles in the form", () => {
       expect(PROMPTS.build(false, s.id as never), s.id).toContain("ref/style/demo");
       expect(briefText({ topic: "T", size: "1080x1920", seconds: [30, 60], lang: "en", style: s.id }).split("\n")[0], s.id).toBe(`Style: ${s.label}`);
     }
+  });
+  it("the two studio looks are told to copy their toolkit and fetch their fonts", () => {
+    const map = PROMPTS.look("history-map");
+    for (const f of ["map.js", "draw.js", "cue.js", "world-50m.json", "world-110m.json", "copy_from_ref", "Source Sans 3", "Fraunces", "film/CREDITS"]) expect(map, f).toContain(f);
+    const code = PROMPTS.look("code-data");
+    for (const f of ["code.js", "draw.js", "cue.js", "copy_from_ref", "JetBrains Mono", "Inter", "Fraunces", "trace("]) expect(code, f).toContain(f);
+  });
+  it("Code & Data suits a ladder script", () => {
+    expect(suitsShape("code-data", "ladder")).toBe(true);
   });
   it("the ten new styles are told to copy the demo's own code and fetch fonts", () => {
     for (const id of ["scifi-toon", "isometric-picture-book", "rubber-hose", "crayon-book", "risograph", "urban-sketch", "watercolor", "sketchnote", "stick-explainer", "flat-space-explainer"] as const) {

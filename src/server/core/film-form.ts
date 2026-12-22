@@ -32,7 +32,7 @@ export const FILM_LENGTHS = [
   { id: "120-150", label: "120 to 150 seconds", seconds: [120, 150] },
 ] as const;
 export const FILM_LANGUAGES = [{ id: "en", label: "English" }, { id: "ta", label: "Tamil" }] as const;
-/** The film styles in the kit (engine-kit/mango/styles/<id>; the 3D files are engine-kit/blender and engine-kit/mango-world). A film saved without one is isometric. */
+/** The film styles in the kit (engine-kit/mango/styles/<id>, or engine-kit/studio-looks/<id> for our own: see lookDir; the 3D files are engine-kit/blender and engine-kit/mango-world). A film saved without one is isometric. */
 export const FILM_STYLES = [
   { id: "iso-infographic", label: "Isometric Infographic", note: "Line diagrams" },
   { id: "whiteboard", label: "Whiteboard", note: "Drawn live on a board" },
@@ -67,6 +67,9 @@ export const FILM_STYLES = [
   { id: "pixel-rpg", label: "16-bit Pixel RPG", note: "Retro game screens and menus" },
   { id: "hd-2d", label: "2.5D Pixel Art", note: "Pixel sprites in a lit scene with depth" },
   { id: "chalkboard", label: "Chalkboard", note: "Chalk written and wiped on a board" },
+  // Our own flat looks, kept in engine-kit/studio-looks/ (the mango kit is pinned): a ready toolkit each film's page calls.
+  { id: "history-map", label: "History Map", note: "Real coastlines, kingdoms, routes and dates; any place, any era" },
+  { id: "code-data", label: "Code & Data", note: "Code that runs on screen, explained with pictures and charts; beginner to expert" },
   // Stop-motion looks: every puppet and set is a picture the image model draws, so each film costs real money (see pictureBudgetInr).
   { id: "clay", label: "Clay Stop-motion", note: "Oil-clay puppets, squash and stretch; the funniest of the lot. Paid pictures" },
   { id: "papercraft", label: "Papercraft Stop-motion", note: "Cut-paper puppets and sets. Paid pictures" },
@@ -120,7 +123,7 @@ export const hasLookGate = (brief: { style?: string; checkPictures?: boolean } |
  */
 export const STYLE_SUITS: Partial<Record<FilmStyle, readonly Exclude<ScriptShape, "explain">[]>> = {
   "iso-infographic": ["ladder"], whiteboard: ["ladder"], "blender-3d": ["ladder"], "cartoon-world": ["ladder"], "anything-3d": ["ladder"], "realistic-3d": ["ladder"], "cartoon-3d": ["ladder"], "cutaway-3d": ["ladder"], "isometric-picture-book": ["ladder"],
-  sketchnote: ["ladder"], "stick-explainer": ["ladder"], "flat-space-explainer": ["ladder"],
+  sketchnote: ["ladder"], "stick-explainer": ["ladder"], "flat-space-explainer": ["ladder"], "code-data": ["ladder"],
   "crayon-book": ["story", "tale"], "rubber-hose": ["story", "tale"], "scifi-toon": ["story", "tale"],
   "shadow-puppet": ["tale"], "ink-wash": ["tale"], "papercut-red": ["tale"], "paper-lantern": ["tale"], "cel-anime-80s": ["tale"],
   clay: ["story"], felt: ["story"], crochet: ["story"], fabric: ["story"],
