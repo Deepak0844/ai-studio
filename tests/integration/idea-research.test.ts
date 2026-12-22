@@ -1,7 +1,9 @@
 import { MockLanguageModelV4 } from "ai/test";
 import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { RankChance } from "@/server/core/rank-chance";
 import type { EvidenceDeps } from "@/server/db/idea-evidence";
+import type { RankDeps } from "@/server/db/keyword-checks";
 import { runIdeaResearch, researchState } from "@/server/db/idea-research";
 import { ModelUnavailable, type InsightsModel } from "@/server/db/insights";
 import { createInsightsModel, type InsightsDeps } from "@/server/db/insights-model";
@@ -170,6 +172,50 @@ describe("runIdeaResearch", () => {
     await research(m);
     expect(m.prompts[0]).toContain("Newest Channel");
     expect(m.prompts[0]).not.toContain("Oldest Channel");
+  });
+});
+
+describe("chance to rank after research", () => {
+  const words = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf"];
+  const seven = () => fake(ideaJson(words.map((w) => `${w} ${w}x ${w}y ${w}z ${w}q`)));
+  // In memory, like keyword_checks: a phrase saved once is reused.
+  const rankFake = (search: RankDeps["search"]) => {
+    const rows = new Map<string, RankChance & { checkedAt: Date }>();
+    const calls: string[] = [];
+    const deps: RankDeps = {
+      search: async (p) => { calls.push(p); return search(p); },
+      quotaLeft: async () => 10_000,
+      saved: async (k) => rows.get(k) ?? null,
+      save: async (k, r) => { rows.set(k, { ...r, checkedAt: NOW }); },
+    };
+    return { deps, calls };
+  };
+  const hits = Array.from({ length: 10 }, (_, i) => ({ videoId: `v${i}`, views: 1, ageDays: 1, subs: i < 4 ? 10 : 9e6 }));
+
+  it("research_checks_the_five_best_new_ideas", async () => {
+    const f = rankFake(async () => ({ ok: true, hits, ownSubs: 100 }));
+    const r = await runIdeaResearch(db.pool, seven(), by, { now: NOW, channelId: "UCa", evidence: () => SOURCES, rank: () => f.deps });
+    expect(r.added).toBe(7);
+    expect(await count("select count(*) n from ideas where search_phrase = 'bloom filter'")).toBe(7);
+    expect(f.calls).toEqual(["bloom filter"]); // one phrase: searched once, then reused
+    expect(await count("select count(*) n from audit_log where event = 'ideas.rank_checked'")).toBe(5);
+    expect(await count("select count(*) n from audit_log where event = 'ideas.rank_checked' and detail->>'units' = '102'")).toBe(1);
+  });
+
+  it("research_stops_rank_checks_at_the_first_failure", async () => {
+    const f = rankFake(async () => ({ ok: false, reason: "The daily search limit is reached." }));
+    const r = await runIdeaResearch(db.pool, seven(), by, { now: NOW, channelId: "UCa", evidence: () => SOURCES, rank: () => f.deps });
+    expect(r.added).toBe(7);
+    expect(f.calls).toHaveLength(1);
+    expect(r.message).toContain("rank check stopped: The daily search limit is reached.");
+    expect(await count("select count(*) n from audit_log where event = 'ideas.rank_checked'")).toBe(0);
+  });
+
+  it("research_without_rank_deps_is_unchanged", async () => {
+    const r = await research(seven());
+    expect(r.message).toBe("7 ideas added across 1 channel");
+    expect(await count("select count(*) n from audit_log where event = 'ideas.rank_checked'")).toBe(0);
+    expect(await count("select count(*) n from ideas where search_phrase = 'bloom filter'")).toBe(7);
   });
 });
 

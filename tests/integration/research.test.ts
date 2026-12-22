@@ -5,7 +5,7 @@ import { makeKeyring } from "@/server/core/vault-crypto";
 import { GOOGLE_SCOPES } from "@/server/core/youtube-oauth";
 import { saveOwnGoogleApp } from "@/server/db/google-app";
 import {
-  addByHandle, decideCandidate, discoverCompetitors, findWinners, loadResearch, purgeStaleResearch, refreshTrends, refreshWatched, removeWatched, reserveSearch, runCompetitorsJob, searchesToday,
+  addByHandle, decideCandidate, discoverCompetitors, findWinners, loadResearch, purgeStaleResearch, refreshTrends, refreshWatched, removeWatched, reserveSearch, runCompetitorsJob, searchesToday, searchTop,
 } from "@/server/db/research";
 import { completeConnect, confirmChannel, listAccounts, startConnect, type GoogleHttp } from "@/server/db/youtube-channels";
 import { withTestDb, type TestDb } from "../support/db";
@@ -328,3 +328,60 @@ describe("find winners", () => {
   });
 });
 
+
+describe("chance to rank search", () => {
+  const RK = { a: "rk000000001", b: "rk000000002", c: "rk000000003" };
+  function rankFake(): Fake {
+    const f = fake();
+    const base = f.http;
+    f.http = async (url, init) => {
+      const u = new URL(url);
+      if (u.pathname.endsWith("/youtube/v3/search")) { f.calls.push(url); return reply({ items: [RK.b, RK.a, RK.c].map((videoId) => ({ id: { videoId } })) }); }
+      if (u.pathname.endsWith("/youtube/v3/videos") && (u.searchParams.get("id") ?? "").includes(RK.a)) {
+        f.calls.push(url);
+        return reply({ items: [vid(RK.a, RUST, "a", 1000, 10), vid(RK.b, COOK, "b", 2000, 400, 600), vid(RK.c, RUST, "c", 3000, 2)] });
+      }
+      return base(url, init);
+    };
+    return f;
+  }
+
+  it("search_top_keeps_search_order_and_reads_own_subs", async () => {
+    const f = rankFake();
+    const id = await connect(f);
+    const r = await searchTop(db.pool, ring, f.http, id, "rust memory", "ta", true, NOW);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.hits).toEqual([
+      { videoId: RK.b, views: 2000, ageDays: 400, subs: 5000 },
+      { videoId: RK.a, views: 1000, ageDays: 10, subs: 5000 },
+      { videoId: RK.c, views: 3000, ageDays: 2, subs: 5000 },
+    ]);
+    expect(r.ownSubs).toBe(1000);
+    const search = new URL(f.calls.find((u) => u.includes("/youtube/v3/search"))!);
+    expect(Object.fromEntries(search.searchParams)).toMatchObject({ order: "relevance", maxResults: "10", q: "rust memory", relevanceLanguage: "ta", safeSearch: "strict" });
+    const channels = f.calls.filter((u) => new URL(u).pathname.endsWith("/youtube/v3/channels"));
+    expect(channels).toHaveLength(1);
+    expect(new URL(channels[0]!).searchParams.get("id")!.split(",")).toContain(ME);
+    expect(await searchesToday(db.pool, NOW)).toBe(1);
+  });
+
+  it("search_top_refuses_past_the_daily_search_cap", async () => {
+    const f = rankFake();
+    const id = await connect(f);
+    for (let i = 0; i < SEARCH_DAILY_MAX; i++) await reserveSearch(db.pool, NOW);
+    expect(await searchTop(db.pool, ring, f.http, id, "rust memory", "en", false, NOW)).toMatchObject({ ok: false, reason: expect.stringContaining("daily search limit") });
+    expect(f.calls.filter((u) => u.includes("/youtube/v3/search"))).toEqual([]);
+  });
+
+  it("purge_deletes_checks_older_than_30_days", async () => {
+    const f = rankFake();
+    await connect(f);
+    await db.ownerPool.query(
+      `insert into keyword_checks (channel_id, phrase_key, label, beatable, results, reason, checked_at)
+       values ($1, 'old phrase', 'easy', 5, 10, 'r', now() - interval '31 days'), ($1, 'new phrase', 'hard', 0, 10, 'r', now())`, [ME],
+    );
+    expect(await purgeStaleResearch(db.pool)).toMatchObject({ rankChecks: 1 });
+    const left = await db.ownerPool.query("select phrase_key from keyword_checks");
+    expect(left.rows.map((r: { phrase_key: string }) => r.phrase_key)).toEqual(["new phrase"]);
+  });
+});

@@ -5,6 +5,7 @@ import { assertActionOrigin } from "@/lib/auth/action-origin";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { refreshChannelDescription } from "@/server/db/channel-description";
 import { evidenceDeps } from "@/server/db/idea-evidence";
+import { rankDeps } from "@/server/db/keyword-checks";
 import { runIdeaResearch } from "@/server/db/idea-research";
 import { createInsightsModel } from "@/server/db/insights-model";
 import { loadKeyring } from "@/server/db/master-key";
@@ -32,6 +33,7 @@ export async function researchNowAction(form: FormData): Promise<ResearchNowStat
     const r = await runIdeaResearch(db, createInsightsModel(db, () => defaultModelDeps(db, loadKeyring)), { kind: "session", sessionId: owner.sessionId }, {
       channelId: c || undefined,
       evidence: (ch) => evidenceDeps(db, loadKeyring, defaultGoogleHttp, ch),
+      rank: (ch) => rankDeps(db, loadKeyring, defaultGoogleHttp, ch),
       refreshDescription: (id) => refreshChannelDescription(db, loadKeyring, defaultGoogleHttp, id, { sessionId: owner.sessionId }),
     });
     refresh();

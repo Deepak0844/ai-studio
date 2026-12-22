@@ -7,8 +7,10 @@ import type { IdeaRow } from "@/server/db/ideas";
 import { cn, fade, focusRing } from "@/ui/lib/cn";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger } from "@/ui/primitives/alert-dialog";
 import { Button } from "@/ui/primitives/button";
+import { Input } from "@/ui/primitives/input";
+import { Label } from "@/ui/primitives/label";
 import { Pill } from "@/ui/primitives/pill";
-import { createSeriesFromIdeaAction, dismissIdeaAction, dismissUnprovenAction, type IdeaFormState } from "./actions";
+import { checkRankAction, createSeriesFromIdeaAction, dismissIdeaAction, dismissUnprovenAction, type IdeaFormState } from "./actions";
 
 // The ranked list and the detail of one idea. Titles and links come from YouTube and the web: shown as text, never acted on.
 
@@ -16,6 +18,7 @@ const TAGS = { feed: ["Shorts feed", "positive"], search: ["Search", "info"], ti
 const FILTERS = [["all", "All"], ["feed", "Shorts feed"], ["search", "Search"], ["timely", "Timely"]] as const;
 const FORMATS = { explainer: "Explainer", riddle: "Riddle", story: "Story", series: "Series" } as const;
 const PARTS = [["demand", "People watching this topic"], ["breakout", "Breakout videos found"], ["room", "Room for one more"], ["fit", "Fits this channel"]] as const;
+const RANK = { easy: ["Easy to rank", "positive"], medium: ["Medium to rank", "info"], hard: ["Hard to rank", "warning"] } as const;
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
 function proofLine(i: IdeaRow): string {
@@ -25,6 +28,38 @@ function proofLine(i: IdeaRow): string {
   const top = i.evidence.find((e) => e.views !== null);
   if (top) return `Top video ${compact.format(top.views!)} views`;
   return i.evidence.length ? `${i.evidence.length} web page${i.evidence.length === 1 ? "" : "s"}` : "No proof yet";
+}
+
+/** The chance to rank: the saved check and its reason, and the button that spends one search (a check from the last week is reused). */
+function RankCheck({ idea }: { idea: IdeaRow }) {
+  const [state, check, checking] = useActionState<IdeaFormState, FormData>(checkRankAction, {});
+  return (
+    <div className="flex flex-col gap-2">
+      {idea.rank ? (
+        <div>
+          <p className="m-0 break-words text-body text-text">{idea.rank.reason}</p>
+          <p className="mt-1 mb-0 break-words text-small text-muted">
+            Checked &ldquo;{idea.rank.phrase.trim()}&rdquo; on {formatIst(new Date(idea.rank.checkedAt))}. From the top 10 YouTube results. It does not promise views.
+          </p>
+        </div>
+      ) : null}
+      {idea.status !== "proposed" ? null : idea.channelId ? (
+        // keyed by the saved phrase, so the box shows what was saved after a check and when another idea is picked
+        <form key={`${idea.id}:${idea.searchPhrase ?? ""}`} action={check} className="flex flex-col gap-1.5">
+          <input type="hidden" name="id" value={idea.id} />
+          <Label htmlFor={`phrase-${idea.id}`}>Search phrase</Label>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input id={`phrase-${idea.id}`} name="phrase" defaultValue={idea.searchPhrase ?? ""} maxLength={80} placeholder="What a viewer would type" className="min-w-0 flex-1 basis-56" />
+            <Button type="submit" variant="secondary" loading={checking}>{idea.rank ? "Check again" : "Check chance to rank"}</Button>
+          </div>
+          <p className="m-0 text-small text-muted">One check uses about 100 of today&rsquo;s YouTube units. The same phrase is free for 7 days.</p>
+        </form>
+      ) : (
+        <p className="m-0 text-small text-muted">Pick a channel for this idea to check it.</p>
+      )}
+      {state.error ? <p role="alert" className="m-0 text-body text-pill-negative-ink">{state.error}</p> : null}
+    </div>
+  );
 }
 
 function Detail({ idea }: { idea: IdeaRow }) {
@@ -39,11 +74,13 @@ function Detail({ idea }: { idea: IdeaRow }) {
           <Pill tone={idea.proofScore !== null && idea.proofScore >= 70 ? "warning" : "neutral"}>{idea.proofScore === null ? proofLine(idea) : `Score ${idea.proofScore}/100`}</Pill>
           <Pill>{FORMATS[idea.format]}</Pill>
           {idea.tag ? <Pill tone={TAGS[idea.tag][1]}>{TAGS[idea.tag][0]}</Pill> : null}
+          {idea.rank ? <Pill tone={RANK[idea.rank.label][1]}>{RANK[idea.rank.label][0]}</Pill> : null}
         </div>
         <p className="mt-1.5 mb-0 text-small text-muted">
           <span data-testid="idea-channel">{idea.channelId ? `Channel: ${idea.channelTitle || idea.channelId}` : "General"}</span> · Added {formatIst(new Date(idea.createdAt))}
         </p>
       </div>
+      {idea.status === "proposed" || idea.rank ? <RankCheck idea={idea} /> : null}
       {idea.hook ? (
         <div className="rounded-control border border-border bg-raised/70 p-3.5">
           <p className="m-0 mb-1 text-small font-medium text-muted">Opening hook</p>
@@ -192,6 +229,7 @@ export function IdeaList({ ideas, showChannel }: { ideas: IdeaRow[]; showChannel
                   <div className="flex flex-wrap items-center gap-2 text-small text-muted">
                     {i.format === "explainer" ? null : <Pill tone="neutral">{FORMATS[i.format]}</Pill>}
                     {i.tag ? <Pill tone={TAGS[i.tag][1]}>{TAGS[i.tag][0]}</Pill> : null}
+                    {i.rank ? <Pill tone={RANK[i.rank.label][1]}>{RANK[i.rank.label][0]}</Pill> : null}
                     <span>{proofLine(i)}</span>
                     {showChannel ? <span>· {i.channelId ? i.channelTitle || i.channelId : "General"}</span> : null}
                   </div>

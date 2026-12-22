@@ -5,6 +5,7 @@ import {
   type ChannelInfo, type Outlier, type TrendItem, type VideoInfo,
 } from "@/server/core/research";
 import { nicheWords } from "@/server/core/posting-times";
+import { rankSearchParams, type SearchHit } from "@/server/core/rank-chance";
 import { safeReason } from "@/server/core/paid-call";
 import { parseChannelSubs, parseSearchVideoIds, rankWinners, winnerKeyword, winnerSearchParams, type ChannelSubs, type Winner } from "@/server/core/winners";
 import type { Keyring } from "@/server/core/vault-crypto";
@@ -103,6 +104,30 @@ export async function searchShorts(db: pg.Pool, ring: Ring, http: GoogleHttp, ro
     const videos = ids.length ? await videosByIds(api, ids) : [];
     const subs = new Map((videos.length ? await subsByIds(api, [...new Set(videos.map((v) => v.channelId))]) : []).map((c) => [c.id, c.subs]));
     return { ok: true, videos: videos.map((v) => ({ ...v, subs: subs.get(v.channelId) ?? null })) };
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+// ---- one search for an idea's chance to rank ----
+export type SearchTopResult = { ok: true; hits: SearchHit[]; ownSubs: number | null } | Failure;
+
+/** One counted relevance search (the page a viewer sees), the results in search order with their channels' size, and our own size. Read only. */
+export async function searchTop(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, phrase: string, lang: string, safe: boolean, now: Date = new Date()): Promise<SearchTopResult> {
+  const opened = await openApi(db, ring, http, rowId, now);
+  if ("ok" in opened) return opened;
+  const { api, owner } = opened;
+  try {
+    if (!(await reserveSearch(db, now))) return { ok: false, reason: "The daily search limit is reached." };
+    const ids = parseSearchVideoIds(await yt(api, "search.list", "search", rankSearchParams(phrase, lang, safe)));
+    const byId = new Map((ids.length ? await videosByIds(api, ids) : []).map((v) => [v.videoId, v]));
+    const videos = ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+    const subs = new Map((await subsByIds(api, [...new Set([owner.channelId, ...videos.map((v) => v.channelId)])])).map((c) => [c.id, c.subs]));
+    const hits = videos.map((v) => ({
+      videoId: v.videoId, views: v.views, subs: subs.get(v.channelId) ?? null,
+      ageDays: v.publishedAt ? Math.max(0, Math.floor((now.getTime() - v.publishedAt.getTime()) / 86_400_000)) : 0,
+    }));
+    return { ok: true, hits, ownSubs: subs.get(owner.channelId) ?? null };
   } catch (e) {
     return failure(e);
   }
@@ -415,15 +440,16 @@ export async function refreshTrends(db: pg.Pool, http: GoogleHttp, by: ResearchB
 }
 
 // ---- 30 day refresh-or-delete ----
-export interface PurgeResult { candidates: number; watch: number; videos: number; trends: number; evidence: number }
+export interface PurgeResult { candidates: number; watch: number; videos: number; trends: number; evidence: number; rankChecks: number }
 export async function purgeStaleResearch(db: pg.Pool): Promise<PurgeResult> {
   const del = async (table: string): Promise<number> =>
     (await db.query(`delete from ${table} where refreshed_at < now() - ($1::int * interval '1 day')`, [RETENTION_DAYS])).rowCount ?? 0; // table names are constants below
-  const out: PurgeResult = { candidates: await del("research_candidates"), watch: await del("research_watch"), videos: await del("research_videos"), trends: await del("research_trends"), evidence: 0 };
+  const out: PurgeResult = { candidates: await del("research_candidates"), watch: await del("research_watch"), videos: await del("research_videos"), trends: await del("research_trends"), evidence: 0, rankChecks: 0 };
   const gone = await db.query<{ idea_id: string }>("delete from idea_evidence where fetched_at < now() - ($1::int * interval '1 day') returning idea_id", [RETENTION_DAYS]);
   out.evidence = gone.rowCount ?? 0;
   if (out.evidence) await db.query("update ideas set proof_score = null, score_parts = null, proof_expired = true, updated_at = now() where id = any($1::uuid[])", [gone.rows.map((r) => r.idea_id)]);
-  if (out.candidates + out.watch + out.videos + out.trends + out.evidence > 0) await recordAudit(db, "research.purged", { ...out });
+  out.rankChecks = (await db.query("delete from keyword_checks where checked_at < now() - ($1::int * interval '1 day')", [RETENTION_DAYS])).rowCount ?? 0;
+  if (out.candidates + out.watch + out.videos + out.trends + out.evidence + out.rankChecks > 0) await recordAudit(db, "research.purged", { ...out });
   return out;
 }
 
