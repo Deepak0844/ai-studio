@@ -510,6 +510,9 @@ describe("storyboard film prompts", () => {
     expect(storyboardReviewPrompt).toContain("at most 2 objects built");
     expect(storyboardReviewPrompt).toContain("several moments");
     expect(stillsReviewPrompt).toContain("SHOT");
+    // One big picture a shot, matched to lines.txt by its number, not a grid read left to right.
+    expect(stillsReviewPrompt).toContain("sheet-N.jpg is the shot on line N of lines.txt");
+    expect(stillsReviewPrompt).not.toContain("left to right");
   });
   it("keeps one-topic rules in the guide, not the task", () => {
     const spec = { name: "fan", what: "a ceiling fan", size: [1.2, 0.3, 1.2] as [number, number, number], parts: [{ name: "hub", on: "ground", shape: "disc" }], moves: [] };
