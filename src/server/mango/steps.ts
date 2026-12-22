@@ -152,6 +152,8 @@ export interface FilmState {
   boardSession?: string;
   /** What the storyboard check found; kept so it is never bought twice. */
   boardFound?: Finding[];
+  /** The wrong "how it works" claims among them, for the owner to read with the storyboard. */
+  boardFacts?: Finding[];
   /** The script editor, once a film: the edits still to be applied, or done. */
   scriptEdit?: Finding[] | "done";
   fixed: boolean;
@@ -215,7 +217,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const openFaults = sentBackLook ? (s.review?.open ?? []).map((f) => `${f.line}: ${f.wrong}`) : [];
       s.notes = decision.notes.slice(0, 4000);
       // A changed script gets a new storyboard.
-      if (s.gate.id === "treatment") { delete s.board; delete s.boardSession; delete s.boardFound; delete s.objects; }
+      if (s.gate.id === "treatment") { delete s.board; delete s.boardSession; delete s.boardFound; delete s.boardFacts; delete s.objects; }
       // The owner's redraw is checked like the first drawing, so they are not the one who finds its faults.
       if (sentBackLook) delete s.review;
       // Save the owner's decision BEFORE any optional lesson-extraction call so a crash/retry never re-buys it.
@@ -389,7 +391,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     }
     if (!s.boardFound) {
       const from = deps.now();
-      const inputs = { "lines.json": await need("film/lines.json"), "storyboard.json": await need("film/STORYBOARD.json") };
+      const inputs = { "lines.json": await need("film/lines.json"), "storyboard.json": await need("film/STORYBOARD.json"), "refs.md": (await deps.readWork("film/REFS.md")) ?? "", "facts.md": await need("film/FACTS.md") };
       const r = await deps.ai({ step: "review", prompt: storyboardReviewPrompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
       s.spentUsd += r.usd;
       const u = r.usage;
@@ -398,6 +400,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       // Refused before it started (over the film's limit): nothing was bought, so it is still to be done.
       if (!r.ok && r.notStarted) { await deps.save(s); throw new Stop({ status: "failed", message: r.message }); }
       s.boardFound = r.ok ? (parseFindings(r.text) ?? []) : [];
+      s.boardFacts = s.boardFound.filter((f) => f.line === "facts");
       await deps.save(s);
     }
     const found = [...(await codeProblems()).map((p) => ({ line: "storyboard", wrong: p, show: "" })), ...s.boardFound];

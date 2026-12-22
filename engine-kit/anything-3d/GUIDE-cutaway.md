@@ -22,14 +22,13 @@ In `far`: a room wall, cabin, refinery silhouette or seabed at three depths, in 
 - **Integrate structures into the terrain:** buildings, stations, poles, and mounts rest on foundation pads/aprons, underground cable vaults, landscaping, or smooth S-curve/bezier slopes — never perched like a detached box on a flat cliff edge.
 - **Show the real surrounding medium:** underwater, underground, sky, and outdoor scenes must look immersed in that medium (for underwater: rippled sandy seabed with caustic dapples, deep-blue gradient backdrop, diagonal volumetric light rays, subtle haze, basalt rocks/kelp, and floating bubbles around the subject) — never put an underwater cable or buried pipe on a plain grey tabletop.
 
-**Materials, side by side (real-world colours — never default to teal).** Choose each hero object's primary colour from **what it actually is in real life** (e.g., brushed steel/cream/navy appliance, utility-olive or slate transformer, yellow excavator, red fire pump, dark-charcoal brake caliper, warm wood furniture). **Do not reuse the starter's `#128577` teal unless the real subject is teal.** Mix at least three materials on each hero: glossy paint, chrome, brass or copper, dark rubber, wood or cloth (a `CanvasTexture` for grain). Grey is only for metal/concrete. Never a whole object in one colour.
+**Materials, side by side (real-world colours).** Choose each hero object's primary colour from **what it actually is in real life** (e.g., brushed steel/cream/navy appliance, utility-olive or slate transformer, yellow excavator, red fire pump, dark-charcoal brake caliper, warm wood furniture). Mix at least three materials on each hero: glossy paint, chrome, brass or copper, dark rubber, wood or cloth (a `CanvasTexture` for grain). Grey is only for metal/concrete. Never a whole object in one colour.
 
 **Engineering cleanliness (applies to every topic):**
 - **Coils, radiators, piping & heat exchangers:** always straight parallel tubes joined by crisp 180° semicircular U-bends (`f.serpentine`), clamped with real brackets/manifolds — never floppy spline zig-zags or crossing diagonal bars. Use realistic density (e.g., **8–14 runs** on a main condenser/evaporator coil, never 3).
 - **Airflow machines (fridge, AC, dryer, cooling unit, heater):** include the real **fan** (circular shroud, central hub, 4–6 angled blades) blowing air past the coils, not just floating arrows.
 - **Every pipe and wire seats cleanly** into a real collar, flange, or fitting — never ending in thin air or clipping through a solid wall.
-- **Arrows stay sleek:** use slender shafts with compact arrowheads (`f.arrow` caps the head to ≤ 42% of the shaft length) — never giant traffic-cone arrowheads. Use several short, well-spaced arrows along a flow path instead of one oversized cone.
-- **Waves, signals & deflection arcs (no toy worms):** never draw waves or signals as thick opaque tubes with giant sphere ball-caps or bulky black box stands. Build slim **dual-layer glowing tapered ribbons** (bright thin core + soft additive translucent halo, tapering smoothly to zero at both ends), paired with a hairline reference axis, subtle vertical phase/tick connectors, and slender translucent deflection arcs with sharp slim arrowheads.
+- **Anything unseen** is drawn with `./app/effects.js`: `flow` (air, current, data), `ribbon` (sound, signal), `glow` (power, heat), `liquid`.
 
 **What moves is big (mute-first rule).** Every shot must visibly change from start (`u = 0.15`) to end (`u = 0.90`) so a viewer with the sound off follows cause and effect immediately:
 - Turning: a sleek yellow curved arrow along the path.
@@ -50,6 +49,7 @@ A tiny colour nudge or thin line alone is not seen.
 9. Use plain Three.js. Use Sculta only for a shape that comes out wrong that way, and name which in film/TREATMENT.md.
 
 ## The kit
+`./app/machine.js` has ready machine parts (laminated core, copper winding, bearing, wires, bolt row, fan blade, propeller, pipe, circuit board, cut shell, glass cover): use them before building the same thing yourself. Its top lines list every call.
 `./app/kit.js` gives the look; its top lines list every call. Use it for the backdrop, materials, shapes, labels, gauge, camera and drawing. It holds no subject and no place.
 - Put the place into `far` (it is drawn soft behind, controlled by `look.js` `blur`, default `3`). Give it three depths: near the subject, the middle, far away.
 - The subject goes into `scene`, sharp. Build it with the kit's shapes and plain Three.js.
@@ -68,6 +68,12 @@ Every real thing of a storyboard film is its own file, `film/objects/<name>.js`,
 
 ## People
 `./app/hero.js` gives ready people; its top lines say how. Use them when the story truly has a person interacting with the thing; never build a person from shapes. When a wearable or attachment must sit on a person, **measure the actual mesh bounds** (ear/head/hand/crown coordinates), never guess from a bone offset alone.
+
+## Cards, places and steps
+The kit draws these; you only name them, exactly as the storyboard says.
+- **Card shot:** `return { camera, card: { layout: "steps", items: ["Noise", "Opposite", "Quiet"] } }`. Layouts: steps, compare, number, graph, example. Build nothing for it but the backdrop.
+- **Place:** `import { backdrop } from "../app/places.js";` then `backdrop("home", far, { at: [0, -2, 0], size: 1 })`. `at` is the point under your subject; `size` is your units for one metre. `app/places/index.json` says what is where.
+- **Steps:** `return { camera, steps: ["mic", "chip", "speaker"] }`.
 
 ## Cutaway detail & physics rules (every topic)
 1. **Real tapered silhouettes (no boxy slabs or "tiffin box" cylinders):** Sculpt rounded, contoured, low-profile housings (`LatheGeometry` / `ExtrudeGeometry` with soft bevels and realistic shallow depth) — never boxy stamped slabs or deep straight-walled cylindrical barrels. Build soft pads/cushions with pillowed cross-sections, never fat round `TorusGeometry` donuts.

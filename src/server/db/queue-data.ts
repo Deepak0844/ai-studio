@@ -22,7 +22,7 @@ import { latestContent } from "@/server/db/videos";
 import { lastFilmRunEnd, loadFilm } from "@/server/db/films";
 import { loadInrRate } from "@/server/db/system-settings";
 import { filmUsedInr, memoryNote } from "@/server/core/film-view";
-import { factRows, type FactRow } from "@/server/mango/content";
+import { factFixRows, factRows, type FactRow } from "@/server/mango/content";
 import { parseStoryboard, type Storyboard } from "@/server/mango/storyboard";
 import { signMediaUrl, stableExpiry } from "@/server/storage/sign";
 
@@ -44,6 +44,7 @@ export type GateContent =
       treatment: string;
       lines: Array<{ id: string; text: string; say?: string; headline?: string }>;
       storyboard?: Storyboard;
+      factFixes?: Array<{ wrong: string; show: string }>;
       limitInr: number;
       usedInr: number;
     }
@@ -215,7 +216,8 @@ async function filmPlan(db: pg.Pool, videoId: string, body: unknown): Promise<Ga
   const { rows, skipped } = factRows(b.facts);
   const lines = b.lines.map(asObj).filter((l) => typeof l.text === "string").map((l) => ({ id: str(l.id), text: str(l.text), ...(typeof l.say === "string" && { say: l.say }), ...(typeof l.headline === "string" && { headline: l.headline }) }));
   const storyboard = b.storyboard ? parseStoryboard(JSON.stringify(b.storyboard)) : null;
-  return { kind: "film_plan", facts: rows, skipped, treatment: b.treatment, lines, ...(storyboard && { storyboard }), ...(await filmMoney(db, videoId))! };
+  const factFixes = factFixRows(b.factFixes);
+  return { kind: "film_plan", facts: rows, skipped, treatment: b.treatment, lines, ...(storyboard && { storyboard }), ...(factFixes.length && { factFixes }), ...(await filmMoney(db, videoId))! };
 }
 
 async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<ReturnType<typeof readSnapshot>>, "no_video">, lang: string, videoId: string, sign: Awaited<ReturnType<typeof mediaSigner>>, style: string | null): Promise<GateContent> {

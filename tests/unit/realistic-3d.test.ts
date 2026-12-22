@@ -72,7 +72,7 @@ describe("realistic-3d", () => {
       await seedsFor("film", scratch, style, undefined, 3);
       const app = await readdir(path.join(scratch, "style", "demo", "app"));
       expect(app).toEqual(expect.arrayContaining([...files]));
-      expect(app.filter((f) => !f.endsWith(".js") && f !== "parts")).toEqual([]); // no models or photos in what the AI reads
+      expect(app.filter((f) => !f.endsWith(".js") && f !== "parts" && f !== "places")).toEqual([]); // no models or photos in what the AI reads
       expect(PROMPTS.look(style, undefined, 3)).toContain("ref/style/demo/app/");
     }
   });
@@ -83,7 +83,7 @@ describe("realistic-3d", () => {
       await lay(dir, 3, real, !real, true);
       const app = await readdir(path.join(dir, "app"));
       expect(app.length).toBeGreaterThan(0);
-      expect(app.filter((f) => !f.endsWith(".js") && f !== "parts")).toEqual([]);
+      expect(app.filter((f) => !f.endsWith(".js") && f !== "parts" && f !== "places")).toEqual([]);
     }
   });
 

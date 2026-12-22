@@ -57,8 +57,15 @@ export function factClaims(facts: string): { claims: Claim[]; skipped: string[] 
 /** The database takes no NUL character. */
 const plain = (s: string) => s.replaceAll("\u0000", "");
 
+/** The fact-check fixes of a stored plan; anything not whole is left out. */
+export const factFixRows = (v: unknown): Array<{ wrong: string; show: string }> =>
+  (Array.isArray(v) ? v : []).flatMap((f: unknown) => {
+    const { wrong, show } = (typeof f === "object" && f !== null ? f : {}) as Record<string, unknown>;
+    return typeof wrong === "string" && typeof show === "string" ? [{ wrong, show }] : [];
+  });
+
 /** The script content of a film. `revision` is the send-back it answers, so a new plan never has an old plan's hash. */
-export function filmScript(topic: string, lines: FilmLine[], treatment: string, facts: string, revision: string | null, storyboard?: Storyboard | null) {
+export function filmScript(topic: string, lines: FilmLine[], treatment: string, facts: string, revision: string | null, storyboard?: Storyboard | null, factFixes?: Array<{ wrong: string; show: string }>) {
   const clean = lines.map((l) => ({ ...l, text: plain(l.text), ...(l.say !== undefined && { say: plain(l.say) }), ...(l.asr !== undefined && { asr: plain(l.asr) }), ...(l.headline !== undefined && { headline: plain(l.headline) }) }));
   const { claims, skipped } = factClaims(plain(facts));
   return {
@@ -70,6 +77,7 @@ export function filmScript(topic: string, lines: FilmLine[], treatment: string, 
     treatment: plain(treatment),
     facts: plain(facts),
     ...(storyboard && { storyboard }),
+    ...(factFixes?.length && { factFixes: factFixes.map((f) => ({ wrong: plain(f.wrong), show: plain(f.show) })) }),
     skippedFacts: skipped,
     revision,
   };

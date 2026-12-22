@@ -1074,6 +1074,18 @@ describe("storyboard films (new Cutaway 3D)", () => {
     expect(w.runs[1]!.session.id).not.toBe(firstBoard);
   });
 
+  it("fact-checks the how-it-works notes and keeps the fixes for the owner", async () => {
+    const wrong = { line: "facts", wrong: "the coils spin", show: "the shell spins round the fixed coils" };
+    const w = make(JSON.stringify([wrong]));
+    w.files["film/REFS.md"] = "the coils spin";
+    const s = newFilmState(cutaway);
+    await runFilm(w.deps, s);
+    const check = w.runs.find((r) => r.inputs["storyboard.json"])!;
+    expect(check.inputs).toMatchObject({ "refs.md": "the coils spin", "facts.md": expect.any(String) });
+    expect(w.runs.filter((r) => r.step === "board")[1]!.prompt).toContain("the coils spin");
+    expect(s.boardFacts).toEqual([wrong]);
+  });
+
   it("stops, and checks later, when the storyboard check is refused before it starts", async () => {
     let refuse = true;
     const w = make("[]", (r) => (r.inputs["storyboard.json"] && refuse ? { ok: false, limit: false, notStarted: true, message: "over the limit", usd: 0 } : undefined));

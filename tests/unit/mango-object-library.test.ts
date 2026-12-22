@@ -17,16 +17,16 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe("objects the owner kept", () => {
   it("saves an object with its description and offers it", async () => {
-    expect(await savedObjects(root)).toEqual([]);
+    expect((await savedObjects(root)).map((o) => o.name)).toEqual(["water-tank"]); // ships with the app
     await saveObjects(root, film, [spec]);
-    expect(await savedObjects(root)).toEqual([spec]);
+    expect((await savedObjects(root)).slice(1)).toEqual([spec]);
   });
   it("does not overwrite a different object of the same name, and saves the same one once", async () => {
     await saveObjects(root, film, [spec]);
     await saveObjects(root, film, [spec]);
     writeFileSync(path.join(film, "objects", "wheel.js"), "water wheel");
     await saveObjects(root, film, [{ ...spec, what: "a water wheel" }]);
-    expect((await savedObjects(root)).map((o) => [o.name, o.what])).toEqual([["wheel", "a car wheel"], ["wheel-2", "a water wheel"]]);
+    expect((await savedObjects(root)).slice(1).map((o) => [o.name, o.what])).toEqual([["wheel", "a car wheel"], ["wheel-2", "a water wheel"]]);
   });
   it("copies a saved object's code into a film under the asked name, and nothing for an unknown one or a path", async () => {
     await saveObjects(root, film, [spec]);
@@ -36,14 +36,21 @@ describe("objects the owner kept", () => {
     expect(await copySaved(root, "fan", other)).toBeNull();
     expect(await copySaved(root, "../film", other)).toBeNull();
   });
+  it("copies a built-in object into a film, and does not keep a second copy of it", async () => {
+    const other = path.join(root, "other");
+    const tank = await copySaved(root, "water-tank", other);
+    expect(tank?.moves.map((m) => m.name)).toEqual(["fill"]);
+    await saveObjects(root, other, [tank!]);
+    expect((await savedObjects(root)).map((o) => o.name)).toEqual(["water-tank"]);
+  });
   it("saves nothing from a file that is a link", async () => {
     writeFileSync(path.join(root, "secret"), "secret");
     symlinkSync(path.join(root, "secret"), path.join(film, "objects", "fan.js"));
     await saveObjects(root, film, [{ ...spec, name: "fan" }]);
-    expect(await savedObjects(root)).toEqual([]);
+    expect((await savedObjects(root)).map((o) => o.name)).toEqual(["water-tank"]); // ships with the app
   });
   it("skips invalid object names", async () => {
     await saveObjects(root, film, [{ ...spec, name: "../bad" }]);
-    expect(await savedObjects(root)).toEqual([]);
+    expect((await savedObjects(root)).map((o) => o.name)).toEqual(["water-tank"]); // ships with the app
   });
 });

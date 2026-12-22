@@ -112,4 +112,15 @@ describe.skipIf(!THREE)("measuring a real scene", () => {
     glove.position.set(5, 0, 3);
     expect(run([phone, glove])!.hiddenObjects).toEqual([]);
   });
+
+  it("lets a background object be cropped, and names one that is mostly out of the picture", () => {
+    const g = new THREE.Group();
+    const plug = new THREE.Group(); plug.name = "plug"; box(1, 1, 0.2, 0, 0, 0, plug);
+    const kettle = new THREE.Group(); kettle.name = "kettle"; box(2, 3, 0.2, 1.2, 0, -1, kettle);
+    g.add(plug, kettle);
+    const run = () => { g.updateMatrixWorld(true); return measure(THREE, camera(), [g], [plug], [], [plug, kettle], null, []); };
+    expect(run()!.cutObjects).toEqual([]);
+    kettle.position.set(3, 0, 0);
+    expect(run()!.cutObjects).toEqual(["kettle"]);
+  });
 });

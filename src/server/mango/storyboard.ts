@@ -16,6 +16,13 @@ export const MAX_NEW_OBJECTS = 2;
 const PERSON_NAME = /(^|-)(person|people|driver|passenger|man|woman|child|boy|girl|human|rider|pilot)$/;
 const PERSON_WHAT = /ready person|people kit/i;
 
+/** What a storyboard is about. Set on a v2 storyboard only: the v2 rules below apply when it is there. */
+export const TOPIC_KINDS = ["machine", "system", "body", "money"] as const;
+export const SHOT_KINDS = ["subject", "section", "place", "card"] as const;
+export const PLACES = ["home", "street", "village", "city", "datacentre", "space", "underwater", "beach", "rooftop", "kitchen", "bathroom", "plain"] as const;
+export const CARD_LAYOUTS = ["steps", "compare", "number", "graph", "example"] as const;
+const KIND_LABEL = { subject: "3D subject", section: "3D cross-section", place: "3D place", card: "card" } as const;
+
 const words = z.string().trim().min(1).max(2000); // only stops a runaway file: the AI is not told a length
 const name = z.string().regex(OBJECT_NAME);
 const side = z.number().positive().max(10_000);
@@ -26,9 +33,13 @@ export const objectSchema = z.object({
   moves: z.array(z.object({ name, part: name, how: z.enum(["turn", "slide", "unfold", "grow", "glow"]), direction: z.string().trim().min(1).max(300).optional(), what: z.string().max(2000) })).max(8).default([]),
 });
 const shotSchema = z.object({
-  id: z.string().regex(/^s\d{2}$/), line: words, type: z.enum(["cutaway", "build-up", "journey", "people", "card"]),
+  id: z.string().regex(/^s\d{2}$/), line: words, type: z.enum(["cutaway", "build-up", "journey", "people", "card"]).optional(),
+  kind: z.enum(SHOT_KINDS).optional(),
+  people: z.boolean().optional(),
+  steps: z.array(words).max(10).optional(), // 2 or 3: checked in code, which can say so
+  card: z.object({ layout: z.enum(CARD_LAYOUTS), items: z.array(z.string().trim().min(1).max(60)).min(1).max(6) }).optional(),
   framing: z.enum(FRAMINGS).optional(),
-  place: words, shows: words,
+  place: words.optional(), shows: words, // v2: one of PLACES, and none on a card
   startState: z.string().trim().max(2000).optional(),
   action: z.string().trim().max(2000).optional(),
   endState: z.string().trim().max(2000).optional(),
@@ -37,7 +48,7 @@ const shotSchema = z.object({
   parts: z.array(words).max(20),
   headline: z.string().max(100), labels: z.array(words).max(3), learns: words,
 });
-const boardSchema = z.object({ world: z.object({ who: words, start: words, end: words, places: words }), objects: z.array(objectSchema).max(12).default([]), shots: z.array(shotSchema).min(1).max(MAX_SHOTS) });
+const boardSchema = z.object({ topic: z.enum(TOPIC_KINDS).optional(), world: z.object({ who: words, start: words, end: words, places: words }), objects: z.array(objectSchema).max(12).default([]), shots: z.array(shotSchema).min(1).max(MAX_SHOTS) });
 export type ObjectSpec = z.infer<typeof objectSchema>;
 export type Shot = z.infer<typeof shotSchema>;
 export type Storyboard = z.infer<typeof boardSchema>;
@@ -62,7 +73,7 @@ function objectProblems(objects: readonly ObjectSpec[], ready: readonly string[]
   const names = new Set<string>();
   for (const o of objects) {
     if (names.has(o.name)) out.push(`the object ${o.name} is listed twice`);
-    if (ready.includes(o.name)) out.push(`the object ${o.name} has the name of a part the app already has; use that part, or give yours another name`);
+    if (ready.includes(o.name)) out.push(`the object ${o.name} has the name of a ready part the app already has, which is closed and cannot be opened: to show it opened up, keep your object and rename it (for example ${o.name}-open) and use that name in every shot's parts; to show it closed, delete your object and use the ready part`);
     else if (PERSON_NAME.test(o.name) || PERSON_WHAT.test(o.what)) out.push(`the object ${o.name} is a person: never build one; write "person" in the shot's parts and leave it out of objects`);
     names.add(o.name);
     const on = new Map(o.parts.map((p) => [p.name, p.on]));
@@ -78,11 +89,29 @@ function objectProblems(objects: readonly ObjectSpec[], ready: readonly string[]
   return out;
 }
 
+function shotV2Problems(s: Shot): string[] {
+  const out: string[] = [];
+  if (!s.kind) out.push(`${s.id} has no kind: give one of ${SHOT_KINDS.join(", ")}`);
+  if (s.kind === "card") {
+    if (!s.card) out.push(`${s.id} is a card shot with no card`);
+  } else if (!s.place) out.push(`${s.id} has no place`);
+  else if (!(PLACES as readonly string[]).includes(s.place)) out.push(`${s.id} is in "${s.place}", which is not a place: give one of ${PLACES.join(", ")}`);
+  if (s.steps?.length && (s.steps.length < 2 || s.steps.length > 3)) out.push(`${s.id} has ${s.steps.length} steps: give 2 or 3`);
+  return out;
+}
+
+/** A shot in one line, for the owner. */
+export function shotSummary(s: Shot): string {
+  const label = s.kind ? KIND_LABEL[s.kind] : (s.type ?? "shot");
+  if (s.kind === "card") return `${label} · ${s.card?.items.join(" → ") ?? s.shows}`;
+  return `${label} · ${s.place ?? "plain"} · ${s.shows}${s.steps?.length ? `; ${s.steps.join(" → ")}` : ""}`;
+}
+
 export function storyboardProblems(text: string | null, lineIds: readonly string[], parts: readonly string[], saved: readonly string[] = []): string[] {
   const say = (why: string) => `film/STORYBOARD.json: ${why}`;
   const r = read(text);
   if (!("board" in r)) return [say(r.why)];
-  const { shots, objects } = r.board;
+  const { shots, objects, topic } = r.board;
   const out: string[] = objectProblems(objects, parts).map(say);
   const fresh = objects.filter((o) => !saved.includes(o.name)).length;
   if (fresh > MAX_NEW_OBJECTS) out.push(say(`${fresh} objects to build; at most ${MAX_NEW_OBJECTS}: keep only what the story cannot be told without, and make small things parts of another object`));
@@ -98,6 +127,8 @@ export function storyboardProblems(text: string | null, lineIds: readonly string
     if (n < 0) out.push(say(`${s.id} is for line ${s.line}, which lines.json does not have`));
     else if (n < at) out.push(say(`${s.id} is out of order: shots follow the lines' order`));
     else at = n;
+    if (topic) out.push(...shotV2Problems(s).map(say));
+    else if (!s.place) out.push(say(`${s.id} has no place`));
     for (const p of s.parts) if (!known.has(p)) out.push(say(`${s.id} uses the part "${p}", which is not in objects (or a ready part)`));
     for (const field of ["startState", "action", "endState"] as const) {
       if (!s[field]?.trim()) out.push(say(`${s.id} is missing ${field}: describe how the frame starts, changes and ends so mute-first motion reads clearly`));
@@ -111,6 +142,7 @@ export function storyboardProblems(text: string | null, lineIds: readonly string
       prevFraming = undefined;
     }
   }
+  if (topic && !objects.length && shots.some((s) => s.kind === "subject" || s.kind === "section")) out.push(say("no object is built for the subject shots: list the main subject in objects"));
   for (const id of lineIds) {
     const mine = shots.filter((s) => s.line === id).length;
     if (mine !== 1) out.push(say(mine ? `line ${id} has ${mine} shots: give each line one shot, a viewer cannot follow faster` : `line ${id} has no shot`));

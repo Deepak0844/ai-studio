@@ -187,12 +187,13 @@ export function measure(THREE, camera, things, focus, labels, objects = [], far 
     const inView = some.filter((p) => { const hit = before(p); return !hit || own2.has(hit); }).length / some.length;
     return inView < 0.6 ? [{ name: object.name || `object ${i + 1}`, seen: inView }] : [];
   });
-  // The shot's other things must also sit inside the frame, not only the focus.
+  // A background thing may be cropped (the focus has its own rule), but not be mostly out of the picture: asking for every
+  // whole object in frame and a large focus at once made the AI shrink and grow things out of their real size.
   const cutObjects = objects.flatMap((object, i) => {
     const pts = surfacePoints(THREE, meshes(THREE, [object]));
     if (!pts.length) return [];
-    const out = pts.some((p) => { const n = p.clone().project(camera), x = (n.x + 1) / 2, y = (1 - n.y) / 2; return x < -0.02 || x > 1.02 || y < -0.02 || y > 1.02; });
-    return out ? [object.name || `object ${i + 1}`] : [];
+    const inside = pts.filter((p) => { const n = p.clone().project(camera); return Math.abs(n.x) <= 1.04 && Math.abs(n.y) <= 1.04; }).length;
+    return inside < pts.length * 0.4 ? [object.name || `object ${i + 1}`] : [];
   });
   return { box, seen, hidden, hiddenObjects, cutObjects, backdrop: backdropOf(THREE, camera, far), floating: floating(THREE, things, objects, far), overlaps: textOverlaps(words), labelCount: shownLabels.length };
 }

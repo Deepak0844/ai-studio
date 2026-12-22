@@ -3,11 +3,13 @@
 // place(s) builds the shot with s = { f, group, far, parts, look, moves } and returns
 // { camera: { pos, look }, headline: "", focus: [the objects the shot is about], objects: [groups
 // that must rest on something], animate(u) {} }. animate is optional; it may return { camera, headline }.
+// A card shot also returns card: { layout, items }, a shot with steps returns steps: [...]: app/cards.js draws both.
 import * as moves from "./moves.js";
 import { shotAt } from "./layout.js";
 import { judge, measure, repeatedCameras } from "./framing.js";
+import { createCards } from "./cards.js";
 
-export function stage(f, shots, starts, dur, parts = {}, look = {}) {
+export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = createCards) {
   const built = shots.map((shot) => {
     const group = new f.THREE.Group(), far = new f.THREE.Group();
     f.scene.add(group);
@@ -18,6 +20,7 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}) {
     return { ...said, things: [group, far, ...f.scene.children.slice(before[0]), ...f.far.children.slice(before[1])], words: f.words.slice(before[2]), labels: f.labels.slice(before[3]) };
   });
   const show = (el, on) => { el.style.display = on ? "" : "none"; };
+  const cards = built.some((b) => b.card || b.steps) ? makeCards(f, look) : null;
   const checked = new Set();
   let compared = false;
   return (t) => {
@@ -34,13 +37,14 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}) {
     f.camera.lookAt(...camera.look);
     f.headline(moved?.headline ?? now.headline ?? "");
     f.draw();
+    cards?.show(now.card, now.steps, u);
     // Shots are compared with each other once, before the first still is judged.
     if (!compared) {
       compared = true;
-      for (const fault of repeatedCameras(shots.map((shot, i) => ({ id: shot.id, camera: built[i].camera })))) console.error(`SHOT ${fault}`);
+      for (const fault of repeatedCameras(shots.flatMap((shot, i) => (built[i].card ? [] : [{ id: shot.id, camera: built[i].camera }])))) console.error(`SHOT ${fault}`);
     }
     // Each shot's approved pose is measured once; what is wrong with it is said in the page's messages (the still tool passes them on).
-    if (f.THREE.Raycaster && !checked.has(index) && (!now.animate || u >= 0.85)) {
+    if (f.THREE.Raycaster && !now.card && !checked.has(index) && (!now.animate || u >= 0.85)) {
       checked.add(index);
       for (const fault of judge(shots[index].id, measure(f.THREE, f.camera, now.things, now.focus, now.labels, now.objects, f.far, now.words))) console.error(`SHOT ${fault}`);
     }

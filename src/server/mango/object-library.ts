@@ -7,9 +7,12 @@ import { objectSchema, type ObjectSpec } from "./storyboard";
 
 // Objects the app built, that passed their check and whose film's pictures the owner kept: `<root>/objects-kept/<name>/`
 // holds object.js and meta.json (the storyboard's description). Later films reuse them without paying to build them.
+// Some ship with the app, in BUILT_IN, with the same two files; a kept object never takes a built-in name.
 const MAX_CODE = 1024 * 1024;
 const MAX_META = 64 * 1024;
 const MAX_OFFERED = 40; // shortcut: the newest descriptions only; search by name when the library outgrows a prompt
+
+const BUILT_IN = path.resolve("engine-kit/anything-3d/starter-cutaway/objects");
 
 const dirOf = (root: string, name: string): string => path.join(root, "objects-kept", name);
 
@@ -24,9 +27,9 @@ async function readRegularText(file: string, maxBytes: number): Promise<string |
   }
 }
 
-const metaOf = async (root: string, name: string): Promise<ObjectSpec | null> => {
+const metaIn = async (dir: string): Promise<ObjectSpec | null> => {
   try {
-    const raw = await readRegularText(path.join(dirOf(root, name), "meta.json"), MAX_META);
+    const raw = await readRegularText(path.join(dir, "meta.json"), MAX_META);
     if (!raw) return null;
     const said = objectSchema.safeParse(JSON.parse(raw));
     return said.success ? said.data : null;
@@ -36,12 +39,14 @@ const metaOf = async (root: string, name: string): Promise<ObjectSpec | null> =>
 };
 
 export async function savedObjects(root: string): Promise<ObjectSpec[]> {
+  const shipped = await Promise.all((await readdir(BUILT_IN)).filter((n) => OBJECT_NAME.test(n)).map((n) => metaIn(path.join(BUILT_IN, n))));
   const names = (await readdir(path.join(root, "objects-kept")).catch(() => [])).filter((n) => OBJECT_NAME.test(n));
   const withTime = await Promise.all(names.map(async (n) => {
-    const [spec, st] = await Promise.all([metaOf(root, n), stat(path.join(dirOf(root, n), "meta.json")).catch(() => null)]);
+    const [spec, st] = await Promise.all([metaIn(dirOf(root, n)), stat(path.join(dirOf(root, n), "meta.json")).catch(() => null)]);
     return spec && st ? { spec, mtimeMs: st.mtimeMs } : null;
   }));
-  return withTime.filter((x): x is { spec: ObjectSpec; mtimeMs: number } => x !== null).sort((a, b) => a.mtimeMs - b.mtimeMs).slice(-MAX_OFFERED).map((x) => x.spec);
+  const kept = withTime.filter((x): x is { spec: ObjectSpec; mtimeMs: number } => x !== null).sort((a, b) => a.mtimeMs - b.mtimeMs).slice(-MAX_OFFERED).map((x) => x.spec);
+  return [...shipped.filter((s): s is ObjectSpec => s !== null), ...kept];
 }
 
 /** Saves each object of the film; a different object under a taken name gets the name with -2, -3 ... */
@@ -57,7 +62,7 @@ export async function saveObjects(root: string, filmDir: string, specs: readonly
       const targetDir = dirOf(root, name);
       const targetCode = path.join(targetDir, "object.js");
       const targetMeta = path.join(targetDir, "meta.json");
-      const has = await readRegularText(targetCode, MAX_CODE);
+      const has = (await readRegularText(path.join(BUILT_IN, name, "object.js"), MAX_CODE)) ?? (await readRegularText(targetCode, MAX_CODE));
       if (has === code) break;
       if (has !== null) continue;
       await mkdir(targetDir, { recursive: true });
@@ -81,11 +86,13 @@ export async function saveObjects(root: string, filmDir: string, specs: readonly
 /** Puts a saved object's code into the film folder `filmDir` as objects/<name>.js; returns its description, or null. */
 export async function copySaved(root: string, name: string, filmDir: string): Promise<ObjectSpec | null> {
   if (!OBJECT_NAME.test(name)) return null;
-  const spec = await metaOf(root, name);
+  const shipped = await metaIn(path.join(BUILT_IN, name));
+  const dir = shipped ? path.join(BUILT_IN, name) : dirOf(root, name);
+  const spec = shipped ?? (await metaIn(dir));
   if (!spec) return null;
   const to = path.join(filmDir, "objects", `${name}.js`);
   await mkdir(path.dirname(to), { recursive: true });
   await rm(to, { force: true });
-  await copyRegular(path.join(dirOf(root, name), "object.js"), to, MAX_CODE);
+  await copyRegular(path.join(dir, "object.js"), to, MAX_CODE);
   return spec;
 }
