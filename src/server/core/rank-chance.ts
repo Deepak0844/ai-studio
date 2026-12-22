@@ -16,6 +16,8 @@ export const CHECK_UNITS = 102;
 export const RECHECK_DAYS = 7;
 export const AUTO_CHECKS_PER_RUN = 5;
 export const RANK_TOP_N = 10;
+/** ideas.search_phrase and keyword_checks.phrase_key both allow 80 characters. */
+const PHRASE_MAX = 80;
 
 /** Evidence phrases that name where a video came from, not what anyone typed. */
 const LABEL_PHRASES = new Set(["watched channel", "trending on youtube", "trending now", "search suggestions", "reddit"]);
@@ -40,12 +42,13 @@ export function ideaPhrase(topic: string, cited: readonly Evidence[]): string {
   const tally = new Map<string, number>();
   for (const e of cited) {
     if (e.kind !== "video" || LABEL_PHRASES.has(e.phrase.toLowerCase())) continue;
-    const p = cleanText(e.phrase, 80);
+    const p = cleanText(e.phrase, PHRASE_MAX);
     if (p) tally.set(p, (tally.get(p) ?? 0) + 1);
   }
   let best = "";
   for (const [p, n] of tally) if (n > (tally.get(best) ?? 0)) best = p; // Map keeps first-seen order, so ties go to the first
-  return best || seedQueries(topic)[0]?.trim() || cleanText(topic, 80);
+  const phrase = best || seedQueries(topic)[0]?.trim() || cleanText(topic, PHRASE_MAX);
+  return [...phrase].slice(0, PHRASE_MAX).join("").trim(); // by code points, the way the database counts char_length
 }
 
 export const phraseKey = (phrase: string): string => phrase.trim().replace(/\s+/g, " ").toLowerCase();

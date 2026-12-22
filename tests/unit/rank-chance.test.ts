@@ -57,6 +57,11 @@ describe("ideaPhrase", () => {
   it("phrase_keeps_tamil_words", () => {
     expect(ideaPhrase("மைக்ரோவேவ் உணவை எப்படி சூடாக்குகிறது", [])).toBe("மைக்ரோவேவ் உணவை எப்படி");
   });
+  it("phrase_is_never_longer_than_80_characters", () => {
+    const long = "a".repeat(40);
+    expect([...ideaPhrase(`${long} ${long}b ${long}c`, [])].length).toBeLessThanOrEqual(80);
+    expect(ideaPhrase(`${long} ${long}b ${long}c`, []).trim()).toBe(ideaPhrase(`${long} ${long}b ${long}c`, []));
+  });
   it("phrase_key_folds_case_and_spaces", () => {
     expect(phraseKey("  Microwave   Heats ")).toBe("microwave heats");
   });
