@@ -279,8 +279,10 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   };
 
   /** The page at these moments, small, on numbered sheets in the review folder: `across` in a row, at most 24 a sheet
-   *  (the renderer also draws at most 24 stills a job). Optionally measures start-vs-end motion per row before clearing `small`. */
-  const pictureSheets = async (times: number[], across: number, measureRows?: ReadonlyArray<{ shot: Parameters<typeof motionFaults>[0][number]["shot"]; startIndex: number; endIndex: number }>): Promise<{ faults: string[]; staticLines: string[] }> => {
+   *  (the renderer also draws at most 24 stills a job). `big`: one picture a sheet at 720 wide, as a checker is shown each
+   *  picture at most ~1568 px long, so a sheet of many shrinks every shot. Optionally measures start-vs-end motion per row before clearing `small`. */
+  const pictureSheets = async (times: number[], across: number, measureRows?: ReadonlyArray<{ shot: Parameters<typeof motionFaults>[0][number]["shot"]; startIndex: number; endIndex: number }>, big = false): Promise<{ faults: string[]; staticLines: string[] }> => {
+    const per = big ? 1 : 24;
     const said: string[] = [];
     let staticLines: string[] = [];
     const small = await mkdtemp(path.join(ctx.attemptDir, "review-"));
@@ -292,12 +294,12 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         for (const [i, t] of batch.entries()) {
           const file = drawn.files.find((f) => f === `stills/t_${stillTime(t)}.jpg`);
           if (!file) throw new KnownFailure(`No frame was made for t=${t}s.`);
-          await ffmpeg(["-y", "-v", "error", "-i", path.join(filmDir, file), "-vf", "scale=360:-2", "-q:v", "4", path.join(small, `f_${String(from + i).padStart(3, "0")}.jpg`)]);
+          await ffmpeg(["-y", "-v", "error", "-i", path.join(filmDir, file), "-vf", `scale=${big ? 720 : 360}:-2`, "-q:v", "4", path.join(small, `f_${String(from + i).padStart(3, "0")}.jpg`)]);
         }
       }
-      for (let n = 0; n * 24 < times.length; n++) {
-        const rows = Math.ceil(Math.min(24, times.length - n * 24) / across);
-        await ffmpeg(["-y", "-v", "error", "-framerate", "1", "-start_number", String(n * 24), "-i", path.join(small, "f_%03d.jpg"), "-vf", `tile=${across}x${rows}:padding=8:color=red`, "-frames:v", "1", "-q:v", "4", path.join(reviewDir, `sheet-${n + 1}.jpg`)]);
+      for (let n = 0; n * per < times.length; n++) {
+        const rows = Math.ceil(Math.min(per, times.length - n * per) / across);
+        await ffmpeg(["-y", "-v", "error", "-framerate", "1", "-start_number", String(n * per), "-i", path.join(small, "f_%03d.jpg"), "-vf", `tile=${across}x${rows}:padding=${big ? 0 : 8}:color=red`, "-frames:v", "1", "-q:v", "4", path.join(reviewDir, `sheet-${n + 1}.jpg`)]);
       }
       if (measureRows?.length) {
         // Run sequentially (bounded concurrency) against `small/` so earlier batches wiped from filmDir/stills/ still exist.
@@ -335,7 +337,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       await rm(reviewDir, { recursive: true, force: true });
       await mkdir(reviewDir, { recursive: true });
       const measureRows = at.length >= 2 ? picked.map((x, i) => ({ shot: x.shot, startIndex: i * at.length, endIndex: i * at.length + at.length - 1 })) : undefined;
-      const { faults, staticLines } = await pictureSheets(picked.flatMap((x) => x.times), at.length === 1 ? 4 : at.length, measureRows);
+      // Stills are judged one shot to a picture, large; movement rows stay small, three to a row.
+      const { faults, staticLines } = await pictureSheets(picked.flatMap((x) => x.times), at.length === 1 ? 1 : at.length, measureRows, at.length === 1);
       if (at.length === 1) await copyFile(TARGET, path.join(reviewDir, "target.jpg"));
       // Only the stills are held to the measured framing faults: movement starts away from the approved pose.
       await writeFile(path.join(reviewDir, "lines.txt"), [...picked.map((x, i) => `${i + 1} ${x.shot.id}`), ...(at.length === 1 ? faults : staticLines)].join("\n"));

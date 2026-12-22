@@ -158,6 +158,40 @@ describe("filmDeps", () => {
     expect(readFileSync(path.join(out, "lines.txt"), "utf8")).toBe("1 n02: Line n02.");
   }, 60_000);
 
+  it("gives the stills check one big picture a shot, numbered in the order of lines.txt", async () => {
+    const w = await world();
+    const a = await w.args();
+    (a.film.brief as { style?: string }).style = "cutaway-3d";
+    a.box = openBox().box; // a Cutaway film starts its box; CI has no box image
+    const film = path.join(root, "videos", w.videoId, "mango");
+    const work = path.join(root, "engine", "videos", w.videoId, "engine", "work", "film");
+    mkdirSync(work, { recursive: true });
+    const ids = Array.from({ length: 11 }, (_, i) => `s${String(i + 1).padStart(2, "0")}`);
+    writeFileSync(path.join(work, "STORYBOARD.json"), JSON.stringify({
+      world: { who: "a", start: "b", end: "c", places: "d" },
+      shots: ids.map((id, i) => ({ id, line: `n${String(i + 1).padStart(2, "0")}`, shows: "x", moves: ["none"], causes: "c", parts: [], headline: "", labels: [], learns: "l" })),
+    }));
+    const picture = path.join(root, "p.jpg");
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=blue:s=1080x1920", "-frames:v", "1", picture]);
+    a.ctx = { ...a.ctx, attemptDir: root };
+    a.renderer = {
+      ready: async () => null,
+      run: async (_ctx: unknown, req: { job: { kind: string; times?: number[] } }) => {
+        mkdirSync(path.join(film, "stills"), { recursive: true });
+        if (req.job.kind === "events") writeFileSync(path.join(film, "events.json"), JSON.stringify({ dur: 33, lines: Object.fromEntries(ids.map((_, i) => [`n${String(i + 1).padStart(2, "0")}`, i * 3])) }));
+        const files = (req.job.times ?? []).map((t) => (copyFileSync(picture, path.join(film, "stills", `t_${t}.jpg`)), `stills/t_${t}.jpg`));
+        return { where: "gpu", files, code: 0, lines: [] };
+      },
+    } as unknown as FilmWiringArgs["renderer"];
+    const deps = await filmDeps(a);
+    expect(await deps.stillsSheet!()).toBe(true);
+    const out = path.join(root, "videos", w.videoId, "mango-review");
+    expect(readdirSync(out).filter((f) => f.startsWith("sheet-")).sort()).toEqual(ids.map((_, i) => `sheet-${i + 1}.jpg`).sort());
+    const size = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", path.join(out, "sheet-11.jpg")], { encoding: "utf8" }).trim();
+    expect(size).toBe("720,1280");
+    expect(readFileSync(path.join(out, "lines.txt"), "utf8").split("\n")[10]).toBe("11 s11");
+  }, 60_000);
+
   it("a film already over its limit starts no run at all, so Retry does not pay to send its context again", async () => {
     const w = await world(50);
     const a = await w.args();
