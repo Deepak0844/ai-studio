@@ -4,7 +4,9 @@ import { refresh } from "next/cache";
 import { assertActionOrigin } from "@/lib/auth/action-origin";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { parseIdeaForm } from "@/server/core/ideas";
+import { ideaPhrase } from "@/server/core/rank-chance";
 import { evidenceDeps, proveIdea } from "@/server/db/idea-evidence";
+import { setSearchPhrase } from "@/server/db/keyword-checks";
 import { addIdea, dismissIdea, dismissUnproven, ideaChannels, seriesFromIdea, setChannelType } from "@/server/db/ideas";
 import { loadKeyring } from "@/server/db/master-key";
 import { getPool } from "@/server/db/pool";
@@ -30,6 +32,7 @@ export async function addIdeaAction(_prev: IdeaFormState, form: FormData): Promi
   const db = getPool();
   const r = await addIdea(db, { kind: "session", sessionId: owner.sessionId }, p.value, channel || null);
   if (!r.ok) return { error: r.message };
+  await setSearchPhrase(db, r.id, ideaPhrase(p.value.topic, [])); // no search here: the Check button spends it
   // One search for proof, with the picked channel's sign-in (a general idea borrows the first). The idea stays if it fails.
   try {
     const channels = await ideaChannels(db);

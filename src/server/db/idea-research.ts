@@ -5,6 +5,8 @@ import { learningNotes } from "@/server/core/insights";
 import { outliers as findOutliers } from "@/server/core/research";
 import { recordAudit } from "./audit";
 import { collectEvidence, type EvidenceDeps } from "./idea-evidence";
+import { AUTO_CHECKS_PER_RUN, CHECK_UNITS, ideaPhrase } from "@/server/core/rank-chance";
+import { checkRank, setSearchPhrase, type RankDeps } from "./keyword-checks";
 import { gatherTrends, suggestionsFor, trendEvidence } from "./trend-signals";
 import { channelWords, signalLine } from "@/server/core/trend-signals";
 import { addResearchIdea, saveIdeaProof, setChannelType } from "./ideas";
@@ -95,6 +97,8 @@ export interface ResearchOptions {
   refreshDescription?: (rowId: string) => Promise<unknown>;
   /** The YouTube and web sources for one channel. Without it only watched channels' breakout videos are evidence. */
   evidence?: (ch: { id: string; language: string; type: string }) => EvidenceDeps;
+  /** Chance-to-rank checks for the best new ideas of a channel. Without it the ideas keep their search phrase and no search is made. */
+  rank?: (ch: { id: string; channelId: string; language: string; type: string }) => RankDeps;
 }
 
 const NO_SOURCES: EvidenceDeps = { youtube: async () => ({ ok: true, videos: [] }), web: async () => [], quotaLeft: async () => Number.MAX_SAFE_INTEGER };
@@ -178,6 +182,7 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
       let spent = seeds.spent;
       let overCap = seeds.overCap;
       let n = 0;
+      const saved: Array<{ id: string; proofScore: number; phrase: string }> = [];
       if (gathered.evidence.length === 0) problems.add("found no videos or pages to work from, so no ideas were written");
       else {
         const out = await ask(
@@ -191,9 +196,19 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
             const r = await addResearchIdea(db, i, sessionId, i.general && others.length ? null : ch.channelId);
             if (!r.ok) continue;
             await saveIdeaProof(db, r.id, i);
+            const phrase = ideaPhrase(i.topic, i.evidence);
+            await setSearchPhrase(db, r.id, phrase);
+            // A general idea has no channel to keep a check under: it gets the Check button once it has one.
+            if (!(i.general && others.length)) saved.push({ id: r.id, proofScore: i.proofScore, phrase });
             n++;
           }
         }
+      }
+      const rank = opts.rank?.({ id: ch.id, channelId: ch.channelId, language: ch.language, type });
+      for (const idea of rank ? [...saved].sort((a, b) => b.proofScore - a.proofScore).slice(0, AUTO_CHECKS_PER_RUN) : []) {
+        const checked = await checkRank(rank!, idea.phrase, now);
+        if (!checked.ok) { problems.add(`rank check stopped: ${checked.reason}`); break; }
+        await recordAudit(db, "ideas.rank_checked", { by: by.kind, sessionId, channelId: ch.channelId, ideaId: idea.id, phrase: idea.phrase, label: checked.check.label, units: checked.reused ? 0 : CHECK_UNITS });
       }
       await recordAudit(db, "ideas.researched", { by: by.kind, sessionId, channelId: ch.channelId, added: n, costMicroUsd: spent, overCap, videos, pages });
       capHit ||= overCap;
