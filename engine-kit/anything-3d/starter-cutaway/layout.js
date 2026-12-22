@@ -38,5 +38,5 @@ export function shotAt(shots, starts, dur, t) {
   const next = spans.findIndex((x) => x.from > t);
   const index = next < 0 ? spans.length - 1 : Math.max(0, next - 1);
   const { from, each } = spans[index];
-  return { index, u: Math.max(0, Math.min(1, (t - from) / each)) };
+  return { index, u: Math.max(0, Math.min(1, (t - from) / each)), since: Math.max(0, t - from), each };
 }

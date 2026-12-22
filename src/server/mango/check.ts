@@ -138,7 +138,8 @@ export async function renderAndCheck(d: CheckDeps): Promise<{ finalPath: string;
   const black = await d.ffmpeg(["-nostats", "-i", out, "-an", "-vf", "blackdetect=d=0.4:pix_th=0.03", "-f", "null", "-"]);
   for (const m of [...black.matchAll(/black_start:([\d.]+) black_end:([\d.]+)/g)].slice(0, 5)) failures.push(`the picture is black from ${m[1]} to ${m[2]} s`);
 
-  if (d.lang === "en") {
+  // A test run with the voice skipped (MANGO_SKIP_VOICE=1) has only a tone: no word can be heard, and a fix round cannot change that.
+  if (d.lang === "en" && process.env.MANGO_SKIP_VOICE !== "1") {
     const wav = path.join(d.ctx.attemptDir, "heard.wav");
     await d.ffmpeg(["-y", "-v", "error", "-i", out, "-vn", "-ac", "1", "-ar", "16000", wav]);
     const heard = new Map<string, number>();

@@ -113,6 +113,11 @@ export function parseMeasuredFaults(linesText: string | null | undefined): Array
   return out;
 }
 
+/** The shots on a stills or motion sheet, in its order: the `1 s01` lines review/lines.txt starts with. */
+export function parseSheetShots(linesText: string | null | undefined): string[] {
+  return (linesText ?? "").split("\n").flatMap((raw) => /^\d+ (s\d{2})$/.exec(raw.trim())?.[1] ?? []);
+}
+
 /** Prompt for one tiny, non-retried call that turns owner feedback into generic reusable rules. */
 export const extractLessonsPrompt = (notes: string, faults: readonly string[]): string => `You improve a 3D explainer video generator. Read the owner's send-back notes and the faults found on this film:
 Notes: ${notes.slice(0, 1200)}

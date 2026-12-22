@@ -56,11 +56,11 @@ export async function lay(filmDir: string, version: KitVersion, real = false, cu
   }
   if (version === 3) {
     // The one thing a free drawing is given to draw with: the kit people, so no person is built from loose shapes.
-    await cp(path.join(OPEN, "starter-free", "hero.js"), path.join(app, "hero.js"));
+    for (const f of ["hero.js", "limb.js"]) await cp(path.join(OPEN, "starter-free", f), path.join(app, f));
     if (!codeOnly) for (const who of PEOPLE) await cp(path.join(LIBRARY, "models", `person-${who}.glb`), path.join(app, "models", `person-${who}.glb`));
     if (cutaway) {
       await cp(path.join(REAL, "captions.js"), path.join(app, "captions.js")); // captions low: its labels stay above them
-      for (const f of ["kit.js", "layout.js", "stage.js", "moves.js", "framing.js", "cards.js", "machine.js", "effects.js"]) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));
+      for (const f of ["kit.js", "layout.js", "stage.js", "moves.js", "framing.js", "cards.js", "machine.js", "effects.js", "place-view.js"]) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));
       await cp(path.join(REAL, "card.js"), path.join(app, "card.js"));
       await writeFile(path.join(app, "render-config.js"), `export default { ao: ${Boolean(cutawayAo)} };\n`);
       const parts = path.join(OPEN, "parts");
@@ -117,6 +117,11 @@ export async function layPiecesPage(dir: string, glbFile: string, pieces: Readon
   await cp(path.join(OPEN, "pieces", "index.html"), path.join(dir, "index.html"));
   await copyFile(glbFile, path.join(dir, "subject.glb"));
   await writeFile(path.join(dir, "pieces.json"), JSON.stringify(pieces.map((p) => ({ n: p.n, node: p.node }))));
+}
+
+/** places/index.json of the Cutaway kit: what each place is, its cameras and its parts' roles. */
+export async function placesIndex(): Promise<Record<string, { ready?: boolean; camera?: { pos: number[]; look: number[] }; sides?: Record<string, { camera: { pos: number[]; look: number[] } }> }>> {
+  return JSON.parse(await readFile(path.join(OPEN, "starter-cutaway", "places", "index.json"), "utf8"));
 }
 
 /** The app's page that shows one object alone (made anew): the Cutaway kit, the page as index.html, the object's one file

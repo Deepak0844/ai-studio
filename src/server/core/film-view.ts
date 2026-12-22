@@ -122,7 +122,7 @@ export function filmRenderer<C extends Reporting, R extends { job: { kind: strin
 
 export const moneyLine = (usedInr: number, limitInr: number): string => `₹${usedInr} of ₹${limitInr} (list price; your subscription, nothing is billed)`;
 
-const STEP_NAMES: Readonly<Record<string, string>> = { treatment: "Research and plan", board: "Storyboard", "storyboard check": "Storyboard check", object: "Hero object", "object check": "Object check", look: "Test pictures", build: "Drawing and sound", "render and check": "Render and checks", fix: "Fix round", "stopped run": "A run that was cut off" };
+const STEP_NAMES: Readonly<Record<string, string>> = { treatment: "Research and plan", board: "Storyboard", "storyboard check": "Storyboard check", "storyboard recheck": "Storyboard check after the fix", object: "Hero object", "object check": "Object check", look: "Test pictures", build: "Drawing and sound", "render and check": "Render and checks", fix: "Fix round", "stopped run": "A run that was cut off" };
 
 export function costByStep(rows: readonly ReportRow[], rate: number): Array<{ label: string; inr: number; minutes: number }> {
   const by = new Map<string, { usd: number; minutes: number }>();
@@ -157,3 +157,11 @@ export function memoryNote(lastRunEnd: Date | null, now: Date, act: string): str
 
 /** True when this error is the stop of the limit the film has now. After "Allow more" the old stop no longer counts. */
 export const stoppedByLimit = (error: string | null, limitInr: number): boolean => error?.includes(`over its ₹${limitInr} limit`) === true;
+
+/** What the finished film step told the owner to check (render warnings, a script check with no answer, drift, movement):
+ *  only a film step that succeeded has them, and only words are kept. */
+export function filmWarnings(render: { status?: string; result: unknown }): string[] {
+  if (render.status !== "succeeded" || typeof render.result !== "object" || render.result === null) return [];
+  const w = (render.result as { warnings?: unknown }).warnings;
+  return Array.isArray(w) ? w.filter((x): x is string => typeof x === "string" && x.trim().length > 0) : [];
+}

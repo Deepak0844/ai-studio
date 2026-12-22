@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { judge, measure, repeatedCameras } from "../../engine-kit/anything-3d/starter-cutaway/framing.js";
+import { cutJumps, judge, judgeMoving, measure, repeatedCameras } from "../../engine-kit/anything-3d/starter-cutaway/framing.js";
 
 // What the page measures of a shot's approved picture, in shares of the frame.
 const good = { box: { x0: 0.2, y0: 0.3, x1: 0.8, y1: 0.7 }, seen: 0.9, hidden: [] };
@@ -17,6 +17,7 @@ describe("framing faults of a shot", () => {
     expect(judge("s01", { ...good, box: { x0: 0.4, y0: 0.45, x1: 0.6, y1: 0.55 } }).join()).toMatch(/s01: .*20% of the width/);
     expect(judge("s01", { ...good, box: { x0: -0.1, y0: 0.3, x1: 0.8, y1: 0.7 } }).join()).toContain("cut off");
     expect(judge("s01", { ...good, seen: 0.3 }).join()).toContain("30%");
+    expect(judge("s01", { ...good, seen: 0.3 }).join()).toContain("never what holds the subject");
     expect(judge("s01", { ...good, hidden: ["Spark"] }).join()).toContain('"Spark"');
   });
 });
@@ -78,6 +79,33 @@ describe("two shots in a row that look the same from one place", () => {
   });
 });
 
+describe("an object that jumps at a cut", () => {
+  const part = (c: number[], s: number[], on = true, label = "") => ({ c, s, on, label });
+  const tank = (water: number, stream = true) => ({ size: 1.2, parts: { "/0": part([0, 0.6, 0], [1, 1.2, 1], true, "shell"), "/1": part([0, water / 2, 0], [0.9, water, 0.9], true, "water"), "/2": part([0, 1, 0], [0.02, 0.3, 0.02], stream, "stream") } });
+  const cut = (end: ReturnType<typeof tank>, start: ReturnType<typeof tank>) => cutJumps([{ from: "s02", to: "s03", name: "water-tank", end, start }]);
+  it("names the later shot when a part starts far from where the shot before left it (the tank film: full, then a third full)", () => {
+    const out = cut(tank(1.2), tank(0.36));
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatch(/^s03: at the cut from s02, water-tank jumps \(its water moves 70% of its size\)/);
+  });
+  it("names a part that appears or vanishes at the cut", () => {
+    expect(cut(tank(1.2, false), tank(1.2, true))[0]).toContain("its stream appears");
+  });
+  it("lets a cut through where everything carries on, or wobbles a little", () => {
+    expect(cut(tank(0.96), tank(0.96))).toEqual([]);
+    expect(cut(tank(0.96), tank(1.0))).toEqual([]); // 3%: a ripple, not a jump
+  });
+  it("leaves out small parts that move through every shot on their own (flow dots, drops)", () => {
+    const dots = (y: number) => ({ ...tank(1), parts: { ...tank(1).parts, "/7": part([0, y, 0], [0.06, 0.06, 0.06]) } });
+    expect(cut(dots(0.1), dots(1.1))).toEqual([]);
+  });
+  it("leaves parts out that only one shot has (a shot's own extra pieces) and parts hidden in both", () => {
+    const extra = { ...tank(1), parts: { ...tank(1).parts, "/9": part([5, 5, 5], [1, 1, 1]) } };
+    expect(cut(tank(1), extra)).toEqual([]);
+    expect(cut(tank(1, false), { ...tank(1, false), parts: { ...tank(1, false).parts, "/2": part([3, 3, 3], [0.02, 0.3, 0.02], false) } })).toEqual([]);
+  });
+});
+
 describe("a backdrop that reads as one flat wall", () => {
   it("names a shot whose backdrop is mostly one surface", () => {
     expect(judge("s01", { ...good, backdrop: { share: 0.4, dominant: 0.93 } }).join()).toMatch(/s01: .*backdrop.*93%/);
@@ -86,6 +114,26 @@ describe("a backdrop that reads as one flat wall", () => {
     expect(judge("s01", { ...good, backdrop: { share: 0.75, dominant: 0.26 } })).toEqual([]);
     expect(judge("s01", { ...good, backdrop: { share: 0.1, dominant: 0.95 } })).toEqual([]); // a close-up with a sliver behind it
     expect(judge("s01", { ...good, backdrop: null })).toEqual([]); // the shot draws no backdrop
+  });
+});
+
+// Film 58567410: s04's counterweight stayed outside the picture for its first two seconds, with its labels pointing at the edge;
+// every check looked only at the shot's end. A moving shot is now also measured at its start and in its middle, held only to
+// what a viewer cannot follow (the subject out of the picture or behind things, a label pointing outside), never to size or
+// backdrop: movement may pull wide.
+describe("a moving shot measured at its start and in its middle", () => {
+  const m = { ...good, inFrame: 1, offFrame: [] };
+  it("passes a subject in the picture, even a small one against a plain wall", () => {
+    expect(judgeMoving("s04", "start", m)).toEqual([]);
+    expect(judgeMoving("s04", "middle", { ...m, box: { x0: 0.45, y0: 0.45, x1: 0.55, y1: 0.55 }, backdrop: { share: 0.6, dominant: 0.95 }, overlaps: [["A", "B"]] })).toEqual([]);
+    expect(judgeMoving("s04", "start", null)).toEqual([]); // no focus: the end check says so
+  });
+  it("names a subject mostly outside the picture, one mostly hidden, and a label that points outside the picture", () => {
+    expect(judgeMoving("s04", "start", { ...m, inFrame: 0.2 })).toEqual(["s04: at the start of the shot only 20% of the focus is in the picture: keep what the shot is about in the picture from its first frame to its last (start it in view, or move the camera with it)"]);
+    expect(judgeMoving("s04", "start", { ...m, inFrame: 0.5 })).toEqual([]); // half in is still something to follow
+    expect(judgeMoving("s04", "middle", { ...m, seen: 0.2 })).toEqual(["s04: in the middle of the shot only 20% of the focus can be seen, the rest is behind other things: turn the camera, or cut away or remove what covers it, never what holds the subject"]);
+    expect(judgeMoving("s04", "middle", { ...m, seen: 0.3 })).toEqual([]);
+    expect(judgeMoving("s04", "start", { ...m, offFrame: ["Iron plates"] })).toEqual(['s04: at the start of the shot the label "Iron plates" points outside the picture: show it only while its part is in view']);
   });
 });
 
@@ -131,6 +179,75 @@ describe.skipIf(!THREE)("measuring a real scene", () => {
     expect(covered!.hiddenObjects!.map((o: { name: string }) => o.name)).toEqual(["phone"]);
     glove.position.set(5, 0, 3);
     expect(run([phone, glove])!.hiddenObjects).toEqual([]);
+  });
+
+  // Film b95e04b2: the drawing made the caliper, disc and pad 14-22% see-through to show the pistons, and the measurement let
+  // it pass. A part made see-through on the fly covers what is behind it; glass, a liquid or an effect meant to be seen through
+  // (material.userData.seeThrough, or an effects.js group) does not.
+  it("counts a part made see-through on the fly as covering, and glass or an effect meant to be seen through as not", () => {
+    const seenBehind = (cover: (g: Obj) => void) => {
+      const g = new THREE.Group();
+      const piston = new THREE.Group(); box(1, 1, 0.2, 0, 0, 0, piston);
+      g.add(piston);
+      cover(g);
+      g.updateMatrixWorld(true);
+      return measure(THREE, camera(), [g], [piston], [], [], null, [])!.seen;
+    };
+    const ghosted = (g: Obj) => {
+      const m = box(3, 3, 0.1, 0, 0, 2, g) as unknown as { material: { transparent: boolean; opacity: number; depthWrite: boolean } };
+      m.material.transparent = true; m.material.opacity = 0.16; m.material.depthWrite = false;
+    };
+    const glass = (g: Obj) => {
+      const m = box(3, 3, 0.1, 0, 0, 2, g) as unknown as { material: { transparent: boolean; opacity: number; userData: Record<string, unknown> } };
+      m.material.transparent = true; m.material.opacity = 0.14; m.material.userData.seeThrough = true;
+    };
+    const effect = (g: Obj) => {
+      const fx = new THREE.Group(); fx.userData.effect = true; g.add(fx);
+      const m = box(3, 3, 0.1, 0, 0, 2, fx) as unknown as { material: { transparent: boolean; opacity: number } };
+      m.material.transparent = true; m.material.opacity = 0.3;
+    };
+    expect(seenBehind(ghosted)).toBeLessThan(0.2);
+    expect(seenBehind(glass)).toBeGreaterThan(0.9);
+    expect(seenBehind(effect)).toBeGreaterThan(0.9);
+  });
+
+  it("measures how much of the focus is inside the picture, and which labels point outside it", () => {
+    const g = new THREE.Group();
+    const weight = new THREE.Group(); weight.name = "counterweight"; box(1, 2, 0.5, 6, 0, 0, weight); // right of the picture
+    g.add(weight);
+    const label = { el: { style: { display: "" }, textContent: "Iron plates" }, point: new THREE.Vector3(6, 0, 0) };
+    const run = () => { g.updateMatrixWorld(true); return measure(THREE, camera(), [g], [weight], [label], [], null, [])!; };
+    expect(run().inFrame).toBeLessThan(0.1);
+    expect(run().offFrame).toEqual(["Iron plates"]);
+    weight.position.set(-6, 0, 0); label.point.set(0, 0, 0); // now in the middle of the picture
+    expect(run().inFrame).toBe(1);
+    expect(run().offFrame).toEqual([]);
+    label.el.style.display = "none"; label.point.set(6, 0, 0); // a label not shown is not held to it
+    expect(run().offFrame).toEqual([]);
+  });
+
+  // Film d4e3b220: s05's crystal sat inside the cloud balls of the shot's far layer and was reported 0% seen, though the page
+  // draws the far layer first, soft, and the subject sharp over it: nothing in the far layer can cover the subject on screen.
+  it("never counts the far layer as covering the subject, and still counts a near thing", () => {
+    const g = new THREE.Group(), far = new THREE.Group();
+    const flake = new THREE.Group(); flake.name = "flake"; box(1, 1, 0.1, 0, 0, 0, flake);
+    g.add(flake);
+    const cloud = box(4, 4, 1, 0, 0, 3, far);
+    const run = () => { [g, far].forEach((o) => o.updateMatrixWorld(true)); return measure(THREE, camera(), [g, far], [flake], [], [flake], far as never, [])!; };
+    expect(run().seen).toBe(1);
+    expect(run().hiddenObjects).toEqual([]);
+    g.add(cloud);
+    expect(run().seen).toBe(0);
+  });
+
+  it("names an object that floats, and not one marked free (a cloud, a falling flake)", () => {
+    const g = new THREE.Group();
+    const flake = new THREE.Group(); flake.name = "flake"; box(0.2, 0.2, 0.2, 0, 3, 0, flake);
+    g.add(flake);
+    const run = () => { g.updateMatrixWorld(true); return measure(THREE, camera(), [g], [flake], [], [flake], null, [])!.floating; };
+    expect(run()).toEqual(["flake"]);
+    (flake as unknown as { userData: Record<string, unknown> }).userData.free = true;
+    expect(run()).toEqual([]);
   });
 
   it("lets a background object be cropped, and names one that is mostly out of the picture", () => {

@@ -64,8 +64,15 @@ export const factFixRows = (v: unknown): Array<{ wrong: string; show: string }> 
     return typeof wrong === "string" && typeof show === "string" ? [{ wrong, show }] : [];
   });
 
+/** What the check of a stored plan's fixed storyboard still found; anything not whole is left out. */
+export const boardOpenRows = (v: unknown): Array<{ line: string; wrong: string; show: string }> =>
+  (Array.isArray(v) ? v : []).flatMap((f: unknown) => {
+    const { line, wrong, show } = (typeof f === "object" && f !== null ? f : {}) as Record<string, unknown>;
+    return typeof line === "string" && typeof wrong === "string" && typeof show === "string" ? [{ line, wrong, show }] : [];
+  });
+
 /** The script content of a film. `revision` is the send-back it answers, so a new plan never has an old plan's hash. */
-export function filmScript(topic: string, lines: FilmLine[], treatment: string, facts: string, revision: string | null, storyboard?: Storyboard | null, factFixes?: Array<{ wrong: string; show: string }>) {
+export function filmScript(topic: string, lines: FilmLine[], treatment: string, facts: string, revision: string | null, storyboard?: Storyboard | null, factFixes?: Array<{ wrong: string; show: string }>, boardOpen?: Array<{ line: string; wrong: string; show: string }>) {
   const clean = lines.map((l) => ({ ...l, text: plain(l.text), ...(l.say !== undefined && { say: plain(l.say) }), ...(l.asr !== undefined && { asr: plain(l.asr) }), ...(l.headline !== undefined && { headline: plain(l.headline) }) }));
   const { claims, skipped } = factClaims(plain(facts));
   return {
@@ -78,6 +85,7 @@ export function filmScript(topic: string, lines: FilmLine[], treatment: string, 
     facts: plain(facts),
     ...(storyboard && { storyboard }),
     ...(factFixes?.length && { factFixes: factFixes.map((f) => ({ wrong: plain(f.wrong), show: plain(f.show) })) }),
+    ...(boardOpen?.length && { boardOpen: boardOpen.map((f) => ({ line: plain(f.line), wrong: plain(f.wrong), show: plain(f.show) })) }),
     skippedFacts: skipped,
     revision,
   };

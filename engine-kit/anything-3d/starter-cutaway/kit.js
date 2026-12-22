@@ -61,6 +61,10 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.domElement.style.cssText = "position:fixed;left:0;top:0";
   document.body.append(renderer.domElement);
+  // The last frame of the shot before, laid over the new one while it fades out (app/stage.js): words stay above it.
+  const mix = layer("canvas", "opacity:0");
+  mix.width = W; mix.height = H;
+  const mg = mix.getContext("2d");
 
   // ---- studio softbox environment (sharp chrome/brass reflections, zero external assets)
   const envScene = new THREE.Scene();
@@ -200,7 +204,7 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
     brass: metal(0xf2c14e, 0.28),
     copper: metal(0xd9783c, 0.3),
     dark: paint("#1d2b30"),
-    ghost: new THREE.MeshPhysicalMaterial({ color: 0x8ff0e0, transparent: true, opacity: 0.14, roughness: 0.05, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }),
+    ghost: Object.assign(new THREE.MeshPhysicalMaterial({ color: 0x8ff0e0, transparent: true, opacity: 0.14, roughness: 0.05, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }), { userData: { seeThrough: true } }), // glass: seen through on purpose (app/framing.js)
   };
   const edge = new THREE.LineBasicMaterial({ color: 0xc9fff4, transparent: true, opacity: 0.75 });
 
@@ -344,7 +348,7 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
   head.dataset.headline = "1";
   head.style.cssText = `position:fixed;z-index:2;left:5%;right:5%;top:8%;text-align:center;color:#fff;font-weight:800;font-size:8.5vmin;line-height:1.08;text-shadow:0 .4vmin 2.8vmin rgba(0,0,0,.75)`;
   words.push(head);
-  const headline = (text) => { head.textContent = text; };
+  const headline = (text, alpha = 1) => { head.textContent = text; head.style.opacity = alpha < 1 ? String(alpha) : ""; };
   function gauge(caption) {
     const size = 190 * px;
     const el = layer("div", "");
@@ -449,6 +453,19 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
     }
     placeLabels();
   }
+  /** Keeps the frame just drawn (the soft place under the sharp subject, as on screen); fade(k) shows it at opacity k. */
+  function snap() {
+    mg.clearRect(0, 0, W, H);
+    mg.save();
+    if (!useAo && backBlur > 0) {
+      mg.filter = `blur(${backBlur * px}px)`;
+      mg.translate(W / 2, H / 2); mg.scale(1.05, 1.05); mg.translate(-W / 2, -H / 2);
+    }
+    mg.drawImage(back, 0, 0, W, H);
+    mg.restore();
+    mg.drawImage(renderer.domElement, 0, 0, W, H);
+  }
+  const fade = (k) => { mix.style.opacity = String(k); };
 
-  return { THREE, scene, camera, renderer, far, mats, box, cyl, disc, ring, ball, tube, serpentine, coil, hexBolt, liquid, gear, screw, arrow, outline, headline, label, gauge, shots, draw, words, labels };
+  return { THREE, scene, camera, renderer, far, mats, box, cyl, disc, ring, ball, tube, serpentine, coil, hexBolt, liquid, gear, screw, arrow, outline, headline, label, gauge, shots, draw, snap, fade, words, labels };
 }

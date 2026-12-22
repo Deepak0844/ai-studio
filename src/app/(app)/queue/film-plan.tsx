@@ -1,5 +1,5 @@
 import type { GateContent } from "@/server/db/queue-data";
-import { shotSummary } from "@/server/mango/storyboard";
+import { blueprintNotes, shotSummary } from "@/server/mango/storyboard";
 import { Pill } from "@/ui/primitives/pill";
 
 // A film's plan on its approval card: facts, treatment, spoken lines. Every word here was written by the AI after reading
@@ -22,10 +22,12 @@ export function SkippedFacts({ skipped }: { skipped: string[] }) {
   );
 }
 
-function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "factFixes">; lang: string }) {
+function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "factFixes" | "boardOpen">; lang: string }) {
   const board = c.storyboard;
   if (!board) return <p className="m-0 text-body text-muted">No storyboard yet.</p>;
   const lineText = new Map(c.lines.map((l) => [l.id, l.text]));
+  // Part spots are shown on each part instead; only the state gaps are listed here.
+  const notes = blueprintNotes(board).filter((n) => !n.includes("(at)"));
   return (
     <div data-testid="film-storyboard" className="flex min-w-0 flex-col gap-4">
       <div className="flex min-w-0 flex-col gap-1 rounded-card bg-raised p-4 text-small">
@@ -41,8 +43,32 @@ function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "f
                 <span className="font-medium">{o.name}</span>
                 <span className="text-muted [overflow-wrap:anywhere]">{o.what}</span>
                 <span className="text-faint [overflow-wrap:anywhere]">Parts: {o.parts.map((p) => p.name).join(", ")}{o.moves.length > 0 ? ` · Moves: ${o.moves.map((m) => m.name).join(", ")}` : ""}</span>
+                {o.unsure?.length ? <span className="text-pill-warning-ink [overflow-wrap:anywhere]">Guessed: {o.unsure.join("; ")}</span> : null}
+                <details className="min-w-0">
+                  <summary className="cursor-pointer text-muted">Blueprint</summary>
+                  <ul className="m-0 mt-1 pl-5 [overflow-wrap:anywhere]">
+                    {o.parts.map((p) => <li key={p.name}><span className="font-medium">{p.name}</span>: {p.shape}{p.material ? `, ${p.material}` : ""} · on {p.on}{p.at ? ` (${p.at})` : p.on !== "ground" ? " (spot not given)" : ""}</li>)}
+                    {o.moves.map((m) => <li key={`move-${m.name}`}><span className="font-medium">Move {m.name}</span>: {m.how} {m.part}{m.runs ? ", keeps running (state is its speed)" : ""}{m.follows ? `, driven by ${m.follows}` : ""}{m.direction ? `, ${m.direction}` : ""}{m.what ? ` (${m.what})` : ""}</li>)}
+                  </ul>
+                </details>
               </li>
             ))}
+          </ul>
+        </section>
+      ) : null}
+      {notes.length ? (
+        <section aria-label="Left for the drawing to guess" data-testid="film-blueprint-notes" className="flex min-w-0 flex-col gap-2 rounded-card bg-pill-warning-bg p-4 text-pill-warning-ink">
+          <h4 className="m-0 text-small font-medium">Left for the drawing to guess ({notes.length})</h4>
+          <ul className="m-0 pl-5 text-small [overflow-wrap:anywhere]">
+            {notes.map((n, i) => <li key={i}>{n}</li>)}
+          </ul>
+        </section>
+      ) : null}
+      {c.boardOpen?.length ? (
+        <section aria-label="Still wrong after the fix" data-testid="film-board-open" className="flex min-w-0 flex-col gap-2 rounded-card bg-pill-warning-bg p-4 text-pill-warning-ink">
+          <h4 className="m-0 text-small font-medium">Still wrong after the fix ({c.boardOpen.length})</h4>
+          <ul className="m-0 pl-5 text-small [overflow-wrap:anywhere]">
+            {c.boardOpen.map((f, i) => <li key={i}>{f.line}: {f.wrong}{f.show ? ` → ${f.show}` : ""}</li>)}
           </ul>
         </section>
       ) : null}
@@ -60,6 +86,20 @@ function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "f
             <span className="text-small font-medium tabular-nums">{s.id}</span>
             {lineText.get(s.line) ? <p lang={lang} className="m-0 text-body [overflow-wrap:anywhere]">{lineText.get(s.line)}</p> : null}
             <p className="m-0 text-small text-muted [overflow-wrap:anywhere]">{shotSummary(s)}</p>
+            <details className="min-w-0 text-small">
+              <summary className="cursor-pointer text-muted">Details</summary>
+              <dl className="m-0 mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 [overflow-wrap:anywhere]">
+                {([
+                  ["Learns", s.learns],
+                  ["Camera", [s.framing, ...s.moves.filter((m) => m !== "none")].filter(Boolean).join(", ")],
+                  ["Parts", s.parts.join(", ")],
+                  ["Start", s.startState], ["Action", s.action], ["End", s.endState], ["Causes", s.causes],
+                  ["State", Object.entries(s.state ?? {}).flatMap(([o, moves]) => Object.entries(moves).map(([m, [a, b]]) => `${o} ${m} ${a} → ${b}`)).join("; ")],
+                  ["Time jump", s.jump],
+                  ["Text", [s.headline, ...s.labels].filter(Boolean).join(" · ")],
+                ] as const).filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="font-medium">{k}</dt><dd className="m-0 text-muted">{v}</dd></div>)}
+              </dl>
+            </details>
           </li>
         ) : (
           <li key={s.id} className="flex min-w-0 flex-col gap-1.5 rounded-card border border-border p-4">
@@ -93,7 +133,7 @@ function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "f
 }
 
 /** `part` shows one of the sections, for a page with its own switch (and its own skipped-lines warning). */
-export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | "skipped" | "treatment" | "storyboard" | "factFixes">; lang: string; part?: "lines" | "facts" | "plan" | "storyboard" }) {
+export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | "skipped" | "treatment" | "storyboard" | "factFixes" | "boardOpen">; lang: string; part?: "lines" | "facts" | "plan" | "storyboard" }) {
   const treatment = (className: string) => <pre tabIndex={0} aria-label="Treatment text" data-testid="film-treatment" className={`m-0 whitespace-pre-wrap font-sans text-body [overflow-wrap:anywhere] ${className}`}>{c.treatment}</pre>;
   if (part === "plan") return treatment("");
   if (part === "storyboard") return <StoryboardView c={c} lang={lang} />;

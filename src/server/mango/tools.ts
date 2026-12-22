@@ -63,6 +63,8 @@ export interface FilmToolDeps {
   onDrawerLost?(e: RendererUnavailable): void;
   /** The narration the owner approved: nothing else is voiced. */
   approvedLines?: readonly FilmLine[];
+  /** The owner approved each shot's camera (a Cutaway film's movement): a measured fault only a new camera fixes is not shown, as this step may not move it. */
+  approvedCameras?: boolean;
   /** A 3D film's drawing steps only: draws film/obj_<name>.py alone. Absent = this step builds no objects. */
   object?(name: string): Promise<void>;
 }
@@ -131,7 +133,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
   const frames = async (asked: number[]): Promise<string[]> => {
     const times = asked.map(stillTime);
     const r = await draw({ kind: "stills", times });
-    measured = shotFaults(r.lines);
+    measured = shotFaults(r.lines).filter((f) => !(d.approvedCameras && /: the focus is too small to read|: the backdrop is one flat surface/.test(f)));
     return times.map((t) => {
       const f = r.files.find((x) => x === `stills/t_${t}.jpg`);
       if (!f) throw new KnownFailure(`No frame was made for t=${t}s.`);

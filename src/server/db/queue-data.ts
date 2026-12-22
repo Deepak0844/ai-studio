@@ -1,4 +1,5 @@
 import { isBlender } from "@/server/core/film-form";
+import type { PictureStatus } from "@/server/mango/steps";
 import type { PostingTimes } from "@/server/core/posting-times";
 import { objectNames } from "@/server/core/film-view";
 import { takesSendBack } from "@/server/core/approvals";
@@ -22,7 +23,7 @@ import { latestContent } from "@/server/db/videos";
 import { lastFilmRunEnd, loadFilm } from "@/server/db/films";
 import { loadInrRate } from "@/server/db/system-settings";
 import { filmUsedInr, memoryNote } from "@/server/core/film-view";
-import { factFixRows, factRows, type FactRow } from "@/server/mango/content";
+import { boardOpenRows, factFixRows, factRows, type FactRow } from "@/server/mango/content";
 import { parseStoryboard, type Storyboard } from "@/server/mango/storyboard";
 import { signMediaUrl, stableExpiry } from "@/server/storage/sign";
 
@@ -45,6 +46,8 @@ export type GateContent =
       lines: Array<{ id: string; text: string; say?: string; headline?: string }>;
       storyboard?: Storyboard;
       factFixes?: Array<{ wrong: string; show: string }>;
+      /** what the check of the fixed storyboard still found */
+      boardOpen?: Array<{ line: string; wrong: string; show: string }>;
       limitInr: number;
       usedInr: number;
     }
@@ -59,8 +62,9 @@ export type GateContent =
       pictures: string[];
       /** Under each picture: its time and the line being said. Empty for pictures made before these were kept. */
       captions: string[];
-      /** The director check: null when none ran, else whether it finished and what it still found wrong. */
-      check: { checked: boolean; open: string[]; unfixed?: string } | null;
+      /** The director check: null when none ran, else whether it finished and what it still found wrong. measured and picture
+       *  (pictures made since they were kept) say apart what the page's measurements found and what the AI picture check did. */
+      check: { checked: boolean; open: string[]; unfixed?: string; measured?: "clear" | "found"; picture?: PictureStatus; looked?: string[] } | null;
       /** By when to answer so the next step stays cheap, or null. */
       memory: string | null;
       limitInr: number;
@@ -154,6 +158,15 @@ export function costGateContent(body: unknown): Extract<GateContent, { kind: "co
 
 const asObj = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
+/** The measured and AI picture statuses a look's check kept, when they are well formed. */
+const PICTURE: readonly PictureStatus[] = ["clear", "found", "skipped", "failed", "unseen"];
+export function lookCheckStatus(check: Record<string, unknown>): { measured?: "clear" | "found"; picture?: PictureStatus; looked?: string[] } {
+  return {
+    ...((check.measured === "clear" || check.measured === "found") && { measured: check.measured }),
+    ...(PICTURE.includes(check.picture as PictureStatus) && { picture: check.picture as PictureStatus }),
+    ...(Array.isArray(check.looked) && { looked: check.looked.map(String) }),
+  };
+}
 
 export async function mediaSigner(db: pg.Pool): Promise<((rel: string | null | undefined) => string | null) | null> {
   let key: Buffer | null = null;
@@ -217,7 +230,8 @@ async function filmPlan(db: pg.Pool, videoId: string, body: unknown): Promise<Ga
   const lines = b.lines.map(asObj).filter((l) => typeof l.text === "string").map((l) => ({ id: str(l.id), text: str(l.text), ...(typeof l.say === "string" && { say: l.say }), ...(typeof l.headline === "string" && { headline: l.headline }) }));
   const storyboard = b.storyboard ? parseStoryboard(JSON.stringify(b.storyboard)) : null;
   const factFixes = factFixRows(b.factFixes);
-  return { kind: "film_plan", facts: rows, skipped, treatment: b.treatment, lines, ...(storyboard && { storyboard }), ...(factFixes.length && { factFixes }), ...(await filmMoney(db, videoId))! };
+  const boardOpen = boardOpenRows(b.boardOpen);
+  return { kind: "film_plan", facts: rows, skipped, treatment: b.treatment, lines, ...(storyboard && { storyboard }), ...(factFixes.length && { factFixes }), ...(boardOpen.length && { boardOpen }), ...(await filmMoney(db, videoId))! };
 }
 
 async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<ReturnType<typeof readSnapshot>>, "no_video">, lang: string, videoId: string, sign: Awaited<ReturnType<typeof mediaSigner>>, style: string | null): Promise<GateContent> {
@@ -243,7 +257,7 @@ async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<Re
     const captions = asObj(c.look_frames?.body).captions;
     const check = asObj(asObj(c.look_frames?.body).check);
     const quick = !isBlender((await loadFilm(db, videoId))?.brief.style);
-    return { kind: "film_look", ...(quick && { quick }), pictures, captions: Array.isArray(captions) ? captions.map(String) : [], check: typeof check.checked === "boolean" ? { checked: check.checked, open: (Array.isArray(check.open) ? check.open : []).map((f) => `${asObj(f).line}: ${asObj(f).wrong}`), ...(typeof check.unfixed === "string" && { unfixed: check.unfixed }) } : null, objects: objectNames(asObj(c.look_frames?.body).objects), memory: memoryNote(await lastFilmRunEnd(db, videoId), new Date(), "Approve or send back"), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
+    return { kind: "film_look", ...(quick && { quick }), pictures, captions: Array.isArray(captions) ? captions.map(String) : [], check: typeof check.checked === "boolean" ? { checked: check.checked, open: (Array.isArray(check.open) ? check.open : []).map((f) => `${asObj(f).line}: ${asObj(f).wrong}`), ...(typeof check.unfixed === "string" && { unfixed: check.unfixed }), ...lookCheckStatus(check) } : null, objects: objectNames(asObj(c.look_frames?.body).objects), memory: memoryNote(await lastFilmRunEnd(db, videoId), new Date(), "Approve or send back"), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
   }
   if (gate === "cost") return costGateContent(c.cost_plan?.body);
   if (gate === "video") {

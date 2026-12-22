@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { isCartoonWorld, checksItsLook, isCutaway3d, isOpen3d } from "@/server/core/film-form";
-import { dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, objectReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw, motionReviewPrompt } from "./review";
+import { answered, checkResult, type CheckResult, settle, storyboardRecheckPrompt, dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, objectReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw, motionReviewPrompt } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
@@ -24,6 +24,9 @@ import type { Subject } from "@/server/models/subject";
 export const VERSION_MAX_S = 170;
 
 
+/** What the AI picture check did: looked and found nothing, looked and found faults, was not run because every shot still had a
+ *  measured fault, gave no answer, or was started and its end never seen. */
+export type PictureStatus = "clear" | "found" | "skipped" | "failed" | "unseen";
 interface PictureCheck { ready: boolean; sheet(only?: string[]): Promise<boolean>; prompt: string; rounds: number; redraw(found: Finding[], again: boolean): string; motion?: true; measured?: "stills" | "motion" }
 
 // The order of a film: research and treatment (owner), voice, sample frames (owner, only if asked for), build, render and
@@ -57,6 +60,8 @@ export interface FilmDeps {
   editScript?: boolean;
   /** A file the AI wrote (path relative to its work folder), or null. */
   readWork(rel: string): Promise<string | null>;
+  /** Puts a file back in the AI's work folder (an object's earlier drawing, when its fix made it worse). */
+  writeWork?(rel: string, text: string): Promise<void>;
   voice(lines: FilmLine[]): Promise<Voiced>;
   /** A storyboard film: each shot's still time, then one picture per shot (stills) or three (movement) for a checker. */
   shotStills?(): Promise<number[]>;
@@ -70,6 +75,8 @@ export interface FilmDeps {
   keepObjects?(names: string[]): Promise<void>;
   /** Free deterministic faults (`SHOT` / `MOTION`) from the last sheet; non-empty skips the paid Vision Judge. */
   measuredFaults?(gate: "stills" | "motion"): Promise<Finding[]>;
+  /** The shots on the sheet just drawn (ref/review/lines.txt), so the AI can look at those the measurements passed. */
+  sheetShots?(): Promise<string[]>;
   /** Active generic lessons from earlier films of this style. */
   lessons?(): Promise<string[]>;
   /** Persists a distilled generic lesson (non-fatal). */
@@ -138,7 +145,7 @@ export interface FilmState {
   /** A new Cutaway 3D film: a storyboard before drawing, stills before movement. Absent: drawn as before. */
   storyboard?: true;
   /** A storyboard film's objects, built and passed one by one before any picture. `reviewing`: a paid check is open. */
-  objects?: Record<string, { stage: "building" | "fixing" | "checking" | "reviewing" | "passed" | "failed"; round: number; faults: Finding[]; hash?: string; saved?: true; kept?: true }>;
+  objects?: Record<string, { stage: "building" | "fixing" | "checking" | "reviewing" | "passed" | "failed"; round: number; faults: Finding[]; hash?: string; saved?: true; kept?: true; before?: { code: string; faults: Finding[]; badness: number } }>;
   /** The moments of the approved stills. */
   lookTimes?: number[];
   /** A storyboard film's movement: added, then compared with the approved stills. */
@@ -149,10 +156,18 @@ export interface FilmState {
   board?: "writing" | "checking" | "done";
   /** The storyboard's own chat: the research chat is kept for a script sent back. */
   boardSession?: string;
-  /** What the storyboard check found; kept so it is never bought twice. */
+  /** Before boardCheck (an older film): what the storyboard check found. Read once into boardCheck. */
   boardFound?: Finding[];
-  /** The wrong "how it works" claims among them, for the owner to read with the storyboard. */
+  /** The storyboard check: its answer on the storyboard as written, the faults its one fix round was given (set once that
+   *  ran; [] when the fix had only the app's own notes), and its answer on the fixed storyboard. Each is kept so it is never
+   *  bought twice; one that gave no answer stops the film, and only Run again asks it again. */
+  boardCheck?: { first?: CheckResult; fix?: Finding[]; after?: CheckResult; fixed?: Finding[]; unsure?: Finding[] };
+  /** What the check of the fixed storyboard still found, for the owner to read with the storyboard. */
+  boardOpen?: Finding[];
+  /** The wrong "how it works" claims the fix put right, for the owner to read with the storyboard. */
   boardFacts?: Finding[];
+  /** How the script check went (absent: not run). One with no answer is told to the owner (ownerWarnings). */
+  scriptCheck?: Pick<CheckResult, "status" | "message">;
   /** The script editor, once a film: the edits still to be applied, or done. */
   scriptEdit?: Finding[] | "done";
   fixed: boolean;
@@ -167,7 +182,10 @@ export interface FilmState {
   /** What the owner asked after seeing pictures or the video, and what the AI said it did. */
   chat?: Array<{ gate: "look" | "video"; note: string; reply: string }>;
   /** The director check: done once a film. `open` is what it still found wrong. */
-  review?: { stage: "checking" | "redraw" | "rechecking" | "done"; checked: boolean; open: Finding[]; round?: number; unfixed?: string };
+  /** checked: an AI picture check ran and its answer is what open shows. measured: what the page's own measurements found (a
+   *  check that measures). picture: what the AI picture check did, said apart: it never reads as passed when it did not run.
+   *  looked: the shots the AI looked at, when measured faults kept it from the others. */
+  review?: { stage: "checking" | "redraw" | "rechecking" | "done"; checked: boolean; open: Finding[]; round?: number; unfixed?: string; measured?: "clear" | "found"; picture?: PictureStatus; looked?: string[] };
   /** The subject model check failed on this step's drawing. While `recheck`, Retry checks the same drawing again (free);
    *  after a second failure Retry draws again (paid). */
   subjectFail?: { step: "look" | "build"; recheck: boolean };
@@ -179,6 +197,15 @@ export interface FilmState {
 }
 /** How often the director check may send a drawing back before the owner sees it. */
 const roundsFor = (style?: FilmBrief["style"]): number => (checksItsLook(style) ? 3 : 1);
+/** What the owner should check beside the finished film: the render's warnings (replaced at each render), a script check
+ *  that gave no answer, the approved pictures the film drifted from, and the shots whose movement may not explain. */
+export const ownerWarnings = (s: FilmState): string[] => [
+  ...(s.warnings ?? []),
+  ...(s.scriptCheck && !["passed", "found", "skipped"].includes(s.scriptCheck.status) ? [`The script check gave no answer (${s.scriptCheck.status}: ${s.scriptCheck.message ?? "no reason given"}), so no second reader edited the script.`] : []),
+  ...(s.lookDrift ?? []),
+  ...(s.motionLeft ?? []),
+];
+
 export const newFilmState = (brief: FilmBrief, o: { reviewFrames?: boolean } = {}): FilmState => ({ brief, done: [], gate: null, notes: null, reviewFrames: o.reviewFrames ?? false, open: null, voice: null, checks: null, fixed: false, finalPath: null, spentUsd: 0, rows: [], ...(isOpen3d(brief.style) && { kit: 3 as const }), ...(isCutaway3d(brief.style) && !brief.source && { storyboard: true as const, reviewFrames: true }) });
 
 export type FilmOutcome =
@@ -216,7 +243,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const openFaults = sentBackLook ? (s.review?.open ?? []).map((f) => `${f.line}: ${f.wrong}`) : [];
       s.notes = decision.notes.slice(0, 4000);
       // A changed script gets a new storyboard.
-      if (s.gate.id === "treatment") { delete s.board; delete s.boardSession; delete s.boardFound; delete s.boardFacts; delete s.objects; }
+      if (s.gate.id === "treatment") { delete s.board; delete s.boardSession; delete s.boardFound; delete s.boardCheck; delete s.boardOpen; delete s.boardFacts; delete s.objects; }
       // The owner's redraw is checked like the first drawing, so they are not the one who finds its faults.
       if (sentBackLook) delete s.review;
       // Save the owner's decision BEFORE any optional lesson-extraction call so a crash/retry never re-buys it.
@@ -327,13 +354,34 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     await deps.save(s);
   };
   /** One look by a fresh AI, outside the film's session. Free deterministic SHOT/MOTION faults short-circuit before calling it. */
+  /** What the last judge() did, for the review it ends. */
+  let seen: { measured?: "clear" | "found"; picture: PictureStatus; looked?: string[] } = { picture: "unseen" };
   const judge = async (check: PictureCheck, only?: string[]): Promise<Finding[] | null> => {
+    seen = { picture: "failed" };
     const drawn = await check.sheet(only);
     if (!drawn) return null;
     if (check.measured && deps.measuredFaults) {
       const free = await deps.measuredFaults(check.measured);
-      if (free.length) return free; // fix deterministic faults before paying for a Vision Judge call
+      seen.measured = free.length ? "found" : "clear";
+      if (free.length) {
+        // The deterministic faults are fixed before a Vision Judge call is paid for, but the shots they leave clean are still looked at.
+        const bad = new Set(free.map((f) => f.line));
+        const clean = ((await deps.sheetShots?.()) ?? []).filter((id) => !bad.has(id));
+        if (!clean.length || !(await check.sheet(clean))) {
+          seen.picture = "skipped";
+          return free;
+        }
+        const looked = await look(check);
+        seen = { ...seen, picture: looked === null ? "failed" : looked.length ? "found" : "clear", looked: clean };
+        return [...free, ...(looked ?? [])];
+      }
     }
+    const looked = await look(check);
+    seen.picture = looked === null ? "failed" : looked.length ? "found" : "clear";
+    return looked;
+  };
+  /** One paid AI look at the sheet just drawn. null: no answer. */
+  const look = async (check: PictureCheck): Promise<Finding[] | null> => {
     const lessons = (await deps.lessons?.()) ?? [];
     const from = deps.now();
     const r = await deps.ai({ step: "review", prompt: check.prompt + formatLessons(lessons), session: { id: deps.newId(), resume: false }, seed: "review", search: false, inputs: { ...(s.notes && { "notes.md": s.notes }), ...(s.storyboard && { "storyboard.json": await need("film/STORYBOARD.json") }) }, keepWork: false });
@@ -368,8 +416,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     else delete s.lookDrift;
     await deps.save(s);
   };
-  /** One read of the script by a fresh AI, outside the film's session. Anything that goes wrong means no edits, never a failed film. */
-  const critique = async (): Promise<Finding[]> => {
+  /** One read of the script by a fresh AI, outside the film's session. Anything that goes wrong means no edits, never a failed
+   *  film: the result says so, and the owner is told. */
+  const critique = async (): Promise<CheckResult> => {
     const from = deps.now();
     const inputs = { "brief.md": briefText(s.brief), "lines.json": await need("film/lines.json"), "treatment.md": await need("film/TREATMENT.md"), "facts.md": await need("film/FACTS.md") };
     const r = await deps.ai({ step: "review", prompt: scriptReviewPrompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
@@ -377,39 +426,72 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     const u = r.usage;
     if (r.usd || u) s.rows.push({ step: "script check", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
     if (!r.ok && r.limit) throw new Stop({ status: "paused", until: r.resumeAt });
-    return r.ok ? (parseFindings(r.text) ?? []).slice(0, 8) : [];
+    return checkResult(r, 8);
   };
   /** The storyboard of a flagged film, after its lines are final: written, read as a silent film by a fresh AI, and repaired
    *  once a try. The stage is saved with each run, so a restart or a Retry never buys one twice. */
   const storyboard = async (checkLines: () => Promise<string[]>) => {
     if (s.board === "done") return;
     const lines = async () => parseLines(await need("film/lines.json"));
-    const codeProblems = async () => storyboardProblems(await deps.readWork("film/STORYBOARD.json"), (await lines()).map((l) => l.id), deps.partNames ?? [], ((await deps.savedObjects?.()) ?? []).map((o) => o.name));
+    const codeProblems = async (soft = true) => storyboardProblems(await deps.readWork("film/STORYBOARD.json"), (await lines()).map((l) => l.id), deps.partNames ?? [], ((await deps.savedObjects?.()) ?? []).map((o) => o.name), soft);
     if (s.board !== "checking") {
       s.board = "writing";
       await deps.save(s);
       await ai("board", storyboardTask(await deps.savedObjects?.()), { saved: () => { s.board = "checking"; } });
     }
-    if (!s.boardFound) {
+    // An older film kept only the first check's faults: they are its first answer (a [] may also be one already fixed).
+    if (s.boardFound && !s.boardCheck) s.boardCheck = { first: { status: s.boardFound.length ? "found" : "passed", findings: s.boardFound } };
+    delete s.boardFound;
+    const c = (s.boardCheck ??= {});
+    /** A fresh AI reads the storyboard as a silent film; `earlier`: after the fix, with what the first read found. */
+    const check = async (earlier?: Finding[]): Promise<CheckResult> => {
       const from = deps.now();
-      const inputs = { "lines.json": await need("film/lines.json"), "storyboard.json": await need("film/STORYBOARD.json"), "refs.md": (await deps.readWork("film/REFS.md")) ?? "", "facts.md": await need("film/FACTS.md") };
-      const r = await deps.ai({ step: "review", prompt: storyboardReviewPrompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
+      const inputs = { "lines.json": await need("film/lines.json"), "storyboard.json": await need("film/STORYBOARD.json"), "refs.md": (await deps.readWork("film/REFS.md")) ?? "", "facts.md": await need("film/FACTS.md"), ...(earlier && { "earlier.json": JSON.stringify(earlier.map((f, i) => ({ id: `f${i + 1}`, ...f }))) }) };
+      const r = await deps.ai({ step: "review", prompt: earlier ? storyboardRecheckPrompt : storyboardReviewPrompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
       s.spentUsd += r.usd;
       const u = r.usage;
-      if (r.usd || u) s.rows.push({ step: "storyboard check", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
+      if (r.usd || u) s.rows.push({ step: earlier ? "storyboard recheck" : "storyboard check", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
       if (!r.ok && r.limit) { await deps.save(s); throw new Stop({ status: "paused", until: r.resumeAt }); }
       // Refused before it started (over the film's limit): nothing was bought, so it is still to be done.
       if (!r.ok && r.notStarted) { await deps.save(s); throw new Stop({ status: "failed", message: r.message }); }
-      s.boardFound = r.ok ? (parseFindings(r.text) ?? []) : [];
-      s.boardFacts = s.boardFound.filter((f) => f.line === "facts");
+      return checkResult(r, 12, !!earlier);
+    };
+    // A check with no answer is never taken for a pass: the film stops, and Run again (the owner's choice) buys it again.
+    const unanswered = (what: string, r: CheckResult) => new Stop({ status: "failed", message: `${what} gave no answer (${r.status}: ${r.message ?? "no reason given"}). Run again checks it again, which costs money.`.slice(0, 900) });
+    if (!answered(c.first)) {
+      c.first = await check();
       await deps.save(s);
     }
-    const found = [...(await codeProblems()).map((p) => ({ line: "storyboard", wrong: p, show: "" })), ...s.boardFound];
-    if (found.length) {
-      await ai("board", storyboardFix(found), { saved: () => { s.boardFound = []; } });
-      const left = [...(await codeProblems()), ...(await checkLines())];
-      if (left.length) throw new Stop({ status: "failed", message: left.join(" ").slice(0, 900) });
+    const first = c.first;
+    if (!answered(first)) throw unanswered("The storyboard check", first);
+    // One fix round, given the latest answer's faults and the app's own notes; never a second without Run again.
+    const fix = c.fix ?? (await (async () => {
+      const asked = (answered(c.after) ? c.after : first).findings;
+      const notes = await codeProblems();
+      if (notes.length || asked.length) await ai("board", storyboardFix(asked, notes), { saved: () => { c.fix = asked; delete c.after; } });
+      c.fix = asked;
+      await deps.save(s);
+      return asked;
+    })());
+    // What code can see first: a fault that fails the film makes a second check worthless, so none is bought then.
+    // Blueprint gaps left after the fix (a part's spot, an object's state) are shown with the storyboard, never a failed film.
+    const left = [...(await codeProblems(false)), ...(await checkLines())];
+    if (left.length) {
+      delete c.fix; // Run again gets one more fix round
+      await deps.save(s);
+      throw new Stop({ status: "failed", message: left.join(" ").slice(0, 900) });
     }
+    // The fixed storyboard is read again once, with what was found before: what it still finds is the owner's to see.
+    if (fix.length && !answered(c.after)) {
+      c.after = await check(fix);
+      await deps.save(s);
+      if (!answered(c.after)) throw unanswered("The check of the fixed storyboard", c.after);
+    }
+    const open = c.after?.findings ?? [];
+    Object.assign(c, settle(fix, open, c.after?.cleared));
+    // An earlier fault the check did not show put right is never dropped: the owner sees it with the open ones.
+    s.boardOpen = [...open, ...(c.unsure ?? []).map((f) => ({ ...f, wrong: `Maybe still wrong: ${f.wrong}` }))];
+    s.boardFacts = (c.fixed ?? []).filter((f) => f.line === "facts");
     s.board = "done";
     await deps.save(s);
   };
@@ -442,7 +524,11 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       // The check's end was never seen: it is not bought again unless the owner says Run again.
       if (o.stage === "reviewing") await stop("checking", `The check of ${spec.name} did not finish. Run again checks it again, which costs money.`);
       // Kept from an earlier film: brought over and only measured, so nothing is paid to build or judge it again.
-      if (o.stage === "building" && !o.round) {
+      // Only when it has every part and move the storyboard lists: a storyboard that added some (an arm, an outlet) gets it built
+      // again, never quietly swapped for the smaller kept one.
+      const old = (await deps.savedObjects?.())?.find((x) => x.name === spec.name);
+      const fits = !!old && spec.parts.every((p) => old.parts.some((q) => q.name === p.name)) && spec.moves.every((m) => old.moves.some((q) => q.name === m.name));
+      if (o.stage === "building" && !o.round && fits) {
         const kept = await deps.useSaved?.(spec.name);
         if (kept) { spec = kept; Object.assign(o, { stage: "checking", saved: true }); await deps.save(s); }
       }
@@ -470,10 +556,21 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
           found = said!;
         }
         o.faults = found;
+        // A drawing the page measured as wrong is worse than any the picture check was paid to look at; then fewer faults is better.
+        const badness = (drawn!.faults.length ? 1000 : 0) + found.length;
         if (found.length) delete o.saved; // changed for this film: judged like a new one
-        if (!found.length) { o.stage = "passed"; delete o.kept; const h = await code(); if (h !== null) o.hash = h; }
-        else if (o.round >= OBJECT_FIXES) { o.stage = "passed"; o.kept = true; const h = await code(); if (h !== null) o.hash = h; } // the fixes are used up: kept as drawn, with what is left wrong in o.faults; the pictures check and the owner still see the result
-        else { o.round += 1; o.stage = "fixing"; }
+        if (!found.length) { o.stage = "passed"; delete o.kept; delete o.before; const h = await code(); if (h !== null) o.hash = h; }
+        else if (o.round >= OBJECT_FIXES) {
+          // The fixes are used up: the better of the drawing before the fix and after it is kept, with what is left wrong in
+          // o.faults; the pictures check and the owner still see the result.
+          if (o.before && badness > o.before.badness && deps.writeWork) { await deps.writeWork(`film/objects/${spec.name}.js`, o.before.code); o.faults = o.before.faults; }
+          delete o.before;
+          o.stage = "passed"; o.kept = true; const h = await code(); if (h !== null) o.hash = h;
+        } else {
+          const text = await deps.readWork(`film/objects/${spec.name}.js`);
+          if (text !== null) o.before = { code: text, faults: found, badness };
+          o.round += 1; o.stage = "fixing";
+        }
         await deps.save(s);
       }
     }
@@ -487,17 +584,21 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   const drawAndReview = async (step: "look" | "build", task: string | null, check: PictureCheck = lineCheck()) => {
     if (task !== null && (!s.review || s.review.stage === "done")) await ai(step, task);
     if (!check.ready || !(isCartoonWorld(s.brief.style) || isOpen3d(s.brief.style)) || s.review?.stage === "done") return;
-    const done = async (checked: boolean, open: Finding[], unfixed?: string) => {
-      s.review = { stage: "done", checked, open, ...(unfixed && { unfixed }) };
+    // checked is true only when the AI picture check that open comes from really answered.
+    const done = async (open: Finding[], unfixed?: string, last = seen) => {
+      const checked = last.picture === "clear" || last.picture === "found";
+      s.review = { stage: "done", checked, open, ...(unfixed && { unfixed }), ...(last.measured && { measured: last.measured }), picture: last.picture, ...(last.looked && { looked: last.looked }) };
       await deps.save(s);
     };
+    // A stop on the way keeps what the last look did, so a run that carries on after a restart still reports it.
     const at = async (stage: "checking" | "redraw" | "rechecking", open: Finding[], round = s.review?.round) => {
-      s.review = { stage, checked: false, open, ...(round && { round }) };
+      s.review = { stage, checked: false, open, ...(round && { round }), ...(stage !== "checking" && seen.measured && { measured: seen.measured }), ...(stage !== "checking" && { picture: seen.picture }), ...(stage !== "checking" && seen.looked && { looked: seen.looked }) };
       await deps.save(s);
     };
+    seen = { ...(s.review?.measured && { measured: s.review.measured }), picture: s.review?.picture ?? "unseen", ...(s.review?.looked && { looked: s.review.looked }) };
     // Found still checking: that run's end was never seen, and it is not run again.
-    if (s.review?.stage === "checking") return done(false, []);
-    if (s.review?.stage === "rechecking") return done(true, s.review.open);
+    if (s.review?.stage === "checking") return done([], undefined, { picture: "unseen" });
+    if (s.review?.stage === "rechecking") return done(s.review.open, undefined, { picture: "unseen" });
     if (!s.review) {
       await at("checking", []);
       const bypass = isOpen3d(s.brief.style) && deps.kitBypass ? await deps.kitBypass() : null;
@@ -505,22 +606,23 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         await at("redraw", [bypass]);
       } else {
         const looked = await judge(check);
-        if (!looked?.length) return done(looked !== null, []);
+        if (!looked?.length) return done([]);
         await at("redraw", looked);
       }
     }
     for (;;) {
       const found = s.review!.open;
       const round = s.review!.round ?? 1;
+      const before = seen;
       const failed = await ai(step, check.redraw(found, round > 1), { optional: true, fixRound: true, saved: () => { s.review = { stage: "rechecking", checked: false, open: found, round }; } });
-      if (failed !== undefined) return done(true, found, failed); // not fixed: the owner is told why, and no second look is paid for
+      if (failed !== undefined) return done(found, failed, before); // not fixed: the owner is told why, and no second look is paid for
       await at("rechecking", found);
       const again = found.some((f) => f.line === "kit") && deps.kitBypass ? await deps.kitBypass() : null;
       const lines = [...new Set(found.filter((f) => f.line !== "kit").map((f) => f.line))];
       const left = await judge(check, lines.length ? lines : undefined); // always look at the pictures, including after a kit redraw
       const open = [...(again ? [again] : []), ...(left ?? found.filter((f) => f.line !== "kit"))];
       // A second round only for faults a look really saw; no look means no more paid redraws.
-      if (round >= check.rounds || !open.length || left === null || noProgress(found, open)) return done(true, open); // a redraw that cleared nothing is not paid for again
+      if (round >= check.rounds || !open.length || left === null || noProgress(found, open)) return done(open); // a redraw that cleared nothing is not paid for again
       await at("redraw", open, round + 1);
     }
   };
@@ -601,8 +703,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         // Explainers and ladders only (a riddle, story or tale has its own form), and never over the owner's own send-back.
         if (deps.editScript && !animi && s.scriptEdit !== "done" && (!s.brief.shape || s.brief.shape === "explain" || s.brief.shape === "ladder")) {
           if (!Array.isArray(s.scriptEdit)) {
-            const found = s.notes ? [] : await critique();
-            s.scriptEdit = found.length ? found : "done";
+            const read: CheckResult = s.notes ? { status: "skipped", findings: [], message: "the owner's note is applied instead" } : await critique();
+            s.scriptEdit = read.findings.length ? read.findings : "done";
+            s.scriptCheck = { status: read.status, ...(read.message && { message: read.message }) };
             await deps.save(s);
           }
           if (Array.isArray(s.scriptEdit)) {
@@ -708,8 +811,10 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
           if (bypass) {
             await ai("build", redrawPrompt([bypass]), { optional: true });
             const still = await deps.kitBypass();
-            const open = (s.review?.open ?? []).filter((f) => f.line !== "kit");
-            s.review = { stage: "done", checked: true, open: still ? [...open, still] : open };
+            const { open: was = [], checked = false, picture = "unseen", measured, looked } = s.review ?? {};
+            const open = was.filter((f) => f.line !== "kit");
+            // No new look was paid for: what the AI picture check did is still the look stage's.
+            s.review = { stage: "done", checked, open: still ? [...open, still] : open, picture, ...(measured && { measured }), ...(looked && { looked }) };
             await deps.save(s);
           }
         }

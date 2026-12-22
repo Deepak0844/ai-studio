@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { copySaved, saveObjects, savedObjects } from "@/server/mango/object-library";
-import type { ObjectSpec } from "@/server/mango/storyboard";
+import { blueprintNotes, parseStoryboard, type ObjectSpec } from "@/server/mango/storyboard";
 
 const spec: ObjectSpec = { name: "wheel", what: "a car wheel", size: [1, 1, 0.2], parts: [{ name: "rim", on: "ground", shape: "ring" }], moves: [] };
 let root: string, film: string;
@@ -52,5 +52,28 @@ describe("objects the owner kept", () => {
   it("skips invalid object names", async () => {
     await saveObjects(root, film, [{ ...spec, name: "../bad" }]);
     expect((await savedObjects(root)).map((o) => o.name)).toEqual(["water-tank"]); // ships with the app
+  });
+});
+
+describe("objects kept before the storyboard blueprints (saved-object fixtures)", () => {
+  const write = (name: string, meta: unknown) => {
+    const dir = path.join(root, "objects-kept", name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "object.js"), "export function make() {}");
+    writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta));
+  };
+  it("still offers one written before parts had a spot or a material and moves had follows or runs", async () => {
+    const old = { name: "gear-box", what: "a gear box", size: [0.3, 0.3, 0.3], parts: [{ name: "case", on: "ground", shape: "box" }, { name: "gear", on: "case", shape: "gear" }], moves: [{ name: "turn", part: "gear", how: "turn", what: "about its axle" }] };
+    write("gear-box", old);
+    expect((await savedObjects(root)).find((o) => o.name === "gear-box")).toEqual(old);
+  });
+  it("still offers one saved with a blank spot, and a storyboard that brings it in reads with no note for the blank", async () => {
+    const blankAt = { name: "pump", what: "a pump", size: [0.3, 0.3, 0.3], parts: [{ name: "body", on: "ground", shape: "drum" }, { name: "handle", on: "body", at: "", shape: "lever" }], moves: [] };
+    write("pump", blankAt);
+    const kept = (await savedObjects(root)).find((o) => o.name === "pump");
+    expect(kept).toBeDefined();
+    const board = parseStoryboard(JSON.stringify({ topic: "machine", world: { who: "a", start: "b", end: "c", places: "d" }, objects: [kept], shots: [{ id: "s01", line: "n01", kind: "subject", place: "plain", shows: "x", startState: "a", action: "b", endState: "c", moves: ["none"], causes: "c", parts: ["pump"], headline: "", labels: [], learns: "l" }] }));
+    expect(board?.objects[0]?.parts[1]).not.toHaveProperty("at");
+    expect(blueprintNotes(board!, ["pump"])).toEqual([]);
   });
 });

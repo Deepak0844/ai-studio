@@ -11,7 +11,7 @@ The storyboard fixes the shots; build each one as it says. Start every film from
 - Every shot stands in a real place where the thing is found or used: never bare ground, an empty sky or a plain backdrop.
 - Anything that moves in life moves in 3D. A card is only for charts, numbers, rules and comparisons, never in place of motion.
 - No person in the background unless the shot needs one.
-- Nothing hangs from its wires or floats.
+- Nothing hangs from its wires or floats, except what hangs in the air on purpose (a cloud, a falling flake): its object is free in the storyboard.
 
 ## Styling (two-tier hierarchy: sharp hero, soft simple background)
 **Fill the frame.** The hero subject is large: at least 45% of the width or 30% of the height (the app measures this), and more where the shot allows. Seen from a little above or to one side, never flat from the front. Empty sky or bare floor is at most a quarter of the frame.
@@ -62,7 +62,8 @@ A tiny colour nudge or thin line alone is not seen.
 `./app/kit.js` gives the look; its top lines list every call. Use it for the backdrop, materials, shapes, labels, gauge, camera and drawing. It holds no subject and no place.
 - Put the place into `far` (it is drawn soft behind, controlled by `look.js` `blur`, default `3`). Give it three depths: near the subject, the middle, far away.
 - The subject goes into `scene`, sharp. Build it with the kit's shapes and plain Three.js.
-- To cut something open, leave the front off or give the shell `mats.ghost` and `outline()`.
+- A closed housing is cut with `machine.section(f, housing)`: the stage turns the cut to each shot's camera, with solid cut faces, and what is inside stays whole.
+- To cut something open, leave the front off, with clean cut faces. `mats.ghost` is only for what is glass or clear in life; never make a solid part see-through to show what is behind it (the frame check counts it as covering).
 - What cannot be seen (current, air, heat) is a glowing line, moving dots or `arrow()`.
 - Prefer textured kit materials (`mats.brushed(hex)`, `mats.rubber(hex)`, `mats.texturedPaint(hex)`) over flat plastic paint on hero parts, and use `f.coil(...)`, `f.hexBolt(...)` and `f.liquid(...)` (meniscus + ripples) instead of flat boxes or stacked rings.
 - A short headline (up to 5 words, in the film's language) at the top of each main shot, with `headline()`, as the starter does.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { claimsOf, parseClaims } from "@/server/core/evidence-edit";
 import { scriptSchema } from "@/server/core/script-contract";
-import { factClaims, factFixRows, factRows, filmScript } from "@/server/mango/content";
+import { boardOpenRows, factClaims, factFixRows, factRows, filmScript } from "@/server/mango/content";
 import { PROMPTS } from "@/server/mango/prompts";
 
 // A film's plan becomes the studio's script, beats and facts. Nothing in the facts may vanish without the owner seeing it.
@@ -49,6 +49,19 @@ describe("factFixRows", () => {
   it("reads only whole fixes from a stored plan", () => {
     expect(factFixRows([{ wrong: "a", show: "b" }, { wrong: "c" }, "d", null])).toEqual([{ wrong: "a", show: "b" }]);
     expect(factFixRows(undefined)).toEqual([]);
+  });
+});
+
+describe("boardOpenRows", () => {
+  it("reads only whole faults that the storyboard's recheck still found", () => {
+    expect(boardOpenRows([{ line: "s01", wrong: "a", show: "b" }, { wrong: "c", show: "d" }, "e", null])).toEqual([{ line: "s01", wrong: "a", show: "b" }]);
+    expect(boardOpenRows(undefined)).toEqual([]);
+  });
+  it("is carried with the plan, and left out when there is none", () => {
+    const lines = [{ id: "n01", text: "Hi." }];
+    const open = [{ line: "s01", wrong: "a phone under water", show: "put it on land" }];
+    expect(filmScript("t", lines, "tr", "", null, null, [], open).boardOpen).toEqual(open);
+    expect(filmScript("t", lines, "tr", "", null, null, [], [])).not.toHaveProperty("boardOpen");
   });
 });
 

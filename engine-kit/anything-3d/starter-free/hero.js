@@ -5,10 +5,16 @@
 // at = seconds into the act; mood = happy worried shocked angry tired. P.ankle() = world position of the nearer ankle.
 // Walking: an adult's walk clip covers 1.2 m a second, so at = metres walked / 1.2 and the feet do not slide.
 // P.where(bone) = world position of a bone, e.g. "upperarmL". P.reach(limb, target, pole), limb = armL armR legL legR:
-// after update(), puts that hand or ankle on the world point; the elbow or knee bends toward the pole direction.
+// after update(), puts that hand or ankle on the world point; the elbow or knee bends toward the pole direction. It returns
+// how far short it stops (metres): a point out of reach is never reached by stretching.
+// P.press(limb, part, { sole, pole }): after update(), every frame, puts that foot (or hand) flat on the part's face toward it
+// (a pedal's pad, a lever's grip), however the part moves; the knee bends forward and up. The stage says when it misses.
+// P.sitOn(seat): after update({ act: "sit", ... }), moves the person so they sit on that world point (the middle of the seat's top),
+// never sunk into it or hovering: set the turn (P.g.rotation.y) first.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
+import { pressOn, solveLimb } from "./limb.js";
 
 const load = (f) => new GLTFLoader().loadAsync("./app/models/" + f + ".glb");
 const NAMES = ["hero", "worker", "farmer", "grandmother", "shopkeeper", "child"];
@@ -35,21 +41,28 @@ export function makePerson(scene, { who = "hero", outfit = "everyday" } = {}) {
   const bone = (n) => root.getObjectByName(n);
   const CHAINS = { armL: ["upperarmL", "forearmL", "handL"], armR: ["upperarmR", "forearmR", "handR"], legL: ["thighL", "shinL", "footL"], legR: ["thighR", "shinR", "footR"] };
   const at3 = (o) => o.getWorldPosition(new THREE.Vector3());
-  const aim = (b, child, to) => {
-    const from = at3(child).sub(at3(b)).normalize(), want = to.clone().sub(at3(b)).normalize();
-    const q = new THREE.Quaternion().setFromUnitVectors(from, want).multiply(b.getWorldQuaternion(new THREE.Quaternion()));
-    b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q)); b.updateMatrixWorld(true);
-  };
   const P = { g };
   P.where = (n) => { g.updateMatrixWorld(true); return at3(bone(n)); };
   P.reach = (limb, target, pole = new THREE.Vector3(limb.startsWith("leg") ? 1 : -0.4, limb.startsWith("leg") ? 0 : -1, 0)) => {
     g.updateMatrixWorld(true);
-    const [u, l, e] = CHAINS[limb].map(bone), a = at3(u), l1 = at3(l).distanceTo(a), l2 = at3(e).distanceTo(at3(l));
-    const dir = target.clone().sub(a), d = Math.max(0.05, Math.min(dir.length(), l1 + l2 - 1e-3)); dir.normalize();
-    const k = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - k * k));
-    const side = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
-    aim(u, l, a.clone().addScaledVector(dir, k).addScaledVector(side, h));
-    aim(l, e, a.clone().addScaledVector(dir, d));
+    return solveLimb(THREE, CHAINS[limb].map(bone), target, pole);
+  };
+  P.press = (limb, part, { sole = 0.07, pole } = {}) => {
+    g.updateMatrixWorld(true);
+    // the person faces their +x: a knee bends forward and up, an elbow down and back
+    const ahead = new THREE.Vector3(1, 0, 0).transformDirection(g.matrixWorld);
+    const bend = pole ?? (limb.startsWith("leg") ? ahead.add(new THREE.Vector3(0, 0.6, 0)) : ahead.multiplyScalar(-0.4).add(new THREE.Vector3(0, -1, 0)));
+    const { miss } = pressOn(THREE, CHAINS[limb].map(bone), part, { sole, pole: bend });
+    g.userData.press = { limb, part: part.name || "its part", miss };
+    return miss;
+  };
+  /** Hip joints sit this far above what the body rests on. shortcut: one figure for every body; measure per model if a child or elder sinks. */
+  const SEAT = 0.09;
+  P.sitOn = (seat) => {
+    g.updateMatrixWorld(true);
+    const hip = at3(bone("thighL")).add(at3(bone("thighR"))).multiplyScalar(0.5);
+    g.position.add(new THREE.Vector3(seat.x - hip.x, seat.y + SEAT - hip.y, seat.z - hip.z));
+    g.updateMatrixWorld(true);
   };
   /** World position of the ankle nearer the camera. */
   P.ankle = () => { g.updateMatrixWorld(true); return feet.map((f) => f.getWorldPosition(new THREE.Vector3())).sort((a, b) => b.z - a.z)[0]; };

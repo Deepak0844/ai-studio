@@ -76,6 +76,14 @@ describe("httpRunner.run", () => {
     expect(logs).toContain("render: 10%");
     expect(out.tail).toEqual(["something went wrong"]);
   });
+  it("keeps what a page says is wrong (OBJECT, SHOT) when many picture names come after it, as the docker adapter does", async () => {
+    const said = ["render: [page] OBJECT disc-brake: from s04's camera the piston is hidden", "draw: [page] SHOT s02: the focus is cut off by the frame"];
+    await start(async (_a, o) => { for (const l of [...said, ...Array.from({ length: 24 }, (_, i) => `/out/stills/t_${i}.jpg 900ms`)]) o.onLine?.(l); return OK; });
+    const { ctx } = ctxOf();
+    const out = await runner().run(ctx, req());
+    expect(out.tail.slice(0, 2)).toEqual(said);
+    expect(out.tail).toContain("/out/stills/t_23.jpg 900ms");
+  });
   it("clips long output lines before they reach the stage log or the tail", async () => {
     await start(async (_a, o) => { o.onLine?.("word ".repeat(400)); return OK; });
     const { ctx, logs } = ctxOf();

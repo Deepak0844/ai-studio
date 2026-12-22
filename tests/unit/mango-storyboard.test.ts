@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { parseStoryboard, shotSummary, shotTimes, storyboardProblems, textLimits, type Shot } from "@/server/mango/storyboard";
+import { blueprintNotes, motionMeasured, parseStoryboard, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, type Shot } from "@/server/mango/storyboard";
+import { storyboardFix, storyboardTask } from "@/server/mango/prompts";
+import { FAULT_KINDS, storyboardRecheckPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 
 const shot = (o: Partial<Shot> = {}): Shot => ({ id: "s01", line: "n01", type: "cutaway", framing: "medium", place: "seabed", shows: "a cable", startState: "cable resting", action: "light pulse enters", endState: "pulse exits", moves: ["flow"], causes: "light goes down the glass", parts: ["cable"], headline: "", labels: ["Glass"], learns: "the cable carries light", ...o });
 const board = (shots: Shot[]) => JSON.stringify({ world: { who: "a caller", start: "home", end: "across the sea", places: "cable on the seabed" }, shots });
@@ -143,5 +145,466 @@ describe("storyboard v2: shot kinds, places and cards", () => {
   it("sums a shot up in one line", () => {
     expect(shotSummary(v2({ shows: "the cup opens", steps: ["mic", "chip", "speaker"] }))).toBe("3D subject · home · the cup opens; mic → chip → speaker");
     expect(shotSummary(v2({ kind: "card", card: { layout: "steps", items: ["Noise", "Opposite", "Quiet"] } }))).toBe("card · Noise → Opposite → Quiet");
+  });
+});
+
+describe("storyboard blueprints: where parts sit, moves that drive moves, and each object's state shot to shot", () => {
+  // The rooftop tank is only a test case: the rules are the same for any topic.
+  const tank = (o: { parts?: Array<Record<string, unknown>>; moves?: Array<Record<string, unknown>> } = {}) => ({
+    name: "water-tank", what: "a blue tank on an orange stand with a float valve inside", size: [1.2, 2, 1.2],
+    parts: o.parts ?? [
+      { name: "stand", on: "ground", shape: "angle-iron frame", material: "painted steel", color: "#c0642a" },
+      { name: "shell", on: "stand", at: "on the stand's top platform", shape: "ribbed cylinder, front cut open", material: "plastic" },
+      { name: "water", on: "shell", at: "inside the shell, from its floor up", shape: "water body", material: "water" },
+      { name: "inlet-pipe", on: "shell", at: "over the top rim at the back", shape: "pipe with elbows", material: "galvanised steel" },
+      { name: "valve", on: "inlet-pipe", at: "the pipe's end inside the rim", shape: "brass valve body", material: "brass" },
+      { name: "arm", on: "valve", at: "the valve's pivot pin", shape: "thin rod", material: "steel" },
+      { name: "float", on: "arm", at: "the arm's free end", shape: "hollow ball", material: "plastic" },
+      { name: "outlet-pipe", on: "shell", at: "low on the front-right side wall", shape: "pipe bending down past the stand", material: "galvanised steel" },
+    ],
+    moves: o.moves ?? [
+      { name: "fill", part: "water", how: "grow", what: "the level rises from the floor to just under the rim" },
+      { name: "float-rise", part: "float", how: "slide", follows: "fill", what: "rides on the surface" },
+      { name: "arm-lift", part: "arm", how: "turn", follows: "float-rise", what: "about the pivot pin, up" },
+      { name: "valve-shut", part: "valve", how: "slide", follows: "arm-lift", what: "the plunger closes the nozzle" },
+    ],
+  });
+  const at = (id: string, line: string, o: Partial<Shot> = {}) => shot({ id, line, kind: "subject", place: "rooftop", parts: ["water-tank"], ...o });
+  const shots = () => [
+    at("s01", "n01", { kind: "place", framing: "wide", parts: ["water-tank/outlet-pipe"], state: { "water-tank": { fill: [0.2, 0.2] } } }),
+    at("s02", "n02", { state: { "water-tank": { fill: [0.2, 0.6] } } }),
+    at("s03", "n03", { framing: "close-up", parts: ["water-tank/float", "water-tank/valve"], state: { "water-tank": { fill: [0.6, 1] } } }),
+  ];
+  const problems = (list: Shot[], objects: object[] = [tank()], saved: string[] = [], topic: string | null = "system") =>
+    storyboardProblems(JSON.stringify({ ...(topic && { topic }), world: { who: "a", start: "b", end: "c", places: "d" }, objects, shots: list }), list.map((x) => x.line), ["cable"], saved).join("\n");
+
+  it("passes a whole tank board: placed parts, a chain of driven moves, states that carry on", () => {
+    expect(problems(shots())).toBe("");
+    expect(parseStoryboard(JSON.stringify({ topic: "system", world: { who: "a", start: "b", end: "c", places: "d" }, objects: [tank()], shots: shots() }))?.shots[1]?.state).toEqual({ "water-tank": { fill: [0.2, 0.6] } });
+  });
+  it("asks where a new object's part sits on what holds it", () => {
+    const parts = tank().parts.map((p) => (p.name === "valve" ? { ...p, at: undefined } : p));
+    expect(problems(shots(), [tank({ parts })])).toContain("water-tank: valve is on inlet-pipe but does not say where (at)");
+  });
+  it("does not ask that of a kept object or of a board written before v2", () => {
+    const parts = tank().parts.map((p) => ({ ...p, at: undefined }));
+    expect(problems(shots(), [tank({ parts })], ["water-tank"])).not.toContain("(at)");
+    expect(problems(shots().map((s) => ({ ...s, kind: undefined })), [tank({ parts })], [], null)).not.toContain("(at)");
+  });
+  it("refuses a move that follows a move the object does not have, itself, or a circle", () => {
+    const moves = (follows: string[]) => tank().moves.map((m, i) => (i === 0 ? { ...m, follows: follows[0] } : i === 1 ? { ...m, follows: follows[1] } : m));
+    expect(problems(shots(), [tank({ moves: moves(["", "pump"]).map((m) => (m.follows === "" ? { ...m, follows: undefined } : m)) })])).toContain('water-tank: float-rise follows "pump": give the name of one of its own moves');
+    expect(problems(shots(), [tank({ moves: moves(["fill", "fill"]) })])).toContain("water-tank: fill follows itself");
+    expect(problems(shots(), [tank({ moves: moves(["arm-lift", "fill"]) })])).toContain("water-tank: fill, float-rise, arm-lift drive each other in a circle");
+  });
+  it("refuses a state for an object the shot does not show, or for a move it does not have", () => {
+    expect(problems([...shots().slice(0, 2), at("s03", "n03", { parts: ["cable"], state: { "water-tank": { fill: [0.6, 1] } } })])).toContain("s03 gives a state for water-tank, which it does not show");
+    expect(problems([...shots().slice(0, 2), at("s03", "n03", { state: { "water-tank": { fill: [0.6, 1], spin: [0, 1] } } })])).toContain('s03 gives a state for "spin", which is not a move of water-tank');
+  });
+  it("asks for the move that drives a driven one", () => {
+    expect(problems([...shots().slice(0, 2), at("s03", "n03", { state: { "water-tank": { fill: [0.6, 1], "float-rise": [0.6, 1] } } })])).toContain("s03: float-rise follows fill: give only fill's state");
+  });
+  it("names a shot that starts an object where the one before did not leave it", () => {
+    const list = [...shots().slice(0, 2), at("s03", "n03", { state: { "water-tank": { fill: [0.2, 1] } } })];
+    expect(problems(list)).toContain("s03 starts water-tank fill at 0.2, but s02 left it at 0.6");
+    expect(problems(list.map((s) => (s.id === "s03" ? { ...s, jump: "the next morning, after the taps drew water" } : s)))).toBe("");
+  });
+  it("names a shot that shows an object again without its state", () => {
+    expect(problems([...shots().slice(0, 2), at("s03", "n03")])).toContain("s03 shows water-tank but gives no state for fill, which s02 left at 0.6");
+  });
+  it("asks a new board's first shot of a moving object for its state", () => {
+    expect(problems([at("s01", "n01", { state: undefined })])).toContain("s01 shows water-tank but gives no state: give fill at the shot's start and end");
+    expect(problems([at("s01", "n01", { kind: "card", parts: ["water-tank"], card: { layout: "steps", items: ["a", "b"] }, place: undefined })])).not.toContain("gives no state");
+  });
+  it("never fails a film for a gap left after the fix: the check without soft notes passes, and the owner is shown them", () => {
+    const list = [...shots().slice(0, 2), at("s03", "n03")];
+    const text = JSON.stringify({ topic: "system", world: { who: "a", start: "b", end: "c", places: "d" }, objects: [tank()], shots: list });
+    expect(storyboardProblems(text, ["n01", "n02", "n03"], [], [], false)).toEqual([]);
+    expect(blueprintNotes(parseStoryboard(text)!)).toEqual(["s03 shows water-tank but gives no state for fill, which s02 left at 0.6"]);
+  });
+  it("never fails a film over a blueprint field either: a broken move name in a state is a note", () => {
+    const list = [...shots().slice(0, 2), at("s03", "n03", { state: { "water-tank": { fill: [0.6, 1], spin: [0, 1] } } })];
+    const text = JSON.stringify({ topic: "system", world: { who: "a", start: "b", end: "c", places: "d" }, objects: [tank()], shots: list });
+    expect(storyboardProblems(text, ["n01", "n02", "n03"], [], [], false)).toEqual([]);
+    expect(blueprintNotes(parseStoryboard(text)!).join()).toContain('"spin"');
+  });
+  it("reads a storyboard whose blueprint fields break their form (the brake film: a follows written as a sentence)", () => {
+    const moves = [...tank().moves, { name: "drain", part: "water", how: "grow", follows: "the tap's opening: water leaves as it opens", what: "" }];
+    const parts = tank().parts.map((p) => (p.name === "valve" ? { ...p, material: "cast brass, polished, with a chrome nozzle and a fibre washer ".repeat(3) } : p));
+    const list = [...shots().slice(0, 2), at("s03", "n03", { state: { "water-tank": { fill: [0.6, 1.2] } } })];
+    const text = JSON.stringify({ topic: "system", world: { who: "a", start: "b", end: "c", places: "d" }, objects: [{ ...tank({ moves, parts }), unsure: Array.from({ length: 20 }, (_, i) => `guess ${i}`) }], shots: list });
+    const board = parseStoryboard(text);
+    expect(board?.shots[2]?.state?.["water-tank"]?.fill).toBeUndefined(); // 1.2 is not quietly made 1: left out, with a note
+    expect(blueprintNotes(board!).join()).toContain("s03 gives water-tank fill as [0.6,1.2], which is outside 0 to 1: left out");
+    expect(board?.objects[0]?.unsure).toHaveLength(12);
+    expect(storyboardProblems(text, ["n01", "n02", "n03"], [], [], false)).toEqual([]);
+    expect(blueprintNotes(board!).join()).toContain('water-tank: drain follows "the tap\'s opening');
+  });
+  it("takes a move driven by another object's move as object/move, and keeps the driven move's own state", () => {
+    const tap = { name: "tap", what: "a tap", size: [0.1, 0.1, 0.1], parts: [{ name: "body", on: "ground", shape: "spout" }, { name: "handle", on: "body", at: "on top", shape: "lever" }], moves: [{ name: "open", part: "handle", how: "turn", what: "" }] };
+    const moves = [...tank().moves, { name: "drain", part: "water", how: "grow", follows: "tap/open", what: "" }];
+    const list = [...shots().slice(0, 2), at("s03", "n03", { parts: ["water-tank", "tap"], state: { "water-tank": { fill: [0.6, 1], drain: [0, 0.5] }, tap: { open: [0, 1] } } })];
+    const text = JSON.stringify({ topic: "system", world: { who: "a", start: "b", end: "c", places: "d" }, objects: [tank({ moves }), tap], shots: list });
+    expect(blueprintNotes(parseStoryboard(text)!)).toEqual([]);
+    expect(blueprintNotes(parseStoryboard(text.replace("tap/open", "tap/close"))!).join()).toContain('drain follows "tap/close"');
+  });
+  it("says when a shot changes a move too little to see, but not when it holds it still", () => {
+    expect(problems([...shots().slice(0, 2), at("s03", "n03", { state: { "water-tank": { fill: [0.6, 0.75] } } })])).toContain("s03: water-tank fill changes only 0.15 (0.6 to 0.75), too small to see");
+    expect(problems([...shots().slice(0, 2), at("s03", "n03", { state: { "water-tank": { fill: [0.6, 0.6] } } })])).toBe("");
+  });
+  const wheel = { name: "wheel", what: "a bicycle wheel", size: [0.7, 0.7, 0.1], parts: [{ name: "rim", on: "ground", shape: "ring" }], moves: [{ name: "spin", part: "rim", how: "turn", runs: true, what: "keeps turning" }] };
+  it("takes a running move whose state is its speed: a wheel that slows a little is no fault, and it is read back", () => {
+    const list = [at("s01", "n01", { parts: ["wheel"], state: { wheel: { spin: [1, 0.9] } } })];
+    const text = JSON.stringify({ topic: "machine", world: { who: "a", start: "b", end: "c", places: "d" }, objects: [wheel], shots: list });
+    expect(parseStoryboard(text)?.objects[0]?.moves[0]?.runs).toBe(true);
+    expect(blueprintNotes(parseStoryboard(text)!)).toEqual([]);
+  });
+  it("lets a cut through when the object was still running as the shot before ended, and only then", () => {
+    const list = [at("s01", "n01", { parts: ["wheel"], state: { wheel: { spin: [1, 0.5] } } }), at("s02", "n02", { parts: ["wheel"], state: { wheel: { spin: [0.5, 0] } } }), at("s03", "n03", { parts: ["wheel"], state: { wheel: { spin: [0, 0] } } })];
+    const fault = (to: string, from: string) => `SHOT ${to}: at the cut from ${from}, wheel jumps (a part moves 30% of its size): start each of its moves where ${from} left it`;
+    expect(runsThroughCut(fault("s02", "s01"), list, [wheel as never])).toBe(true);
+    expect(runsThroughCut(fault("s03", "s02"), list, [wheel as never])).toBe(false); // stopped: a jump is a jump
+    expect(runsThroughCut(fault("s02", "s01").replace("wheel jumps", "water-tank jumps"), list, [wheel as never])).toBe(false);
+  });
+  it("holds movement to its cut jumps and to what is wrong at a shot's start or middle, never to the framing of its end", () => {
+    const list = [at("s01", "n01", { parts: ["wheel"], state: { wheel: { spin: [1, 0.5] } } }), at("s02", "n02", { parts: ["wheel"], state: { wheel: { spin: [0, 0] } }, jump: "later that day" }), at("s03", "n03", { parts: ["wheel"], state: { wheel: { spin: [0, 0] } } })];
+    const said = [
+      "SHOT s03: at the start of the shot only 10% of the focus is in the picture: keep what the shot is about in the picture from its first frame to its last (start it in view, or move the camera with it)",
+      "SHOT s01: in the middle of the shot the label \"Rim\" points outside the picture: show it only while its part is in view",
+      "SHOT s03: the focus is too small to read on a phone (20% of the width, 10% of the height): move the camera closer", // the end's framing: stills only
+      "SHOT s03: at the cut from s02, wheel jumps (a part moves 30% of its size): start each of its moves where s02 left it",
+      "SHOT s02: at the cut from s01, wheel jumps (a part moves 30% of its size): start each of its moves where s01 left it", // s02 says time has passed
+    ];
+    expect(motionMeasured(said, list, [wheel as never])).toEqual([said[0], said[1], said[3]]);
+  });
+  it("takes a part of an object as object/part and refuses one it does not have", () => {
+    expect(problems([...shots().slice(0, 2), at("s03", "n03", { parts: ["water-tank/lid"], state: { "water-tank": { fill: [0.6, 1] } } })])).toContain('s03 uses the part "water-tank/lid", which is not in objects');
+    expect(problems([...shots(), at("s04", "n04", { kind: "place", parts: ["cable/core"] })])).toContain('s04 uses the part "cable/core"');
+  });
+});
+
+describe("storyboard blueprints: moves another object drives (bug A)", () => {
+  // A brake: the lever's pull drives the cable's tug, which drives the caliper's squeeze. Only the lever's pull leads.
+  const thing = (name: string, moves: Array<Record<string, unknown>>) => ({ name, what: `a ${name}`, size: [0.2, 0.2, 0.2], parts: [{ name: "body", on: "ground", shape: "block", material: "steel" }], moves });
+  const lever = (follows?: string) => thing("lever", [{ name: "pull", part: "body", how: "turn", ...(follows && { follows }), what: "toward the grip" }]);
+  const cable = thing("cable-run", [{ name: "tug", part: "body", how: "slide", follows: "lever/pull", what: "along the housing" }]);
+  const caliper = (follows = "lever/pull") => thing("caliper", [{ name: "squeeze", part: "body", how: "slide", follows, what: "pads close on the rim" }, { name: "pad-press", part: "body", how: "slide", follows: "squeeze", what: "pads touch" }]);
+  const at = (id: string, line: string, o: Partial<Shot>) => shot({ id, line, kind: "subject", place: "street", ...o });
+  const notes = (objects: object[], shots: Shot[]) => blueprintNotes(parseStoryboard(JSON.stringify({ topic: "machine", world: { who: "a", start: "b", end: "c", places: "d" }, objects, shots }))!);
+
+  it("still asks an independent move for its state", () => {
+    expect(notes([lever()], [at("s01", "n01", { parts: ["lever"] })])).toEqual(["s01 shows lever but gives no state: give pull at the shot's start and end (0 is rest, 1 is done)"]);
+    expect(notes([lever()], [at("s01", "n01", { parts: ["lever"], state: { lever: { pull: [0, 1] } } })])).toEqual([]);
+  });
+  it("asks no state of a move another object drives: the driving move's state places it", () => {
+    expect(notes([lever(), caliper()], [at("s01", "n01", { parts: ["lever", "caliper"], state: { lever: { pull: [0, 1] } } })])).toEqual([]);
+  });
+  it("takes the driving object's state in a shot that shows only the driven one", () => {
+    expect(notes([lever(), caliper()], [at("s01", "n01", { parts: ["caliper"], state: { lever: { pull: [0, 1] } } })])).toEqual([]);
+  });
+  it("still takes a driven move's own state, as before", () => {
+    expect(notes([lever(), caliper()], [at("s01", "n01", { parts: ["caliper"], state: { caliper: { squeeze: [0, 1] } } })])).toEqual([]);
+  });
+  it("names a driven move that has no state from anywhere, and says which move drives it", () => {
+    expect(notes([lever(), caliper()], [at("s01", "n01", { parts: ["caliper"] })])).toEqual(["s01 shows caliper but gives no state: give squeeze (or lever pull, which drives it) at the shot's start and end (0 is rest, 1 is done)"]);
+  });
+  it("follows a chain of drives across objects to the move that leads it", () => {
+    const objects = [lever(), cable, caliper("cable-run/tug")];
+    expect(notes(objects, [at("s01", "n01", { parts: ["caliper", "cable-run"], state: { lever: { pull: [0, 1] } } })])).toEqual([]);
+    expect(notes(objects, [at("s01", "n01", { parts: ["caliper"] })]).join()).toContain("give squeeze (or lever pull, which drives it)");
+  });
+  it("carries the leading move's state from shot to shot even where its object is not shown", () => {
+    const list = [at("s01", "n01", { parts: ["lever"], state: { lever: { pull: [0, 0.5] } } }), at("s02", "n02", { parts: ["caliper"], state: { lever: { pull: [0.2, 1] } } })];
+    expect(notes([lever(), caliper()], list)).toEqual(["s02 starts lever pull at 0.2, but s01 left it at 0.5: start it there, or say in jump why time has passed"]);
+  });
+  it("treats a move that follows a move nobody has as moving alone, and says what is wrong", () => {
+    const got = notes([lever(), caliper("lever/push")], [at("s01", "n01", { parts: ["caliper"] })]);
+    expect(got).toContain('caliper: squeeze follows "lever/push": give the name of one of its own moves, or object/move for a move of another listed object');
+    expect(got).toContain("s01 shows caliper but gives no state: give squeeze at the shot's start and end (0 is rest, 1 is done)");
+  });
+  it("names moves of two objects that drive each other in a circle, and asks no state of them", () => {
+    const got = notes([lever("caliper/squeeze"), caliper()], [at("s01", "n01", { parts: ["lever", "caliper"] })]);
+    expect(got).toEqual(["lever/pull, caliper/squeeze drive each other in a circle: one of them must be moved by nothing else"]);
+  });
+  it("still asks for the leading move, not the driven one, inside one object", () => {
+    expect(notes([lever(), caliper()], [at("s01", "n01", { parts: ["caliper"], state: { lever: { pull: [0, 1] }, caliper: { "pad-press": [0, 1] } } })])).toEqual(["s01: pad-press follows squeeze: give only squeeze's state, which moves it too"]);
+  });
+});
+
+describe("storyboard blueprints: a blueprint field in the wrong form is left out with a note, never a failed film (bug B)", () => {
+  const tank = { name: "water-tank", what: "a tank", size: [1, 1, 1], parts: [{ name: "shell", on: "ground", shape: "drum", material: "plastic" }, { name: "water", on: "shell", at: "inside, from the floor up", shape: "water", material: "water" }], moves: [{ name: "fill", part: "water", how: "grow", what: "rises" }, { name: "drain", part: "water", how: "grow", what: "falls" }] };
+  const text = (state: unknown, o: { objects?: unknown[]; extra?: Record<string, unknown> } = {}) => JSON.stringify({ topic: "system", world: { who: "a", start: "b", end: "c", places: "d" }, objects: o.objects ?? [tank], shots: [{ ...shot({ kind: "subject", place: "rooftop", parts: ["water-tank"] }), ...(state !== undefined && { state }), ...o.extra }] });
+  const read = (state: unknown, o?: { objects?: unknown[]; extra?: Record<string, unknown> }) => {
+    const board = parseStoryboard(text(state, o));
+    return { board, state: board?.shots[0]?.state, notes: board ? blueprintNotes(board) : [], hard: storyboardProblems(text(state, o), ["n01"], ["cable"], [], false) };
+  };
+
+  it("keeps a two-number state as it is, with no note", () => {
+    const r = read({ "water-tank": { fill: [0.2, 0.6], drain: [0, 0] } });
+    expect(r.state).toEqual({ "water-tank": { fill: [0.2, 0.6], drain: [0, 0] } });
+    expect(r.notes).toEqual([]);
+  });
+  it("reads one number as a move held there for the whole shot, and says so", () => {
+    const r = read({ "water-tank": { fill: 0.5, drain: [0, 0] } });
+    expect(r.state?.["water-tank"]?.fill).toEqual([0.5, 0.5]);
+    expect(r.notes).toEqual(["s01 gives water-tank fill one number (0.5): read as held at 0.5 for the whole shot; give [start, end] if it moves"]);
+    expect(r.hard).toEqual([]);
+  });
+  it("leaves out a state that is not two numbers, and keeps the rest of the storyboard", () => {
+    for (const bad of ["0.5", [0.2], [0.1, 0.2, 0.3], [0.2, null], { start: 0, end: 1 }, true]) {
+      const r = read({ "water-tank": { fill: bad, drain: [0, 0] } });
+      expect(r.board).not.toBeNull();
+      expect(r.state?.["water-tank"]).toEqual({ drain: [0, 0] });
+      expect(r.notes.join()).toContain("s01 gives water-tank fill as");
+      expect(r.notes.join()).toContain("not [start, end] from 0 to 1: left out");
+      expect(r.hard).toEqual([]);
+    }
+  });
+  it("leaves out a value outside 0 to 1 instead of quietly moving it to the end", () => {
+    for (const bad of [[0.6, 1.2], [-0.1, 0.5], 50, -1]) {
+      const r = read({ "water-tank": { fill: bad, drain: [0, 0] } });
+      expect(r.state?.["water-tank"]?.fill).toBeUndefined();
+      expect(r.notes.join()).toContain("outside 0 to 1: left out");
+    }
+  });
+  it("takes a shot with no state at all", () => {
+    const r = read(undefined);
+    expect(r.board?.shots[0]?.state).toBeUndefined();
+    expect(r.notes).toEqual(["s01 shows water-tank but gives no state: give fill, drain at the shot's start and end (0 is rest, 1 is done)"]);
+    expect(read(null).board?.shots[0]?.state).toBeUndefined();
+  });
+  it("keeps the good moves and objects of a state that mixes good and bad", () => {
+    const r = read({ "water-tank": { fill: [0.2, 0.6], drain: "falling" }, pump: "on" });
+    expect(r.state).toEqual({ "water-tank": { fill: [0.2, 0.6] } });
+    expect(r.notes).toContain('s01 gives water-tank drain as "falling", which is not [start, end] from 0 to 1: left out');
+    expect(r.notes).toContain('s01 gives pump as "on", which is not {"move": [start, end]}: left out');
+    expect(r.hard).toEqual([]);
+  });
+  it("leaves out a whole state that is not a list of objects", () => {
+    const r = read("full");
+    expect(r.board).not.toBeNull();
+    expect(r.state).toBeUndefined();
+    expect(r.notes).toContain('s01 gives its state as "full", which is not {"object": {"move": [start, end]}}: left out');
+  });
+  it("leaves out the other blueprint fields in a wrong form too: at, material, follows, runs, direction, unsure, jump", () => {
+    const objects = [{ ...tank, parts: [tank.parts[0], { ...tank.parts[1], at: 5, material: ["water"] }], moves: [{ ...tank.moves[0], runs: "true", direction: 7 }, { ...tank.moves[1], follows: 42 }], unsure: "the inlet height" }];
+    const r = read({ "water-tank": { fill: [0, 1], drain: [0, 0] } }, { objects, extra: { jump: 3 } });
+    expect(r.board).not.toBeNull();
+    const o = r.board!.objects[0]!;
+    expect(o.parts[1]).not.toHaveProperty("at");
+    expect(o.parts[1]).not.toHaveProperty("material");
+    expect(o.moves[0]).not.toHaveProperty("runs");
+    expect(o.moves[0]).not.toHaveProperty("direction");
+    expect(o.moves[1]).not.toHaveProperty("follows");
+    expect(o.unsure).toBeUndefined();
+    expect(r.board!.shots[0]).not.toHaveProperty("jump");
+    for (const field of ["water at", "water material", "fill runs", "fill direction", "drain follows", "unsure", "s01 jump"]) expect(r.notes.join("\n")).toContain(field);
+    expect(r.hard).toEqual([]);
+  });
+  it("keeps a guess list's good guesses and leaves out the empty ones", () => {
+    const r = read({ "water-tank": { fill: [0, 1], drain: [0, 0] } }, { objects: [{ ...tank, unsure: ["the inlet height", "", 7] }] });
+    expect(r.board?.objects[0]?.unsure).toEqual(["the inlet height"]);
+    expect(r.notes.join()).toContain("water-tank unsure");
+  });
+  it("keeps its notes through the plan page's copy of the storyboard", () => {
+    const first = parseStoryboard(text({ "water-tank": { fill: 0.5, drain: [0, 0] } }))!;
+    const again = parseStoryboard(JSON.stringify(first))!;
+    expect(again.shots[0]?.state?.["water-tank"]?.fill).toEqual([0.5, 0.5]);
+    expect(blueprintNotes(again)).toEqual(blueprintNotes(first));
+  });
+  it("still refuses a storyboard whose required fields are wrong", () => {
+    expect(parseStoryboard(text({ "water-tank": { fill: [0, 1] } }, { extra: { id: 1 } }))).toBeNull();
+  });
+});
+
+describe("storyboard blueprints: verification defects (A.1-A.4, B blanks)", () => {
+  const thing = (name: string, moves: Array<Record<string, unknown>>) => ({ name, what: `a ${name}`, size: [0.2, 0.2, 0.2], parts: [{ name: "body", on: "ground", shape: "block", material: "steel" }], moves });
+  const lever = thing("lever", [{ name: "pull", part: "body", how: "turn", what: "toward the grip" }]);
+  const cable = thing("cable-run", [{ name: "tug", part: "body", how: "slide", follows: "lever/pull", what: "along the housing" }]);
+  const caliper = (follows = "lever/pull") => thing("caliper", [{ name: "squeeze", part: "body", how: "slide", follows, what: "pads close" }]);
+  const at = (id: string, line: string, o: Partial<Shot>) => shot({ id, line, kind: "subject", place: "street", ...o });
+  const notes = (objects: object[], shots: Shot[]) => blueprintNotes(parseStoryboard(JSON.stringify({ topic: "machine", world: { who: "a", start: "b", end: "c", places: "d" }, objects, shots }))!);
+
+  it("A.1 reads object/move naming the object's own move as its own: the leader is that move, never the follower itself", () => {
+    const own = thing("caliper", [{ name: "squeeze", part: "body", how: "slide", what: "x" }, { name: "pad", part: "body", how: "slide", follows: "caliper/squeeze", what: "x" }]);
+    expect(notes([own], [at("s01", "n01", { parts: ["caliper"], state: { caliper: { squeeze: [0, 1], pad: [0, 1] } } })])).toEqual(["s01: pad follows squeeze: give only squeeze's state, which moves it too"]);
+    expect(notes([own], [at("s01", "n01", { parts: ["caliper"], state: { caliper: { squeeze: [0, 1] } } })])).toEqual([]);
+  });
+  it("A.2 names the leading move, not the driven one, when a shot leaves out a state the shot before left (lever and caliper)", () => {
+    const list = [at("s01", "n01", { parts: ["lever"], state: { lever: { pull: [0, 0.4] } } }), at("s02", "n02", { parts: ["caliper"] })];
+    expect(notes([lever, caliper()], list)).toEqual(["s02 shows caliper but gives no state for squeeze or for lever pull, which drives it: s01 left lever pull at 0.4"]);
+  });
+  it("A.2 still names the move itself when it was its own state that the shot before left", () => {
+    const list = [at("s01", "n01", { parts: ["caliper"], state: { caliper: { squeeze: [0, 0.4] } } }), at("s02", "n02", { parts: ["caliper"] })];
+    expect(notes([lever, caliper()], list)).toEqual(["s02 shows caliper but gives no state for squeeze, which s01 left at 0.4"]);
+  });
+  it("A.3 says a move written as object/move that names itself follows itself", () => {
+    const got = notes([caliper("caliper/squeeze")], [at("s01", "n01", { parts: ["caliper"], state: { caliper: { squeeze: [0, 1] } } })]);
+    expect(got).toEqual(["caliper: squeeze follows itself"]);
+  });
+  it("A.4 refuses a driven move that moves while what drives it holds still", () => {
+    expect(notes([lever, caliper()], [at("s01", "n01", { parts: ["lever", "caliper"], state: { lever: { pull: [0, 0] }, caliper: { squeeze: [0, 1] } } })]))
+      .toEqual(["s01: caliper squeeze goes 0 → 1 while lever pull, which drives it, holds at 0: a driven move moves only with what drives it, the same way; give only lever pull's state, or make them agree"]);
+  });
+  it("A.4 refuses a driven move that goes the other way, and one that holds while its driver moves", () => {
+    expect(notes([lever, caliper()], [at("s01", "n01", { parts: ["caliper"], state: { lever: { pull: [0, 1] }, caliper: { squeeze: [1, 0] } } })]).join()).toContain("caliper squeeze goes 1 → 0 while lever pull, which drives it, goes 0 → 1");
+    expect(notes([lever, caliper()], [at("s01", "n01", { parts: ["caliper"], state: { lever: { pull: [0, 1] }, caliper: { squeeze: [0.5, 0.5] } } })]).join()).toContain("caliper squeeze holds at 0.5 while lever pull, which drives it, goes 0 → 1");
+  });
+  it("A.4 takes a driven move that moves the same way as its driver, by its own amount, or holds with it", () => {
+    expect(notes([lever, caliper()], [at("s01", "n01", { parts: ["caliper"], state: { lever: { pull: [0, 1] }, caliper: { squeeze: [0, 0.6] } } })])).toEqual([]);
+    expect(notes([lever, caliper()], [at("s01", "n01", { parts: ["caliper"], state: { lever: { pull: [0.4, 0.4] }, caliper: { squeeze: [0.2, 0.2] } } })])).toEqual([]);
+  });
+  it("A.4 compares a driven move with the nearest move up its chain that the shot gives", () => {
+    const objects = [lever, cable, caliper("cable-run/tug")];
+    expect(notes(objects, [at("s01", "n01", { parts: ["caliper"], state: { lever: { pull: [0, 0] }, caliper: { squeeze: [0, 1] } } })]).join()).toContain("caliper squeeze goes 0 → 1 while lever pull, which drives it, holds at 0");
+    const got = notes(objects, [at("s01", "n01", { parts: ["caliper", "cable-run"], state: { lever: { pull: [0, 0] }, "cable-run": { tug: [0, 1] }, caliper: { squeeze: [0, 1] } } })]);
+    expect(got).toEqual(["s01: cable-run tug goes 0 → 1 while lever pull, which drives it, holds at 0: a driven move moves only with what drives it, the same way; give only lever pull's state, or make them agree"]);
+  });
+
+  const tank = { name: "water-tank", what: "a tank", size: [1, 1, 1], parts: [{ name: "shell", on: "ground", shape: "drum", material: "plastic" }, { name: "water", on: "shell", at: "inside", shape: "water", material: "water" }], moves: [{ name: "fill", part: "water", how: "grow", what: "rises" }] };
+  const read = (o: { parts?: object[]; moves?: object[]; shot?: Record<string, unknown> } = {}) => {
+    const text = JSON.stringify({ topic: "system", world: { who: "a", start: "b", end: "c", places: "d" }, objects: [{ ...tank, ...(o.parts && { parts: o.parts }), ...(o.moves && { moves: o.moves }) }], shots: [{ ...shot({ kind: "subject", place: "rooftop", parts: ["water-tank"], state: { "water-tank": { fill: [0, 1] } } }), ...o.shot }] });
+    const board = parseStoryboard(text)!;
+    return { board, notes: blueprintNotes(board) };
+  };
+  it("B takes an empty or blank jump as no jump, as before (the tank film wrote \"\" in every shot)", () => {
+    for (const jump of ["", "   ", null]) {
+      const r = read({ shot: { jump } });
+      expect(r.board.shots[0]).not.toHaveProperty("jump");
+      expect(r.notes).toEqual([]);
+    }
+  });
+  it("B takes a blank at, material, follows or direction as not given, and still asks for a spot that is missing", () => {
+    const r = read({ parts: [{ ...tank.parts[0], material: "" }, { ...tank.parts[1], at: "  " }], moves: [{ ...tank.moves[0], follows: "", direction: " " }] });
+    expect(r.board.objects[0]!.parts[0]).not.toHaveProperty("material");
+    expect(r.board.objects[0]!.moves[0]).not.toHaveProperty("follows");
+    expect(r.board.objects[0]!.moves[0]).not.toHaveProperty("direction");
+    expect(r.notes).toEqual(["water-tank: water is on shell but does not say where (at): give the spot on shell it is fixed to"]);
+  });
+  it("B still says when a supplied value is in the wrong form, next to blank ones that say nothing", () => {
+    const r = read({ parts: [{ ...tank.parts[0], material: "" }, { ...tank.parts[1], at: 5 }], moves: [{ ...tank.moves[0], follows: "" }], shot: { jump: 3 } });
+    expect(r.notes).toEqual(['water-tank: water at is 5, not a spot in words: left out', 's01 jump is 3, not a reason in words: left out', "water-tank: water is on shell but does not say where (at): give the spot on shell it is fixed to"]);
+  });
+  it("B keeps a valid value as it is", () => {
+    const r = read({ shot: { jump: "the next morning" } });
+    expect(r.board.shots[0]?.jump).toBe("the next morning");
+  });
+  it("B takes a move or an object given as null as not given, without a note", () => {
+    const r = read({ shot: { state: { "water-tank": { fill: null } } } });
+    expect(r.board.shots[0]?.state).toEqual({ "water-tank": {} });
+    expect(r.notes.join()).not.toContain("null");
+    expect(read({ shot: { state: { "water-tank": null } } }).notes.join()).not.toContain("null");
+  });
+  it("B leaves one number and two numbers as they were", () => {
+    expect(read({ shot: { state: { "water-tank": { fill: 0.5 } } } }).board.shots[0]?.state).toEqual({ "water-tank": { fill: [0.5, 0.5] } });
+    expect(read({ shot: { state: { "water-tank": { fill: [0.2, 0.7] } } } }).board.shots[0]?.state).toEqual({ "water-tank": { fill: [0.2, 0.7] } });
+  });
+});
+
+describe("storyboard picture rules: one place a shot, shared by the code and the checks", () => {
+  // The brake film of 2026-12-22, written to the rules: the pedal in the footwell, then shots at the wheel only.
+  const part = { name: "body", on: "ground", shape: "block", material: "steel" };
+  const pedal = { name: "pedal-master", what: "a pedal and master cylinder", size: [0.3, 0.3, 0.3], parts: [part], moves: [
+    { name: "pedal-press", part: "body", how: "turn", what: "down about its pivot" },
+    { name: "piston-push", part: "body", how: "slide", follows: "pedal-press", what: "into the cylinder" },
+    { name: "pressure", part: "body", how: "glow", what: "the fluid brightens" },
+  ] };
+  const brake = { name: "disc-brake-open", what: "a cut-open caliper on a disc", size: [0.4, 0.4, 0.2], parts: [part], moves: [
+    { name: "disc-spin", part: "body", how: "turn", runs: true, what: "round the hub" },
+    { name: "piston-out", part: "body", how: "slide", follows: "pedal-master/piston-push", what: "out of the caliper" },
+    { name: "heat", part: "body", how: "glow", what: "the disc warms" },
+  ] };
+  const at = (id: string, line: string, o: Partial<Shot>) => shot({ id, line, kind: "subject", place: "street", ...o });
+  const notes = (shots: Shot[]) => blueprintNotes(parseStoryboard(JSON.stringify({ topic: "machine", world: { who: "a driver", start: "a car", end: "stopped", places: "pedal in the footwell, brake at the wheel" }, objects: [pedal, brake], shots }))!);
+  const shots = [
+    at("s01", "n01", { parts: ["pedal-master"], state: { "pedal-master": { "pedal-press": [0, 0.4], pressure: [0, 0.3] } } }),
+    // Two objects in one place: the hose's end and the caliper's banjo meet at the wheel.
+    at("s02", "n02", { parts: ["pedal-master/body", "disc-brake-open"], state: { "pedal-master": { "pedal-press": [0.4, 0.7], pressure: [0.3, 1] }, "disc-brake-open": { "disc-spin": [1, 1], heat: [0, 0] } } }),
+    // The pedal goes on down out of sight: its state places the caliper piston it drives.
+    at("s03", "n03", { parts: ["disc-brake-open"], state: { "pedal-master": { "pedal-press": [0.7, 1] }, "disc-brake-open": { "disc-spin": [1, 0.7], heat: [0, 0.2] } } }),
+    at("s04", "n04", { parts: ["disc-brake-open"], state: { "pedal-master": { "pedal-press": [1, 1] }, "disc-brake-open": { "disc-spin": [0.7, 0], heat: [0.2, 1] } } }),
+  ];
+  it("lets several objects share a shot that really sits in one place, and an unseen driver place what it drives", () => {
+    expect(notes(shots)).toEqual([]);
+  });
+  it("says so to the AI that writes the storyboard, to both checks and to the fix, in the very same words", () => {
+    expect(SHOT_RULES).toContain("one place is not one object");
+    expect(SHOT_RULES).toContain("never brought into one picture to show how they are linked");
+    expect(SHOT_RULES).toContain("is how that drive is placed: it is not something moving out of sight");
+    for (const prompt of [storyboardTask(), storyboardReviewPrompt, storyboardRecheckPrompt, storyboardFix([{ line: "s02", wrong: "w", show: "s" }])]) expect(prompt).toContain(SHOT_RULES);
+  });
+  it("binds the check's advice to the rules the check after the fix judges by", () => {
+    expect(storyboardReviewPrompt).toContain('Every "show" keeps the picture rules and these limits: never ask for two places in one picture, for a shot to start a move other than where the last shot left it, or for a movement the shot is there to teach to be frozen or taken out.');
+    // The second check is the first one word for word, with a verdict asked on each earlier fault.
+    expect(storyboardRecheckPrompt.startsWith(storyboardReviewPrompt)).toBe(true);
+    expect(storyboardRecheckPrompt).toContain('its "show" was only a suggestion, and a fault put right another way that keeps the rules is put right');
+    expect(storyboardFix([{ line: "s02", wrong: "w", show: "s" }])).toContain("where it would break a rule, put the fault right another way that keeps the rules");
+  });
+  it("names a kind for every fault the check reports, from the kinds the code matches by", () => {
+    for (const k of FAULT_KINDS) expect(storyboardReviewPrompt).toMatch(new RegExp(`(^- ${k}: |"kind":"${k}")`, "m"));
+  });
+});
+
+describe("storyboard: a null in a field that may be left out is not given (the brake film, 2026-12-22)", () => {
+  const thing = { name: "pedal-master", what: "a pedal", size: [0.3, 0.3, 0.3], free: null, unsure: null, parts: [{ name: "body", on: "ground", shape: "block", material: "steel", color: null }], moves: [{ name: "press", part: "body", how: "turn", what: "down", follows: null, runs: null }] };
+  const at = (id: string, line: string, o: Record<string, unknown>) => ({ ...shot({ id, line, kind: "subject", place: "street", parts: ["pedal-master"] }), card: null, steps: null, people: null, ...o });
+  const text = (shots: object[]) => JSON.stringify({ topic: "machine", world: { who: "a", start: "b", end: "c", places: "d" }, objects: [thing], shots });
+  it("reads a storyboard whose shots all say \"card\": null, so the code's own notes still run before the fix", () => {
+    const shots = [at("s01", "n01", { state: { "pedal-master": { press: [0, 1] } } }), at("s02", "n02", { state: { "pedal-master": { press: [0.1, 1] } } })];
+    const board = parseStoryboard(text(shots));
+    expect(board).not.toBeNull();
+    expect(board!.shots[0]).not.toHaveProperty("card");
+    expect(board!.objects[0]).not.toHaveProperty("free");
+    // The fix round is now told of the jump, and nothing fails the film.
+    expect(storyboardProblems(text(shots), ["n01", "n02"], [])).toEqual(["film/STORYBOARD.json: s02 starts pedal-master press at 0.1, but s01 left it at 1: start it there, or say in jump why time has passed"]);
+    expect(storyboardProblems(text(shots), ["n01", "n02"], [], [], false)).toEqual([]);
+    expect(blueprintNotes(board!)).toEqual(["s02 starts pedal-master press at 0.1, but s01 left it at 1: start it there, or say in jump why time has passed"]);
+  });
+  it("still fails a null in a field that must be given, and names it", () => {
+    expect(storyboardProblems(text([at("s01", "n01", { shows: null })]), ["n01"], [])).toEqual([expect.stringContaining("shots.0.shows")]);
+  });
+});
+
+describe("storyboard picture rules: one continuous action is one moment (the brake film, 2026-12-22)", () => {
+  const part = { name: "body", on: "ground", shape: "block", material: "steel" };
+  const brake = { name: "disc-brake", what: "a cut-open caliper on a disc", size: [0.4, 0.4, 0.2], parts: [part], moves: [
+    { name: "extend", part: "body", how: "slide", what: "the piston out toward the disc" },
+    { name: "press-inner", part: "body", how: "slide", follows: "extend", what: "the inner pad onto the disc" },
+    { name: "slide", part: "body", how: "slide", follows: "extend", what: "the caliper back on its pins" },
+    { name: "press-outer", part: "body", how: "slide", follows: "slide", what: "the outer pad onto the far face" },
+  ] };
+  const text = (shots: Shot[]) => JSON.stringify({ topic: "machine", world: { who: "a driver", start: "a", end: "b", places: "the brake at the wheel" }, objects: [brake], shots });
+  // The piston pushes the inner pad, the caliper slides on its pins, the outer pad closes: one action, shown in order.
+  const clamp = shot({ id: "s01", line: "n01", kind: "section", place: "street", parts: ["disc-brake"], steps: ["piston pushes the inner pad", "caliper slides on its pins", "outer pad closes"], startState: "pads clear of the disc", action: "the piston pushes the inner pad on, the caliper slides on its pins and pulls the outer pad on", endState: "both pads clamp the disc", state: { "disc-brake": { extend: [0, 1] } } });
+  it("takes a shot whose movements follow on without a break, in order, as one shot", () => {
+    expect(storyboardProblems(text([clamp]), ["n01"], [])).toEqual([]);
+    expect(blueprintNotes(parseStoryboard(text([clamp]))!)).toEqual([]);
+  });
+  it("tells the writer, both checks and the fix that such a shot is one continuous action, and that several separate moments are not", () => {
+    expect(SHOT_RULES).toContain("Movements that follow on from each other without a break are one continuous action");
+    expect(SHOT_RULES).toContain("no cut, no jump in time, no split screen, no before and after");
+    expect(SHOT_RULES).toContain("never freeze or take out a movement the shot is there to teach");
+    for (const prompt of [storyboardTask(), storyboardReviewPrompt, storyboardRecheckPrompt, storyboardFix([{ line: "s01", wrong: "w", show: "s" }])]) expect(prompt).toContain(SHOT_RULES);
+  });
+  it("never lets a check call a continuous action several moments, or ask to freeze a movement", () => {
+    expect(storyboardReviewPrompt).toContain("- moment: it holds several separate moments (a cut, a jump in time, a split screen, a before and after); movements that follow on without a break are one continuous action, never this fault;");
+    expect(storyboardReviewPrompt).toContain("or for a movement the shot is there to teach to be frozen or taken out");
+  });
+});
+
+describe("storyboard state: a change of 0.2 is big enough to see, however the sum rounds", () => {
+  const thing = { name: "gate", what: "a gate", size: [1, 1, 0.1], parts: [{ name: "body", on: "ground", shape: "panel", material: "steel" }], moves: [{ name: "swing", part: "body", how: "turn", what: "open about its hinge" }] };
+  const notes = (v: [number, number]) => blueprintNotes(parseStoryboard(JSON.stringify({ topic: "machine", world: { who: "a", start: "b", end: "c", places: "d" }, objects: [thing], shots: [shot({ id: "s01", line: "n01", kind: "subject", place: "street", parts: ["gate"], state: { gate: { swing: v } } })] }))!);
+  it("calls 0.19 too small", () => {
+    expect(notes([0.81, 1])).toEqual(["s01: gate swing changes only 0.19 (0.81 to 1), too small to see: give it a change of 0.2 or more, or hold it still"]);
+  });
+  it("takes exactly 0.2, also where the sum comes out a hair under it (1 - 0.8, 0.3 - 0.1)", () => {
+    expect(1 - 0.8).toBeLessThan(0.2);
+    expect(notes([0.8, 1])).toEqual([]);
+    expect(notes([1, 0.8])).toEqual([]);
+    expect(notes([0.1, 0.3])).toEqual([]);
+  });
+  it("takes 0.21", () => {
+    expect(notes([0.79, 1])).toEqual([]);
   });
 });

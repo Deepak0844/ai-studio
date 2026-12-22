@@ -12,6 +12,13 @@
 //   board({ w, d, chips })                        green circuit board lying flat, chips with pins, copper tracks
 //   shell({ r, height, wall, open, color })       a round casing with "open" radians cut away and clean cut faces
 //   cover({ r, height })                          a clear glass dome, open below, its foot at y = 0
+//   piston({ r, length, travel, fluid })          a round chrome piston with its seal in a cut-open bore, axis y, pushing
+//                                                 towards +y; g.slide(u) moves it out by travel * u (0 in, 1 out) along
+//                                                 y only, and the fluid behind it fills the space it leaves
+//   section(housing, { depth, color })          cuts a closed housing open on the side the shot's camera looks from,
+//                                                 with solid cut faces; the stage aims it at each shot's camera, so one
+//                                                 object shows its inside from any shot. Only the housing: what is
+//                                                 inside stays whole and round. Returns { plane, aim([x, y, z]) }.
 // A gear is f.gear(...), a spring is f.coil(...), crisp coils of pipe are f.serpentine(...).
 const group = (f, parent) => {
   const g = new f.THREE.Group();
@@ -174,4 +181,79 @@ export function cover(f, parent, { r = 0.1, height = 0.06 } = {}) {
   const rim = put(f, g, new THREE.TorusGeometry(r, r * 0.02, 12, 96), f.mats.chrome);
   rim.rotation.x = Math.PI / 2;
   return g;
+}
+
+export function piston(f, parent, { r = 0.025, length = 0.04, travel = 0.012, fluid = "#f2b233" } = {}) {
+  const g = group(f, parent), { THREE } = f, wall = r * 0.32, deep = length + travel + r * 0.4;
+  // the bore: a sleeve round the piston, cut open towards the front (+z) with clean cut faces; its floor at y = 0
+  const profile = [[r * 1.04, 0], [r + wall, 0], [r + wall, deep], [r * 1.04, deep], [r * 1.04, 0]].map((p) => new THREE.Vector2(...p));
+  const sleeve = f.mats.paint("#5a5f66").clone();
+  sleeve.side = THREE.DoubleSide;
+  put(f, g, new THREE.LatheGeometry(profile, 64, Math.PI * 0.25, Math.PI * 1.5), sleeve).name = "bore";
+  put(f, g, new THREE.CylinderGeometry(r + wall, r + wall, wall * 0.8, 48), sleeve).position.y = -wall * 0.4;
+  const cut = f.mats.paint("#c9ced4").clone();
+  cut.side = THREE.DoubleSide;
+  for (const phi of [Math.PI * 0.25, Math.PI * 1.75]) put(f, g, new THREE.ShapeGeometry(new THREE.Shape(profile)), cut).rotation.y = phi - Math.PI / 2;
+  // the seal sits in a groove of the bore near its mouth and holds still; the dust boot closes the mouth
+  const seal = put(f, g, new THREE.TorusGeometry(r * 1.02, r * 0.09, 10, 64), f.mats.paint("#7a1f1f"));
+  seal.rotation.x = Math.PI / 2; seal.position.y = deep - r * 0.5; seal.name = "seal";
+  const boot = put(f, g, new THREE.TorusGeometry(r * 1.08, r * 0.12, 10, 64), f.mats.rubber ? f.mats.rubber("#1c1c1e") : f.mats.paint("#1c1c1e"));
+  boot.rotation.x = Math.PI / 2; boot.position.y = deep; boot.name = "boot";
+  // the piston: a round chrome cup, its open back towards the fluid, its face (+y) towards what it pushes
+  const p = new THREE.Group(); p.name = "piston"; g.add(p);
+  put(f, p, new THREE.CylinderGeometry(r, r, length, 64), f.mats.chrome).position.y = length / 2;
+  put(f, p, new THREE.TorusGeometry(r * 0.97, r * 0.04, 8, 64), f.mats.paint("#3a3d42")).rotation.x = Math.PI / 2;
+  // the fluid fills the bore behind the piston
+  const liquid = put(f, g, new THREE.CylinderGeometry(r * 1.02, r * 1.02, 1, 48), f.mats.paint(fluid));
+  liquid.name = "fluid";
+  const rest = r * 0.4;
+  g.slide = (u) => {
+    const out = rest + travel * Math.min(1, Math.max(0, u));
+    p.position.set(0, out, 0);
+    liquid.scale.y = out;
+    liquid.position.y = out / 2;
+  };
+  g.slide(0);
+  g.parts = { piston: p, seal, boot, fluid: liquid };
+  return g;
+}
+
+/** Cut a housing open towards a camera: a clipping plane through its middle (depth -1 to 1 moves it towards the camera or
+ *  away), facing away from the camera, and a solid face where its walls are cut. Raycasts in the kit skip what it cut away
+ *  (place-view.js firstSolid), so the frame check sees what is inside.
+ *  @param {any} f the film (createFilm)
+ *  @param {any} target the housing to cut
+ *  @param {{ depth?: number, color?: string, toward?: any }} [options] */
+export function section(f, target, { depth = 0, color = "#9aa1a9", toward = null } = {}) {
+  const { THREE } = f;
+  if (f.renderer) f.renderer.localClippingEnabled = true;
+  const plane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
+  const face = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.25, side: THREE.BackSide, clippingPlanes: [plane], clipShadows: true });
+  const meshes = [];
+  target.traverse((o) => { if (o.isMesh && o.name !== "cut-face") meshes.push(o); });
+  for (const m of meshes) {
+    const clip = (mat) => Object.assign(mat.clone(), { clippingPlanes: [plane], clipShadows: true, side: THREE.FrontSide });
+    m.material = Array.isArray(m.material) ? m.material.map(clip) : clip(m.material);
+    const cut = new THREE.Mesh(m.geometry, face);
+    cut.name = "cut-face";
+    cut.castShadow = false;
+    m.add(cut);
+  }
+  const box = new THREE.Box3(), mid = new THREE.Vector3(), size = new THREE.Vector3(), from = new THREE.Vector3();
+  const handle = {
+    plane,
+    aim(point) {
+      target.updateWorldMatrix(true, true);
+      box.setFromObject(target, true).getCenter(mid);
+      box.getSize(size);
+      const n = mid.clone().sub(point.isVector3 ? point : from.set(...point));
+      if (n.lengthSq() === 0) return handle;
+      n.normalize();
+      plane.setFromNormalAndCoplanarPoint(n, mid.clone().addScaledVector(n, (-depth * size.length()) / 2));
+      return handle;
+    },
+  };
+  target.userData.section = handle;
+  if (toward) handle.aim(toward);
+  return handle;
 }
