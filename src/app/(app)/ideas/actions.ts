@@ -6,7 +6,7 @@ import { requireOwner } from "@/lib/auth/require-owner";
 import { parseIdeaForm } from "@/server/core/ideas";
 import { ideaPhrase } from "@/server/core/rank-chance";
 import { evidenceDeps, proveIdea } from "@/server/db/idea-evidence";
-import { setSearchPhrase } from "@/server/db/keyword-checks";
+import { checkIdeaRank, rankDeps, setSearchPhrase } from "@/server/db/keyword-checks";
 import { addIdea, dismissIdea, dismissUnproven, ideaChannels, seriesFromIdea, setChannelType } from "@/server/db/ideas";
 import { loadKeyring } from "@/server/db/master-key";
 import { getPool } from "@/server/db/pool";
@@ -53,6 +53,20 @@ export async function dismissIdeaAction(_prev: IdeaFormState, form: FormData): P
   if (!UUID.test(id)) return { error: "That idea is no longer waiting." };
   const r = await dismissIdea(getPool(), { kind: "session", sessionId: owner.sessionId }, id);
   if (!r.ok) return { error: r.message };
+  refresh();
+  return { ok: true };
+}
+
+/** One relevance search for the idea's search phrase (about 100 of the day's YouTube units); a check from the last 7 days is reused for free. */
+export async function checkRankAction(_prev: IdeaFormState, form: FormData): Promise<IdeaFormState> {
+  const owner = await requireOwner();
+  const origin = await assertActionOrigin();
+  if (origin) return { error: origin };
+  const id = text(form, "id");
+  if (!UUID.test(id)) return { error: "That idea is no longer here." };
+  const db = getPool();
+  const r = await checkIdeaRank(db, id, (ch) => rankDeps(db, loadKeyring, defaultGoogleHttp, ch), owner.sessionId);
+  if (!r.ok) return { error: `Could not check: ${r.reason}` };
   refresh();
   return { ok: true };
 }

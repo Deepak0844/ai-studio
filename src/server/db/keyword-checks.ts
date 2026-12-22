@@ -1,8 +1,10 @@
 import type pg from "pg";
 import { typeRules } from "@/server/core/idea-research";
-import { CHECK_UNITS, RECHECK_DAYS, phraseKey, rankChance, type RankChance, type RankLabel } from "@/server/core/rank-chance";
+import { CHECK_UNITS, RECHECK_DAYS, ideaPhrase, phraseKey, rankChance, type RankChance, type RankLabel } from "@/server/core/rank-chance";
 import type { Keyring } from "@/server/core/vault-crypto";
+import { recordAudit } from "./audit";
 import { QUOTA_KEPT_FOR_UPLOADS } from "./idea-evidence";
+import { ideaChannels } from "./ideas";
 import { searchTop, type SearchTopResult } from "./research";
 import { quotaLeft, type GoogleHttp } from "./youtube-channels";
 
@@ -64,4 +66,25 @@ export function rankDeps(db: pg.Pool, ring: Keyring | (() => Keyring), http: Goo
 
 export async function setSearchPhrase(db: Db, ideaId: string, phrase: string): Promise<void> {
   await db.query("update ideas set search_phrase = $2, updated_at = now() where id = $1", [ideaId, phrase.trim().slice(0, 80)]);
+}
+
+type RankChannel = { id: string; channelId: string; language: string; type: string };
+
+/** The Ideas page's Check button: one idea, on its own channel. An older idea without a phrase gets one from its topic first. */
+export async function checkIdeaRank(db: pg.Pool, ideaId: string, depsFor: (ch: RankChannel) => RankDeps, sessionId: string, now: Date = new Date()): Promise<CheckResult> {
+  const { rows } = await db.query<{ topic: string; channel_id: string | null; search_phrase: string | null }>(
+    "select topic, channel_id, search_phrase from ideas where id = $1 and status <> 'dismissed'", [ideaId]);
+  const idea = rows[0];
+  if (!idea) return { ok: false, reason: "That idea is no longer here." };
+  if (!idea.channel_id) return { ok: false, reason: "Pick a channel for this idea to check it." };
+  const ch = (await ideaChannels(db)).find((c) => c.channelId === idea.channel_id);
+  if (!ch) return { ok: false, reason: "This idea's channel is not connected." };
+  let phrase = idea.search_phrase?.trim() ?? "";
+  if (!phrase) {
+    phrase = ideaPhrase(idea.topic, []);
+    await setSearchPhrase(db, ideaId, phrase);
+  }
+  const r = await checkRank(depsFor(ch), phrase, now);
+  if (r.ok) await recordAudit(db, "ideas.rank_checked", { by: "session", sessionId, channelId: ch.channelId, ideaId, phrase, label: r.check.label, units: r.reused ? 0 : CHECK_UNITS });
+  return r;
 }
