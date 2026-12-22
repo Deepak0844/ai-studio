@@ -2,6 +2,7 @@ import { KnownFailure } from "@/server/core/paid-call";
 import { describe, expect, it } from "vitest";
 import type { FilmBrief } from "@/server/mango/prompts";
 import { BIG_CHAT_USD, newFilmState, report, runFilm, type AiRequest, type FilmDeps, type FilmState } from "@/server/mango/steps";
+import { cutawayHere } from "@/server/mango/cutaway-prompts";
 
 // The order of a film's steps, what each AI run may see, the two approval stops, pauses and the single fix round.
 const brief: FilmBrief = { topic: "How a microwave heats food", size: "1080x1920", seconds: [60, 90], lang: "en" };
@@ -1291,6 +1292,41 @@ describe("storyboard films: every object is built and passed before any picture"
     await runFilm(w.deps, s);
     expect(w.log.slice(0, 3)).toEqual(["build axle", "sheet axle", "object-check"]);
     expect(w.runs[0]!.session.resume).toBe(true);
+  });
+
+  it("starts each new Cutaway run with that step's own header", async () => {
+    const w = make();
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    const first = (step: string) => w.runs.find((r) => r.step === step && r.seed !== "review" && !r.inputs["storyboard.json"])!;
+    expect(first("object").prompt.startsWith(`${cutawayHere("object")}\n\nYour task now: build one object`)).toBe(true);
+    expect(first("look").prompt.startsWith(`${cutawayHere("look")}\n\nYour task now: one still picture`)).toBe(true);
+    expect(first("look").prompt).not.toContain("sealed box");
+    expect(first("look").prompt).not.toContain("You are making one film");
+  });
+
+  it("never gives the new header to a Cutaway film with no storyboard (a language version)", async () => {
+    const w = make();
+    const s = newFilmState(cutaway);
+    delete s.storyboard;
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    const drawing = w.runs.find((r) => r.step === "look")!; // it carries on the research session, as before
+    expect(drawing.session.resume).toBe(true);
+    expect(drawing.prompt).not.toContain("You are drawing one Cutaway 3D film");
+  });
+
+  it("tells a resumed Cutaway run to carry on, with no header", async () => {
+    let paused = true;
+    const w = make({ ai: (r) => (paused && r.step === "object" && r.prompt.includes("objects/axle.js") ? { ok: false, limit: true, resumeAt: new Date(0), usd: 0 } : undefined) });
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    paused = false;
+    w.runs.length = 0;
+    await runFilm(w.deps, s);
+    expect(w.runs[0]!.session.resume).toBe(true);
+    expect(w.runs[0]!.prompt.startsWith("You were stopped part way")).toBe(true);
+    expect(w.runs[0]!.prompt).not.toContain(cutawayHere("object"));
   });
 
   it("never passes an object it could not draw or could not check", async () => {

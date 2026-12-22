@@ -6,6 +6,7 @@ import { minTurnsFor } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
 import { KnownFailure } from "@/server/core/paid-call";
 import { castTask } from "./cast";
+import { cutawayHere, isCutawayStep } from "./cutaway-prompts";
 import { extractLessonsPrompt, formatLessons, parseLessonRules } from "./lessons";
 import { ANSWER_FILE, answerProblems, shapeProblems, SIDECAR } from "./shape-check";
 import { lengthProblems } from "./length-check";
@@ -22,8 +23,6 @@ import type { Subject } from "@/server/models/subject";
 /** The longest a language version may be spoken: under the final check's 180 s, with room for the pictures' own pauses. */
 export const VERSION_MAX_S = 170;
 
-/** What a new session of a storyboard film is told first, whatever its task. */
-const SHOT_FILES = "The film is one file per shot: read ref/style/STYLE.md, film/index.html, film/STORYBOARD.json, film/look.js and the film/shots/ files your task is about; ref/style/demo/app/ holds the code they import. Change only the files the task needs.";
 
 interface PictureCheck { ready: boolean; sheet(only?: string[]): Promise<boolean>; prompt: string; rounds: number; redraw(found: Finding[], again: boolean): string; motion?: true; measured?: "stills" | "motion" }
 
@@ -271,7 +270,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     await deps.save(s);
     const from = deps.now();
     // A new session after the plan (the old one was lost) has not read how this app works: it is told first.
-    const asked = !resume && step !== "treatment" ? `${animi ? ANIMI_PROMPTS.here() : MANGO_PROMPTS.here(s.brief.style, deps.kit ?? s.kit, deps.subject)}\n\n${s.storyboard ? (short && step !== "object" ? `${SHOT_FILES}\n\n` : "") : `${PROMPTS.reread}\n\n`}${fresh ? `${MANGO_PROMPTS.handoff}\n\n` : ""}${task}` : task;
+    // A Cutaway storyboard run gets its step's own header, which says what this step reads and uses and nothing else.
+    const asked = !resume && s.storyboard && isCutawayStep(step) ? `${cutawayHere(step)}\n\n${task}`
+      : !resume && step !== "treatment" ? `${animi ? ANIMI_PROMPTS.here() : MANGO_PROMPTS.here(s.brief.style, deps.kit ?? s.kit, deps.subject)}\n\n${s.storyboard ? "" : `${PROMPTS.reread}\n\n`}${fresh ? `${MANGO_PROMPTS.handoff}\n\n` : ""}${task}` : task;
     // Only the film's first run starts from an empty folder: every later one needs the files the earlier runs wrote.
     const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: o.search ?? step === "treatment", inputs: inputs(), keepWork: resume || step !== "treatment", ...(o.fixRound && { fixRound: true }) });
     // Refused before anything started (the film is over its limit): nothing changed, so the open step and its session stay
