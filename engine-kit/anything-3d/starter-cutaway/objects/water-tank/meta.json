@@ -21,7 +21,7 @@
   },
   {
    "name": "inlet-pipe",
-   "on": "shell",
+   "on": "ground",
    "shape": "grey pipe with rounded elbows, up the outside and over the rim",
    "color": "#e8e4d8"
   },

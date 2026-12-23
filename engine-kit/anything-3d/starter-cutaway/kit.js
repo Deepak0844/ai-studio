@@ -14,6 +14,8 @@
 //   f.liquid(w, h, d, mat, opts?)                            // liquid volume with curved meniscus + ripples
 //   f.arrow(points, mat, r, parent)                        // parent defaults to scene; sleek head capped to arrow length
 //   mats.paint("#128577"), mats.texturedPaint(hex), mats.brushed(hex), mats.rubber(hex?), mats.chrome, mats.brass, mats.copper, mats.dark, mats.ghost (see-through shell)
+//   mats.tissue(hex?), mats.bone(hex?), mats.rock(hex?), mats.soil(hex?), mats.leaf(hex?): living and natural things;
+//   mats.water: clear, for water only (never to see through a solid part)
 //   const name = f.label("Lever", new THREE.Vector3(x, y, z), { dx: 200, dy: -120, alert: false });  name.show(true)
 //       dx, dy: where the label sits from the point, in pixels of a 1080-wide frame. It is kept in frame, above the captions.
 //   f.headline("Why it turns")                            // big white words at the top, up to 5; "" hides them
@@ -174,7 +176,7 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
     const key = `${color}:${strength}`;
     if (!brushedCache.has(key)) {
       const { map, bumpMap } = brushedMap(color, strength);
-      brushedCache.set(key, new THREE.MeshPhysicalMaterial({ map, bumpMap, bumpScale: 0.012, roughnessMap: sharedRough, metalness: 0.8, roughness: 0.26 }));
+      brushedCache.set(key, new THREE.MeshPhysicalMaterial({ map, bumpMap, bumpScale: 0.012, roughnessMap: sharedRough, metalness: 0.8, roughness: 0.26, userData: { paint: color } }));
     }
     return brushedCache.get(key);
   };
@@ -182,7 +184,7 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
     const key = `${color}:${contrast}`;
     if (!rubberCache.has(key)) {
       const { map, bumpMap } = pebbledMap(color, contrast, 5);
-      rubberCache.set(key, new THREE.MeshPhysicalMaterial({ map, bumpMap, bumpScale: 0.02, roughnessMap: sharedRough, roughness: 0.78, metalness: 0.04, clearcoat: 0.08 }));
+      rubberCache.set(key, new THREE.MeshPhysicalMaterial({ map, bumpMap, bumpScale: 0.02, roughnessMap: sharedRough, roughness: 0.78, metalness: 0.04, clearcoat: 0.08, userData: { paint: color } }));
     }
     return rubberCache.get(key);
   };
@@ -190,11 +192,26 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
     const key = `${color}:${contrast}`;
     if (!texPaintCache.has(key)) {
       const { map, bumpMap } = pebbledMap(color, contrast, 3);
-      texPaintCache.set(key, new THREE.MeshPhysicalMaterial({ map, bumpMap, bumpScale: 0.01, roughnessMap: sharedRough, roughness: 0.42, metalness: 0.05, clearcoat: 0.45, clearcoatRoughness: 0.28 }));
+      texPaintCache.set(key, new THREE.MeshPhysicalMaterial({ map, bumpMap, bumpScale: 0.01, roughnessMap: sharedRough, roughness: 0.42, metalness: 0.05, clearcoat: 0.45, clearcoatRoughness: 0.28, userData: { paint: color } }));
     }
     return texPaintCache.get(key);
   };
   const metal = (color, roughness) => new THREE.MeshPhysicalMaterial({ color, metalness: 0.65, roughness });
+  // Living and natural things, in the same paint finish under the same lights: a soft grain, each its own sheen.
+  const naturalCache = new Map();
+  const natural = (kind, contrast, repeat, look) => (color) => {
+    const key = `${kind}:${color}`;
+    if (!naturalCache.has(key)) {
+      const { map, bumpMap } = pebbledMap(color, contrast, repeat);
+      naturalCache.set(key, new THREE.MeshPhysicalMaterial({ map, bumpMap, roughnessMap: sharedRough, metalness: 0, ...look, userData: { paint: color } })); // paint: the cut colour's base (reveal.js)
+    }
+    return naturalCache.get(key);
+  };
+  const tissue = natural("tissue", 10, 3, { bumpScale: 0.006, roughness: 0.45, clearcoat: 0.6, clearcoatRoughness: 0.35 });
+  const bone = natural("bone", 12, 2, { bumpScale: 0.008, roughness: 0.7, clearcoat: 0.1 });
+  const rock = natural("rock", 40, 4, { bumpScale: 0.03, roughness: 0.9 });
+  const soil = natural("soil", 50, 6, { bumpScale: 0.03, roughness: 0.95 });
+  const leaf = natural("leaf", 12, 2, { bumpScale: 0.006, roughness: 0.4, clearcoat: 0.7, clearcoatRoughness: 0.25 });
   const mats = {
     paint,
     texturedPaint,
@@ -204,6 +221,12 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
     brass: metal(0xf2c14e, 0.28),
     copper: metal(0xd9783c, 0.3),
     dark: paint("#1d2b30"),
+    tissue: (hex = "#d98c8c") => tissue(hex),
+    bone: (hex = "#e8dcc0") => bone(hex),
+    rock: (hex = "#8a8277") => rock(hex),
+    soil: (hex = "#7a5a3a") => soil(hex),
+    leaf: (hex = "#4f8f3a") => leaf(hex),
+    water: Object.assign(new THREE.MeshPhysicalMaterial({ color: 0x3fa7dc, transparent: true, opacity: 0.55, roughness: 0.05, clearcoat: 1, depthWrite: false }), { userData: { seeThrough: true } }), // clear in life (app/framing.js)
     ghost: Object.assign(new THREE.MeshPhysicalMaterial({ color: 0x8ff0e0, transparent: true, opacity: 0.14, roughness: 0.05, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }), { userData: { seeThrough: true } }), // glass: seen through on purpose (app/framing.js)
   };
   const edge = new THREE.LineBasicMaterial({ color: 0xc9fff4, transparent: true, opacity: 0.75 });

@@ -307,3 +307,118 @@ describe.skipIf(!THREE)("finding faces in the same place, and heat that lights t
     expect((other.material as typeof shared).emissive.getHexString()).toBe("000000");
   });
 });
+
+describe("a cut part whose mesh is open", () => {
+  it("names a cut part whose mesh is open", () => {
+    expect(judgeObject(lamp, { ...good, open: ["pole"] })).toContain("lamp: pole is cut open but its mesh is not closed, so the cut shows a hole instead of a solid face: close it or cap it");
+  });
+});
+
+describe.skipIf(!THREE)("open cut meshes", async () => {
+  const { openCuts } = await import("../../engine-kit/anything-3d/starter-cutaway/object-check.js");
+  const { section } = await import("../../engine-kit/anything-3d/starter-cutaway/machine.js");
+  const f = { THREE, renderer: null, mats: { paint: () => new THREE.MeshStandardMaterial() } };
+  it("an open-ended cylinder that is cut is open; a box, a closed cylinder and an uncut open one are not", () => {
+    const part = (geometry: unknown) => { const g = new THREE.Group(); g.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial())); return g; };
+    const drum = part(new THREE.CylinderGeometry(0.1, 0.1, 0.2, 24, 1, true));
+    const crate = part(new THREE.BoxGeometry(0.2, 0.2, 0.2));
+    const can = part(new THREE.CylinderGeometry(0.1, 0.1, 0.2, 24));
+    const pipe = part(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 16, 1, true));
+    const group = new THREE.Group();
+    group.add(drum, crate, can, pipe);
+    for (const p of [drum, crate, can]) section(f, p, { toward: [0, 0, 1] });
+    expect(openCuts({ group, parts: { drum, crate, can, pipe } }, ["drum", "crate", "can", "pipe"])).toEqual(["drum"]);
+  });
+});
+
+describe("a part that really is a ball, a cylinder or a disc", () => {
+  const cube = (side: number) => ({ min: [0, 0, 0], max: [side, side, side] });
+  /** measuredFor(s): each part a box the object's own size, so the bare-shape rule applies to all of them. */
+  const measuredFor = (s: { parts: { name: string }[] }) => ({ rest: Object.fromEntries(s.parts.map((p) => [p.name, cube(1)])), moves: {} });
+  const spec = (parts: ({ name: string } & Record<string, unknown>)[]) => ({ name: "thing", size: [1, 1, 1], parts });
+  it("passes a part whose storyboard shape is that shape, or whose build is particles", () => {
+    const s = spec([{ name: "float", on: "ground", shape: "an orange ball" }, { name: "axle", on: "ground", shape: "a steel rod" }, { name: "grains", on: "ground", shape: "grains", build: "particles" }]);
+    const plain = { float: "sphere", axle: "cylinder", grains: "sphere" };
+    expect(judgeObject(s, { ...measuredFor(s), plain }).join()).not.toContain("only a bare");
+  });
+  it("still names a bare box, and a sphere the storyboard calls something else", () => {
+    const s = spec([{ name: "panel", on: "ground", shape: "a control panel" }, { name: "housing", on: "ground", shape: "a housing" }, { name: "crate", on: "ground", shape: "a ball-shaped crate" }]);
+    const said = judgeObject(s, { ...measuredFor(s), plain: { panel: "box", housing: "sphere", crate: "box" } }).join(" | ");
+    expect(said).toContain("panel is only a bare box");
+    expect(said).toContain("housing is only a bare sphere");
+    expect(said).toContain("crate is only a bare box"); // boxes are never let off
+  });
+});
+
+describe.skipIf(!THREE)("contact between parts", () => {
+  const mat = () => new THREE.MeshStandardMaterial();
+  const mesh = (geometry: unknown, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geometry, mat()); m.position.set(x, y, z); return m; };
+  /** An object of named parts, each a group holding one mesh; moves move a part's group. */
+  const object = (meshes: Record<string, InstanceType<typeof THREE.Object3D>>, moves: Record<string, (u: number) => void> = {}) => {
+    const group = new THREE.Group(), parts: Record<string, InstanceType<typeof THREE.Group>> = {};
+    for (const [name, m] of Object.entries(meshes)) { const p = new THREE.Group(); p.add(m); group.add(p); parts[name] = p; }
+    return { group, parts, set: (move: string, u: number) => moves[move]?.(u) };
+  };
+  // test parts are plain shapes: the bare-shape rule is not what these tests are about
+  const check = (made: ReturnType<typeof object>, spec: object) => judgeObject(spec, measureObject(THREE, made, spec)).filter((l: string) => !l.includes("only a bare")).join(" | ");
+
+  it("a ring round a rod with a gap is loose, though their boxes overlap", () => {
+    const made = object({ rod: mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 24), 0, 0.1, 0), ring: mesh(new THREE.TorusGeometry(0.05, 0.005, 12, 48), 0, 0.1, 0) });
+    made.parts.ring.children[0]!.rotation.x = Math.PI / 2;
+    const spec = { name: "thing", size: [0.2, 0.2, 0.2], parts: [{ name: "rod", on: "ground" }, { name: "ring", on: "rod" }], moves: [] };
+    expect(check(made, spec)).toContain("ring does not touch rod: join them");
+  });
+  it("a part touching its holder passes", () => {
+    const made = object({ base: mesh(new THREE.BoxGeometry(0.2, 0.05, 0.2), 0, 0.025, 0), top: mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), 0, 0.1005, 0) });
+    expect(check(made, { name: "thing", size: [0.2, 0.15, 0.2], parts: [{ name: "base", on: "ground" }, { name: "top", on: "base" }], moves: [] })).toBe("");
+  });
+  it("a part that rests under its holder is named", () => {
+    const made = object({ shelf: mesh(new THREE.BoxGeometry(0.2, 0.02, 0.2), 0, 0.2, 0), box: mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), 0, 0.14, 0) });
+    const said = check(made, { name: "thing", size: [0.2, 0.2, 0.2], parts: [{ name: "shelf", on: "ground" }, { name: "box", on: "shelf", held: "rests" }], moves: [] });
+    expect(said).toContain("box rests on shelf but does not sit on top of it: put it on shelf's upper face");
+  });
+  it("a flexible part fixed at one end passes, one fixed at neither is named", () => {
+    const spec = { name: "thing", size: [0.3, 0.3, 0.3], parts: [{ name: "post", on: "ground" }, { name: "cord", on: "post", held: "flexible" }], moves: [] };
+    const cord = () => { const m = mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.25, 8)); m.rotation.z = Math.PI / 2; return m; };
+    const fixed = cord(); fixed.position.set(0.155, 0.2, 0);
+    expect(check(object({ post: mesh(new THREE.BoxGeometry(0.06, 0.3, 0.06), 0, 0.15, 0), cord: fixed }), spec)).toBe("");
+    const loose = cord(); loose.position.set(0.2, 0.2, 0);
+    expect(check(object({ post: mesh(new THREE.BoxGeometry(0.06, 0.3, 0.06), 0, 0.15, 0), cord: loose }), spec)).toContain("cord is flexible but neither of its ends touches post: fix an end to it");
+  });
+  it("a hinged part that comes loose mid-move is named", () => {
+    const made = object({ frame: mesh(new THREE.BoxGeometry(0.2, 0.2, 0.02), 0, 0.1, 0), flap: mesh(new THREE.BoxGeometry(0.1, 0.1, 0.01), 0, 0.1, 0.015) }, {
+      swing: (u) => { made.parts.flap.position.z = u > 0.25 && u < 0.75 ? 0.05 : 0; },
+    });
+    const spec = { name: "thing", size: [0.2, 0.2, 0.2], parts: [{ name: "frame", on: "ground" }, { name: "flap", on: "frame", held: "hinge" }], moves: [{ name: "swing", part: "flap" }] };
+    expect(check(made, spec)).toContain("flap comes loose from frame during swing");
+  });
+  it("instanced parts are measured at their instances", async () => {
+    const builds = await import("../../engine-kit/anything-3d/starter-cutaway/builds.js");
+    const f = { THREE, mats: { paint: () => mat() } };
+    const spec = { name: "thing", size: [0.3, 0.12, 0.3], parts: [{ name: "slab", on: "ground" }, { name: "grains", on: "slab", build: "particles" }], moves: [] };
+    const on = (lift: number) => {
+      const slab = mesh(new THREE.BoxGeometry(0.3, 0.02, 0.3), 0, 0.01, 0);
+      const grains = builds.particles(f, new THREE.Group(), { count: 30, r: 0.01, box: [0.25, 0.02, 0.25], seed: 4 });
+      grains.position.y = 0.02 + lift;
+      return object({ slab, grains });
+    };
+    expect(check(on(0), spec)).toBe("");
+    expect(check(on(0.1), spec)).toContain("grains does not touch slab");
+  });
+  it("a big object is measured in time", () => {
+    const meshes: Record<string, InstanceType<typeof THREE.Object3D>> = { body: mesh(new THREE.SphereGeometry(0.5, 100, 50), 0, 0.5, 0) };
+    const parts = [{ name: "body", on: "ground" }];
+    for (let i = 0; i < 29; i++) {
+      const a = (i / 29) * Math.PI * 2;
+      meshes[`stud-${i}`] = mesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), Math.cos(a) * 0.52, 0.5, Math.sin(a) * 0.52);
+      parts.push({ name: `stud-${i}`, on: "body" });
+    }
+    const spec = { name: "thing", size: [1.1, 1, 1.1], parts, moves: [] };
+    // This process's own CPU time, not the clock: the suite runs files side by side, and a busy machine only makes it wait.
+    const start = process.cpuUsage();
+    const said = check(object(meshes), spec);
+    const used = process.cpuUsage(start);
+    expect((used.user + used.system) / 1000).toBeLessThan(1500);
+    expect(said).toBe("");
+  });
+});

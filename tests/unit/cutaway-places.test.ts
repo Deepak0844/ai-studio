@@ -19,7 +19,7 @@ const list = () => readFileSync(app("places", "list.js"), "utf8");
 describe("ready machine parts and effects", () => {
   it("are beside the page, in the AI's reading copy and on the object page", async () => {
     await lay(dir, 3, false, true, true);
-    expect(readdirSync(app())).toEqual(expect.arrayContaining(["machine.js", "effects.js", "place-view.js"])); // place-view: what a place opens for a camera
+    expect(readdirSync(app())).toEqual(expect.arrayContaining(["machine.js", "effects.js", "place-view.js", "reveal.js", "builds.js"])); // place-view: what a place opens for a camera; reveal: the ways in
   });
 });
 
