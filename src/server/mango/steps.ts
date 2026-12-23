@@ -14,7 +14,7 @@ import { lineProblems } from "./script-lines";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
 import { isAnimiStyle } from "@/server/animi/jobs";
 import { briefText, PROMPTS as MANGO_PROMPTS, animateTask, stillsTask, storyboardFix, objectFix, objectTask, storyboardTask, type FilmBrief } from "./prompts";
-import { parseStoryboard, type ObjectSpec, storyboardProblems, textLimits } from "./storyboard";
+import { parseStoryboard, type ObjectSpec, type PlaceChoice, storyboardProblems, textLimits } from "./storyboard";
 import type { FilmSeed } from "@/server/db/films";
 import { parseLabels, translationProblems } from "./translation-check";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
@@ -84,6 +84,8 @@ export interface FilmDeps {
   motionSheet?(only?: string[]): Promise<boolean>;
   /** A storyboard film: the ready parts a shot may name. */
   partNames?: string[];
+  /** A storyboard film: the places a shot may name, from the places index. */
+  places?: PlaceChoice[];
   /** A language version only: what its main film was approved with. */
   seed?: FilmSeed | null;
   /** A language version only: puts the main film's facts, plan and sidecar into film/ once its lines are translated. */
@@ -433,11 +435,11 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   const storyboard = async (checkLines: () => Promise<string[]>) => {
     if (s.board === "done") return;
     const lines = async () => parseLines(await need("film/lines.json"));
-    const codeProblems = async (soft = true) => storyboardProblems(await deps.readWork("film/STORYBOARD.json"), (await lines()).map((l) => l.id), deps.partNames ?? [], ((await deps.savedObjects?.()) ?? []).map((o) => o.name), soft);
+    const codeProblems = async (soft = true) => storyboardProblems(await deps.readWork("film/STORYBOARD.json"), (await lines()).map((l) => l.id), deps.partNames ?? [], ((await deps.savedObjects?.()) ?? []).map((o) => o.name), soft, deps.places ? [...deps.places.map((p) => p.name), "plain"] : []);
     if (s.board !== "checking") {
       s.board = "writing";
       await deps.save(s);
-      await ai("board", storyboardTask(await deps.savedObjects?.()), { saved: () => { s.board = "checking"; } });
+      await ai("board", storyboardTask(await deps.savedObjects?.(), deps.places), { saved: () => { s.board = "checking"; } });
     }
     // An older film kept only the first check's faults: they are its first answer (a [] may also be one already fixed).
     if (s.boardFound && !s.boardCheck) s.boardCheck = { first: { status: s.boardFound.length ? "found" : "passed", findings: s.boardFound } };

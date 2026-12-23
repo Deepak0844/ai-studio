@@ -6,11 +6,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { seedsFor } from "@/server/mango/seeds";
 import { createHash } from "node:crypto";
-import { CARD_LAYOUTS, PLACES, SHOT_KINDS, TOPIC_KINDS } from "@/server/mango/storyboard";
+import { CARD_LAYOUTS, placeChoices, SHOT_KINDS } from "@/server/mango/storyboard";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FONT_FAMILIES } from "@/server/mango/fonts";
 import { ANSWER_RULE, briefText, EXPLAINER_EXAMPLE, holdRules, OLD_ENGAGE_RULES, OPENING_SHOT, PROMPTS, SOUND_REFERENCE, THING_FOCUS, TRUTH_RULES } from "@/server/mango/prompts";
+const PLACE_INDEX = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8"));
 
 // The film works the way the terminal's did (plan 2026-11-30, option A): one director who reads the guide, searches for what
 // the film can show, writes a short treatment and draws the whole film in one go.
@@ -528,23 +529,24 @@ describe("storyboard film prompts", () => {
     expect(objectReviewPrompt).toContain("a part that is round in life (a piston, a shaft, a pin, a bore) is flat or boxy, or a piston does not slide along its own bore");
     expect(objectReviewPrompt).toContain("it builds what the shot's place gives");
   });
-  it("gives a car's parts a car to sit in, and has the object round and fixed to it", () => {
+  it("gives a part of something bigger the place round it, and has the object round and fixed to it", () => {
     const spec = { name: "x", what: "x", size: [0.2, 0.2, 0.2] as [number, number, number], parts: [{ name: "a", on: "ground", shape: "disc" }], moves: [] };
-    expect(storyboardTask()).toContain("car-wheel (what sits at a car's wheel");
-    expect(storyboardTask()).toContain("car-footwell (what sits under a car's dash");
-    expect(storyboardTask()).toContain("car-footwell has both faces of the firewall: the cabin side (pedals, the steering column) and the engine side (what is bolted to the firewall there: a brake booster, a master cylinder); one shot shows one side");
+    const task = storyboardTask([], placeChoices(PLACE_INDEX));
+    expect(task).toContain("  - car-wheel (drawn in full): what sits at a car's wheel: brakes, hub, suspension");
+    expect(task).toContain("  - car-footwell (drawn in full; sides: cabin, engine): what sits under a car's dash, on both faces of the firewall: the cabin side (pedals, the steering column) and the engine side (what is bolted to the firewall there: a brake booster, a master cylinder)");
+    expect(task).toContain("A place with sides shows one side in a shot.");
     // a fix keeps a thing in the ready place it sits in, and a car part never goes to "plain"
     expect(storyboardFix([{ line: "s03", wrong: "one camera cannot see both", show: "" }])).toContain("A thing that sits in a ready place stays in it when a shot is changed: a fix that cannot keep it in view from one side takes the place's other side or a closer camera there, never \"plain\"");
-    expect(storyboardTask()).toContain("a car's body, wheel, firewall or floor, and minor props are never objects");
-    expect(stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }])).toContain("(rooftop, kitchen, bathroom, car-wheel, car-footwell) is drawn in full");
+    expect(storyboardTask()).toContain("the larger thing a subject is fixed in (a vehicle's body, a building's frame) and minor props are never objects");
+    expect(stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }])).toContain('A place marked "ready" there is drawn in full');
     expect(objectTask(spec)).toContain("a piston that slides in a bore is machine.piston");
-    expect(objectTask(spec)).toContain("Build nothing the shot's place gives");
+    expect(objectTask(spec)).toContain("Build nothing the shot's place gives (the body, walls, floor or frame round it)");
     expect(objectTask(spec)).toContain("An object with free: true hangs in the air on purpose and sets group.userData.free = true; no other object sets it");
   });
   it("seats a person who works a part at the place's seat and presses the part every frame; heat lights the part itself", () => {
     const spec = { name: "x", what: "x", size: [0.2, 0.2, 0.2] as [number, number, number], parts: [{ name: "a", on: "ground", shape: "disc" }], moves: [] };
     const stills = stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }]);
-    expect(stills).toContain("A person who works a part (a foot on a pedal, a hand on a lever) sits at the place's seat point (P.sitOn(place.anchor(...))) and holds it with P.press(limb, part) in every frame");
+    expect(stills).toContain("A person who works a part (a hand on a lever, a foot on a pedal) holds it with P.press(limb, part) in every frame");
     expect(objectTask(spec)).toContain("Heat in a solid part (a disc, a wire) is fx.heat(f, part): its own surface glows; never lay a glowing layer on a face");
     const index = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8"));
     expect(index["car-footwell"].about).toContain('place.anchor(\"driver-seat\") is the middle of the seat\'s cushion, for P.sitOn');
@@ -559,7 +561,7 @@ describe("storyboard film prompts", () => {
   });
   it("tells the drawing to fix its subject to a ready place's point, let covers open by themselves and never make a part see-through", () => {
     const stills = stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }]);
-    expect(stills).toContain('place.anchor(name) is where a point the index names (the hub, the firewall) is in your shot: fix your subject there');
+    expect(stills).toContain('place.anchor(name) is where a point the index names is in your shot: fix your subject there');
     expect(stills).toContain("a part of the place in the way of your camera opens by itself; what holds your subject never does: turn the camera");
     expect(stills).toContain("Never make a part, yours or the place's, see-through to show what is behind it");
     expect(stills).toContain('A place with "sides" in the index (a wall seen from both faces) has a camera for each: place.side(name); take the side your subject is on');
@@ -593,8 +595,9 @@ describe("storyboard film prompts", () => {
 
 describe("storyboard v2 and the fact check", () => {
   it("asks for the topic, each shot's kind, place, people, steps and card", () => {
-    const task = storyboardTask();
-    for (const word of ['"topic"', '"people"', '"steps"', '"card"', ...SHOT_KINDS, ...PLACES, ...TOPIC_KINDS, ...CARD_LAYOUTS]) expect(task).toContain(word);
+    const task = storyboardTask([], placeChoices(PLACE_INDEX));
+    for (const word of ['"topic"', '"people"', '"steps"', '"card"', ...SHOT_KINDS, ...Object.keys(PLACE_INDEX), "plain", ...CARD_LAYOUTS]) expect(task).toContain(word);
+    expect(task).toContain('"topic":"what the subject is, in a few words"');
     expect(task).toContain("Anything that moves in real life is shown moving in 3D; a card never stands in for it.");
     expect(task).toContain("no person unless the shot needs one");
     expect(task).not.toContain('"type":');

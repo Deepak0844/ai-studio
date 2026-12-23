@@ -1082,6 +1082,15 @@ describe("storyboard films (new Cutaway 3D)", () => {
     expect(s.rows.map((r) => r.step)).toContain("storyboard check");
   });
 
+  it("gives the storyboard the places of the index and checks a shot's place against them", async () => {
+    const w = make();
+    w.deps.places = [{ name: "kitchen", for: "a home kitchen counter", ready: true, sides: [] }];
+    w.files["film/STORYBOARD.json"] = JSON.stringify({ topic: "machine", world: { who: "a cook", start: "home", end: "home", places: "kitchen" }, shots: [{ ...shot, kind: "place", place: "moon" }] });
+    await runFilm(w.deps, newFilmState(cutaway));
+    expect(w.runs[1]!.prompt).toContain("  - kitchen (drawn in full): a home kitchen counter");
+    expect(w.runs.slice(2).some((r) => r.step === "board" && r.prompt.includes('s01 is in "moon", which is not a place: give one of kitchen, plain'))).toBe(true);
+  });
+
   it("repairs once when the check finds a fault, and names a line that has no shot", async () => {
     const w = make(fault);
     await runFilm(w.deps, newFilmState(cutaway));

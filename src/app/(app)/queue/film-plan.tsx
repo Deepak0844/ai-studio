@@ -1,5 +1,5 @@
 import type { GateContent } from "@/server/db/queue-data";
-import { blueprintNotes, shotSummary } from "@/server/mango/storyboard";
+import { blueprintNotes, isNewBoard, shotSummary } from "@/server/mango/storyboard";
 import { Pill } from "@/ui/primitives/pill";
 
 // A film's plan on its approval card: facts, treatment, spoken lines. Every word here was written by the AI after reading
@@ -80,8 +80,9 @@ function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "f
           </ul>
         </section>
       ) : null}
+      {board.topic ? <p className="m-0 text-small [overflow-wrap:anywhere]">Topic: {board.topic}</p> : null}
       <ol className="m-0 flex list-none flex-col gap-3 p-0">
-        {board.shots.map((s) => board.topic ? (
+        {board.shots.map((s) => isNewBoard(board) ? (
           <li key={s.id} className="flex min-w-0 flex-col gap-1 rounded-card border border-border p-3">
             <span className="text-small font-medium tabular-nums">{s.id}</span>
             {lineText.get(s.line) ? <p lang={lang} className="m-0 text-body [overflow-wrap:anywhere]">{lineText.get(s.line)}</p> : null}

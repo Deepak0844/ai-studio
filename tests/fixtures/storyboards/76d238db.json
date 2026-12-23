@@ -1,0 +1,73 @@
+{
+"topic":"system",
+"world":{
+ "who":"a person with a phone sending a photo to a friend across an ocean",
+ "start":"a phone on a table in a home on one shore",
+ "end":"the same phone on its shelf, the next photo leaving it",
+ "places":"phone at home on land; a cable station on the beach of the near shore, where the cable runs down the sand into the sea; the cable lies on the sand seabed with a repeater about every 60 to 80 km; far shore and friend are never shown, only said"
+},
+"objects":[
+ {"name":"repeater-open","what":"a sealed steel cylinder, about 1.2 m long and 0.3 m wide, with tapered brass end caps where the cable enters on the left and leaves on the right; closed it looks like a steel sleeve, opened the front half is cut away to show a pump laser box, a neat coil of orange erbium fiber, a green circuit board and the copper feed, with a fiber running in from the left cap and another running out to the right cap",
+  "size":[1.2,0.32,0.32],"free":false,
+  "parts":[
+   {"name":"housing","on":"ground","shape":"thick cylinder, back half solid with an open mounting tray facing the camera","color":"#aeb6bd"},
+   {"name":"front-half","on":"housing","shape":"front half shell, closed at first, then a ghost shell that slides away","color":"#aeb6bd"},
+   {"name":"mount-plate","on":"housing","shape":"dark tray inside the back half that carries everything visible","color":"#2a2f36"},
+   {"name":"end-cap","on":"housing","shape":"tapered brass cone at each end with hex bolts","color":"#b08d57"},
+   {"name":"cable-in","on":"end-cap","shape":"black cable sheath clamped in the left cone","color":"#1d2024"},
+   {"name":"cable-out","on":"end-cap","shape":"black cable sheath clamped in the right cone","color":"#1d2024"},
+   {"name":"fiber-in","on":"mount-plate","shape":"thin glass fiber from the left cap to the start of the coil","color":"#9fb8c4"},
+   {"name":"fiber-coil","on":"mount-plate","shape":"spool with 10 turns of orange fiber","color":"#e8b13a"},
+   {"name":"fiber-out","on":"mount-plate","shape":"thin glass fiber from the end of the coil to the right cap","color":"#9fb8c4"},
+   {"name":"pump-laser","on":"mount-plate","shape":"small rounded box with a red-orange lead to the coil","color":"#2f3b4a"},
+   {"name":"board","on":"mount-plate","shape":"flat green circuit board with chips, in the open front half","color":"#1f5a3a"},
+   {"name":"power-feed","on":"mount-plate","shape":"copper wire from the cable copper tube at the left cap to the board, in the open front half","color":"#b8673a"},
+   {"name":"light","on":"fiber-in","shape":"glowing dots along fiber-in, the coil and fiber-out, small on the left, big on the right","color":"#9ff0ff"}
+  ],
+  "moves":[
+   {"name":"open","part":"front-half","how":"slide","direction":"front half slides toward the camera and fades out","what":"about 0.3 m, then opacity to 0.1"},
+   {"name":"light-in","part":"light","how":"glow","direction":"left to right along fiber-in into the coil","what":"weak dim small dots enter from cable-in"},
+   {"name":"pump","part":"pump-laser","how":"glow","direction":"from the laser box into the coil","what":"the lead and the box turn bright orange"},
+   {"name":"light-out","part":"light","how":"grow","direction":"left to right out along fiber-out to cable-out","what":"dots leave larger and brighter, about 3 times the radius"},
+   {"name":"power","part":"power-feed","how":"glow","direction":"from the left cap toward the board","what":"yellow dots along the copper wire"}
+  ]}
+],
+"shots":[
+ {"id":"s01","line":"n01","kind":"place","framing":"close-up","place":"home","people":false,"steps":["Hit send","Photo leaves"],
+  "shows":"an upright phone standing on a wooden table in a home, a photo on screen, a glowing dot trail leaving the screen to the right",
+  "startState":"the phone screen shows a photo with a send button, no dots","action":"the screen flashes and glowing dots shoot out of the phone and away to the right",
+  "endState":"a trail of dots has left the phone and is far to the right","effect":"glow-dots","moves":["push-in"],
+  "causes":"pressing send pushes the photo out of the phone as a stream of dots",
+  "parts":["phone","signal"],"headline":"Hit send","labels":[],"learns":"a photo leaves the phone at once as a stream of signals"},
+ {"id":"s02","line":"n02","kind":"place","framing":"wide","place":"beach","people":false,
+  "shows":"one view from the near beach: the cable station and mast on the sand, the cable running down the sand into the sea, glowing dots running out along the cable into the distance",
+  "startState":"the beach and the cable are dim, no dots","action":"the camera pulls out and dots run from the station along the cable down the beach and out into the sea toward the horizon",
+  "endState":"the dots are far out along the cable, small in the distance, over the water","effect":"glow-dots","moves":["pull-out","flow"],
+  "causes":"the dots leave the station and follow the cable into the sea, the way to the other side of the ocean",
+  "parts":["shore","cable","signal"],"headline":"Across an ocean","labels":["Cable station","Cable"],"learns":"the data goes from a station on the beach along a cable into the sea"},
+ {"id":"s03","line":"n03","kind":"place","framing":"medium","place":"beach","people":false,"steps":["Signal enters","It becomes light"],
+  "shows":"the cable station on the beach, yellow electric dots entering its door, and cyan light pulses leaving it into the cable that runs down the sand toward the water",
+  "startState":"the station is dark, yellow dots arrive at its door from the left","action":"the dots go into the station, the station glows, and fast cyan light pulses leave it and run into the cable",
+  "endState":"the cable glows cyan from the station down the beach toward the sea","effect":"color-shift","moves":["push-in","highlight"],
+  "causes":"inside the station the signal is turned into pulses of light that go into the glass fiber of the cable",
+  "parts":["shore","cable","signal"],"headline":"It becomes light","labels":["Cable station"],"learns":"first, at the station, the message is turned into light"},
+ {"id":"s04","line":"n04","kind":"subject","framing":"cutaway-close","place":"underwater","people":false,"steps":["Light fades","Laser pumps the coil","Light leaves strong"],
+  "shows":"the cable lying on the sand and running into the left cap of the closed repeater, small dim dots in the cable; then the front half slides away: weak light enters on the left, passes the orange fiber coil lit by the pump laser, and leaves brighter on the right through a second cable",
+  "startState":"the repeater is closed, the cable runs into its left cap and the dots in it are small and dim","action":"the front half slides out and fades, the pump laser glows orange, dots through the coil grow bigger and brighter",
+  "endState":"big bright dots leave along fiber-out into the right cable","effect":"cutaway","moves":["cut-open","highlight","flow"],
+  "causes":"the pump laser feeds energy into the fiber coil, so the weak light passing through comes out stronger; the copper feed brings current for the laser",
+  "parts":["repeater-open","cable","seabed","signal"],"headline":"A repeater lifts it","labels":["Pump laser","Fiber coil","Power from shore"],"learns":"light gets dim along the cable, and a repeater sends it on brighter"},
+ {"id":"s05","line":"n05","kind":"place","framing":"macro","place":"underwater","people":false,
+  "shows":"the seabed cable on the sand, its near end stepped open to show the layers: black sheath, steel wires, copper tube and the tiny glowing glass fibers in the centre",
+  "startState":"the stepped-open cable end faces the camera, the layers are plain","action":"the camera orbits and each layer is highlighted from outside to in until the fibers in the centre glow",
+  "endState":"the glass fibers glow cyan and the outer layers dim","effect":"glow-dots","moves":["orbit","highlight"],
+  "causes":"the outer layers protect the thin glass fibers in the centre, which carry the light",
+  "parts":["cable","seabed","signal"],"headline":"A cable of glass","labels":["Steel wires","Copper tube","Glass fibers"],"learns":"the cable is protective layers around hair-thin glass fibers"},
+ {"id":"s06","line":"n06","kind":"place","framing":"medium","place":"home","people":false,"steps":["Next photo","Sent again"],
+  "shows":"the same phone standing on a shelf in the home, a new photo on the screen, a dot trail leaving the screen to the right",
+  "startState":"the phone shows a new photo, no dots","action":"the dots leave the screen and run away to the right in a long line",
+  "endState":"the line of dots stretches far to the right","effect":"glow-dots","moves":["pull-out","flow"],
+  "causes":"sending the next photo starts the same stream of dots from the phone",
+  "parts":["phone","signal"],"headline":"Your next photo","labels":[],"learns":"every photo you send starts the same way and takes the same route"}
+]
+}

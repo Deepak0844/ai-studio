@@ -172,7 +172,7 @@ export const SEEN_FAULTS = `- Things that fit or touch (a nozzle in a tank, a ha
 
 /** The look faults only the styles that check their look (up to 3 rounds) are held to; drawer and checker both read them. */
 export const LOOK_FAULTS = `- A part floats, hangs from its wires, or is not fixed to anything.
-- A part of something bigger (a car's wheel or pedal part, a house's pipe, a machine's gear) is not where it sits in that thing, held by what holds it there in life: it stands alone in a street or room it does not belong to, or a bare pole, rod or plate the real thing does not have holds it up. A close or cut-open view may show only a little of the thing round it, enough to tell where it is. A thing shown on its own on purpose (a card, a part lifted out to be named, a cut-through on a plain place) is not this fault.
+- A part of something bigger (a vehicle's wheel or pedal part, a house's pipe, a machine's gear) is not where it sits in that thing, held by what holds it there in life: it stands alone in a street or room it does not belong to, or a bare pole, rod or plate the real thing does not have holds it up. A close or cut-open view may show only a little of the thing round it, enough to tell where it is. A thing shown on its own on purpose (a card, a part lifted out to be named, a cut-through on a plain place) is not this fault.
 - A part that is round in life (a piston, a shaft, a pin, a hose, a bore) is flat or boxy.
 - Arrows of a flow or of pressure are fatter than the pipe they run in, or could be taken for parts.
 - A part is the wrong length or size against the rest.
@@ -275,7 +275,7 @@ Report a shot when (the word before each is the fault's kind):
 - learn: a silent viewer would not learn from it what its "learns" says;
 - cause: its line states a result and no shot shows the cause;
 - order: it does not follow on from the shot before it, so the viewer would not know where they are.
-A card shot is a 2D card that shows its items over the scene: several items on one card are not several moments. A part "on" "ground" stands on the floor or is fixed in the place (a wall, a frame, a car): that is not a fault.
+A card shot is a 2D card that shows its items over the scene: several items on one card are not several moments. A part "on" "ground" stands on the floor or is fixed in the place (a wall, a frame, a vehicle): that is not a fault.
 Then check every claim in input/refs.md of what moves, what is fixed, what flows where and why, against input/facts.md and what is known about the real thing. Report each wrong claim as {"line":"facts","kind":"facts","wrong":"what the note says","show":"what is true"}.
 These limits are fixed, so never ask to break them: one shot per line, at most 2 objects built, and people are the ready part "person", which is not listed.
 Every "show" keeps the picture rules and these limits: never ask for two places in one picture, for a shot to start a move other than where the last shot left it, or for a movement the shot is there to teach to be frozen or taken out.
@@ -299,7 +299,7 @@ Report a fault when:
 - a part whose move follows another does not move with it;
 - a part that is round in life (a piston, a shaft, a pin, a bore) is flat or boxy, or a piston does not slide along its own bore;
 - a part a shot names cannot be seen in that shot's picture (hidden inside a closed housing, or behind another part);
-- it builds what the shot's place gives (a car's body, wheel, firewall or floor, a room's wall): those are never part of an object;
+- it builds what the shot's place gives (the body, walls, floor or frame round it): those are never part of an object;
 - it is far less finished than the target pictures: bare shapes (plain cylinders, balls and boxes with no detail), one flat colour, or all dull grey.
 Report only clear faults, never taste.
 Answer with JSON only, at most 6 items: [{"line":"the object's name","wrong":"what is wrong","show":"what it should look like"}], or [] if it passes.`;
@@ -308,7 +308,7 @@ export const stillsReviewPrompt = `Read input/storyboard.json, ref/review/lines.
 ref/review/target.jpg shows the look wanted (other subjects). Report too a picture far behind it: a small subject in much empty space, bare shapes with no detail, a plain empty background.
 A card shot (kind "card") is a 2D card over a blurred, darkened scene: judge only that its items are all there, readable and match the storyboard; the blurred scene and the lack of 3D things are intended.
 There is one still picture per shot: sheet-N.jpg is the shot on line N of lines.txt, which names each picture's shot. A SHOT line there is a fault measured from the page: report it under its shot. Motion is added later: never report that nothing moves or that an action has not happened yet.
-Report a shot when its picture does not show what the storyboard's "shows", "place" and "parts" say, when its place is not where its subject is in life (a car's part with no car round it), when a viewer could not name what they see, when flow arrows look like oversized/chunky cones, when coils/pipes are sloppy zig-zags or unseated, when the hero object uses an unrealistic default teal/green colour instead of its real-life colour, when a cutaway block sits over a large empty flat grey slab instead of edge-to-edge ground/strata, when a building or mount sits like a detached box with no foundation pad or slope transition, when an underwater/underground/atmospheric subject sits on a bare flat floor without real medium ambience (rippled seabed/soil, gradient water/sky backdrop, light rays, haze, or bubbles/particles), or for any of these:
+Report a shot when its picture does not show what the storyboard's "shows", "place" and "parts" say, when its place is not where its subject is in life (a machine's part with no machine round it), when a viewer could not name what they see, when flow arrows look like oversized/chunky cones, when coils/pipes are sloppy zig-zags or unseated, when the hero object uses an unrealistic default teal/green colour instead of its real-life colour, when a cutaway block sits over a large empty flat grey slab instead of edge-to-edge ground/strata, when a building or mount sits like a detached box with no foundation pad or slope transition, when an underwater/underground/atmospheric subject sits on a bare flat floor without real medium ambience (rippled seabed/soil, gradient water/sky backdrop, light rays, haze, or bubbles/particles), or for any of these:
 ${SEEN_FAULTS}
 ${LOOK_FAULTS}
 Report only clear faults, never taste.

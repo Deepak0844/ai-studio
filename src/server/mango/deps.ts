@@ -50,7 +50,7 @@ import { blenderRenderer } from "./blender-renderer";
 import { cartoonRenderer } from "./cartoon-renderer";
 import { createMeter, noRoomToFix, noRoomToReload, overLimit } from "./budget";
 import { kitBypass, lineTimes, lookTimes } from "./review";
-import { motionMeasured, parseStoryboard, shotTimes } from "./storyboard";
+import { motionMeasured, parseStoryboard, placeChoices, shotTimes } from "./storyboard";
 import { renderAndCheck } from "./check";
 import { fontTool } from "./fonts";
 import { helperFromEnv, mangoRenderer, stillTime, SUBJECT_REPORT } from "./renderer";
@@ -434,7 +434,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     }),
     ...(open && { kit: kitVersion }),
     // People come from hero.js, beside the ready parts.
-    ...(isCutaway3d(style) && { partNames: [...(JSON.parse(await readFile(path.resolve("engine-kit/anything-3d/parts/index.json"), "utf8")) as { name: string }[]).map((p) => p.name), "person"] }),
+    ...(isCutaway3d(style) && { partNames: [...(JSON.parse(await readFile(path.resolve("engine-kit/anything-3d/parts/index.json"), "utf8")) as { name: string }[]).map((p) => p.name), "person"], places: placeChoices(await placesIndex()) }),
     ...(subject && { subject }),
     ...(subject?.status === "chosen" && {
       /** The app's own check that the drawing used the picked model: stills across the voice, and what the page said of each. */
