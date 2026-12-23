@@ -56,6 +56,19 @@ function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "f
           </ul>
         </section>
       ) : null}
+      {board.processes?.length ? (
+        <section aria-label="Processes" className="flex min-w-0 flex-col gap-2">
+          <h4 className="m-0 text-small font-medium text-muted">Processes ({board.processes.length})</h4>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {board.processes.map((p) => (
+              <li key={p.name} className="flex min-w-0 flex-col gap-1 rounded-card border border-border p-3 text-small">
+                <span className="[overflow-wrap:anywhere]">{`${p.name}: ${p.what}, through ${p.through.join(" → ")}${p.driver ? `, driven by ${p.driver}` : ""}${p.direction ? ` (${p.direction})` : ""}`}</span>
+                {p.unsure?.length ? <span className="text-pill-warning-ink [overflow-wrap:anywhere]">Guessed: {p.unsure.join("; ")}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {notes.length ? (
         <section aria-label="Left for the drawing to guess" data-testid="film-blueprint-notes" className="flex min-w-0 flex-col gap-2 rounded-card bg-pill-warning-bg p-4 text-pill-warning-ink">
           <h4 className="m-0 text-small font-medium">Left for the drawing to guess ({notes.length})</h4>
@@ -96,6 +109,7 @@ function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "f
                   ["Parts", s.parts.join(", ")],
                   ["Start", s.startState], ["Action", s.action], ["End", s.endState], ["Causes", s.causes],
                   ["State", Object.entries(s.state ?? {}).flatMap(([o, moves]) => Object.entries(moves).map(([m, [a, b]]) => `${o} ${m} ${a} → ${b}`)).join("; ")],
+                  ["Flows", Object.entries(s.flows ?? {}).map(([k, [a, b]]) => `${k} ${a} → ${b}`).join("; ")],
                   ["Time jump", s.jump],
                   ["Text", [s.headline, ...s.labels].filter(Boolean).join(" · ")],
                 ] as const).filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="font-medium">{k}</dt><dd className="m-0 text-muted">{v}</dd></div>)}

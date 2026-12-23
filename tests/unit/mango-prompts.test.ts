@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { seedsFor } from "@/server/mango/seeds";
 import { createHash } from "node:crypto";
-import { CARD_LAYOUTS, placeChoices, SHOT_KINDS } from "@/server/mango/storyboard";
+import { CARD_LAYOUTS, PART_BUILDS, PART_HOLDS, placeChoices, SHOT_KINDS } from "@/server/mango/storyboard";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FONT_FAMILIES } from "@/server/mango/fonts";
@@ -532,8 +532,9 @@ describe("storyboard film prompts", () => {
   it("gives a part of something bigger the place round it, and has the object round and fixed to it", () => {
     const spec = { name: "x", what: "x", size: [0.2, 0.2, 0.2] as [number, number, number], parts: [{ name: "a", on: "ground", shape: "disc" }], moves: [] };
     const task = storyboardTask([], placeChoices(PLACE_INDEX));
-    expect(task).toContain("  - car-wheel (drawn in full): what sits at a car's wheel: brakes, hub, suspension");
-    expect(task).toContain("  - car-footwell (drawn in full; sides: cabin, engine): what sits under a car's dash, on both faces of the firewall: the cabin side (pedals, the steering column) and the engine side (what is bolted to the firewall there: a brake booster, a master cylinder)");
+    expect(task).toContain("  - car-wheel (drawn in full; parts: knuckle, strut, ");
+    expect(task).toContain("  - kitchen (drawn in full): ");
+    expect(task).toContain("  - car-footwell (drawn in full; sides: cabin, engine; parts: ");
     expect(task).toContain("A place with sides shows one side in a shot.");
     // a fix keeps a thing in the ready place it sits in, and a car part never goes to "plain"
     expect(storyboardFix([{ line: "s03", wrong: "one camera cannot see both", show: "" }])).toContain("A thing that sits in a ready place stays in it when a shot is changed: a fix that cannot keep it in view from one side takes the place's other side or a closer camera there, never \"plain\"");
@@ -569,6 +570,11 @@ describe("storyboard film prompts", () => {
     expect(guide).toContain("- To cut something open, leave the front off, with clean cut faces. `mats.ghost` is only for what is glass or clear in life");
     expect(guide).not.toContain("or give the shell `mats.ghost` and `outline()`");
   });
+  it("fixes a storyboard in place and keeps only real pictures (cost)", () => {
+    const fix = storyboardFix([{ line: "s01", wrong: "a", show: "b" }]);
+    expect(fix).toContain("Make each change in place with Edit, only where a fault needs it: never write film/STORYBOARD.json or film/REFS.md over again.");
+    expect(storyboardTask()).toContain("check it is a picture first (`file ref-NAME.jpg` says JPEG or PNG; Wikimedia sometimes sends a text page instead), and never box_get or open one that is not");
+  });
   it("keeps one-topic rules in the guide, not the task", () => {
     const spec = { name: "fan", what: "a ceiling fan", size: [1.2, 0.3, 1.2] as [number, number, number], parts: [{ name: "hub", on: "ground", shape: "disc" }], moves: [] };
     expect(stills).not.toContain("measure the actual mesh bounds");
@@ -577,7 +583,7 @@ describe("storyboard film prompts", () => {
       expect(task).not.toContain("dense 8-14 coil runs");
       expect(task).not.toContain("fan shroud + pitched blades");
       expect(task).not.toContain("dense coils, fan shroud");
-      expect(task).toContain("Technical anatomy");
+      expect(task).toContain("How it works");
     }
   });
   it("animates without touching the approved look", () => {
@@ -596,7 +602,7 @@ describe("storyboard film prompts", () => {
 describe("storyboard v2 and the fact check", () => {
   it("asks for the topic, each shot's kind, place, people, steps and card", () => {
     const task = storyboardTask([], placeChoices(PLACE_INDEX));
-    for (const word of ['"topic"', '"people"', '"steps"', '"card"', ...SHOT_KINDS, ...Object.keys(PLACE_INDEX), "plain", ...CARD_LAYOUTS]) expect(task).toContain(word);
+    for (const word of ['"topic"', '"people"', '"steps"', '"card"', ...SHOT_KINDS, ...Object.keys(PLACE_INDEX), "plain", ...CARD_LAYOUTS, '"processes"', '"flows"', '"build"', '"held"', ...PART_BUILDS, ...PART_HOLDS, "End each claim with the FACTS.md line it rests on"]) expect(task).toContain(word);
     expect(task).toContain('"topic":"what the subject is, in a few words"');
     expect(task).toContain("Anything that moves in real life is shown moving in 3D; a card never stands in for it.");
     expect(task).toContain("no person unless the shot needs one");
@@ -646,8 +652,8 @@ describe("animation uses the checked moves", () => {
 describe("the look is held to the target pictures", () => {
   it("requires technical anatomy before building and injects cross-film lessons", () => {
     const spec = { name: "fridge", what: "a fridge", size: [0.9, 1.8, 0.7] as [number, number, number], parts: [{ name: "body", on: "ground", shape: "box" }], moves: [] };
-    expect(storyboardTask()).toContain("Technical anatomy");
-    expect(objectTask(spec, ["Use 8-14 parallel coil runs"])).toContain("Technical anatomy");
+    expect(storyboardTask()).toContain("How it works");
+    expect(objectTask(spec, ["Use 8-14 parallel coil runs"])).toContain("How it works");
     expect(objectTask(spec, ["Use 8-14 parallel coil runs"])).toContain("Use 8-14 parallel coil runs");
     expect(stillsTask([{ id: "s01", seconds: 3, maxChars: 20 }], ["Keep arrows sleek"])).toContain("Keep arrows sleek");
   });

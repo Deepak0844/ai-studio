@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkResult, dropMotionOnly, findingsNotes, settle, kitBypass, lineTimes, LOOK_FAULTS, lookTimes, noProgress, parseFindings, redrawPrompt, reviewPrompt, scriptReviewPrompt, SEEN_FAULTS } from "@/server/mango/review";
+import { checkResult, dropMotionOnly, findingsNotes, settle, kitBypass, lineTimes, LOOK_FAULTS, lookTimes, noProgress, parseFindings, redrawPrompt, reviewPrompt, scriptReviewPrompt, SEEN_FAULTS, storyboardReviewPrompt } from "@/server/mango/review";
 import { PROMPTS } from "@/server/mango/prompts";
 
 describe("director check helpers", () => {
@@ -286,6 +286,11 @@ describe("the check of a fixed storyboard answers for every earlier fault", () =
   });
   it("leaves out a kind it does not know, never failing the check over it", () => {
     expect(parseFindings('[{"line":"s02","kind":"vibes","wrong":"w","show":"s"}]')).toEqual([{ line: "s02", wrong: "w", show: "s" }]);
+  });
+  it("judges processes and claims marked unsure", () => {
+    expect(storyboardReviewPrompt).toContain('- process: a process in "processes" passes through the wrong parts or in the wrong order, goes the wrong way, has the wrong driver, or cannot happen in real life;');
+    expect(storyboardReviewPrompt).toContain('A claim marked [unsure] that you cannot confirm is reported too, as kind facts, its wrong starting "unsure:".');
+    expect(parseFindings('[{"line":"s01","kind":"process","wrong":"x","show":"y"}]')).toEqual([{ line: "s01", kind: "process", wrong: "x", show: "y" }]);
   });
   it("does not let a first check answer with verdicts", () => {
     expect(checkResult({ ok: true, text: '[{"was":"f1","fixed":"done"}]' }).status).toBe("malformed");

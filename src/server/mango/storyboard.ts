@@ -18,12 +18,18 @@ const PERSON_WHAT = /ready person|people kit/i;
 
 export const SHOT_KINDS = ["subject", "section", "place", "card"] as const;
 /** A place a shot may name, from the Cutaway kit's places/index.json: what it is for, whether it is drawn in full, and its sides. */
-export type PlaceChoice = { name: string; for: string; ready: boolean; sides: string[] };
+export type PlaceChoice = { name: string; for: string; ready: boolean; sides: string[]; parts: string[] };
 /** The places of the index, in its order. `for` falls back to `about`, then to "". */
-export function placeChoices(index: Readonly<Record<string, { for?: string; about?: string; ready?: boolean; sides?: Record<string, unknown> }>>): PlaceChoice[] {
-  return Object.entries(index).map(([name, p]) => ({ name, for: p.for ?? p.about ?? "", ready: !!p.ready, sides: Object.keys(p.sides ?? {}) }));
+export function placeChoices(index: Readonly<Record<string, { for?: string; about?: string; ready?: boolean; sides?: Record<string, unknown>; layers?: Record<string, unknown> }>>): PlaceChoice[] {
+  return Object.entries(index).map(([name, p]) => ({ name, for: p.for ?? p.about ?? "", ready: !!p.ready, sides: Object.keys(p.sides ?? {}), parts: Object.keys(p.layers ?? {}) }));
 }
 export const CARD_LAYOUTS = ["steps", "compare", "number", "graph", "example"] as const;
+/** What a part is like inside: it picks how the part is drawn and opened. */
+export const PART_BUILDS = ["solid", "shell", "layered", "hollow", "fluid", "soft", "sheet", "tube", "particles"] as const;
+/** How a part is held by its "on" part. A layer is a part held inside the one around it. */
+export const PART_HOLDS = ["fixed", "hinge", "slide", "rests", "inside", "grown", "flexible"] as const;
+/** The builds a part held inside another can sit in. */
+const HOLDERS: ReadonlySet<string> = new Set(["shell", "layered", "hollow", "solid"]);
 const KIND_LABEL = { subject: "3D subject", section: "3D cross-section", place: "3D place", card: "card" } as const;
 
 /** The picture rules of a storyboard, given word for word to the AI that writes it, to the check, to the fix round and to the
@@ -45,7 +51,7 @@ const u = z.number().min(0).max(1); // tidy() leaves out a value outside 0 to 1,
 export const objectSchema = z.object({
   name, what: words, size: z.tuple([side, side, side]), free: z.boolean().optional(),
   // at: where on its holder the part sits ("over the top rim at the back"), so the builder does not guess.
-  parts: z.array(z.object({ name, on: name, at: z.string().trim().max(2000).optional(), shape: words, material: z.string().trim().max(2000).optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() })).min(1).max(30),
+  parts: z.array(z.object({ name, on: name, at: z.string().trim().max(2000).optional(), shape: words, material: z.string().trim().max(2000).optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), build: z.enum(PART_BUILDS).optional(), held: z.enum(PART_HOLDS).optional() })).min(1).max(30),
   // runs: a move that keeps going (a wheel spinning): its state is its speed, 0 stopped to 1 full, not where it stands.
   // follows: the move that drives this one (a float rises because the water does); set(leader, u) moves it too. Another
   // object's move is object/move. Its fields never make a storyboard unreadable: blueprintNotes says what is wrong.
@@ -67,23 +73,34 @@ const shotSchema = z.object({
   effect: z.string().trim().max(500).optional(),
   /** Each built object's moves at the shot's start and end ({"tank": {"fill": [0.2, 0.6]}}): the still is the end. */
   state: z.record(z.string(), z.record(z.string(), z.tuple([u, u]))).optional(),
+  /** How much of each process passes at the shot's start and end ({"supply": [0, 1]}), 0 nothing to 1 full. */
+  flows: z.record(z.string(), z.tuple([u, u])).optional(),
   /** Why this shot starts an object somewhere other than where the shot before left it (time has passed). */
   jump: z.string().trim().max(2000).optional(),
   moves: z.array(z.enum(MOVES)).min(1).max(6), causes: words,
   parts: z.array(words).max(20),
   headline: z.string().max(100), labels: z.array(words).max(3), learns: words,
 });
+/** Something that passes through the subject (water, current, heat, a message, money): what passes, what it passes through
+ *  in order ("object/part", a place or "place/part"), what drives it ("object/move" or words) and which way. */
+const processSchema = z.object({
+  name, what: words, through: z.array(words).min(1).max(12),
+  driver: z.string().trim().min(1).max(300).optional(), direction: z.string().trim().min(1).max(300).optional(),
+  unsure: z.array(words).transform((a) => a.slice(0, 6)).optional(),
+});
+const MAX_PROCESSES = 6;
 // faults: what tidy() left out or read another way, kept with the board so the plan page shows the same notes.
-const boardSchema = z.object({ faults: z.array(z.string()).optional(), topic: z.string().trim().min(1).max(200).optional(), world: z.object({ who: words, start: words, end: words, places: words }), objects: z.array(objectSchema).max(12).default([]), shots: z.array(shotSchema).min(1).max(MAX_SHOTS) });
+const boardSchema = z.object({ faults: z.array(z.string()).optional(), topic: z.string().trim().min(1).max(200).optional(), world: z.object({ who: words, start: words, end: words, places: words }), objects: z.array(objectSchema).max(12).default([]), processes: z.array(processSchema).max(MAX_PROCESSES).optional(), shots: z.array(shotSchema).min(1).max(MAX_SHOTS) });
 export type ObjectSpec = z.infer<typeof objectSchema>;
 export type Shot = z.infer<typeof shotSchema>;
 export type Storyboard = z.infer<typeof boardSchema>;
+export type Process = z.infer<typeof processSchema>;
 
 /** The fields each part of a storyboard may leave out, read from its schema. */
 const mayLeaveOut = (schema: z.ZodObject): ReadonlySet<string> => new Set(Object.entries(schema.shape).filter(([, f]) => (f as z.ZodType).safeParse(undefined).success).map(([k]) => k));
 const MAY = {
   board: mayLeaveOut(boardSchema), object: mayLeaveOut(objectSchema), shot: mayLeaveOut(shotSchema),
-  part: mayLeaveOut(objectSchema.shape.parts.element), move: mayLeaveOut(objectSchema.shape.moves.unwrap().element),
+  part: mayLeaveOut(objectSchema.shape.parts.element), move: mayLeaveOut(objectSchema.shape.moves.unwrap().element), process: mayLeaveOut(processSchema),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -118,6 +135,7 @@ function tidy(raw: unknown): string[] {
     if (isObj(o)) for (const m of Array.isArray(o.moves) ? o.moves : []) unset(m, MAY.move);
   }
   for (const sh of Array.isArray(raw.shots) ? raw.shots : []) unset(sh, MAY.shot);
+  for (const pr of Array.isArray(raw.processes) ? raw.processes : []) unset(pr, MAY.process);
   /** Drops `o[key]` unless `ok`. Absent, null or blank text is simply not given (the tank film wrote "jump": "" in every
    *  shot): only a value that says something in the wrong form gets a note. */
   const keep = (o: Record<string, unknown>, key: string, ok: (v: unknown) => boolean, where: string, form: string) => {
@@ -135,6 +153,8 @@ function tidy(raw: unknown): string[] {
       if (!isObj(p)) continue;
       keep(p, "at", text(2000), `${name}: ${String(p.name)}`, "a spot in words");
       keep(p, "material", text(2000), `${name}: ${String(p.name)}`, "a material in words");
+      keep(p, "build", (v) => (PART_BUILDS as readonly unknown[]).includes(v), `${name}: ${String(p.name)}`, `one of ${PART_BUILDS.join(", ")}`);
+      keep(p, "held", (v) => (PART_HOLDS as readonly unknown[]).includes(v), `${name}: ${String(p.name)}`, `one of ${PART_HOLDS.join(", ")}`);
     }
     for (const m of Array.isArray(o.moves) ? o.moves : []) {
       if (!isObj(m)) continue;
@@ -152,10 +172,39 @@ function tidy(raw: unknown): string[] {
       if (!good.length) delete o.unsure;
     }
   }
+  if (raw.processes !== undefined && !Array.isArray(raw.processes)) {
+    if (!blank(raw.processes)) notes.push("processes is not a list of processes: left out");
+    delete raw.processes;
+  }
+  if (Array.isArray(raw.processes)) {
+    for (const pr of raw.processes) {
+      if (!isObj(pr)) continue;
+      const where = `process ${shown(pr.name)}`;
+      keep(pr, "driver", text(300), where, "a driver in words or object/move");
+      keep(pr, "direction", text(300), where, "a direction in words");
+      keep(pr, "unsure", Array.isArray, where, "a list of guesses");
+      if (Array.isArray(pr.unsure)) {
+        const good = pr.unsure.filter(text(2000));
+        pr.unsure = good.slice(0, MAX_PROCESSES);
+        if (!good.length) delete pr.unsure;
+      }
+    }
+    const good = raw.processes.filter((pr) => processSchema.safeParse(pr).success);
+    for (const pr of raw.processes) if (!processSchema.safeParse(pr).success) notes.push(`process ${shown(isObj(pr) ? pr.name : pr)} is not {name, what, through}: left out`);
+    if (good.length > MAX_PROCESSES) notes.push(`${good.length} processes; the first ${MAX_PROCESSES} are kept`);
+    raw.processes = good.slice(0, MAX_PROCESSES);
+  }
   for (const s of Array.isArray(raw.shots) ? raw.shots : []) {
     if (!isObj(s)) continue;
     const id = String(s.id);
     keep(s, "jump", text(2000), id, "a reason in words");
+    if (s.flows !== undefined && !isObj(s.flows)) { notes.push(`${id} gives its flows as ${shown(s.flows)}, which is not {"process": [start, end]}: left out`); delete s.flows; }
+    if (isObj(s.flows)) for (const [k, v] of Object.entries(s.flows)) {
+      if (v === null) { delete s.flows[k]; continue; }
+      const pair = tidyValue(v, `${id} gives flow ${k}`, notes);
+      if (pair) s.flows[k] = pair;
+      else delete s.flows[k];
+    }
     if (s.state === undefined || s.state === null) { delete s.state; continue; }
     if (!isObj(s.state)) { notes.push(`${id} gives its state as ${shown(s.state)}, which is not {"object": {"move": [start, end]}}: left out`); delete s.state; continue; }
     for (const [obj, moves] of Object.entries(s.state)) {
@@ -290,8 +339,9 @@ export function shotSummary(s: Shot): string {
 }
 
 /** `soft`: also the gaps of blueprintNotes, which a fix round is asked to close but which never fail a film. `places`: the
- *  names a shot may use, "plain" included; when it is empty, names are not checked. */
-export function storyboardProblems(text: string | null, lineIds: readonly string[], parts: readonly string[], saved: readonly string[] = [], soft = true, places: readonly string[] = []): string[] {
+ *  names a shot may use, "plain" included; when it is empty, names are not checked. `placeParts`: "place/part" names a
+ *  process may pass through. */
+export function storyboardProblems(text: string | null, lineIds: readonly string[], parts: readonly string[], saved: readonly string[] = [], soft = true, places: readonly string[] = [], placeParts: readonly string[] = []): string[] {
   const say = (why: string) => `film/STORYBOARD.json: ${why}`;
   const r = read(text);
   if (!("board" in r)) return [say(r.why)];
@@ -327,12 +377,33 @@ export function storyboardProblems(text: string | null, lineIds: readonly string
       prevFraming = undefined;
     }
   }
+  if (newBoard) out.push(...processProblems(r.board, known, parts, places, placeParts).map(say));
   if (newBoard && !objects.length && shots.some((s) => s.kind === "subject" || s.kind === "section")) out.push(say("no object is built for the subject shots: list the main subject in objects"));
   for (const id of lineIds) {
     const mine = shots.filter((s) => s.line === id).length;
     if (mine !== 1) out.push(say(mine ? `line ${id} has ${mine} shots: give each line one shot, a viewer cannot follow faster` : `line ${id} has no shot`));
   }
   if (soft) out.push(...blueprintNotes(r.board, saved).map(say));
+  return out;
+}
+
+/** Broken names in the processes: what a process passes through, and a driver that names an object's move. With no place
+ *  list, a name that starts with no object or ready part is not checked. */
+function processProblems(board: Storyboard, known: ReadonlySet<string>, parts: readonly string[], places: readonly string[], placeParts: readonly string[]): string[] {
+  const out: string[] = [];
+  const objectNames = new Set(board.objects.map((o) => o.name));
+  const placeNames = new Set(places.filter((p) => p !== "plain"));
+  const first = (t: string) => t.split("/")[0]!;
+  const knownWay = (t: string) => known.has(t) || placeNames.has(t) || placeParts.includes(t) || (!places.length && !objectNames.has(first(t)) && !parts.includes(first(t)));
+  for (const p of board.processes ?? []) {
+    for (const t of p.through) if (!knownWay(t)) out.push(`process ${p.name} passes through "${t}", which is not an object, an object's part, a ready part, a place or a place's part`);
+    // A driver in words may begin with object/move ("cloud/updraft lifts the vapour; then gravity…"): only that first word is checked.
+    const lead = p.driver?.trim().split(/\s/)[0]!.replace(/[,;:.]+$/, "");
+    const o = lead?.includes("/") ? board.objects.find((x) => x.name === first(lead)) : undefined;
+    if (o && !o.moves.some((m) => `${o.name}/${m.name}` === lead)) out.push(`process ${p.name} is driven by "${lead}", which is not a move of ${o.name}: name the move as object/move, or say the driver in words`);
+  }
+  const processNames = new Set((board.processes ?? []).map((p) => p.name));
+  for (const s of board.shots) for (const k of Object.keys(s.flows ?? {})) if (!processNames.has(k)) out.push(`${s.id} gives a flow for "${k}", which is not a process`);
   return out;
 }
 
@@ -387,6 +458,21 @@ export function blueprintNotes(board: Storyboard, saved: readonly string[] = [])
   if (!isNewBoard(board)) return out;
   if (!board.topic) out.push("the storyboard gives no topic: write what the subject is, in a few words");
   for (const o of board.objects) if (!saved.includes(o.name)) for (const p of o.parts) if (p.on !== "ground" && !p.at) out.push(`${o.name}: ${p.name} is on ${p.on} but does not say where (at): give the spot on ${p.on} it is fixed to`);
+  for (const o of board.objects) if (!saved.includes(o.name)) for (const p of o.parts) {
+    const holder = p.held === "inside" ? o.parts.find((q) => q.name === p.on) : undefined;
+    if (holder?.build && !HOLDERS.has(holder.build)) out.push(`${o.name}: ${p.name} is held inside ${holder.name}, whose build is ${holder.build}: give ${holder.name} a build that can hold it (shell, layered, hollow or solid), or hold ${p.name} another way`);
+  }
+  /** Where each flow was left: the process -> the shot and its end value. A flow is seen through a part or place it passes. */
+  const flowLeft = new Map<string, { id: string; u: number }>();
+  for (const s of board.shots) for (const [k, given] of Object.entries(s.flows ?? {})) {
+    const p = board.processes?.find((x) => x.name === k);
+    if (!p) continue;
+    const seen = (t: string) => s.parts.includes(t) || s.parts.includes(t.split("/")[0]!) || t === s.place || (!!s.place && t.startsWith(`${s.place}/`));
+    if (!p.through.some(seen)) out.push(`${s.id} has the flow ${k} but shows none of what it passes through (${p.through.join(", ")}) nor its place: add one to its parts`);
+    const was = flowLeft.get(k);
+    if (was && Math.abs(given[0] - was.u) > 0.05 && !s.jump) out.push(`${s.id} starts the flow ${k} at ${given[0]}, but ${was.id} left it at ${was.u}: start it there, or say in jump why time has passed`);
+    flowLeft.set(k, { id: s.id, u: given[1] });
+  }
   /** Where each move was left: "tank/fill" -> the shot and its end value. */
   const left = new Map<string, { id: string; u: number }>();
   /** A move's start against where the shot before left it. */
