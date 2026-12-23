@@ -1,10 +1,11 @@
 import type pg from "pg";
 import { YT_ID, parseStats, statsUrl, type Stats } from "@/server/core/analytics";
 import { safeReason } from "@/server/core/paid-call";
-import { checksDue, isLate, youtubeLiveAt, type CheckedPost, type LivePost, type Mark, type Platform } from "@/server/core/post-checks";
+import { blockOf, checksDue, isLate, pickSuggestions, scoreBlocks, youtubeLiveAt, type BlockScore, type CheckedPost, type LivePost, type Mark, type Platform, type Suggestion } from "@/server/core/post-checks";
 import type { Keyring } from "@/server/core/vault-crypto";
 import type { AcctRef, InstagramClient } from "@/server/providers/instagram/client";
 import { accountToken } from "./instagram-accounts";
+import { loadPostingTimes } from "./posting-times";
 import { getAccessToken, reserveQuota, type GoogleHttp } from "./youtube-channels";
 
 // Views exactly 24 h and 48 h after each Short and Reel goes live (read only). YouTube: one videos.list per 50 videos, quota
@@ -142,6 +143,36 @@ export async function loadChecked(db: Pick<pg.Pool, "query">, platform: Platform
     by.set(r.post_ref, p);
   }
   return [...by.values()];
+}
+
+export interface OwnTimes { platform: Platform; targetId: string; name: string; blocks: BlockScore[]; lastBlock: number | null; suggestions: Suggestion[] }
+
+/**
+ * One entry per connected YouTube channel and per ready Instagram account. The last block is that of the target's most recent
+ * post (a scheduled one included), so the test can take turns with the best block.
+ */
+export async function loadOwnTimes(db: pg.Pool, now: Date = new Date()): Promise<OwnTimes[]> {
+  const [guess, channels, accounts, recent] = await Promise.all([
+    loadPostingTimes(db),
+    db.query<{ channel_id: string; title: string }>("select channel_id, title from youtube_channels where status = 'connected' order by title, channel_id"),
+    db.query<{ id: string; username: string }>("select id, username from instagram_accounts where status = 'ok' order by username"),
+    livePosts(db, new Date(now.getTime() - 14 * 24 * H)),
+  ]);
+  const targets: Array<{ platform: Platform; targetId: string; name: string }> = [
+    ...channels.rows.map((c) => ({ platform: "youtube" as const, targetId: c.channel_id, name: c.title })),
+    ...accounts.rows.map((a) => ({ platform: "instagram" as const, targetId: a.id, name: `@${a.username}` })),
+  ];
+  return Promise.all(targets.map(async (t) => {
+    const blocks = scoreBlocks(await loadChecked(db, t.platform, t.targetId));
+    const last = recent.filter((p) => p.platform === t.platform && p.targetId === t.targetId).sort((a, b) => b.liveAt.getTime() - a.liveAt.getTime())[0];
+    const lastBlock = last ? blockOf(last.liveAt) : null;
+    return { ...t, blocks, lastBlock, suggestions: pickSuggestions(blocks, lastBlock, guess) };
+  }));
+}
+
+/** Suggestions by channel id or account id, for the schedule boxes. */
+export async function loadSuggestions(db: pg.Pool, platform: Platform): Promise<Record<string, Suggestion[]>> {
+  return Object.fromEntries((await loadOwnTimes(db)).filter((o) => o.platform === platform).map((o) => [o.targetId, o.suggestions]));
 }
 
 export function throttledPostChecks(db: pg.Pool, ring: Ring, http: GoogleHttp, ig: InstagramClient, everyMs = 5 * 60_000): () => Promise<void> {

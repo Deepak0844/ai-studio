@@ -45,7 +45,7 @@ export async function PublishStep({ p, gate, rate: _rate, focusInstagram = false
               channelId={pubContent.channel}
               channels={pubContent.channels}
               publicOpen={pubContent.publicOpen}
-              times={pubContent.times}
+              suggestions={pubContent.suggestions}
             />
             <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-rule bg-surface pt-3">
               <GateNotes item={ask} where="Save channel and details above, then reload." />

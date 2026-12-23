@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeKeyring } from "@/server/core/vault-crypto";
 import { GOOGLE_SCOPES } from "@/server/core/youtube-oauth";
 import { saveOwnGoogleApp } from "@/server/db/google-app";
-import { loadChecked, runPostChecks } from "@/server/db/post-checks";
+import { loadChecked, loadOwnTimes, loadSuggestions, runPostChecks } from "@/server/db/post-checks";
 import { putSecret } from "@/server/db/vault";
 import { addContent, createVideoRow } from "@/server/db/videos";
 import { completeConnect, confirmChannel, listAccounts, startConnect, type GoogleHttp } from "@/server/db/youtube-channels";
@@ -118,5 +118,12 @@ describe("post checks", () => {
     await reel(51);
     await runPostChecks(db.pool, ring, fakeGoogle({ privacy: "public" }), createFakeInstagram(), NOW);
     expect(await rows()).toEqual([]);
+  });
+
+  it("offers a test slot first for a channel with no checked posts, keyed by channel id", async () => {
+    await connect(fakeGoogle({ privacy: "public" }));
+    const own = await loadOwnTimes(db.pool, NOW);
+    expect(own).toMatchObject([{ platform: "youtube", targetId: "UCchan1", name: "My Channel", blocks: [], lastBlock: null }]);
+    expect((await loadSuggestions(db.pool, "youtube")).UCchan1![0]).toMatchObject({ hour: 8, source: "test", pick: true });
   });
 });
