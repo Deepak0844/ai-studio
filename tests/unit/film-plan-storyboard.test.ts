@@ -21,6 +21,19 @@ describe("the storyboard on the plan card", () => {
     expect(html).toContain("water-tank fill 0.2 → 0.6");
     expect(html).toContain("<details");
   });
+  it("shows the storyboard's topic, and the same shots when a new board gives none", () => {
+    const shots = [{ id: "s01", line: "n01", kind: "subject", place: "home", framing: "close-up", shows: "the pump", startState: "low", action: "lifts", endState: "up", moves: ["push-in"], causes: "c", parts: ["pump"], headline: "", labels: [], learns: "it lifts water" }];
+    const page = (topic?: string) => {
+      const storyboard = parseStoryboard(JSON.stringify({ ...(topic && { topic }), world: { who: "a", start: "b", end: "c", places: "d" }, objects: [], shots }));
+      expect(storyboard).not.toBeNull();
+      return renderToStaticMarkup(createElement(FilmPlan, { c: { storyboard, lines: [{ id: "n01", text: "It lifts." }], factFixes: [] } as never, lang: "en", part: "storyboard" }));
+    };
+    const shotRows = (html: string) => html.slice(html.indexOf("<ol"), html.indexOf("</ol>"));
+    expect(page("a hand pump that lifts well water")).toContain("Topic: a hand pump that lifts well water");
+    expect(page()).not.toContain("Topic:");
+    expect(shotRows(page())).toBe(shotRows(page("a hand pump that lifts well water")));
+  });
+
   it("shows what the check of the fixed storyboard still found, apart from what the fix put right", () => {
     const storyboard = parseStoryboard(JSON.stringify({ world: { who: "a", start: "b", end: "c", places: "d" }, shots: [{ id: "s01", line: "n01", place: "seabed", shows: "a cable", moves: ["flow"], causes: "c", parts: [], headline: "", labels: [], learns: "l" }] }));
     const c = { storyboard, lines: [{ id: "n01", text: "Hi." }], factFixes: [{ wrong: "the coils spin", show: "the shell spins" }], boardOpen: [{ line: "s01", wrong: "a phone under water", show: "put it on land" }] };

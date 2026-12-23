@@ -16,10 +16,13 @@ export const MAX_NEW_OBJECTS = 2;
 const PERSON_NAME = /(^|-)(person|people|driver|passenger|man|woman|child|boy|girl|human|rider|pilot)$/;
 const PERSON_WHAT = /ready person|people kit/i;
 
-/** What a storyboard is about. Set on a v2 storyboard only: the v2 rules below apply when it is there. */
-export const TOPIC_KINDS = ["machine", "system", "body", "money"] as const;
 export const SHOT_KINDS = ["subject", "section", "place", "card"] as const;
-export const PLACES = ["home", "street", "village", "city", "datacentre", "space", "underwater", "beach", "rooftop", "kitchen", "bathroom", "car-wheel", "car-footwell", "plain"] as const;
+/** A place a shot may name, from the Cutaway kit's places/index.json: what it is for, whether it is drawn in full, and its sides. */
+export type PlaceChoice = { name: string; for: string; ready: boolean; sides: string[] };
+/** The places of the index, in its order. `for` falls back to `about`, then to "". */
+export function placeChoices(index: Readonly<Record<string, { for?: string; about?: string; ready?: boolean; sides?: Record<string, unknown> }>>): PlaceChoice[] {
+  return Object.entries(index).map(([name, p]) => ({ name, for: p.for ?? p.about ?? "", ready: !!p.ready, sides: Object.keys(p.sides ?? {}) }));
+}
 export const CARD_LAYOUTS = ["steps", "compare", "number", "graph", "example"] as const;
 const KIND_LABEL = { subject: "3D subject", section: "3D cross-section", place: "3D place", card: "card" } as const;
 
@@ -27,8 +30,8 @@ const KIND_LABEL = { subject: "3D subject", section: "3D cross-section", place: 
  *  check after the fix (2026-12-22: a check asked the fix to put two places in one picture, and the next check faulted it). */
 export const SHOT_RULES = `- One shot is one continuous action in one place, seen from its start to its end: what does something, to what, and what changes. Movements that follow on from each other without a break are one continuous action, and the shot shows them in order (a key turns, the bolt slides back, the door swings open). Several separate moments are not: no cut, no jump in time, no split screen, no before and after inside a shot.
 - A shot that moves keeps moving: never freeze or take out a movement the shot is there to teach.
-- One place is one spot in the real world that one camera takes in at once. Built objects share a shot when they really sit together in that spot (a caliper and its disc, a tap and its basin): one place is not one object.
-- Two things that sit apart in real life (a switch on the wall and the lamp on the ceiling, a tap in the kitchen and the tank on the roof) are never brought into one picture to show how they are linked: no pull-back, pan or follow that carries the camera from one to the other, nothing set side by side. Shots in turn show it, one place each: the thing between them (water in a pipe, current in a wire, a pull on a cable) runs out of one picture at the frame's edge and into the next.
+- One place is one spot in the real world that one camera takes in at once. Built objects share a shot when they really sit together in that spot (a key in its lock, a tap and its basin): one place is not one object.
+- Two things that sit apart in real life (a ship at sea and the lighthouse on the shore, a tap in the kitchen and the tank on the roof) are never brought into one picture to show how they are linked: no pull-back, pan or follow that carries the camera from one to the other, nothing set side by side. Shots in turn show it, one place each: the thing between them (water in a pipe, current in a wire, a pull on a cable) runs out of one picture at the frame's edge and into the next.
 - The next shot that shows an object starts each move where the last one left it, unless jump says why time has passed.
 - A state given for an object the shot does not show, whose move drives a move the shot shows, is how that drive is placed: it is not something moving out of sight.
 - A thing that sits in a ready place stays in it when a shot is changed: a fix that cannot keep it in view from one side takes the place's other side or a closer camera there, never "plain".
@@ -46,7 +49,7 @@ export const objectSchema = z.object({
   // runs: a move that keeps going (a wheel spinning): its state is its speed, 0 stopped to 1 full, not where it stands.
   // follows: the move that drives this one (a float rises because the water does); set(leader, u) moves it too. Another
   // object's move is object/move. Its fields never make a storyboard unreadable: blueprintNotes says what is wrong.
-  moves: z.array(z.object({ name, part: name, how: z.enum(["turn", "slide", "unfold", "grow", "glow"]), follows: z.string().trim().max(300).optional(), runs: z.boolean().optional(), direction: z.string().trim().min(1).max(300).optional(), what: z.string().max(2000) })).max(8).default([]),
+  moves: z.array(z.object({ name, part: name, how: z.string().trim().min(1).max(200).optional(), follows: z.string().trim().max(300).optional(), runs: z.boolean().optional(), direction: z.string().trim().min(1).max(300).optional(), what: z.string().max(2000) })).max(8).default([]),
   /** Details guessed, not taken from a photo or FACTS.md: shown to the owner. */
   unsure: z.array(words).transform((a) => a.slice(0, 12)).optional(),
 });
@@ -57,7 +60,7 @@ const shotSchema = z.object({
   steps: z.array(words).max(10).optional(), // 2 or 3: checked in code, which can say so
   card: z.object({ layout: z.enum(CARD_LAYOUTS), items: z.array(z.string().trim().min(1).max(60)).min(1).max(6) }).optional(),
   framing: z.enum(FRAMINGS).optional(),
-  place: words.optional(), shows: words, // v2: one of PLACES, and none on a card
+  place: words.optional(), shows: words, // v2: a place of the index or plain, and none on a card
   startState: z.string().trim().max(2000).optional(),
   action: z.string().trim().max(2000).optional(),
   endState: z.string().trim().max(2000).optional(),
@@ -71,7 +74,7 @@ const shotSchema = z.object({
   headline: z.string().max(100), labels: z.array(words).max(3), learns: words,
 });
 // faults: what tidy() left out or read another way, kept with the board so the plan page shows the same notes.
-const boardSchema = z.object({ faults: z.array(z.string()).optional(), topic: z.enum(TOPIC_KINDS).optional(), world: z.object({ who: words, start: words, end: words, places: words }), objects: z.array(objectSchema).max(12).default([]), shots: z.array(shotSchema).min(1).max(MAX_SHOTS) });
+const boardSchema = z.object({ faults: z.array(z.string()).optional(), topic: z.string().trim().min(1).max(200).optional(), world: z.object({ who: words, start: words, end: words, places: words }), objects: z.array(objectSchema).max(12).default([]), shots: z.array(shotSchema).min(1).max(MAX_SHOTS) });
 export type ObjectSpec = z.infer<typeof objectSchema>;
 export type Shot = z.infer<typeof shotSchema>;
 export type Storyboard = z.infer<typeof boardSchema>;
@@ -124,6 +127,7 @@ function tidy(raw: unknown): string[] {
     delete o[key];
   };
   const text = (max: number) => (v: unknown) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
+  keep(raw, "topic", text(200), "the storyboard", "what the subject is, in words");
   for (const o of Array.isArray(raw.objects) ? raw.objects : []) {
     if (!isObj(o)) continue;
     const name = String(o.name);
@@ -134,6 +138,7 @@ function tidy(raw: unknown): string[] {
     }
     for (const m of Array.isArray(o.moves) ? o.moves : []) {
       if (!isObj(m)) continue;
+      keep(m, "how", text(200), `${name}: ${String(m.name)}`, "a few words for the move");
       keep(m, "follows", text(300), `${name}: ${String(m.name)}`, "the name of a move");
       keep(m, "runs", (v) => typeof v === "boolean", `${name}: ${String(m.name)}`, "true or false");
       keep(m, "direction", text(300), `${name}: ${String(m.name)}`, "a direction in words");
@@ -182,6 +187,11 @@ function read(text: string | null): { board: Storyboard } | { why: string } {
 export function parseStoryboard(text: string | null): Storyboard | null {
   const r = read(text);
   return "board" in r ? r.board : null;
+}
+
+/** A board written to the v2 rules: it gives a topic, or any shot gives a kind. An older board gets none of those rules. */
+export function isNewBoard(board: Storyboard): boolean {
+  return !!board.topic || board.shots.some((s) => !!s.kind);
 }
 
 type Move = ObjectSpec["moves"][number];
@@ -260,13 +270,14 @@ function objectProblems(objects: readonly ObjectSpec[], ready: readonly string[]
   return out;
 }
 
-function shotV2Problems(s: Shot): string[] {
+/** `places`: the names a shot may use, "plain" included; when it is empty, names are not checked. */
+function shotV2Problems(s: Shot, places: readonly string[]): string[] {
   const out: string[] = [];
   if (!s.kind) out.push(`${s.id} has no kind: give one of ${SHOT_KINDS.join(", ")}`);
   if (s.kind === "card") {
     if (!s.card) out.push(`${s.id} is a card shot with no card`);
   } else if (!s.place) out.push(`${s.id} has no place`);
-  else if (!(PLACES as readonly string[]).includes(s.place)) out.push(`${s.id} is in "${s.place}", which is not a place: give one of ${PLACES.join(", ")}`);
+  else if (places.length && !places.includes(s.place)) out.push(`${s.id} is in "${s.place}", which is not a place: give one of ${places.join(", ")}`);
   if (s.steps?.length && (s.steps.length < 2 || s.steps.length > 3)) out.push(`${s.id} has ${s.steps.length} steps: give 2 or 3`);
   return out;
 }
@@ -278,12 +289,14 @@ export function shotSummary(s: Shot): string {
   return `${label} · ${s.place ?? "plain"} · ${s.shows}${s.steps?.length ? `; ${s.steps.join(" → ")}` : ""}`;
 }
 
-/** `soft`: also the gaps of blueprintNotes, which a fix round is asked to close but which never fail a film. */
-export function storyboardProblems(text: string | null, lineIds: readonly string[], parts: readonly string[], saved: readonly string[] = [], soft = true): string[] {
+/** `soft`: also the gaps of blueprintNotes, which a fix round is asked to close but which never fail a film. `places`: the
+ *  names a shot may use, "plain" included; when it is empty, names are not checked. */
+export function storyboardProblems(text: string | null, lineIds: readonly string[], parts: readonly string[], saved: readonly string[] = [], soft = true, places: readonly string[] = []): string[] {
   const say = (why: string) => `film/STORYBOARD.json: ${why}`;
   const r = read(text);
   if (!("board" in r)) return [say(r.why)];
-  const { shots, objects, topic } = r.board;
+  const { shots, objects } = r.board;
+  const newBoard = isNewBoard(r.board);
   const out: string[] = objectProblems(objects, parts).map(say);
   const fresh = objects.filter((o) => !saved.includes(o.name)).length;
   if (fresh > MAX_NEW_OBJECTS) out.push(say(`${fresh} objects to build; at most ${MAX_NEW_OBJECTS}: keep only what the story cannot be told without, and make small things parts of another object`));
@@ -299,7 +312,7 @@ export function storyboardProblems(text: string | null, lineIds: readonly string
     if (n < 0) out.push(say(`${s.id} is for line ${s.line}, which lines.json does not have`));
     else if (n < at) out.push(say(`${s.id} is out of order: shots follow the lines' order`));
     else at = n;
-    if (topic) out.push(...shotV2Problems(s).map(say));
+    if (newBoard) out.push(...shotV2Problems(s, places).map(say));
     else if (!s.place) out.push(say(`${s.id} has no place`));
     for (const p of s.parts) if (!known.has(p)) out.push(say(`${s.id} uses the part "${p}", which is not in objects (or a ready part)`));
     for (const field of ["startState", "action", "endState"] as const) {
@@ -314,7 +327,7 @@ export function storyboardProblems(text: string | null, lineIds: readonly string
       prevFraming = undefined;
     }
   }
-  if (topic && !objects.length && shots.some((s) => s.kind === "subject" || s.kind === "section")) out.push(say("no object is built for the subject shots: list the main subject in objects"));
+  if (newBoard && !objects.length && shots.some((s) => s.kind === "subject" || s.kind === "section")) out.push(say("no object is built for the subject shots: list the main subject in objects"));
   for (const id of lineIds) {
     const mine = shots.filter((s) => s.line === id).length;
     if (mine !== 1) out.push(say(mine ? `line ${id} has ${mine} shots: give each line one shot, a viewer cannot follow faster` : `line ${id} has no shot`));
@@ -371,7 +384,8 @@ export function blueprintNotes(board: Storyboard, saved: readonly string[] = [])
       }
     }
   }
-  if (!board.topic) return out;
+  if (!isNewBoard(board)) return out;
+  if (!board.topic) out.push("the storyboard gives no topic: write what the subject is, in a few words");
   for (const o of board.objects) if (!saved.includes(o.name)) for (const p of o.parts) if (p.on !== "ground" && !p.at) out.push(`${o.name}: ${p.name} is on ${p.on} but does not say where (at): give the spot on ${p.on} it is fixed to`);
   /** Where each move was left: "tank/fill" -> the shot and its end value. */
   const left = new Map<string, { id: string; u: number }>();

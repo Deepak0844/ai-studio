@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { lay, copyRefPhotos } from "@/server/mango/anything-renderer";
-import { PLACES } from "@/server/mango/storyboard";
+import { placeChoices } from "@/server/mango/storyboard";
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(path.join(tmpdir(), "places-")); });
@@ -59,10 +59,21 @@ describe("library places of a cutaway film", () => {
     expect(list()).toContain('["car-footwell","car-wheel"]');
     expect(readdirSync(app("places"))).toEqual(expect.arrayContaining(["ready-car-footwell.js", "ready-car-wheel.js", "ready-kit.js"]));
   });
-  it("says where to stand in every place the storyboard may name", () => {
-    const index = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8")) as Record<string, { stand: number[]; about: string }>;
-    expect(Object.keys(index).sort()).toEqual(PLACES.filter((p) => p !== "plain").sort());
-    for (const p of Object.values(index)) expect(p.stand).toHaveLength(3);
+  it("says where to stand in every place, and what each place is for", () => {
+    const index = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8")) as Record<string, { stand: number[]; for: string }>;
+    for (const p of Object.values(index)) {
+      expect(p.stand).toHaveLength(3);
+      expect(p.for.length).toBeGreaterThanOrEqual(1);
+      expect(p.for.length).toBeLessThanOrEqual(300);
+    }
+  });
+  it("offers the storyboard the places of the index, in its order", () => {
+    const index = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8"));
+    const choices = placeChoices(index);
+    expect(choices.map((p) => p.name)).toEqual(Object.keys(index));
+    expect(choices.find((p) => p.name === "car-footwell")).toMatchObject({ ready: true, sides: ["cabin", "engine"] });
+    expect(choices.find((p) => p.name === "home")).toMatchObject({ ready: false, sides: [] });
+    expect(placeChoices({ shed: { about: "a garden shed" } })).toEqual([{ name: "shed", for: "a garden shed", ready: false, sides: [] }]);
   });
   it("gives every place built in code its file, a stand point and a camera", () => {
     const index = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8")) as Record<string, { ready?: boolean; camera?: { pos: number[]; look: number[] } }>;

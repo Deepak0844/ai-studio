@@ -9,7 +9,7 @@ import { LINE_ID } from "./blender-jobs";
 import { OBJECT_NAME } from "./model-file";
 import { filmDirOf } from "./film-folder";
 import type { MangoRequest } from "./jobs";
-import { parseStoryboard, PLACES } from "./storyboard";
+import { parseStoryboard } from "./storyboard";
 import { MAX_ASSET_BYTES } from "./sync";
 import { mangoRenderer, type Drawn, type Helper } from "./renderer";
 import { spokenCaptions } from "./spoken-captions";
@@ -84,12 +84,12 @@ async function layPlaces(filmDir: string, app: string, codeOnly: boolean): Promi
   await cp(path.join(OPEN, "starter-cutaway", "places.js"), path.join(app, "places.js"));
   await cp(path.join(OPEN, "starter-cutaway", "places", "index.json"), path.join(to, "index.json"));
   for (const f of ["models.js", "surfaces.js"]) await cp(path.join(MANGO, "kit", f), path.join(to, f));
+  const index = await placesIndex();
   const file = path.join(filmDir, "STORYBOARD.json");
   const board = (await lstat(file).catch(() => null))?.isFile() ? parseStoryboard(await readText(file)) : null;
-  const names = [...new Set(board?.shots.map((s) => s.place))].filter((p): p is string => p !== "plain" && (PLACES as readonly string[]).includes(p ?? ""));
+  const names = [...new Set(board?.shots.map((s) => s.place))].filter((p): p is string => !!p && Object.hasOwn(index, p));
   await writeFile(path.join(to, "list.js"), `export default ${JSON.stringify(names)};\n`);
   // Places drawn by code (places.index.json: "ready") are their own file and need no model.
-  const index = JSON.parse(await readFile(path.join(OPEN, "starter-cutaway", "places", "index.json"), "utf8")) as Record<string, { ready?: boolean }>;
   const inCode = names.filter((n) => index[n]?.ready);
   for (const f of inCode.length ? ["kit", ...inCode] : []) await cp(path.join(OPEN, "starter-cutaway", "places", `ready-${f}.js`), path.join(to, `ready-${f}.js`));
   if (codeOnly || !names.length) return;
@@ -120,7 +120,7 @@ export async function layPiecesPage(dir: string, glbFile: string, pieces: Readon
 }
 
 /** places/index.json of the Cutaway kit: what each place is, its cameras and its parts' roles. */
-export async function placesIndex(): Promise<Record<string, { ready?: boolean; camera?: { pos: number[]; look: number[] }; sides?: Record<string, { camera: { pos: number[]; look: number[] } }> }>> {
+export async function placesIndex(): Promise<Record<string, { for?: string; about?: string; ready?: boolean; camera?: { pos: number[]; look: number[] }; sides?: Record<string, { camera: { pos: number[]; look: number[] } }> }>> {
   return JSON.parse(await readFile(path.join(OPEN, "starter-cutaway", "places", "index.json"), "utf8"));
 }
 

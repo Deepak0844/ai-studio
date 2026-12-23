@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { blueprintNotes, motionMeasured, parseStoryboard, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, type Shot } from "@/server/mango/storyboard";
 import { storyboardFix, storyboardTask } from "@/server/mango/prompts";
@@ -117,7 +118,8 @@ describe("storyboard", () => {
 describe("storyboard v2: shot kinds, places and cards", () => {
   const object = { name: "fan", what: "a ceiling fan", size: [1, 0.3, 1], parts: [{ name: "shell", on: "ground", shape: "disc" }], moves: [] };
   const v2 = (o: Partial<Shot> = {}) => shot({ kind: "subject", place: "home", parts: ["fan"], ...o });
-  const problems = (shots: Shot[], objects: object[] = [object]) => storyboardProblems(JSON.stringify({ topic: "machine", world: { who: "a", start: "b", end: "c", places: "d" }, objects, shots }), shots.map((x) => x.line), []).join();
+  const INDEX_PLACES = [...Object.keys(JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8"))), "plain"];
+  const problems = (shots: Shot[], objects: object[] = [object], places: readonly string[] = INDEX_PLACES) => storyboardProblems(JSON.stringify({ topic: "machine", world: { who: "a", start: "b", end: "c", places: "d" }, objects, shots }), shots.map((x) => x.line), [], [], true, places).join();
 
   it("reads a storyboard written before v2 with no new problems", () => {
     expect(check([shot({ place: "the deep sea floor" })])).toEqual([]);
@@ -131,6 +133,11 @@ describe("storyboard v2: shot kinds, places and cards", () => {
     expect(problems([v2({ id: "s02", kind: "card" })])).toContain("s02 is a card shot with no card");
     expect(problems([v2({ place: undefined })])).toContain("s01 has no place");
     expect(problems([v2({ place: "the moon base" })])).toContain('s01 is in "the moon base"');
+  });
+  it("checks a shot's place against the places it was given, plain included", () => {
+    expect(problems([v2({ place: "the moon base" })], [object], ["home", "kitchen", "plain"])).toContain('s01 is in "the moon base", which is not a place: give one of home, kitchen, plain');
+    expect(problems([v2({ place: "plain" })])).not.toContain('is in "plain"');
+    expect(problems([v2({ place: "the moon base" })], [object], [])).not.toContain("which is not a place");
   });
   it("refuses steps that are not 2 or 3", () => {
     expect(problems([v2({ steps: ["a"] })])).toContain("s01 has 1 steps: give 2 or 3");
@@ -606,5 +613,44 @@ describe("storyboard state: a change of 0.2 is big enough to see, however the su
   });
   it("takes 0.21", () => {
     expect(notes([0.79, 1])).toEqual([]);
+  });
+});
+
+describe("topic and move words are the AI's own", () => {
+  const v2 = (o: Partial<Shot> = {}) => shot({ kind: "subject", place: "home", parts: ["pump"], ...o });
+  /** One object, pump, whose one move close has `how`; one v2 shot; the topic, or none when it is undefined. */
+  const board = (topic: unknown, how: unknown, s: Shot = v2()) => JSON.stringify({
+    ...(topic !== undefined && { topic }),
+    world: { who: "a", start: "b", end: "c", places: "d" },
+    objects: [{ name: "pump", what: "a hand pump", size: [0.3, 1, 0.3], parts: [{ name: "valve", on: "ground", shape: "disc" }], moves: [{ name: "close", part: "valve", how, what: "it shuts" }] }],
+    shots: [s],
+  });
+  it("reads the topic as the AI wrote it", () => {
+    for (const topic of ["a hand pump that lifts well water", "machine", "system", "body", "money"]) expect(parseStoryboard(board(topic, "turn"))?.topic).toBe(topic);
+  });
+  it("reads a blank topic as none, and asks for one in a note", () => {
+    const b = parseStoryboard(board("  ", "turn"));
+    expect(b).not.toBeNull();
+    expect(b!.topic).toBeUndefined();
+    expect(blueprintNotes(b!)).toContain("the storyboard gives no topic: write what the subject is, in a few words");
+  });
+  it("still checks a new board that gives no topic", () => {
+    expect(storyboardProblems(board(undefined, "turn", v2({ place: "the moon base" })), ["n01"], [], [], true, ["home", "plain"]).join()).toContain('s01 is in "the moon base"');
+  });
+  it("reads a move's how as the AI wrote it", () => {
+    for (const how of ["squeezes shut", "turn", "slide", "unfold", "grow", "glow"]) expect(parseStoryboard(board("a pump", how))?.objects[0]!.moves[0]!.how).toBe(how);
+  });
+  it("reads an empty or null how as not given", () => {
+    for (const how of ["", null]) {
+      const b = parseStoryboard(board("a pump", how));
+      expect(b).not.toBeNull();
+      expect(b!.objects[0]!.moves[0]!.how).toBeUndefined();
+    }
+  });
+  it("leaves out a how that is too long, with a note", () => {
+    const b = parseStoryboard(board("a pump", "x".repeat(201)));
+    expect(b).not.toBeNull();
+    expect(b!.objects[0]!.moves[0]!.how).toBeUndefined();
+    expect(b!.faults?.join()).toContain("pump: close how is");
   });
 });
