@@ -181,7 +181,7 @@ async function loginAdmitted(db: Db, input: LoginInput): Promise<LoginResult> {
     const { token, tokenHash } = newToken();
     const s = await q.query<{ expires_at: Date; absolute_expires_at: Date }>(
       `insert into sessions (id, token_hash, created_at, last_seen_at, expires_at, absolute_expires_at, user_agent, ip)
-       values ($1, $2, clock_timestamp(), clock_timestamp(), clock_timestamp() + interval '8 hours', clock_timestamp() + interval '7 days', $3, $4)
+       values ($1, $2, clock_timestamp(), clock_timestamp(), clock_timestamp() + interval '7 days', clock_timestamp() + interval '7 days', $3, $4)
        returning expires_at, absolute_expires_at`,
       [uuidv7(), tokenHash, ua, ip],
     );
@@ -221,7 +221,7 @@ export async function validateSession(db: Db, token: string, opts: { now?: Date;
     if (e.idleExpired || e.absoluteExpired) return { ok: false };
     // keepAlive false: background polls must not stop the idle expiry.
     if (opts.keepAlive !== false) await db.query(
-      `update sessions set last_seen_at = clock_timestamp(), expires_at = clock_timestamp() + interval '8 hours'
+      `update sessions set last_seen_at = clock_timestamp(), expires_at = clock_timestamp() + interval '7 days'
         where id = $1 and revoked_at is null and last_seen_at < clock_timestamp() - interval '60 seconds'`,
       [s.id],
     );
@@ -255,7 +255,7 @@ export interface SessionInfo {
 export async function listSessions(db: Db): Promise<SessionInfo[]> {
   const { rows } = await db.query(
     `select id, created_at, last_seen_at, expires_at, absolute_expires_at, user_agent, ip from sessions
-      where revoked_at is null and absolute_expires_at > clock_timestamp() and last_seen_at > clock_timestamp() - interval '8 hours'
+      where revoked_at is null and absolute_expires_at > clock_timestamp() and last_seen_at > clock_timestamp() - interval '7 days'
       order by created_at desc`,
   );
   return rows.map((r) => ({
@@ -303,7 +303,7 @@ async function changePasswordAdmitted(db: Db, sessionId: string, current: string
     const { rows } = await q.query<{ username: string; password_hash: string; live: boolean }>(
       `select o.username, o.password_hash,
               exists (select 1 from sessions s where s.id = $1 and s.revoked_at is null
-                        and s.absolute_expires_at > clock_timestamp() and s.last_seen_at > clock_timestamp() - interval '8 hours') as live
+                        and s.absolute_expires_at > clock_timestamp() and s.last_seen_at > clock_timestamp() - interval '7 days') as live
          from owner o where o.id = 1 for update`,
       [sessionId],
     );
@@ -345,7 +345,7 @@ export async function purgeExpired(db: Db, opts: { audit?: boolean } = {}): Prom
   const s = await db.query(
     `delete from sessions
       where (absolute_expires_at <= clock_timestamp()
-             or last_seen_at <= clock_timestamp() - interval '8 hours'
+             or last_seen_at <= clock_timestamp() - interval '7 days'
              or revoked_at <= clock_timestamp() - interval '30 days')
         and not exists (select 1 from approvals a where a.session_id = sessions.id)`,
   );

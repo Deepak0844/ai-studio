@@ -55,9 +55,9 @@ export function KeyRow(p: KeyRowProps) {
     <li className="rounded-card border border-border bg-surface p-pad" data-provider={p.id}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-gap">
         <div className="min-w-0">
-          <h3 className="text-section font-semibold">{p.label}</h3>
+          <h3 className="flex flex-wrap items-center gap-2 text-section font-semibold">{p.label}{p.isSet ? null : <Pill tone="neutral">Not set</Pill>}</h3>
           <p className="mt-1 text-small text-muted">{p.note}</p>
-          <p className="mt-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-small text-muted">
+          {p.isSet ? <p className="mt-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-small text-muted">
             {p.isSet ? (
               <>
                 <Pill tone="neutral">Saved</Pill>
@@ -66,10 +66,8 @@ export function KeyRow(p: KeyRowProps) {
                 </span>
                 <span>{p.savedLabel}</span>
               </>
-            ) : (
-              <Pill tone="neutral">Not set</Pill>
-            )}
-          </p>
+            ) : null}
+          </p> : null}
           {p.isSet ? (
             <p className="mt-2 flex flex-wrap items-center gap-2 text-small text-muted" data-testid={`test-status-${p.id}`}>
               {testPill ? (
@@ -88,8 +86,8 @@ export function KeyRow(p: KeyRowProps) {
           <div className="flex flex-wrap items-center gap-2 md:justify-end">
             <form action={testAction}>
               <input type="hidden" name="provider" value={p.id} />
-              <Button type="submit" variant="secondary" disabled={busy || !p.canSave} aria-label={`Test ${p.label} key`}>
-                {testPending ? "Testing…" : "Test"}
+              <Button loading={testPending} type="submit" variant="secondary" disabled={busy || !p.canSave} aria-label={`Test ${p.label} key`}>
+                Test
               </Button>
             </form>
             <Button variant="secondary" disabled={!p.canSave || busy} aria-expanded={showInput} onClick={() => setEditing((v) => !v)} aria-label={`Replace ${p.label} key`}>
@@ -122,9 +120,9 @@ export function KeyRow(p: KeyRowProps) {
       </div>
 
       {showInput ? (
-        <form action={setAction} className="mt-gap flex min-w-0 flex-col gap-2" autoComplete="off">
+        <form action={setAction} className={`${p.isSet ? "mt-gap" : "mt-3"} flex min-w-0 flex-col gap-1.5`} autoComplete="off">
           <input type="hidden" name="provider" value={p.id} />
-          <Label htmlFor={inputId}>{p.isSet ? `New ${p.label} key` : `${p.label} API key`}</Label>
+          <Label htmlFor={inputId} className={p.isSet ? undefined : "sr-only"}>{p.isSet ? `New ${p.label} key` : `${p.label} API key`}</Label>
           <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
             <Input
               id={inputId}
@@ -142,17 +140,17 @@ export function KeyRow(p: KeyRowProps) {
               data-lpignore="true"
               className="min-w-0 font-mono"
             />
-            <Button type="submit" disabled={!p.canSave || setPending} className="shrink-0">
-              {setPending ? "Saving…" : p.isSet ? "Replace key" : "Save key"}
+            <Button type="submit" loading={setPending} disabled={!p.canSave || setPending} className="shrink-0">
+              {p.isSet ? "Replace key" : "Save key"}
             </Button>
           </div>
-          <p id={hintId} className="text-small text-faint">
+          <p id={hintId} className="m-0 text-small text-faint">
             {p.canSave ? `Looks like: ${p.shapeHint}. Stored encrypted; it is never shown again.` : "Saving is off until the vault problem above is fixed."}
           </p>
         </form>
       ) : null}
 
-      <p role="status" aria-live="polite" className={`mt-2 min-h-5 text-small ${error ? "text-pill-negative-ink" : "text-muted"}`}>
+      <p role="status" aria-live="polite" className={`mt-1 min-h-5 text-small ${error ? "text-pill-negative-ink" : "text-muted"}`}>
         {error ?? (message?.kind === "saved" || message?.kind === "removed" ? message.message : "")}
       </p>
     </li>

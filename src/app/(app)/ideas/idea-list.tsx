@@ -11,6 +11,8 @@ import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import { Pill } from "@/ui/primitives/pill";
 import { checkRankAction, createSeriesFromIdeaAction, dismissIdeaAction, dismissUnprovenAction, type IdeaFormState } from "./actions";
+import { StatusLine } from "@/ui/states/status-line";
+import { LinkBusy } from "@/ui/primitives/link-pending";
 
 // The ranked list and the detail of one idea. Titles and links come from YouTube and the web: shown as text, never acted on.
 
@@ -57,7 +59,7 @@ function RankCheck({ idea }: { idea: IdeaRow }) {
       ) : (
         <p className="m-0 text-small text-muted">Pick a channel for this idea to check it.</p>
       )}
-      {state.error ? <p role="alert" className="m-0 text-body text-pill-negative-ink">{state.error}</p> : null}
+      <StatusLine tone="error">{state.error}</StatusLine>
     </div>
   );
 }
@@ -140,7 +142,7 @@ function Detail({ idea }: { idea: IdeaRow }) {
               <Button type="submit" loading={creating}>Create series</Button>
             </form>
           ) : (
-            <Button asChild><Link href={`/videos/new?idea=${idea.id}`}>Make a film →</Link></Button>
+            <Button asChild><Link href={`/videos/new?idea=${idea.id}`}>Make a film →<LinkBusy /></Link></Button>
           )}
         </div>
       ) : idea.seriesId ? (
@@ -148,8 +150,7 @@ function Detail({ idea }: { idea: IdeaRow }) {
       ) : idea.status === "drafted" && idea.videoId ? (
         <p className="m-0 text-body"><Link className="underline" href={`/videos/${idea.videoId}`}>Open the video</Link></p>
       ) : null}
-      {series.error ? <p role="alert" className="m-0 text-body text-pill-negative-ink">{series.error}</p> : null}
-      {state.error ? <p role="alert" className="m-0 text-body text-pill-negative-ink">{state.error}</p> : null}
+      <StatusLine tone="error">{series.error ?? state.error}</StatusLine>
       {idea.proofScore === null ? null : <p className="m-0 text-small text-muted">The score compares ideas. It does not promise views.</p>}
     </div>
   );

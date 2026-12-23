@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
+import { FormStatus, StatusLine } from "@/ui/states/status-line";
 import { addIdeaAction, setChannelTypeAction, type IdeaFormState } from "./actions";
 import { researchNowAction, type ResearchNowState } from "./research-actions";
 
@@ -38,7 +39,7 @@ function AddIdea({ channels, picked }: { channels: Channels; picked: string }) {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" loading={pending}>Check and add</Button>
-            {state.error ? <p role="alert" className="m-0 text-body text-pill-negative-ink">{state.error}</p> : state.ok ? <p role="status" className="m-0 text-body text-pill-positive-ink">Added.</p> : null}
+            <FormStatus state={state} ok="Added." />
           </div>
         </form>
       </DialogContent>
@@ -46,23 +47,32 @@ function AddIdea({ channels, picked }: { channels: Channels; picked: string }) {
   );
 }
 
-/** `picked` is a channel id, "none" (general ideas) or "" (all). Research runs for the picked channel, else every channel that needs ideas. */
-export function HeaderActions({ channels, picked, cost }: { channels: Channels; picked: string; cost: string }) {
+/** The page header: title on the left (children), actions on the right, and one line kept free below for the research message.
+ * `picked` is a channel id, "none" (general ideas) or "" (all). Research runs for the picked channel, else every channel that needs ideas. */
+export function HeaderActions({ channels, picked, cost, children }: { channels: Channels; picked: string; cost: string; children: React.ReactNode }) {
   const [state, run, pending] = useActionState<ResearchNowState, FormData>((_prev, form) => researchNowAction(form), {});
   const channel = channels.some((c) => c.channelId === picked) ? picked : "";
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-3">
-        <AddIdea channels={channels} picked={picked} />
-        <form action={run}>
-          <input type="hidden" name="channel" value={channel} />
-          <Button type="submit" loading={pending} title={`Two capped model calls per channel, up to ${cost}`}>{pending ? "Researching…" : "Find new ideas"}</Button>
-        </form>
-      </div>
-      {pending ? <p role="status" className="m-0 text-small text-muted">Searching YouTube and the web, then writing ideas. This can take a few minutes.</p> : null}
-      {state.message ? <p role="status" data-testid="research-note" className={cn("m-0 max-w-prose text-small", state.ok ? "text-pill-positive-ink" : "text-pill-negative-ink")}>{state.message}</p> : null}
+    <div className="flex min-w-0 flex-col gap-1">
+      <header className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        {children}
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <AddIdea channels={channels} picked={picked} />
+          <form action={run}>
+            <input type="hidden" name="channel" value={channel} />
+            <Button type="submit" loading={pending} title={`Two capped model calls per channel, up to ${cost}`}>Find new ideas</Button>
+          </form>
+        </div>
+      </header>
+      <ResearchNote pending={pending} state={state} />
     </div>
   );
+}
+
+/** The research message under the header: its line is always kept, so nothing below moves when it appears. */
+export function ResearchNote({ pending, state }: { pending: boolean; state: ResearchNowState }) {
+  if (pending) return <StatusLine>Searching YouTube and the web, then writing ideas. This can take a few minutes.</StatusLine>;
+  return <StatusLine tone={state.ok ? "ok" : "error"} testid="research-note" className="max-w-prose">{state.message}</StatusLine>;
 }
 
 /** The type research found for a channel; the owner's own choice is never overwritten. */
@@ -91,7 +101,7 @@ export function ChannelType({ row, type }: { row: string; type: string }) {
       </div>
       <Button type="submit" variant="secondary" loading={pending}>Save type</Button>
       <Button type="button" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
-      {state.error ? <p role="alert" className="m-0 text-small text-pill-negative-ink">{state.error}</p> : null}
+      <FormStatus state={state} />
     </form>
   );
 }

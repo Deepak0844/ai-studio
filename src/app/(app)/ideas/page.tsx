@@ -10,10 +10,11 @@ import { getPool } from "@/server/db/pool";
 import { loadResearch } from "@/server/db/research";
 import { loadInrRate } from "@/server/db/system-settings";
 import { cn, focusRing } from "@/ui/lib/cn";
-import { Button } from "@/ui/primitives/button";
+import { SubmitButton } from "@/ui/primitives/submit-button";
 import { Label } from "@/ui/primitives/label";
 import { EmptyState } from "@/ui/states/empty-state";
 import { PageSkeleton } from "@/ui/states/page-skeleton";
+import { LinkUnderline } from "@/ui/primitives/link-pending";
 import { ChannelsTab } from "./channels-tab";
 import { ChannelType, HeaderActions, selectClass } from "./header-actions";
 import { IdeaList } from "./idea-list";
@@ -50,21 +51,21 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/ideas">["sear
   const href = (t: string) => `/ideas?${new URLSearchParams({ ...(t === "channels" ? { tab: t } : {}), ...(shown ? { channel: shown } : {}) })}`;
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <header className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+      <HeaderActions channels={channels} picked={shown} cost={formatMoney(Math.round((SEEDS_CAP_USD + RESEARCH_CAP_USD) * 1_000_000), rate)}>
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="text-page-title font-semibold tracking-tight">Ideas</h1>
           <p className="m-0 text-small text-muted">
             {ideas.length} ideas · {last ? `Last research: ${formatIst(last)}` : "No research yet"} · <span data-testid="search-counter" className="tabular-nums">Searches today: {research.searchesToday} of {research.searchStop}</span>
           </p>
         </div>
-        <HeaderActions channels={channels} picked={shown} cost={formatMoney(Math.round((SEEDS_CAP_USD + RESEARCH_CAP_USD) * 1_000_000), rate)} />
-      </header>
+      </HeaderActions>
 
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-3 border-b border-border pb-2">
         <nav aria-label="Ideas views" className="-mb-2 flex gap-5">
           {([["ideas", "Ideas"], ["channels", "Channels I learn from"]] as const).map(([t, label]) => (
-            <Link key={t} href={href(t)} aria-current={tab === t ? "page" : undefined} className={cn("flex min-h-11 items-center border-b-2 border-transparent text-body font-medium text-muted aria-[current=page]:border-text aria-[current=page]:text-text sm:min-h-9", focusRing)}>
+            <Link key={t} href={href(t)} aria-current={tab === t ? "page" : undefined} className={cn("relative flex min-h-11 items-center border-b-2 border-transparent text-body font-medium text-muted transition-colors hover:text-text aria-[current=page]:border-text aria-[current=page]:text-text sm:min-h-9", focusRing)}>
               {label}
+              <LinkUnderline />
             </Link>
           ))}
         </nav>
@@ -78,7 +79,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/ideas">["sear
               <option value="none">General</option>
               {channels.map((c) => <option key={c.channelId} value={c.channelId}>{c.title || c.channelId}</option>)}
             </select>
-            <Button type="submit" variant="secondary">Show</Button>
+            <SubmitButton variant="secondary">Show</SubmitButton>
           </Form>
           {chosen ? <ChannelType key={chosen.id} row={chosen.id} type={chosen.type} /> : null}
         </div>

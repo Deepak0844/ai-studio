@@ -27,7 +27,7 @@ const saved = async () => (await db.query<{ kind: string | null; corner: string 
 test("Channels: a text mark and a logo mark can be saved, moved and removed", async ({ page }, info) => {
   await page.goto("/settings/channels");
   const row = page.getByRole("listitem").filter({ hasText: TITLE });
-  const open = async () => row.locator("summary", { hasText: "Watermark" }).click();
+  const open = async () => row.getByRole("tab", { name: "Watermark" }).click();
   const save = async () => {
     await row.getByRole("button", { name: "Save watermark" }).click();
     await expect(row.getByRole("status")).toHaveText("Watermark saved.");

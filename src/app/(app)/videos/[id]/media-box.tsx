@@ -7,7 +7,7 @@ import { FilmWarnings } from "./film-warnings";
 import { NewObjects } from "./new-objects";
 
 /** The pictures or the video, with what must be seen beside them: caption warnings, the frame check, the downloads. */
-export function MediaBox({ p, card, rate, title }: { p: VideoPage; card: GateItem | undefined; rate: number; title: string }) {
+export function MediaBox({ p, card, rate, title, chat = true }: { p: VideoPage; card: GateItem | undefined; rate: number; title: string; chat?: boolean }) {
   const c = card?.content;
   const long = p.head.format === "long";
   return (
@@ -21,7 +21,7 @@ export function MediaBox({ p, card, rate, title }: { p: VideoPage; card: GateIte
       ) : (
         <p className="m-0 rounded-card border border-dashed border-border p-pad text-center text-body text-muted">No video yet</p>
       )}
-      <Chat p={p} card={card} />
+      {chat ? <Chat p={p} card={card} /> : null}
       {p.frameReviewNote ? <p data-testid="frame-review-note" className={`m-0 text-body ${p.frameReviewNote.warn ? "text-warning" : "text-muted"}`}>{p.frameReviewNote.text}</p> : null}
       {p.film ? <FilmWarnings warnings={p.film.warnings} /> : null}
       {p.film && p.film.objects.length > 0 ? <NewObjects videoId={p.head.id} objects={p.film.objects} /> : null}
@@ -35,7 +35,7 @@ export function MediaBox({ p, card, rate, title }: { p: VideoPage; card: GateIte
 }
 
 /** The chat about an Anything in 3D film; nothing for other videos. It takes a message only at a stop that can be sent back. */
-export function Chat({ p, card }: { p: VideoPage; card: GateItem | undefined }) {
+export function Chat({ p, card, title }: { p: VideoPage; card: GateItem | undefined; title?: boolean }) {
   if (!p.film?.chat) return null;
   const open = card && (card.gate === "look" || card.gate === "video") && card.canSendBack && card.sentBackNote === null && card.blocked === undefined;
   return (
@@ -44,6 +44,7 @@ export function Chat({ p, card }: { p: VideoPage; card: GateItem | undefined }) 
       pending={card?.sentBackNote ?? p.film.chat.pending}
       fields={open ? { videoId: card.videoId, gate: card.gate, seenHash: card.hash, seenVersions: card.versions } : undefined}
       money={{ usedInr: p.film.usedInr, limitInr: p.film.limitInr }}
+      title={title}
     />
   );
 }

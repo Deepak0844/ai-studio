@@ -5,6 +5,7 @@ import type { SchedulerSettings } from "@/server/core/scheduler";
 import { Button } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
 import { saveScheduleAction, type ScheduleFormState } from "./actions";
+import { FormStatus } from "@/ui/states/status-line";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const box = "h-5 w-5 shrink-0 accent-[var(--color-accent,currentColor)]";
@@ -58,7 +59,7 @@ export function ScheduleForm({ s }: { s: SchedulerSettings }) {
       </section>
       <div className="flex flex-wrap items-center gap-4">
         <Button type="submit" loading={pending}>Save schedule</Button>
-        {state.error ? <p role="alert" className="text-body text-pill-negative-ink">{state.error}</p> : state.ok ? <p role="status" className="text-body text-pill-positive-ink">Saved.</p> : null}
+        <FormStatus state={state} ok="Saved." />
       </div>
     </form>
   );

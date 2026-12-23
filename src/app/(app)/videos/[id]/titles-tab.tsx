@@ -1,23 +1,12 @@
-import type { Check } from "@/server/core/seo";
 import { getPool } from "@/server/db/pool";
 import { loadSeoTab } from "@/server/db/seo";
 import { loadThumbnailTab } from "@/server/db/thumbnail";
 import { loadChapterLines, loadUploadDetails } from "@/server/db/upload-details";
 import type { VideoPage } from "@/server/db/video-page";
-import { Pill } from "@/ui/primitives/pill";
 import { ApproveThumbnailForm, MakeThumbnailForm } from "./thumbnail-forms";
 import { Box } from "./box";
-import { CopyField, WriteTitlesForm, YoutubeComposer } from "./titles-forms";
+import { WriteTitlesForm, YoutubeComposer } from "./titles-forms";
 
-const H = ({ children }: { children: React.ReactNode }) => <h3 className="m-0 text-section font-medium">{children}</h3>;
-
-function Marks({ checks }: { checks: Check[] }) {
-  return (
-    <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-      {checks.map((c) => <li key={c.id}><Pill tone={c.ok ? "positive" : "warning"}>{c.ok ? "OK" : "Check"}: {c.label}</Pill></li>)}
-    </ul>
-  );
-}
 
 // The YouTube tab (id "titles"): three title options, the description, tags, pinned comment and upload details composer.
 export async function TitlesTabPanel({ p }: { p: VideoPage }) {
@@ -27,36 +16,6 @@ export async function TitlesTabPanel({ p }: { p: VideoPage }) {
   const thumb = p.head.format === "long" ? await loadThumbnailTab(getPool(), p.head.id) : null;
   const lang = p.head.language;
   const b = t.body;
-  const seoRest = b ? (
-    <details className="rounded-control border border-border bg-ground/40 px-3 py-2">
-      <summary className="cursor-pointer text-small font-medium text-muted">Copy raw SEO &amp; pinned comment ({b.tags.length} tags · {b.tags.join(",").length}/450 chars)</summary>
-      <div className="flex min-w-0 flex-col gap-2.5 pt-2.5">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2">
-            <H>Description</H>
-            <CopyField value={b.description} label="Copy description" />
-          </div>
-          <p lang={lang} className="m-0 max-w-[68ch] whitespace-pre-wrap text-small text-muted [overflow-wrap:anywhere]">{b.description}</p>
-          <Marks checks={b.descriptionChecks} />
-        </div>
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2">
-            <H>Tags</H>
-            <CopyField value={b.tags.join(", ")} label="Copy tags" />
-          </div>
-          <p lang={lang} className="m-0 max-w-[68ch] text-small text-muted [overflow-wrap:anywhere]">{b.tags.join(", ")}</p>
-        </div>
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2">
-            <H>Pinned comment</H>
-            <CopyField value={b.pinnedComment} label="Copy pinned comment" />
-          </div>
-          <p lang={lang} className="m-0 max-w-[68ch] text-small text-muted [overflow-wrap:anywhere]">{b.pinnedComment}</p>
-          <p className="m-0 max-w-[68ch] text-small text-muted">Posted on a public YouTube video right after upload, and on the Instagram Reel once it is posted, when comment dry run is off. Pin it yourself in each app: their APIs cannot.</p>
-        </div>
-      </div>
-    </details>
-  ) : null;
 
   return (
     <>
@@ -66,7 +25,8 @@ export async function TitlesTabPanel({ p }: { p: VideoPage }) {
           lang={lang}
           options={b?.options ?? []}
           headAction={<WriteTitlesForm videoId={p.head.id} again={b !== null} disabled={!t.canWrite || t.busy} />}
-          seoRest={seoRest}
+          descriptionChecks={b?.descriptionChecks}
+          pinnedComment={b?.pinnedComment ?? null}
           details={details ? { value: details.saved ?? details.draft, saved: details.saved !== null } : null}
           channelTitle={details?.channelTitle ?? null}
           chapterLines={chapterLines}

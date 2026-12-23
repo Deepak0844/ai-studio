@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { SuggestedTimes } from "@/app/(app)/_shell/suggested-times";
 import type { PostingTimes } from "@/server/core/posting-times";
@@ -57,13 +58,13 @@ function PostRow({ p, posts }: { p: PostView; posts: PostView[] }) {
             <label className="flex flex-col gap-1 text-small">{p.state === "missed" ? "Pick a new time (IST)" : "Change time (IST)"}
               <Input type="datetime-local" name="when" required className="w-auto" />
             </label>
-            <Button type="submit" variant="secondary" disabled={moving}>Save time</Button>
+            <Button loading={moving} type="submit" variant="secondary" disabled={moving}>Save time</Button>
           </form>
           {p.state === "missed" ? (
             <form action={move} onSubmit={(e) => { if (!window.confirm([confirmText(p.username), earlierPost(posts, p.username)].filter(Boolean).join(" "))) e.preventDefault(); }}>
               <input type="hidden" name="postId" value={p.id} />
               <input type="hidden" name="when" value="" />
-              <Button type="submit" disabled={moving}>Post now</Button>
+              <Button loading={moving} type="submit" disabled={moving}>Post now</Button>
             </form>
           ) : null}
           <form action={cancel}>
@@ -101,7 +102,7 @@ export function InstagramPostPanel({ videoId, accounts, posts, hasVideo, hasText
   if (accounts.length === 0) {
     return (
       <p data-testid="instagram-connect" className="m-0 text-body text-muted">
-        To post from here, <a href="/settings/instagram" className="underline">connect an Instagram account in Settings</a>.
+        To post from here, <Link href="/settings/instagram" className="underline">connect an Instagram account in Settings</Link>.
       </p>
     );
   }
@@ -130,7 +131,7 @@ export function InstagramPostPanel({ videoId, accounts, posts, hasVideo, hasText
           <div role="alertdialog" aria-label="Confirm Instagram post" data-testid="instagram-confirm" className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-raised p-pad">
             <p className="m-0 text-body">{confirmText(username)}{before ? ` ${before}` : ""}</p>
             {before ? <input type="hidden" name="again" value="1" /> : null}
-            <Button type="submit" disabled={pending}>{asking === "now" ? "Yes, post now" : "Yes, schedule"}</Button>
+            <Button loading={pending} type="submit" disabled={pending}>{asking === "now" ? "Yes, post now" : "Yes, schedule"}</Button>
             <Button type="button" variant="secondary" onClick={() => setAsking(null)}>Back</Button>
           </div>
         ) : null}

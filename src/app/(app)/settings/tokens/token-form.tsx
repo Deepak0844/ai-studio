@@ -44,7 +44,7 @@ export function TokenForm() {
         </div>
         <div>
           <Button type="submit" loading={pending}>
-            {pending ? "Creating…" : "Create token"}
+            Create token
           </Button>
         </div>
       </form>

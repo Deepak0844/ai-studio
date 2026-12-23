@@ -16,6 +16,12 @@ body {
   font-feature-settings: "tnum" 1; /* figures align in lists */
 }
 
+/* Tailwind 4 gives buttons the arrow cursor; everything clickable shows the hand here. */
+@layer base {
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]), [role="tab"], summary, select:not(:disabled), label:has(> input[type="checkbox"], > input[type="radio"]) { cursor: pointer; }
+  button:disabled, select:disabled { cursor: not-allowed; }
+}
+
 :focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
@@ -53,6 +59,12 @@ body {
 .ui-wait { animation: ui-fade 200ms ease-out 150ms both; }
 
 /* The video page. Columns sit side by side cleanly from 1024 px without locking boxes into nested scrollbars. */
+/* The film page must fit one laptop screen (tests/e2e/ui/film-plan.ui.spec.ts), so it keeps the tighter spacing. */
+.vpage {
+  --gap: 12px; --gap-layout: 20px; --pad: 16px;
+  --control-height: 32px; --fs-page-title: 22px; --fs-section: 14px; --fs-body: 13px;
+  font-size: 13px;
+}
 .vpage-cols { display: grid; min-width: 0; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
 @media (min-width: 1024px) {
   .vpage-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }

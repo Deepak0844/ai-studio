@@ -60,7 +60,7 @@ async function Owned({ params }: { params: PageProps<"/assets/[id]">["params"] }
             <section aria-label="Preview" className="overflow-hidden rounded-card border border-border bg-raised p-2">
               {asset.kind === "image" ? (
                 // eslint-disable-next-line @next/next/no-img-element -- a signed media URL
-                <img src={card.url} alt={asset.caption ?? ""} className="max-h-96 w-full rounded-control object-contain" />
+                <img src={card.url} alt={asset.caption ?? ""} className="aspect-video max-h-96 w-full rounded-control bg-raised object-contain" />
               ) : asset.kind === "audio" ? (
                 <audio controls src={card.url} className="w-full" />
               ) : null}

@@ -17,6 +17,7 @@ import { Button } from "@/ui/primitives/button";
 import { Pill } from "@/ui/primitives/pill";
 import { DeleteVideoButton } from "./delete-button";
 import { VideosToolbar } from "./filter-bar";
+import { LinkBusy } from "@/ui/primitives/link-pending";
 
 export const metadata = { title: "Videos" };
 
@@ -57,8 +58,8 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/videos">["sea
           <p className="m-0 text-body tabular-nums text-muted">{total === 1 ? "1 video" : `${total} videos`}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="secondary"><Link href="/videos/new?format=long">New long video</Link></Button>
-          <Button asChild><Link href="/videos/new?format=short">New short</Link></Button>
+          <Button asChild variant="secondary"><Link href="/videos/new?format=long">New long video<LinkBusy /></Link></Button>
+          <Button asChild><Link href="/videos/new?format=short">New short<LinkBusy /></Link></Button>
         </div>
       </div>
 
@@ -81,7 +82,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/videos">["sea
           icon={Film}
           title="No videos yet"
           body="Start a video from any topic, story, or idea."
-          action={<Button asChild><Link href="/videos/new?format=short">New short</Link></Button>}
+          action={<Button asChild><Link href="/videos/new?format=short">New short<LinkBusy /></Link></Button>}
           filtered={filtered ? { clearHref: "/videos" } : undefined}
         />
       ) : (

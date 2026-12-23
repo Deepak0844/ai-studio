@@ -21,6 +21,17 @@ function CheckStatus({ check }: { check: Check }) {
   return <p data-testid="film-check-status" className="m-0 text-body text-muted [overflow-wrap:anywhere]">{measured}{PICTURE[check.picture]}{looked}</p>;
 }
 
+/** "s02: the label…" lines grouped by shot, in first-seen order; lines without a shot id go in one group with shot "". */
+export function groupByShot(lines: readonly string[]): { shot: string; lines: string[] }[] {
+  const groups = new Map<string, string[]>();
+  for (const line of lines) {
+    const m = /^\s*([sn]\d+[a-z]?)\s*:\s*(.*)$/i.exec(line);
+    const shot = m ? m[1]!.toLowerCase() : "";
+    groups.set(shot, [...(groups.get(shot) ?? []), m ? m[2]! : line]);
+  }
+  return [...groups].map(([shot, ls]) => ({ shot, lines: ls }));
+}
+
 export function FilmLook({ c }: { c: Look }) {
   return (
     <div data-testid="film-look" className="flex min-w-0 flex-col gap-3">
@@ -45,9 +56,14 @@ export function FilmLook({ c }: { c: Look }) {
           {c.check.unfixed ? (
             <p className="m-0 mb-2 [overflow-wrap:anywhere]">The fix did not finish: {c.check.unfixed} Send the pictures back to have them fixed; if the film reaches its limit, you can allow more.</p>
           ) : null}
-          <p className="m-0 font-medium">{c.check.unfixed ? "Found wrong before the fix:" : "Still wrong after one redraw:"}</p>
-          <ul className="m-0 mt-1 pl-5 [overflow-wrap:anywhere]">
-            {c.check.open.map((line) => <li key={line}>{line}</li>)}
+          <p className="m-0 font-medium">{c.check.unfixed ? "Found wrong before the fix" : "Still wrong after one redraw"} <span className="font-normal text-muted">· {c.check.open.length}</span></p>
+          <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
+            {groupByShot(c.check.open).map((g) => (
+              <li key={g.shot || "other"} className="grid min-w-0 grid-cols-[3.25rem_minmax(0,1fr)] gap-3 rounded-card border border-border px-3 py-2">
+                <span className="h-fit w-fit rounded-full bg-pill-negative-bg px-2 text-small font-medium text-pill-negative-ink">{g.shot || "other"}</span>
+                <ul className="m-0 list-disc pl-4 text-body text-muted [overflow-wrap:anywhere]">{g.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+              </li>
+            ))}
           </ul>
         </div>
       ) : null}

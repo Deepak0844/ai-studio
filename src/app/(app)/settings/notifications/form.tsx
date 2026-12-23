@@ -5,6 +5,7 @@ import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import { saveNotifyAction, testWebhookAction, type FormState } from "./actions";
+import { FormStatus } from "@/ui/states/status-line";
 
 export interface EventRow {
   id: string;
@@ -135,7 +136,7 @@ export function NotifyForm(props: {
 
       <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 border-t border-border bg-page px-1 py-3 max-md:bottom-16">
         <Button type="submit" loading={saving}>Save</Button>
-        {state.error ? <p role="alert" className="text-body text-pill-negative-ink">{state.error}</p> : state.ok ? <p role="status" className="text-body text-pill-positive-ink">Saved.</p> : <p role="status" className="sr-only" />}
+        <FormStatus state={state} />
       </div>
     </form>
   );

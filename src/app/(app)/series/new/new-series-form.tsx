@@ -8,6 +8,7 @@ import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import { createSeriesAction, type SeriesFormState } from "../actions";
+import { StatusLine } from "@/ui/states/status-line";
 
 const selectClass = cn("w-full rounded-control border border-control bg-surface px-4 text-body text-text", control, fade, focusRing);
 const areaClass = cn("w-full rounded-control border border-control bg-surface px-4 py-2 text-body text-text", control, fade, focusRing);
@@ -56,7 +57,7 @@ export function NewSeriesForm({ channels }: { channels: ReadonlyArray<{ channelI
       </div>
       <div className="flex flex-wrap items-center gap-4 md:col-span-2 xl:col-span-3">
         <Button type="submit" loading={pending}>Create series</Button>
-        {state.error ? <p role="alert" className="m-0 text-body text-pill-negative-ink">{state.error}</p> : null}
+        <StatusLine tone="error">{state.error}</StatusLine>
       </div>
     </form>
   );

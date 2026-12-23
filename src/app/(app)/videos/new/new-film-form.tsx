@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useActionState, startTransition, useRef, useState } from "react";
 import { isAnimiStyle } from "@/server/animi/jobs";
 import { defaultLength, type FilmSize, FILM_LANGUAGES, FILM_PACES, FILM_SIZES, FILM_STYLES, GENRES, is3d, lengthsFor, longLook, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, isOpen3d, matchesLook, versionOk, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX, type ScriptShape } from "@/server/core/film-form";
@@ -16,6 +17,7 @@ import { startFilmAction, suggestHooksAction, suggestStoryIdeasAction, type NewF
 
 const MAX_ATTEMPTS = 10;
 import type { Locked } from "@/server/db/series-context";
+import { StatusLine } from "@/ui/states/status-line";
 type Shape = ScriptShape;
 const SHAPES: ReadonlyArray<{ id: Shape; title: string; line: string; best: string }> = [
   { id: "explain", title: "Explainer", line: "Step-by-step breakdown.", best: "Default structure" },
@@ -216,7 +218,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
                   <Button type="button" variant="secondary" loading={askingIdeas} onClick={() => void suggestIdeas()}>Suggest story ideas</Button>
                   <span className="text-small text-muted">One short model call, a few cents at most. Optional.</span>
                 </div>
-                {ideaNote ? <p role="alert" className="m-0 text-body text-pill-negative-ink [overflow-wrap:anywhere]">{ideaNote}</p> : null}
+                <StatusLine tone="error">{ideaNote}</StatusLine>
                 {ideas.length > 0 ? (
                   <div role="radiogroup" aria-label="Story ideas" className="flex min-w-0 flex-col gap-2">
                     {ideas.map((i) => (
@@ -251,7 +253,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
                   <Button type="button" variant="secondary" loading={asking} onClick={() => void suggest()}>Suggest hooks</Button>
                   <span className="text-small text-muted">One short model call, a few cents at most. Optional: you can start without a hook.</span>
                 </div>
-                {hookNote ? <p role="alert" className="m-0 text-body text-pill-negative-ink [overflow-wrap:anywhere]">{hookNote}</p> : null}
+                <StatusLine tone="error">{hookNote}</StatusLine>
                 {hooks.length > 0 ? (
                   <div role="radiogroup" aria-label="Suggested hooks" className="flex min-w-0 flex-col gap-2">
                     {hooks.map((h) => (
@@ -290,7 +292,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           <div role="radiogroup" aria-label="Look" aria-describedby={styleNote ? "film-style-note" : undefined} tabIndex={0} className={cn("grid max-h-32 grid-cols-[repeat(auto-fill,minmax(7.2rem,1fr))] content-start gap-2 overflow-y-auto rounded-control border border-border bg-page p-2", focusRing)}>
             {ordered.map((s) => (
               <Choice key={s.id} name="style" value={s.id} checked={style === s.id} onChange={() => { setStyle(s.id); if (isOpen3d(s.id)) setCheckPictures(true); if (isAnimiStyle(s.id)) { setLang("en"); setVoice(null); setAlsoVoice(null); } }} disabled={isBlender(s.id) && threeDProblem !== null} hidden={!matchesLook(s, search)} className="flex-col overflow-hidden">
-                <img src={stylePoster(s.id)} alt="" loading="lazy" className="block aspect-video w-full bg-raised object-cover" />
+                <Image src={stylePoster(s.id)} alt="" width={480} height={270} sizes="10rem" className="block aspect-video w-full bg-raised object-cover" />
                 <span className="flex flex-col gap-0.5 p-1.5">
                   <span className="truncate text-small font-semibold">{s.label}{isBlender(s.id) && threeDProblem !== null ? " (off)" : ""}</span>
                   {shape !== "explain" && s.suits ? <span className="self-start rounded-full bg-pill-info-bg px-1.5 text-[11px] font-medium text-pill-info-ink">Suits type</span> : <span className="truncate text-[11px] text-muted">{s.note}</span>}
@@ -408,7 +410,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
         <section className="flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-pad">
           <h2 className="m-0 text-section font-semibold">Run summary</h2>
           <figure className="m-0 flex flex-col gap-1">
-            <img src={stylePoster(current.id)} alt="Sample frame of the chosen look" className="block aspect-video w-full rounded-control border border-border bg-surface object-cover" />
+            <Image src={stylePoster(current.id)} alt="Sample frame of the chosen look" width={480} height={270} sizes="(min-width: 1024px) 24rem, 100vw" className="block aspect-video w-full rounded-control border border-border bg-surface object-cover" />
             <figcaption className="text-small text-muted">{current.label}</figcaption>
           </figure>
           <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-body">
@@ -453,7 +455,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
               Draft &amp; script → {checkPictures || isBlender(style) ? "Frame check → " : ""}Render &amp; publish
             </p>
             <Button type="submit" loading={pending} className="w-full">Start film</Button>
-            {state.error ? <p role="alert" className="m-0 text-body text-pill-negative-ink [overflow-wrap:anywhere]">{state.error}</p> : null}
+            <StatusLine tone="error">{state.error}</StatusLine>
             <p data-testid="film-cost" className="m-0 text-small text-muted">
               Stops for plan approval before rendering · cap ~₹{limitInr}
             </p>

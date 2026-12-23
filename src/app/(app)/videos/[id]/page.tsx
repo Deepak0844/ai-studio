@@ -10,8 +10,9 @@ import { loadVideoPage, type VideoPage } from "@/server/db/video-page";
 import { PageSkeleton } from "@/ui/states/page-skeleton";
 import { Pill } from "@/ui/primitives/pill";
 import { jobCheckers } from "../../queue/job-checkers";
-import { Box } from "./box";
+import { loadEvidence } from "@/server/db/evidence";
 import { EvidenceTabPanel } from "./evidence-tab";
+import { VideoPanel } from "./video-panel";
 import { History } from "./history";
 import { Chat, MediaBox } from "./media-box";
 import { PageHead } from "./page-head";
@@ -72,7 +73,7 @@ function Missing() {
   );
 }
 
-function Panel({ tab, rawTab, p, gate, rate }: { tab: StepId; rawTab?: string; p: VideoPage; gate: Parameters<typeof Script>[0]["card"]; rate: number }) {
+async function Panel({ tab, rawTab, p, gate, rate }: { tab: StepId; rawTab?: string; p: VideoPage; gate: Parameters<typeof Script>[0]["card"]; rate: number }) {
   switch (tab) {
     case "script":
       return <Script p={p} card={gate} rate={rate} />;
@@ -91,7 +92,7 @@ function Panel({ tab, rawTab, p, gate, rate }: { tab: StepId; rawTab?: string; p
                 <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-4">
                   {p.qa.stills.map((src, i) => (
                     <li key={i} className="flex flex-col gap-1">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {/* eslint-disable-next-line @next/next/no-img-element -- a signed, private media link: not for the image optimiser */}
                       <img src={src} alt={`Frame ${i + 1}`} width={180} height={320} loading="lazy" className="aspect-[9/16] w-full rounded-control border border-border bg-raised object-cover" />
                       <span className="text-small text-muted tabular-nums">Frame {i + 1}</span>
                     </li>
@@ -104,16 +105,24 @@ function Panel({ tab, rawTab, p, gate, rate }: { tab: StepId; rawTab?: string; p
             {p.film?.chat && (p.film.chat.messages.length > 0 || p.film.chat.pending !== null) ? <Chat p={p} card={undefined} /> : null}
           </div>
         );
-    case "video":
+    case "video": {
+      // The video stays put on the left; checks, claims and chat share one panel on the right, one at a time.
+      const ev = await loadEvidence(getPool(), p.head.id);
+      const chat = p.film?.chat;
       return (
         <div className="vpage-cols">
-          <MediaBox p={p} card={gate} rate={rate} title="Video" />
-          <div className="flex min-w-0 flex-col gap-4">
-            <Box title="Quality check" testid="qa-box"><Quality p={p} /></Box>
-            <Box title="Evidence" testid="evidence-box"><EvidenceTabPanel p={p} /></Box>
-          </div>
+          <div className="min-w-0 lg:sticky lg:top-4"><MediaBox p={p} card={gate} rate={rate} title="Video" chat={false} /></div>
+          <VideoPanel
+            initial={p.openGate === "evidence" ? "evidence" : "quality"}
+            tabs={[
+              { id: "quality", label: "Quality check", node: <div data-testid="qa-box" className="flex min-w-0 flex-col gap-gap"><Quality p={p} /></div> },
+              { id: "evidence", label: "Evidence", count: ev.claims.length, node: <div data-testid="evidence-box" className="flex min-w-0 flex-col gap-gap"><EvidenceTabPanel p={p} ev={ev} /></div> },
+              ...(chat ? [{ id: "chat", label: "Chat", count: chat.messages.length, node: <Chat p={p} card={gate} title={false} /> }] : []),
+            ]}
+          />
         </div>
       );
+    }
     case "publish":
       return <PublishStep p={p} gate={gate} rate={rate} focusInstagram={rawTab === "instagram"} />;
     case "history":
@@ -134,7 +143,7 @@ function Quality({ p }: { p: VideoPage }) {
       {p.qa.stills.length > 0 ? (
         <ul className="m-0 flex list-none flex-wrap gap-3 p-0">
           {p.qa.stills.map((src, i) => <li key={i}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- a signed, private media link: not for the image optimiser */}
             <img src={src} alt={`Review still ${i + 1}`} width={108} height={192} loading="lazy" className="h-48 w-auto rounded-card bg-raised" /></li>)}
         </ul>
       ) : <p className="m-0 text-body text-muted">No review stills are available.</p>}

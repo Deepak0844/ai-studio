@@ -45,6 +45,7 @@ test("the steps are Script, Pictures, Video, Publish; each opens by click and Hi
   expect(await page.evaluate(() => (window as unknown as { __sameDoc?: string }).__sameDoc)).toBe("ok");
   await bar.getByRole("link", { name: /Video/ }).click();
   await expect(page.getByTestId("qa-box")).toBeVisible();
+  await page.getByTestId("video-panel").getByRole("tab", { name: /Evidence/ }).click();
   await expect(page.getByTestId("evidence-box")).toBeVisible();
   await page.getByTestId("history-link").click();
   await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", "history");
@@ -65,8 +66,9 @@ test("a Short keeps its YouTube and Instagram text in separate columns", async (
   await addContent(db(), v.id, "video", { filePath: `videos/${v.id}/final.mp4`, sha256: sha256Hex(`v${v.id}`) });
   await page.goto(`/videos/${v.id}?tab=instagram`);
   const panel = page.getByTestId("instagram");
-  await expect(panel.getByTestId("instagram-title")).toContainText(IG.title);
-  await expect(panel.getByTestId("instagram-caption")).toContainText("#bluesky #physics #light");
+  await expect(panel.getByTestId("instagram-title")).toHaveValue(IG.title);
+  await expect(panel.getByTestId("instagram-caption")).toHaveValue(IG.caption);
+  await expect(panel.getByTestId("instagram-hashtags")).toHaveValue("#bluesky #physics #light");
   await expect(panel.getByTestId("instagram-alt")).toContainText(IG.altText);
   await expect(panel.getByRole("button", { name: "Copy Instagram title" })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Copy Instagram caption" })).toHaveText("Copy all");
@@ -86,10 +88,11 @@ test("the owner can edit the Instagram text", async ({ page }) => {
   await addContent(db(), v.id, "titles", { body: seoBody(IG), sha256: sha256Hex(`t${v.id}`) });
   await page.goto(`/videos/${v.id}?tab=instagram`);
   const panel = page.getByTestId("instagram");
-  await panel.getByText("Edit text").click();
   await panel.getByRole("textbox", { name: "Title" }).fill("My own title");
+  await expect(panel.getByText("Unsaved changes")).toBeVisible();
   await panel.getByRole("button", { name: "Save text" }).click();
-  await expect(panel.getByTestId("instagram-title")).toContainText("My own title");
+  await expect(panel.getByTestId("instagram-title")).toHaveValue("My own title");
+  await expect(panel.getByText("All saved")).toBeVisible();
   await noPageScroll(page);
 });
 

@@ -124,7 +124,7 @@ export function WatermarkForm({ id, saved }: { id: string; saved: SavedMark }) {
       ) : null}
       <p className="text-small text-muted">Used on new films made for this channel. Films already made do not change. The same film goes to Instagram, so use a logo without the YouTube icon or a link.</p>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" loading={pending}>{pending ? "Saving…" : "Save watermark"}</Button>
+        <Button type="submit" loading={pending}>Save watermark</Button>
         {note ? <span role="status" className={good ? "text-small text-pill-positive-ink" : "text-small text-pill-negative-ink"}>{note}</span> : null}
       </div>
     </form>

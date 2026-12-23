@@ -5,11 +5,12 @@ import { TARGET_METRICS, TARGET_METRIC_IDS } from "@/server/core/targets";
 import { Button } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
 import { removeTargetAction, saveRevenueAction, saveTargetAction, startingTargetsAction, type TargetFormState } from "./actions";
+import { FormStatus } from "@/ui/states/status-line";
 
 const field = "h-10 w-full min-w-0 rounded-card border border-control bg-surface px-3 text-body";
 
 function Msg({ s }: { s: TargetFormState }) {
-  return s.error ? <p role="alert" className="text-body text-pill-negative-ink">{s.error}</p> : s.ok ? <p role="status" className="text-body text-pill-positive-ink">{s.note ?? "Saved."}</p> : null;
+  return <FormStatus state={s} ok={s.note ?? "Saved."} />;
 }
 
 export function AddTargetForm({ channels }: { channels: Array<{ channelId: string; title: string }> }) {

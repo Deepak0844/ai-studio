@@ -82,7 +82,7 @@ export function CapRow(p: CapRowProps) {
           </div>
           <div>
             <Button type="submit" loading={pending}>
-              {pending ? "Saving…" : "Save limit"}
+              Save limit
             </Button>
           </div>
         </form>

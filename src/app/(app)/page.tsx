@@ -21,6 +21,7 @@ import { PageSkeleton } from "@/ui/states/page-skeleton";
 import { TimeAgo } from "@/ui/states/time-ago";
 import { BreakerForm } from "./queue/forms";
 import { LiveFeed } from "./queue/live-feed";
+import { LinkBusy } from "@/ui/primitives/link-pending";
 
 export const metadata = { title: "Home" };
 
@@ -46,8 +47,8 @@ async function Owned() {
           <p className="m-0 text-body text-muted">Studio queue, active jobs, and 14-day output</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="secondary"><Link href="/videos/new?format=long">New long video</Link></Button>
-          <Button asChild><Link href="/videos/new?format=short">New short</Link></Button>
+          <Button asChild variant="secondary"><Link href="/videos/new?format=long">New long video<LinkBusy /></Link></Button>
+          <Button asChild><Link href="/videos/new?format=short">New short<LinkBusy /></Link></Button>
         </div>
       </div>
       <Suspense fallback={null}><FirstRun /></Suspense>
@@ -228,7 +229,7 @@ function Attention() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-small text-faint">{agoLabel(r.at)}</span>
-                  <Button asChild variant="secondary"><Link href={r.kind === "failed_stage" || r.kind === "upload_failed" ? `/videos/${r.videoId}` : "/queue"} aria-label={`${t.action}: ${r.topic}`}>{t.action}</Link></Button>
+                  <Button asChild variant="secondary"><Link href={r.kind === "failed_stage" || r.kind === "upload_failed" ? `/videos/${r.videoId}` : "/queue"} aria-label={`${t.action}: ${r.topic}`}>{t.action}<LinkBusy /></Link></Button>
                 </div>
               </li>
             );

@@ -5,6 +5,7 @@ import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import { savePublicSwitchAction, type PublicState } from "./actions";
+import { FormStatus } from "@/ui/states/status-line";
 
 export function PublicSwitchForm({ allowed, phrase }: { allowed: boolean; phrase: string }) {
   const [state, action, pending] = useActionState<PublicState, FormData>(savePublicSwitchAction, {});
@@ -20,7 +21,7 @@ export function PublicSwitchForm({ allowed, phrase }: { allowed: boolean; phrase
       </div>
       <div className="flex flex-wrap items-center gap-4">
         <Button type="submit" loading={pending}>Save</Button>
-        {state.error ? <p role="alert" className="text-body text-pill-negative-ink">{state.error}</p> : state.ok ? <p role="status" className="text-small text-muted">Saved.</p> : null}
+        <FormStatus state={state} ok="Saved." />
       </div>
     </form>
   );

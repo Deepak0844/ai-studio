@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import type { FilmPanelData } from "@/server/db/video-page";
 import { Button } from "@/ui/primitives/button";
 import { keepObjectAction, type ObjectState } from "./object-actions";
+import { StatusLine } from "@/ui/states/status-line";
 
 // The machines and tools this film built itself, each of which can be kept for later films.
 
@@ -36,7 +37,7 @@ function NewObject({ videoId, object }: { videoId: string; object: FilmPanelData
           <Button type="submit" variant="secondary" loading={pending} aria-label={`Keep ${object.name}`}>Keep</Button>
         </form>
       )}
-      {state.message && !state.ok ? <p role="alert" className="m-0 w-full text-small text-pill-negative-ink">{state.message}</p> : null}
+      <StatusLine tone="error">{state.message && !state.ok ? state.message : null}</StatusLine>
     </li>
   );
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { FileQuestion } from "lucide-react";
 import { Button } from "@/ui/primitives/button";
 import { EmptyState } from "@/ui/states/empty-state";
+import { LinkBusy } from "@/ui/primitives/link-pending";
 
 export default function NotFound() {
   return (
@@ -11,7 +12,7 @@ export default function NotFound() {
       body="The link may be old, or the item was deleted."
       action={
         <Button asChild variant="secondary">
-          <Link href="/">Go home</Link>
+          <Link href="/">Go home<LinkBusy /></Link>
         </Button>
       }
     />

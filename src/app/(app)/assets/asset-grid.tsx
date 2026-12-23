@@ -33,7 +33,7 @@ export function AssetGrid({ cards, trash, trashDays }: { cards: AssetCard[]; tra
         <div className="flex min-w-0 flex-wrap items-end gap-3 rounded-card border border-border bg-surface p-pad">
           <span className="text-body">{picked.length} chosen</span>
           <Input aria-label="Tag to add" value={tag} onChange={(e) => setTag(e.target.value)} maxLength={60} className="sm:max-w-48" />
-          <Button variant="secondary" disabled={pending || !tag.trim()} onClick={() => run(() => tagAction(picked, [tag.trim()]), "Tag added.")}>
+          <Button loading={pending} variant="secondary" disabled={pending || !tag.trim()} onClick={() => run(() => tagAction(picked, [tag.trim()]), "Tag added.")}>
             Add tag
           </Button>
           <Button variant="destructive" disabled={pending} onClick={() => setConfirming(true)}>

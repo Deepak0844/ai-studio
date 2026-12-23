@@ -20,7 +20,7 @@ export async function mintSession(): Promise<string> {
 export async function expireSession(token: string): Promise<void> {
   const hash = hashToken(token);
   await db().query(
-    "update sessions set created_at = now() - interval '10 hours', last_seen_at = now() - interval '9 hours', expires_at = now() - interval '1 hour' where token_hash = $1",
+    "update sessions set created_at = now() - interval '8 days 1 hour', last_seen_at = now() - interval '8 days', expires_at = now() - interval '1 day' where token_hash = $1",
     [hash],
   );
 }

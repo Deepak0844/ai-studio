@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Button } from "@/ui/primitives/button";
 import { removeObjectAction, type ObjectState } from "../../videos/[id]/object-actions";
+import { StatusLine } from "@/ui/states/status-line";
 
 export interface KeptView { name: string; /** wide, deep, high, in metres */ size: number[]; src: string | null }
 
@@ -29,7 +30,7 @@ function Kept({ object }: { object: KeptView }) {
         <input type="hidden" name="name" value={object.name} />
         <Button type="submit" variant="secondary" loading={pending} aria-label={`Remove ${object.name}`}>Remove</Button>
       </form>
-      {state.message && !state.ok ? <p role="alert" className="m-0 text-small text-pill-negative-ink">{state.message}</p> : null}
+      <StatusLine tone="error">{state.message && !state.ok ? state.message : null}</StatusLine>
     </li>
   );
 }

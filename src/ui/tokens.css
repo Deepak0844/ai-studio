@@ -16,9 +16,9 @@
   --pill-neutral-bg:#f4f4f5;  --pill-neutral-ink:#3f3f46;
   --on-tint:#171717; /* ink on fixed pale tints (channel initials): same in both themes */
   --radius-card:8px; --radius-control:6px; --radius-frame:10px;
-  --row-height:64px; --sidebar-width:196px; --gap:12px; /* inside panels and lists */ --gap-layout:20px; /* between columns */
-  --pad:16px; /* card padding */ --gutter:24px; /* page padding */ --control-height:32px;
-  --fs-page-title:22px; --fs-title:16px; /* card titles */ --fs-section:14px; --fs-kpi:20px; --fs-body:13px; --fs-small:12px;
+  --row-height:64px; --sidebar-width:196px; --gap:16px; /* inside panels and lists */ --gap-layout:24px; /* between columns */
+  --pad:20px; /* card padding */ --gutter:24px; /* page padding */ --control-height:36px;
+  --fs-page-title:24px; --fs-title:16px; /* card titles */ --fs-section:15px; --fs-kpi:20px; --fs-body:14px; --fs-small:12px;
 }
 
 :root[data-theme="dark"] {

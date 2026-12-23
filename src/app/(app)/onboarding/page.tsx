@@ -8,6 +8,7 @@ import { getPool } from "@/server/db/pool";
 import { Button } from "@/ui/primitives/button";
 import { Pill } from "@/ui/primitives/pill";
 import { Progress } from "@/ui/primitives/progress";
+import { LinkBusy } from "@/ui/primitives/link-pending";
 
 export const metadata = { title: "Get started" };
 
@@ -53,7 +54,7 @@ async function Owned() {
                 ))}
               </ul>
             ) : (
-              <div><Button asChild variant={s.done ? "secondary" : "primary"}><Link href={s.href}>{s.cta}</Link></Button></div>
+              <div><Button asChild variant={s.done ? "secondary" : "primary"}><Link href={s.href}>{s.cta}<LinkBusy /></Link></Button></div>
             )}
           </li>
         ))}

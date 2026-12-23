@@ -4,7 +4,7 @@ import { requireOwner } from "@/lib/auth/require-owner";
 import { SCOPE_LABEL } from "@/server/core/api-token";
 import { listApiTokens } from "@/server/db/api-tokens";
 import { getPool } from "@/server/db/pool";
-import { Button } from "@/ui/primitives/button";
+import { SubmitButton } from "@/ui/primitives/submit-button";
 import { Pill } from "@/ui/primitives/pill";
 import { revokeTokenAction } from "./actions";
 import { TokenForm } from "./token-form";
@@ -57,9 +57,9 @@ async function Owned() {
               ) : (
                 <form action={revokeTokenAction}>
                   <input type="hidden" name="id" value={t.id} />
-                  <Button type="submit" variant="secondary">
+                  <SubmitButton variant="secondary">
                     Revoke
-                  </Button>
+                  </SubmitButton>
                 </form>
               )}
             </li>
