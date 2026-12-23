@@ -690,6 +690,23 @@ describe("the look is held to the target pictures", () => {
   });
 });
 
+describe("a subject too small for the camera", () => {
+  it("the storyboard builds it enlarged and the object is built at its listed size", () => {
+    expect(storyboardTask()).toContain("size is wide, high, deep in metres, as built: a subject under 5 cm at its largest is built enlarged, like a model, every part scaled the same, to at least 0.1 m");
+    const t = objectTask({ name: "thing", what: "a thing", size: [0.2, 0.2, 0.2], parts: [{ name: "body", on: "ground", shape: "a box" }], moves: [] });
+    expect(t).toContain("at its listed size");
+    expect(t).not.toContain("at its true size");
+  });
+});
+
+describe("ways in and part builds", () => {
+  it("objectTask points to the reveal tools and part builds", () => {
+    const t = objectTask({ name: "thing", what: "a thing", size: [0.2, 0.2, 0.2], parts: [{ name: "body", on: "ground", shape: "a box" }], moves: [] });
+    expect(t).toContain("app/reveal.js and app/builds.js list them by build");
+    expect(t).toContain("reveal.js and builds.js");
+  });
+});
+
 describe("new place", () => {
   const lift = { name: "lift-shaft", about: "a lift shaft: rails up both side walls, the car between them", mounts: ["car-rails"], covers: ["front-wall"], context: ["pit"], anchors: ["car-top"], size: [1.4, 2.2, 1.4] as [number, number, number] };
   const task = storyboardTask([], placeChoices(PLACE_INDEX), [lift]);

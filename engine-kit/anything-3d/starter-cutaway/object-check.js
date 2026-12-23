@@ -2,6 +2,9 @@
 // The object module: make(f, parent) -> { group, parts: { name: Object3D }, set(move, u) }; u runs 0 to 1, 0 is rest.
 import { firstSolid } from "./place-view.js";
 
+/** Words that say a part really is a sphere or a cylinder; a box is never let off. */
+export const REAL_SHAPE = { sphere: /\b(ball|balls|sphere|spherical|globe|bead|pellet|drop)\b/i, cylinder: /\b(cylinder|cylindrical|rod|disc|disk|pin|shaft|peg|tube)\b/i };
+
 /** spec: the storyboard's object. m: the boxes of its parts at rest and during each move (world, metres). */
 export function judgeObject(spec, m) {
   const say = (why) => `${spec.name}: ${why}`;
@@ -17,33 +20,52 @@ export function judgeObject(spec, m) {
   const out = [];
   const big = Math.max(...states.filter((st) => Object.keys(st).length).map((st) => extent(Object.values(st))));
   const near = big * 0.02;
-  // shortcut: boxes, so a gap inside two overlapping boxes is missed; the AI that looks at the pictures covers that.
+  // Measured contact (m.contact, from the meshes) when there is one; boxes only when it was not measured.
   const touch = (a, b) => [0, 1, 2].every((i) => a.min[i] - near <= b.max[i] && b.min[i] - near <= a.max[i]);
   // "ground" is wherever the object is fixed (floor, ceiling, wall): the shot's own check sees whether it rests on something.
   const side = (b) => Math.max(...[0, 1, 2].map((i) => b.max[i] - b.min[i]));
   // A holder still growing (under half its full size) has nothing to hold yet: the part growing on it is not loose.
   const growing = (boxes, name) => !!m.full?.[name] && side(boxes[name]) < side(m.full[name]) * 0.5;
-  const joined = (boxes, part) => part.on === "ground" || !boxes[part.on] || growing(boxes, part.on) || touch(boxes[part.name], boxes[part.on]);
+  // What is wrong with how a part is held, or null: measured contact (m.contact) by how it is held, else boxes touching.
+  const wrong = (boxes, gaps, part) => {
+    if (part.on === "ground" || !boxes[part.on] || growing(boxes, part.on)) return null;
+    const g = gaps?.[part.name];
+    if (!g) return touch(boxes[part.name], boxes[part.on]) ? null : "touch";
+    const how = part.held ?? "fixed";
+    if (how === "flexible") return Math.min(...(g.ends ?? [g.d])) < near ? null : "flexible";
+    if (!(g.d < near)) return "touch";
+    return how === "rests" && !g.above ? "rests" : null;
+  };
+  const said = {
+    touch: (p) => `${p.name} does not touch ${p.on}: join them`,
+    rests: (p) => `${p.name} rests on ${p.on} but does not sit on top of it: put it on ${p.on}'s upper face`,
+    flexible: (p) => `${p.name} is flexible but neither of its ends touches ${p.on}: fix an end to it`,
+  };
   for (const p of spec.parts) if (!at(p.name)) out.push(say(`the part ${p.name} was not built (make() returns parts: { "${p.name}": ... })`));
   const held = spec.free ? [] : spec.parts.filter((p) => m.rest[p.name]);
-  const loose = held.filter((p) => !joined(m.rest, p));
-  for (const p of loose) out.push(say(`${p.name} does not touch ${p.on}: join them`));
+  const loose = held.filter((p) => wrong(m.rest, m.contact?.rest, p));
+  for (const p of loose) out.push(say(said[wrong(m.rest, m.contact?.rest, p)](p)));
   for (const move of spec.moves ?? []) {
     const seen = m.moves[move.name];
     if (!seen?.changed) { out.push(say(`the move ${move.name} changes nothing: set("${move.name}", u) must move ${move.part}`)); continue; }
-    for (const p of held) if (!loose.includes(p) && seen.at.some((boxes) => boxes[p.name] && !joined(boxes, p))) out.push(say(`${p.name} comes loose from ${p.on} during ${move.name}`));
+    const gaps = m.contact?.moves?.[move.name];
+    for (const p of held) if (!loose.includes(p) && seen.at.some((boxes, k) => boxes[p.name] && wrong(boxes, gaps?.[k], p))) out.push(say(`${p.name} comes loose from ${p.on} during ${move.name}`));
   }
   // A main part that is one plain shape reads as a placeholder. A thin plate (screen, board), a rod or wire and glass are
   // what they are; a part under half the object's longest side is a detail.
   for (const [name, shape] of Object.entries(m.plain ?? {})) {
     const box = at(name);
     if (!box) continue;
+    // A part that is that shape in life (a ball, a rod, a disc), as its storyboard says, or a grain of many, is not a placeholder.
+    const part = spec.parts.find((p) => p.name === name);
+    if (part?.build === "particles" || (REAL_SHAPE[shape] && REAL_SHAPE[shape].test(part?.shape ?? ""))) continue;
     const sides = [0, 1, 2].map((i) => box.max[i] - box.min[i]).sort((a, b) => a - b);
     if (sides[2] >= big * 0.5 && sides[0] >= sides[2] * 0.12) out.push(say(`${name} is only a bare ${shape}: give it the real thing's shape and detail (app/machine.js has ready parts)`));
   }
   for (const name of m.teal ?? []) {
     if (spec.parts.find((p) => p.name === name)?.color?.toLowerCase() !== "#128577") out.push(say(`${name} is the starter's teal (#128577): use the real thing's colour`));
   }
+  for (const name of m.open ?? []) out.push(say(`${name} is cut open but its mesh is not closed, so the cut shows a hole instead of a solid face: close it or cap it`));
   for (const [a, b] of m.overlaps ?? []) out.push(say(`${a === b ? `${a} has two faces` : `${a} and ${b} have faces`} in the same place, so they flicker: move one off the other by a millimetre, or light the part itself with fx.heat`));
   // The shots skip a marked object when they look for things that float, so the mark must match the storyboard's free.
   if (m.free === false && spec.free) out.push(say("it hangs in the air on purpose (free): set group.userData.free = true, so the shots do not report it floating"));
@@ -125,6 +147,52 @@ export function plainParts(made, names) {
   return out;
 }
 
+/** A mesh with an edge that only one triangle uses, after points in the same place are joined: its cut would show a hole,
+ *  because the solid cut face is drawn from the mesh's own inside. */
+function isOpen(geometry) {
+  const at = geometry?.attributes?.position;
+  if (!at?.count) return false;
+  if (!geometry.boundingBox) geometry.computeBoundingBox?.();
+  const bb = geometry.boundingBox, span = bb ? Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) : 1;
+  const eps = Math.max(span * 1e-5, 1e-9), ids = new Map(), weld = [];
+  for (let i = 0; i < at.count; i++) {
+    const key = `${Math.round(at.getX(i) / eps)},${Math.round(at.getY(i) / eps)},${Math.round(at.getZ(i) / eps)}`;
+    if (!ids.has(key)) ids.set(key, ids.size);
+    weld.push(ids.get(key));
+  }
+  const index = geometry.index ? Array.from(geometry.index.array) : weld.map((_, i) => i);
+  const edges = new Map();
+  for (let t = 0; t + 2 < index.length; t += 3) {
+    const tri = [weld[index[t]], weld[index[t + 1]], weld[index[t + 2]]];
+    if (tri[0] === tri[1] || tri[1] === tri[2] || tri[0] === tri[2]) continue; // a point at a pole, not a face
+    for (const [a, b] of [[tri[0], tri[1]], [tri[1], tri[2]], [tri[2], tri[0]]]) {
+      const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+      edges.set(key, (edges.get(key) ?? 0) + 1);
+    }
+  }
+  for (const n of edges.values()) if (n === 1) return true;
+  return false;
+}
+
+/** The listed parts with a cut mesh (its material has clipping planes) that is open. */
+export function openCuts(made, names) {
+  const own = new Set(names.map((n) => made.parts?.[n]).filter(Boolean));
+  const out = [];
+  for (const name of names) {
+    const part = made.parts?.[name];
+    if (!part) continue;
+    let open = false;
+    const walk = (o) => {
+      if (open || (o !== part && own.has(o)) || o.name === "cut-face") return;
+      if (o.isMesh && !o.isInstancedMesh && [o.material].flat().some((m) => m?.clippingPlanes?.length) && isOpen(o.geometry)) open = true;
+      o.children.forEach(walk);
+    };
+    walk(part);
+    if (open) out.push(name);
+  }
+  return out;
+}
+
 /** Everything about the object that a move can change, as text. */
 function state(group) {
   group.updateWorldMatrix(true, true);
@@ -145,23 +213,135 @@ export function measureObject(THREE, made, spec) {
   // At rest as the object page's pictures draw it: every move set to 0, in the storyboard's order.
   const zero = () => { for (const move of spec.moves ?? []) made.set?.(move.name, 0); };
   zero();
-  const rest = boxes(THREE, made, names), still = state(made.group);
+  made.group.updateWorldMatrix(true, true);
+  const whole = new THREE.Box3().setFromObject(made.group).getSize(new THREE.Vector3());
+  const reach = Math.max(whole.x, whole.y, whole.z) * 0.04; // twice the 2% the judge allows, so every gap it needs is measured
+  const contacts = () => contactsOf(THREE, made, spec, names, reach);
+  const rest = boxes(THREE, made, names), still = state(made.group), contact = { rest: contacts(), moves: {} };
   const moves = {};
   for (const move of spec.moves ?? []) {
     let changed = false;
-    const at = [];
+    const at = [], gaps = [];
     for (const u of [0.5, 1]) {
       made.set?.(move.name, u);
       changed ||= state(made.group) !== still;
       at.push(boxes(THREE, made, names));
+      gaps.push(contacts());
     }
     made.set?.(move.name, 0);
     moves[move.name] = { changed, at };
+    contact.moves[move.name] = gaps;
   }
   for (const move of spec.moves ?? []) made.set?.(move.name, 1);
   const full = boxes(THREE, made, names);
   zero();
-  return { rest, full, moves, plain: plainParts(made, names), teal: tealParts(made, names), overlaps: sameFaces(THREE, made), free: !!made.group?.userData?.free };
+  return { rest, full, moves, contact, plain: plainParts(made, names), teal: tealParts(made, names), open: openCuts(made, names), overlaps: sameFaces(THREE, made), free: !!made.group?.userData?.free };
+}
+
+/** The visible meshes of a listed part, without the other listed parts inside it. */
+function ownMeshes(made, names, name) {
+  const own = new Set(names.map((n) => made.parts?.[n]).filter(Boolean)), part = made.parts?.[name], out = [];
+  const walk = (o) => {
+    if (!o.visible || (o !== part && own.has(o)) || o.name === "cut-face") return;
+    if (o.isMesh) out.push(o);
+    o.children.forEach(walk);
+  };
+  if (part) walk(part);
+  return out;
+}
+
+/** Points over a part's meshes, in the world: up to 160 of its vertices; an instanced mesh gives each instance's box corners. */
+function partPoints(THREE, meshes) {
+  const out = [], p = new THREE.Vector3(), mat = new THREE.Matrix4();
+  for (const mesh of meshes) {
+    if (mesh.isInstancedMesh) {
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      const bb = mesh.geometry.boundingBox, step = Math.max(1, Math.floor(mesh.count / 50));
+      for (let k = 0; k < mesh.count; k += step) {
+        mesh.getMatrixAt(k, mat);
+        mat.premultiply(mesh.matrixWorld);
+        for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]) out.push(new THREE.Vector3(x, y, z).applyMatrix4(mat));
+      }
+      continue;
+    }
+    const n = mesh.geometry.attributes.position.count, step = Math.max(1, Math.floor((n * meshes.length) / 160));
+    for (let i = 0; i < n; i += step) out.push(mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).clone());
+  }
+  return out;
+}
+
+/** The holder's triangles near a box (world): an instanced mesh gives each instance's box as two triangles a face. */
+function nearTriangles(THREE, meshes, near) {
+  const out = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), tb = new THREE.Box3(), mat = new THREE.Matrix4();
+  const keep = (x, y, z) => { tb.setFromPoints([x, y, z]); if (tb.intersectsBox(near)) out.push(new THREE.Triangle(x.clone(), y.clone(), z.clone())); };
+  const boxTris = (bb, m) => {
+    const v = [];
+    for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]) v.push(new THREE.Vector3(x, y, z).applyMatrix4(m));
+    for (const [i, j, k, l] of [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]) { keep(v[i], v[j], v[k]); keep(v[i], v[k], v[l]); }
+  };
+  for (const mesh of meshes) {
+    if (mesh.isInstancedMesh) {
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      for (let k = 0; k < mesh.count; k++) { mesh.getMatrixAt(k, mat); boxTris(mesh.geometry.boundingBox, mat.premultiply(mesh.matrixWorld)); }
+      continue;
+    }
+    const at = mesh.geometry.attributes.position, index = mesh.geometry.index;
+    const count = index ? index.count : at.count;
+    for (let t = 0; t + 2 < count; t += 3) {
+      const [i, j, k] = index ? [index.getX(t), index.getX(t + 1), index.getX(t + 2)] : [t, t + 1, t + 2];
+      mesh.getVertexPosition(i, a).applyMatrix4(mesh.matrixWorld);
+      mesh.getVertexPosition(j, b).applyMatrix4(mesh.matrixWorld);
+      mesh.getVertexPosition(k, c).applyMatrix4(mesh.matrixWorld);
+      keep(a, b, c);
+    }
+  }
+  return out;
+}
+
+/** How close a part comes to its holder: d, the closest distance from the part's points to the holder's surface; above,
+ *  whether the part's middle is higher than the place it comes closest to the holder; ends, the closest distance from each end tenth of the part
+ *  along its longest side. Infinity when nothing of the holder is within reach. */
+export function gap(THREE, partMeshes, holderMeshes, reach) {
+  const points = partPoints(THREE, partMeshes);
+  if (!points.length) return { d: Infinity, above: true, ends: [Infinity, Infinity] };
+  const near = new THREE.Box3().setFromPoints(points).expandByScalar(reach);
+  const tris = nearTriangles(THREE, holderMeshes, near);
+  const q = new THREE.Vector3();
+  const closest = (p) => {
+    let best = Infinity, at = null;
+    for (const t of tris) {
+      t.closestPointToPoint(p, q);
+      const d = q.distanceToSquared(p);
+      if (d < best) { best = d; at = q.clone(); }
+    }
+    return { d: Math.sqrt(best), at };
+  };
+  // above: the part's middle is higher than where it touches the holder (at touching faces both points are level)
+  const middle = new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3()).y;
+  let d = Infinity, above = true;
+  const each = points.map((p) => {
+    const c = closest(p);
+    if (c.d < d) { d = c.d; above = middle >= c.at.y; }
+    return c.d;
+  });
+  // the ends: the tenth of the points at each end of the part's longest side
+  const size = new THREE.Box3().setFromPoints(points).getSize(new THREE.Vector3());
+  const axis = size.x >= size.y && size.x >= size.z ? "x" : size.y >= size.z ? "y" : "z";
+  const order = points.map((p, i) => [p[axis], i]).sort((m, n) => m[0] - n[0]), tenth = Math.max(1, Math.round(points.length / 10));
+  const end = (list) => Math.min(...list.map(([, i]) => each[i]));
+  return { d, above, ends: [end(order.slice(0, tenth)), end(order.slice(-tenth))] };
+}
+
+/** The gap of each part held by another listed part, as the object stands now. */
+function contactsOf(THREE, made, spec, names, reach) {
+  made.group.updateWorldMatrix(true, true);
+  const out = {};
+  for (const p of spec.parts) {
+    if (p.on === "ground" || !names.includes(p.on)) continue;
+    const mine = ownMeshes(made, names, p.name), theirs = ownMeshes(made, names, p.on);
+    if (mine.length && theirs.length) out[p.name] = gap(THREE, mine, theirs, reach);
+  }
+  return out;
 }
 
 /** The visible meshes under o. */

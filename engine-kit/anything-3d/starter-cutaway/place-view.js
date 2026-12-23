@@ -38,7 +38,13 @@ function targets(THREE, focus) {
  *  never hidden. */
 /** The first hit a camera really sees: a hit on what machine.section cut away is skipped (three.js rays ignore clipping). */
 export function firstSolid(hits) {
-  return hits.find((h) => ![h.object.material].flat().some((m) => m?.clippingPlanes?.some((p) => p.distanceToPoint(h.point) < 0)));
+  // A cut that keeps only what is behind every plane (a wedge, a window: clipIntersection) takes a point away only when
+  // every plane is in front of it; any other cut takes it away when one plane is.
+  const gone = (m, point) => {
+    const behind = (m?.clippingPlanes ?? []).map((p) => p.distanceToPoint(point) < 0);
+    return behind.length > 0 && (m.clipIntersection ? behind.every(Boolean) : behind.some(Boolean));
+  };
+  return hits.find((h) => ![h.object.material].flat().some((m) => gone(m, h.point)));
 }
 
 export function openCovers(THREE, camera, nears, focus) {
