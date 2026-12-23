@@ -25,6 +25,11 @@ describe("the test tone that stands in for narration", () => {
     expect(JSON.parse(await readFile(path.join(dir, "voice", "dur.json"), "utf8"))).toEqual(v.durations);
   });
 
+  it("marks its word times as placeholders, so word timing is never judged on them", async () => {
+    await standInVoice(lines, "en", dir);
+    await expect(readFile(path.join(dir, "voice", "placeholder"), "utf8")).resolves.toBe("");
+  });
+
   it("is longer for a slower voice", async () => {
     const [normal, slow] = [await standInVoice(lines, "en", dir), await standInVoice(lines, "en", dir, 20)];
     expect(slow.durations.n01).toBeCloseTo(normal.durations.n01! * 1.2, 1);

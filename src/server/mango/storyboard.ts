@@ -59,6 +59,7 @@ export const objectSchema = z.object({
   /** Details guessed, not taken from a photo or FACTS.md: shown to the owner. */
   unsure: z.array(words).transform((a) => a.slice(0, 12)).optional(),
 });
+const SHOT_WORD = /^[\p{L}\p{N}'-]{1,40}$/u;
 const shotSchema = z.object({
   id: z.string().regex(/^s\d{2}$/), line: words, type: z.enum(["cutaway", "build-up", "journey", "people", "card"]).optional(),
   kind: z.enum(SHOT_KINDS).optional(),
@@ -77,6 +78,8 @@ const shotSchema = z.object({
   flows: z.record(z.string(), z.tuple([u, u])).optional(),
   /** Why this shot starts an object somewhere other than where the shot before left it (time has passed). */
   jump: z.string().trim().max(2000).optional(),
+  /** The one word of the shot's line that names its main action: the page times that action to when the voice says it. */
+  word: z.string().trim().regex(SHOT_WORD).optional(),
   moves: z.array(z.enum(MOVES)).min(1).max(6), causes: words,
   parts: z.array(words).max(20),
   headline: z.string().max(100), labels: z.array(words).max(3), learns: words,
@@ -237,6 +240,7 @@ function tidy(raw: unknown): string[] {
     if (!isObj(s)) continue;
     const id = String(s.id);
     keep(s, "jump", text(2000), id, "a reason in words");
+    keep(s, "word", (v) => typeof v === "string" && SHOT_WORD.test(v.trim()), id, "one word of its line that names its main action");
     if (s.flows !== undefined && !isObj(s.flows)) { notes.push(`${id} gives its flows as ${shown(s.flows)}, which is not {"process": [start, end]}: left out`); delete s.flows; }
     if (isObj(s.flows)) for (const [k, v] of Object.entries(s.flows)) {
       if (v === null) { delete s.flows[k]; continue; }
@@ -278,6 +282,11 @@ export function parseStoryboard(text: string | null): Storyboard | null {
 }
 
 /** A board written to the v2 rules: it gives a topic, or any shot gives a kind. An older board gets none of those rules. */
+/** The processes that pass through an object or a place: those whose way names it, or one of its parts as name/part. */
+export function processesThrough(board: { processes?: ReadonlyArray<{ name: string; through: readonly string[] }> }, name: string): Array<{ name: string; through: string[] }> {
+  return (board.processes ?? []).filter((p) => p.through.some((t) => t === name || t.startsWith(`${name}/`))).map((p) => ({ name: p.name, through: [...p.through] }));
+}
+
 export function isNewBoard(board: Storyboard): boolean {
   return !!board.topic || board.shots.some((s) => !!s.kind);
 }

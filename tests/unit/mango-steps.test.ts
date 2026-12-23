@@ -1720,6 +1720,15 @@ describe("storyboard films: every object is built and passed before any picture"
     expect(s.review!.open.map((f) => f.line).sort()).toEqual(["s01", "s02"]);
   });
 
+  it("keeps what the page's own checks said with the stills review", async () => {
+    const w = make();
+    measuring(w, () => [], ["s01"]);
+    Object.assign(w.deps, { pageChecks: async () => [{ name: "flows", status: "found" }, { name: "word timing", status: "skipped", why: "test voice" }] });
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(s.review?.checks).toEqual([{ name: "flows", status: "found" }, { name: "word timing", status: "skipped", why: "test voice" }]);
+  });
+
   it("says passed only when both checks ran and found nothing", async () => {
     const w = make();
     measuring(w, () => [], ["s01"]);

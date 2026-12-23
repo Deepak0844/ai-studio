@@ -10,6 +10,21 @@
 //   fx.heat(f, part, { color })                                 heat in a solid part (a disc, a wire): set(u) makes the
 //                                                               part's own surface glow, 0 cold to 1 red hot; it adds
 //                                                               nothing over it (a layer laid on a face flickers)
+//   fx.along(f, parent, { process, points, look, color })    what a storyboard process carries, along its path: points are
+//                                                               the joined paths of the objects and places it passes
+//                                                               (worldPath, place.path), in parent's frame; look "flow"
+//                                                               (drops), "pulse" (one bright bead) or "ribbon" (a wave
+//                                                               along the whole path); set(u, amount): amount 0 to 1 is how
+//                                                               much passes, the shot's flows value. The app checks a flow
+//                                                               only through fx.along.
+//   fx.pulse(f, parent, { points, color, r })                   one bright bead running along points
+//   fx.cross(f, parent, { at, normal, w, h, color, count })     grains crossing a thin sheet from its back to its front
+//                                                               (normal points to the front); set(u, amount)
+//   fx.gradient(f, part, { from, to, axis })                    the part's own surface shades from one colour to the other
+//                                                               along axis ("x", "y" or "z"); set(u) moves the edge, 0 all
+//                                                               from to 1 all to. It adds nothing over the part.
+//   fx.bubbles(f, parent, { at, w, h, color, count, steam })    bubbles rising in a liquid w wide and h high from at (its
+//                                                               floor's middle); steam: true for soft puffs above a surface
 // effect: light that runs or pulses on its own (flow, ribbon, glow), never a part's state: app/stage.js leaves it out when it
 // compares an object across a cut. A liquid's level is state, so it is not marked.
 const made = (f, parent, effect = true) => {
@@ -110,4 +125,147 @@ export function heat(f, part, { color = "#ff5a1f" } = {}) {
   };
   set(0);
   return { group: part, set };
+}
+
+/** A small fixed number from i, the same every time: spreads things without Math.random. */
+const spread = (i, k = 1) => { const x = Math.sin((i + 1) * 12.9898 * k) * 43758.5453; return x - Math.floor(x); };
+
+export function pulse(f, parent, { points, color = "#9ef0ff", r = 0.018 }) {
+  const group = made(f, parent), { THREE } = f, curve = curveOf(f, points);
+  const bead = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), light(f, color, 1));
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(r * 2.4, 16, 12), light(f, color, 0.3));
+  group.add(bead, halo);
+  const set = (u, bright = 1) => {
+    const k = ((u % 1) + 1) % 1;
+    for (const m of [bead, halo]) m.position.copy(curve.getPointAt(k));
+    bead.material.opacity = Math.max(0, Math.min(1, bright));
+    halo.material.opacity = 0.3 * Math.max(0, Math.min(1, bright));
+  };
+  set(0);
+  return { group, set };
+}
+
+/** A wave that follows a whole path (along's ribbon look): it waves across the path, up to 2.5 r off it, so a ribbon in a
+ *  pipe stays in the pipe; set(u, amount) moves the wave, and less amount waves less and shows dimmer. */
+function pathWave(f, parent, { points, color = "#ffd166", r = 0.012 }) {
+  const group = made(f, parent), { THREE } = f, curve = curveOf(f, points), n = 200;
+  const waves = Math.max(2, Math.round(curve.getLength() / (r * 20)));
+  const at = curve.getSpacedPoints(n), up = new THREE.Vector3(0, 1, 0);
+  const across = at.map((_, i) => {
+    const t = curve.getTangentAt(i / n), c = up.clone().addScaledVector(t, -up.dot(t)); // up, square to the path
+    return c.lengthSq() < 1e-6 ? new THREE.Vector3(1, 0, 0) : c.normalize();
+  });
+  const core = new THREE.Mesh(new THREE.BufferGeometry(), light(f, color, 1)), halo = new THREE.Mesh(new THREE.BufferGeometry(), light(f, color, 0.25));
+  group.add(core, halo);
+  const set = (u, amount = 1) => {
+    const amp = r * 2.5 * amount;
+    const wave = new THREE.CatmullRomCurve3(at.map((p, i) => p.clone().addScaledVector(across[i], Math.sin(((i / n) * waves - u * 3) * Math.PI * 2) * amp * Math.sin((i / n) * Math.PI))));
+    for (const [mesh, radius] of [[core, r * 0.4], [halo, r]]) {
+      mesh.geometry.dispose();
+      mesh.geometry = new THREE.TubeGeometry(wave, n * 2, radius, 8);
+    }
+    core.material.opacity = 0.35 + 0.65 * amount;
+    halo.material.opacity = 0.25 * amount;
+    core.visible = halo.visible = amount > 0;
+  };
+  set(0);
+  return { group, set };
+}
+
+/** @param {any} f @param {any} parent
+ *  @param {{ process: string, points: number[][], look?: "flow" | "pulse" | "ribbon" | string, color?: string, count?: number, r?: number }} options */
+export function along(f, parent, { process, points, look = "flow", color, count = 14, r = 0.012 }) {
+  const { THREE } = f, curve = curveOf(f, points);
+  const base = look === "pulse" ? pulse(f, parent, { points, ...(color && { color }), r: r * 1.5 })
+    : look === "ribbon" ? pathWave(f, parent, { points, ...(color && { color }), r })
+    : flow(f, parent, { points, ...(color && { color }), count, r });
+  const { group } = base;
+  const world = (p) => { group.updateWorldMatrix(true, false); return p.clone().applyMatrix4(group.matrixWorld).toArray(); };
+  const record = { process, points: [], amount: 1, at: (u) => world(curve.getPointAt(((u % 1) + 1) % 1)) };
+  group.userData.flow = record;
+  const set = (u, amount = 1) => {
+    const a = Math.max(0, Math.min(1, amount));
+    if (look === "pulse" || look === "ribbon") base.set(u, a);
+    else {
+      base.set(u);
+      // An even share of the drops shows: half the amount, every other drop.
+      group.children.forEach((drop, i) => { drop.visible = Math.floor((i + 1) * a) > Math.floor(i * a); });
+    }
+    record.amount = a;
+    record.points = points.map((p) => world(new THREE.Vector3(...p)));
+  };
+  set(0);
+  return { group, set };
+}
+
+export function cross(f, parent, { at = [0, 0, 0], normal = [0, 0, 1], w = 0.2, h = 0.2, color = "#ffd166", count = 24 }) {
+  const group = made(f, parent), { THREE } = f;
+  group.position.set(...at);
+  group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...normal).normalize());
+  const depth = Math.min(w, h) * 0.6, geo = new THREE.SphereGeometry(Math.min(w, h) * 0.035, 10, 8);
+  const grains = Array.from({ length: count }, (_, i) => {
+    const g = new THREE.Mesh(geo, solid(f, color));
+    group.add(g);
+    return { g, x: (spread(i) - 0.5) * w, y: (spread(i, 2) - 0.5) * h };
+  });
+  const set = (u, amount = 1) => grains.forEach(({ g, x, y }, i) => {
+    const k = (i / count + u) % 1;
+    g.position.set(x, y, (k - 0.5) * 2 * depth);
+    g.visible = Math.floor((i + 1) * amount) > Math.floor(i * amount);
+  });
+  set(0);
+  return { group, set };
+}
+
+/** The part's own surface shades from `from` to `to` along axis: vertex colours on its own copies of its geometry and
+ *  materials, so nothing else that shares them changes. Not marked as an effect: how far it has gone is the part's state. */
+export function gradient(f, part, { from = "#3a7bd5", to = "#e94f37", axis = "y" } = {}) {
+  const { THREE } = f, a = new THREE.Color(from), b = new THREE.Color(to), c = new THREE.Color();
+  part.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(part), lo = box.min[axis], span = Math.max(box.max[axis] - lo, 1e-6);
+  const meshes = [], v = new THREE.Vector3();
+  part.traverse((o) => {
+    if (!o.isMesh || o.name === "cut-face") return;
+    o.geometry = o.geometry.clone();
+    o.material = [o.material].flat().map((m) => Object.assign(m.clone(), { vertexColors: true }));
+    if (o.material.length === 1) o.material = o.material[0];
+    for (const m of [o.material].flat()) m.color?.set("#ffffff");
+    const pos = o.geometry.attributes.position;
+    o.geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3));
+    const t = Array.from({ length: pos.count }, (_, i) => (o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld)[axis] - lo) / span);
+    meshes.push({ o, t });
+  });
+  const edge = 0.12;
+  const set = (u) => {
+    const e = Math.max(0, Math.min(1, u)) * (1 + 2 * edge) - edge;
+    for (const { o, t } of meshes) {
+      const col = o.geometry.attributes.color;
+      t.forEach((k, i) => { c.copy(a).lerp(b, Math.max(0, Math.min(1, (e - k) / edge + 0.5))); col.setXYZ(i, c.r, c.g, c.b); });
+      col.needsUpdate = true;
+    }
+  };
+  set(0);
+  return { group: part, set };
+}
+
+/** @param {any} f @param {any} parent
+ *  @param {{ at?: number[], w?: number, h?: number, color?: string, count?: number, steam?: boolean }} options */
+export function bubbles(f, parent, { at = [0, 0, 0], w = 0.2, h = 0.2, color, count = 18, steam = false }) {
+  const group = made(f, parent), { THREE } = f;
+  group.position.set(...at);
+  const tint = color ?? (steam ? "#f2f4f7" : "#dff4ff");
+  const geo = new THREE.SphereGeometry(Math.min(w, h) * (steam ? 0.12 : 0.04), 14, 10);
+  const all = Array.from({ length: count }, (_, i) => {
+    const m = new THREE.Mesh(geo, steam ? light(f, tint, 0.35) : new THREE.MeshPhysicalMaterial({ color: tint, transparent: true, opacity: 0.55, roughness: 0.05, depthWrite: false }));
+    group.add(m);
+    return { m, x: (spread(i) - 0.5) * w * 0.8, z: (spread(i, 3) - 0.5) * w * 0.8 };
+  });
+  const set = (u) => all.forEach(({ m, x, z }, i) => {
+    const k = (i / count + u) % 1;
+    m.position.set(x + Math.sin((k + spread(i, 5)) * Math.PI * 4) * w * 0.03, (steam ? h : 0) + k * h, z);
+    m.scale.setScalar(steam ? 0.4 + k * 1.4 : 0.6 + k * 0.6);
+    if (steam) m.material.opacity = 0.35 * Math.sin(k * Math.PI);
+  });
+  set(0);
+  return { group, set };
 }

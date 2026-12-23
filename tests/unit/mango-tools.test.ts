@@ -245,3 +245,19 @@ describe("object_check of an object built in code (Cutaway 3D)", () => {
     await expect(check(t, "../x")).rejects.toThrow("small letters");
   });
 });
+
+describe("the page's own checks", () => {
+  it("reads CHECKED lines, the last one for each check", async () => {
+    const { pageChecks } = await import("@/server/mango/tools");
+    expect(pageChecks([
+      "[page] CHECKED flows: skipped (no shot draws a process with fx.along)",
+      "[page] SHOT s01: something",
+      "[page] CHECKED word timing: skipped (test voice)",
+      "[page] CHECKED flows: found",
+      "CHECKED nonsense: maybe",
+    ])).toEqual([
+      { name: "flows", status: "found" },
+      { name: "word timing", status: "skipped", why: "test voice" },
+    ]);
+  });
+});

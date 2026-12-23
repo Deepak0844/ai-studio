@@ -8,6 +8,7 @@
 // front part). Its parts have roles: a cover in the way of your camera opens by itself for that view (app/stage.js); what
 // holds your subject (a mount) never opens, so turn the camera instead. place.open("dashboard") opens a cover by hand.
 // A place with "sides" (a wall seen from both faces) gives place.side("engine"): that side's camera, { pos, look }.
+// A place a process runs through gives place.path("supply"): its points in your shot, for fx.along (app/effects.js).
 // Never make a place's part, or your own, see-through to show what is behind it.
 import * as THREE from "three";
 import { placePoint } from "./place-view.js";
@@ -80,6 +81,11 @@ export function backdrop(name, parent, { at = [0, 0, 0], size = 1, turn = 0, nea
     group.anchor = (point) => {
       if (!anchors[point]) throw new Error(`The place "${name}" has no point "${point}". It has: ${Object.keys(anchors).join(", ") || "none"}.`);
       return where(anchors[point]);
+    };
+    const paths = index[name].paths ?? {};
+    group.path = (process) => {
+      if (!paths[process]) throw new Error(`The place "${name}" has no path "${process}". It has: ${Object.keys(paths).join(", ") || "none"}.`);
+      return paths[process].map(where);
     };
     group.open = (...parts) => {
       for (const part of parts) {

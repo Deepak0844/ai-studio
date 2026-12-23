@@ -10,7 +10,7 @@ import { OBJECT_NAME } from "./model-file";
 import { filmDirOf } from "./film-folder";
 import type { MangoRequest } from "./jobs";
 import { placeEntrySchema, type PlaceEntry } from "./place-library";
-import { parseStoryboard, type PlaceSpec } from "./storyboard";
+import { parseStoryboard, processesThrough, type PlaceSpec, type Storyboard } from "./storyboard";
 import { MAX_ASSET_BYTES } from "./sync";
 import { mangoRenderer, type Drawn, type Helper } from "./renderer";
 import { spokenCaptions } from "./spoken-captions";
@@ -61,12 +61,13 @@ export async function lay(filmDir: string, version: KitVersion, real = false, cu
     if (!codeOnly) for (const who of PEOPLE) await cp(path.join(LIBRARY, "models", `person-${who}.glb`), path.join(app, "models", `person-${who}.glb`));
     if (cutaway) {
       await cp(path.join(REAL, "captions.js"), path.join(app, "captions.js")); // captions low: its labels stay above them
-      for (const f of ["kit.js", "layout.js", "stage.js", "moves.js", "framing.js", "cards.js", "machine.js", "effects.js", "place-view.js", "reveal.js", "builds.js"]) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));
+      for (const f of ["kit.js", "layout.js", "stage.js", "moves.js", "framing.js", "cards.js", "machine.js", "effects.js", "place-view.js", "reveal.js", "builds.js", "board.js", "paths.js", "soft.js", "flow-check.js"]) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));
       await cp(path.join(REAL, "card.js"), path.join(app, "card.js"));
       await writeFile(path.join(app, "render-config.js"), `export default { ao: ${Boolean(cutawayAo)} };\n`);
       const parts = path.join(OPEN, "parts");
       await cp(parts, path.join(app, "parts"), { recursive: true, filter: (from) => from === parts || from.endsWith(".js") || path.basename(from) === "index.json" });
       await layPlaces(filmDir, app, codeOnly);
+      await layBoard(filmDir, app);
     }
     return;
   }
@@ -76,6 +77,39 @@ export async function lay(filmDir: string, version: KitVersion, real = false, cu
   await cp(path.join(KIT, "assets"), path.join(app, "kit", "assets"), { recursive: true });
   await cp(path.join(LIBRARY, "models"), path.join(app, "models"), { recursive: true });
   await cp(path.join(LIBRARY, "catalog.json"), path.join(app, "catalog.json"));
+}
+
+type VoiceWords = Record<string, Array<{ word: string; startS: number; endS?: number }>>;
+export type PageBoard = {
+  processes: Array<{ name: string; through: string[] }>;
+  shots: Record<string, { line: string; place?: string; flows?: Record<string, [number, number]>; word?: string; jump?: boolean }>;
+  words: Record<string, Array<{ word: string; startS: number }>> | null;
+};
+
+/** What the film page checks against (app/board.js): each process's way, each shot's line, place, flows, word and whether
+ *  it says time has passed, and the voice's word times. Nothing else of the storyboard goes to the page. */
+export function pageBoard(board: Storyboard | null, words: VoiceWords | null): PageBoard {
+  return {
+    processes: (board?.processes ?? []).map((p) => ({ name: p.name, through: [...p.through] })),
+    shots: Object.fromEntries((board?.shots ?? []).map((s) => [s.id, {
+      line: s.line, ...(s.place && { place: s.place }), ...(s.flows && { flows: s.flows }), ...(s.word && { word: s.word }), ...(s.jump && { jump: true }),
+    }])),
+    words: words ? Object.fromEntries(Object.entries(words).map(([line, list]) => [line, list.map((w) => ({ word: w.word, startS: w.startS }))])) : null,
+  };
+}
+
+const wordsSchema = z.record(z.string(), z.array(z.object({ word: z.string(), startS: z.number(), endS: z.number().optional() })));
+
+/** app/board.js for this film: its storyboard and voice; a test voice's even word times are left out (voice/placeholder). */
+async function layBoard(filmDir: string, app: string): Promise<void> {
+  const isFile = async (p: string) => !!(await lstat(p).catch(() => null))?.isFile();
+  const file = path.join(filmDir, "STORYBOARD.json"), voice = path.join(filmDir, "voice");
+  const board = (await isFile(file)) ? parseStoryboard(await readText(file)) : null;
+  let words: VoiceWords | null = null;
+  if ((await isFile(path.join(voice, "words.json"))) && !(await isFile(path.join(voice, "placeholder")))) {
+    try { words = wordsSchema.safeParse(JSON.parse((await readText(path.join(voice, "words.json"))) ?? "")).data ?? null; } catch { words = null; }
+  }
+  await writeFile(path.join(app, "board.js"), `export default ${JSON.stringify(pageBoard(board, words))};\n`);
 }
 
 /** The library places this film's storyboard names, for places.js; a storyboard written before names none of them. */
@@ -172,7 +206,10 @@ export async function layPlacePage(dir: string, filmDir: string, spec: PlaceSpec
   await cp(path.join(cutaway, "place-check.js"), path.join(dir, "app", "place-check.js"));
   await cp(path.join(cutaway, "place-page.html"), path.join(dir, "index.html"));
   await copyLook(dir, filmDir);
-  await writeFile(path.join(dir, "place.json"), JSON.stringify({ spec, entry, views }));
+  // The processes that pass through it: the page checks the paths its entry gives for them stay on its parts.
+  const boardFile = path.join(filmDir, "STORYBOARD.json");
+  const board = (await lstat(boardFile).catch(() => null))?.isFile() ? parseStoryboard(await readText(boardFile)) : null;
+  await writeFile(path.join(dir, "place.json"), JSON.stringify({ spec, entry, views, processes: board ? processesThrough(board, spec.name) : [] }));
 }
 
 /** The app's page that shows one object alone (made anew): the Cutaway kit, the page as index.html, the object's one file
@@ -182,6 +219,10 @@ export async function layObjectPage(dir: string, filmDir: string, spec: { name: 
   await rm(dir, { recursive: true, force: true });
   await mkdir(path.join(dir, "objects"), { recursive: true });
   await lay(dir, 3, false, true, false, false, cutawayAo);
+  // The processes that pass through it: the page checks the paths make() gives for them stay on its parts.
+  const boardFile = path.join(filmDir, "STORYBOARD.json");
+  const board = (await lstat(boardFile).catch(() => null))?.isFile() ? parseStoryboard(await readText(boardFile)) : null;
+  const processes = board ? processesThrough(board, spec.name) : [];
   const cutaway = path.join(OPEN, "starter-cutaway");
   await cp(path.join(cutaway, "object-check.js"), path.join(dir, "app", "object-check.js"));
   await cp(path.join(cutaway, "object-page.html"), path.join(dir, "index.html"));
@@ -198,7 +239,7 @@ export async function layObjectPage(dir: string, filmDir: string, spec: { name: 
       });
     }
   }
-  await writeFile(path.join(dir, "object.json"), JSON.stringify(spec));
+  await writeFile(path.join(dir, "object.json"), JSON.stringify(processes.length ? { ...spec, processes } : spec));
 }
 
 async function write(filmDir: string, name: string, body: unknown): Promise<void> {

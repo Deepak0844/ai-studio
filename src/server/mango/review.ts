@@ -44,8 +44,12 @@ function answerJson(text: string | null | undefined): unknown {
 }
 
 /** Null when the answer is not a findings list: the film was then not checked. A list is never taken out of an object. */
+/** An item that gives its thing as "name" (an object check copies the object's own "name") means the same as "line". */
+const nameAsLine = (v: unknown): unknown =>
+  Array.isArray(v) ? v.map((x) => (x && typeof x === "object" && !("line" in x) && typeof (x as { name?: unknown }).name === "string" ? (({ name, ...rest }) => ({ line: name, ...rest }))(x as { name: string }) : x)) : v;
+
 export function parseFindings(text: string | null | undefined): Finding[] | null {
-  const read = z.array(finding).safeParse(answerJson(text));
+  const read = z.array(finding).safeParse(nameAsLine(answerJson(text)));
   return read.success ? read.data.slice(0, 12) : null;
 }
 
@@ -250,6 +254,7 @@ A card shot (kind "card") is a 2D card over a blurred scene: its movement is its
 Compare the early and late pictures against startState, action, endState (when present) and moves/causes/learns in storyboard.json.
 Report a shot when the movement in its "moves" or "action" is not seen to happen across the three pictures, when what "causes" says is not shown (what does it, to what, and what changes), or when a muted viewer would not learn what "learns" says.
 Report too when a part comes loose, passes through another, turns about the wrong centre, or the effect is seen before its cause.
+Report a shot whose flow does not go where its process's "through" says, in that order, or runs the wrong way.
 Report only clear faults, never taste.
 Answer with JSON only, at most 12 items: [{"line":"s02","wrong":"what does not show","show":"what should be seen to move and change"}], or [] if every shot explains itself. "line" is the shot id.`;
 

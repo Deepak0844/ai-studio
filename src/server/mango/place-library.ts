@@ -24,6 +24,8 @@ export const placeEntrySchema = z.object({
   anchors: z.record(z.string(), vec3).default({}),
   layers: z.record(z.string(), z.enum(["mount", "cover", "context"])),
   sides: z.record(z.string(), z.object({ camera: view })).optional(),
+  /** Where each process the place carries runs, in its own frame like the anchors (app/places.js place.path). */
+  paths: z.record(z.string(), z.array(vec3).min(2).max(64)).optional(),
 });
 export type PlaceEntry = z.infer<typeof placeEntrySchema>;
 /** at: when it was kept (ms), 0 for a built-in. A built-in has no subject size: size is a placeholder. */

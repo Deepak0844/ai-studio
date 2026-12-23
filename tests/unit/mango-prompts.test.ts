@@ -703,7 +703,7 @@ describe("ways in and part builds", () => {
   it("objectTask points to the reveal tools and part builds", () => {
     const t = objectTask({ name: "thing", what: "a thing", size: [0.2, 0.2, 0.2], parts: [{ name: "body", on: "ground", shape: "a box" }], moves: [] });
     expect(t).toContain("app/reveal.js and app/builds.js list them by build");
-    expect(t).toContain("reveal.js and builds.js");
+    expect(t).toContain("reveal.js, builds.js and soft.js");
   });
 });
 
@@ -746,5 +746,28 @@ describe("new place", () => {
     expect(stills).not.toContain('other than "plain"');
     expect(stills).toContain("A shot stands in its place");
     expect(stills).toContain("film/places/");
+  });
+});
+
+describe("the shot's word in the storyboard task", () => {
+  it("asks for the one word that names the shot's main action", () => {
+    const t = storyboardTask();
+    expect(t).toContain('"word":');
+    expect(t).toContain("word: the one word of the shot's line that names its main action; the app times that action to the moment the voice says it.");
+  });
+});
+
+describe("what the AI is told about processes and motion", () => {
+  it("stills draw each flow with fx.along", () => {
+    expect(stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }])).toContain("Draw each flow the storyboard gives a shot with fx.along(f, parent, { process, points }), its points joined from the paths of the objects and places it passes (fx.along's top lines say how); never draw what passes by hand: the app checks a flow only through fx.along.");
+  });
+  it("the movement lands each main action on its word", () => {
+    expect(animateTask()).toContain("Each shot's main action happens on its storyboard word: the app measures when it happens and says so if it is more than 0.3 s from the word.");
+  });
+  it("the storyboard keeps a process that is not a thing between real things", () => {
+    expect(storyboardTask()).toContain("A process that is not a thing (a message, data, a decision) runs between the real things that carry it, which are objects or places; it leaves one shot's picture toward the next shot's place, and its rule or result is a card. Never a floating sign in place of a part.");
+  });
+  it("the motion check reports a flow that goes the wrong way", () => {
+    expect(motionReviewPrompt).toContain(`Report a shot whose flow does not go where its process's "through" says, in that order, or runs the wrong way.`);
   });
 });

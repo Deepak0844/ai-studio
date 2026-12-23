@@ -14,6 +14,17 @@ const PICTURE: Record<NonNullable<Check["picture"]>, string> = {
   failed: "The AI picture check gave no answer, so the pictures were not checked by AI.",
   unseen: "The AI picture check did not finish, so the pictures were not checked by AI.",
 };
+/** The page's own checks (flows, word timing), one plain line each: "Flows: clear", "Word timing: skipped (test voice)". */
+function PageChecks({ checks }: { checks: NonNullable<Check["checks"]> }) {
+  return (
+    <ul data-testid="film-page-checks" aria-label="The page's own checks" className="m-0 flex list-none flex-col gap-0.5 p-0 text-body text-muted">
+      {checks.map((c) => (
+        <li key={c.name} className="[overflow-wrap:anywhere]">{`${c.name[0]!.toUpperCase()}${c.name.slice(1)}: ${c.status}${c.why ? ` (${c.why})` : ""}`}</li>
+      ))}
+    </ul>
+  );
+}
+
 function CheckStatus({ check }: { check: Check }) {
   if (!check.picture) return check.checked ? null : <p data-testid="film-check" className="m-0 text-body text-muted">The pictures were not checked by the second AI.</p>;
   const measured = check.measured ? `Measured check: ${check.measured === "found" ? "found faults." : "nothing wrong."} ` : "";
@@ -51,6 +62,7 @@ export function FilmLook({ c }: { c: Look }) {
         </ul>
       )}
       {c.check ? <CheckStatus check={c.check} /> : null}
+      {c.check?.checks?.length ? <PageChecks checks={c.check.checks} /> : null}
       {c.check && c.check.open.length > 0 ? (
         <div data-testid="film-check" className="text-body">
           {c.check.unfixed ? (

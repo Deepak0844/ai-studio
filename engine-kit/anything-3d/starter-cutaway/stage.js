@@ -4,11 +4,15 @@
 // { camera: { pos, look }, headline: "", focus: [the objects the shot is about], objects: [groups
 // that must rest on something], animate(u) {} }. animate is optional; it may return { camera, headline }.
 // A card shot also returns card: { layout, items }, a shot with steps returns steps: [...]: app/cards.js draws both.
+// What a storyboard process carries is drawn with fx.along (app/effects.js); app/flow-check.js checks it at each shot's end
+// pose and at each cut, against app/board.js.
 import * as moves from "./moves.js";
-import { shotAt } from "./layout.js";
+import { shotAt, shotSpan } from "./layout.js";
 import { cutJumps, judge, judgeMoving, measure, repeatedCameras } from "./framing.js";
 import { createCards } from "./cards.js";
 import { openCovers } from "./place-view.js";
+import board from "./board.js";
+import { actionTime, cutFlows, flowDirection, flowEnds, flowInFrame, flowStatus, flowsIn, measureFlow, wordChecks } from "./flow-check.js";
 
 // The place a shot stands in, as places.js backdrop() marked it; none for a shot that builds its own.
 const placeOf = (b) => b.things.flatMap((o) => o.children ?? []).find((c) => c.userData?.place)?.userData.place;
@@ -96,23 +100,86 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
   const cards = built.some((b) => b.card || b.steps) ? makeCards(f, look) : null;
   const checked = new Set();
   let compared = false, cutsChecked = false;
+  // The flow checks (app/flow-check.js): how many flows and cuts were measured and how many faults, said after each measure
+  // as one CHECKED line (the app keeps the last).
+  const flows = { found: 0, measured: 0 };
+  const way = (process) => board.processes?.find((p) => p.name === process)?.through ?? [];
+  const sayFlows = (faults, measured) => {
+    for (const fault of faults) console.error(`SHOT ${fault}`);
+    flows.found += faults.length;
+    flows.measured += measured;
+    const status = flowStatus(flows.found, flows.measured);
+    console.error(`CHECKED flows: ${status}${status === "skipped" ? " (no shot draws a process with fx.along)" : ""}`);
+  };
+  /** The flows of shot i as they are now, each with its process's way, measured from the camera. */
+  const checkFlows = (i) => {
+    const now = built[i], id = shots[i].id, list = flowsIn(now.things);
+    if (!f.THREE.Box3 || !list.length) return sayFlows([], 0);
+    const focus = new f.THREE.Box3();
+    for (const o of now.focus?.length ? now.focus : now.objects ?? []) if (o?.isObject3D) focus.expandByObject(o, true);
+    const reach = 0.03 * (focus.isEmpty() ? 1 : Math.max(...focus.getSize(new f.THREE.Vector3()).toArray()));
+    const next = shots[i + 1] && board.shots?.[shots[i + 1].id], here = board.shots?.[id];
+    const nextElsewhere = !!next && (next.place ?? "") !== (here?.place ?? "");
+    const faults = list.flatMap((record) => {
+      const flow = { ...record, through: way(record.process) };
+      const m = measureFlow(f.THREE, f.camera, now.things, flow, { reach, nextElsewhere });
+      // A process the storyboard does not name has no way to check its ends or direction against: only its framing is.
+      return [...(flow.through.length ? [...flowEnds(id, flow, m.ends), ...flowDirection(id, flow, m.direction)] : []), ...flowInFrame(id, flow, m.frame)];
+    });
+    sayFlows(faults, list.length);
+  };
   // The same object at the end of one moving shot and the start of the next: measured once, before anything is drawn.
   const checkCuts = () => {
     if (cutsChecked || !f.THREE.Box3) return;
     cutsChecked = true;
     const at = (i, u) => { built[i].animate?.(u); return Object.fromEntries((built[i].objects ?? []).filter((o) => o?.name && o.isObject3D).map((o) => [o.name, snapshot(f.THREE, o)])); };
-    const cuts = [];
+    const cuts = [], amounts = [];
+    // How much of each process a shot's fx.along flows carry right now.
+    const carried = (i) => Object.fromEntries(flowsIn(built[i].things).map((r) => [r.process, r.amount]));
     for (let i = 1; i < built.length; i++) {
       if (built[i - 1].card || built[i].card || !built[i - 1].animate || !built[i].animate) continue; // stills only: nothing moves yet
       try {
-        const end = at(i - 1, 1), start = at(i, 0);
+        const end = at(i - 1, 1), ended = carried(i - 1), start = at(i, 0), started = carried(i);
         for (const name of Object.keys(end)) if (start[name]) cuts.push({ from: shots[i - 1].id, to: shots[i].id, name, end: end[name], start: start[name] });
+        for (const process of Object.keys(ended)) if (process in started) amounts.push({ from: shots[i - 1].id, to: shots[i].id, process, end: ended[process], start: started[process], jump: !!board.shots?.[shots[i].id]?.jump });
       } catch { /* a shot that cannot be posed at its very start or end is not measured: the frames it does draw still are */ }
     }
     for (const fault of cutJumps(cuts)) console.error(`SHOT ${fault}`);
+    sayFlows(cutFlows(amounts), amounts.length);
+  };
+  // Each moving shot's main action against the word the storyboard names for it, as the voice says it: measured once, at 24
+  // steps, before anything is drawn. The action is the step where the shot's objects (and their parts) change most.
+  let wordsChecked = false;
+  const checkWords = () => {
+    if (wordsChecked || !f.THREE.Box3) return;
+    wordsChecked = true;
+    const actions = [], v = new f.THREE.Vector3();
+    const named = board.words && Object.values(board.shots ?? {}).some((s) => s.word);
+    const stateAt = (b, u) => {
+      b.animate(u);
+      return (b.objects ?? []).filter((o) => o?.isObject3D).map((o) => ({ at: o.getWorldPosition(v).toArray(), ...snapshot(f.THREE, o) }));
+    };
+    const gap = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]));
+    const change = (a, b) => a.reduce((sum, o, n) => sum + gap(o.at, b[n].at) + Object.entries(o.parts).reduce((t, [k, p]) => {
+      const q = b[n].parts[k];
+      return q ? t + gap(p.c, q.c) + gap(p.s, q.s) : t;
+    }, 0), 0);
+    if (named) for (let i = 0; i < built.length; i++) {
+      const b = built[i];
+      if (b.card || !b.animate || !board.shots?.[shots[i].id]?.word) continue;
+      try {
+        const steps = Array.from({ length: 25 }, (_, k) => stateAt(b, k / 24));
+        const { from, each } = shotSpan(shots, starts, dur, i);
+        actions.push({ id: shots[i].id, at: actionTime(steps.slice(1).map((st, k) => change(steps[k], st)), from, each), lineStart: starts[shots[i].line] ?? 0 });
+      } catch { /* a shot that cannot be posed through its whole move is not measured */ }
+    }
+    const { faults, status } = wordChecks(board, actions);
+    for (const fault of faults) console.error(`SHOT ${fault}`);
+    console.error(`CHECKED word timing: ${status}`);
   };
   return (t) => {
     checkCuts();
+    checkWords();
     const { index, u, since = 1, each = 1 } = shotAt(shots, starts, dur, t);
     // A short dissolve at each cut between 3D shots: the shot before, as it ended, fades out over this one.
     const fade = Math.min(FADE, each * 0.1);
@@ -150,6 +217,7 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
       // A kit person pressing a part (P.press) whose limb stops short of it.
       for (const t of now.things) t.traverse?.((o) => { const p = o.userData?.press; if (p && p.miss > 0.03) console.error(`SHOT ${shots[index].id}: the person's ${p.limb} misses ${p.part} by ${Math.round(p.miss * 100)} cm: sit them at the place's seat point (place.anchor) or bring the part to them; never stretch a limb or leave it in the air`); });
       if (now.blocked?.length) for (const said of blockedSay(shots[index].id, now)) console.error(said);
+      checkFlows(index);
     }
   };
 }

@@ -1,0 +1,63 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { lay, pageBoard } from "@/server/mango/anything-renderer";
+import { parseStoryboard } from "@/server/mango/storyboard";
+
+const shot = (id: string, line: string, more: object = {}) => ({ id, line, kind: "subject", place: "home", shows: "x", startState: "a", action: "b", endState: "c", moves: ["push-in"], causes: "c", parts: ["pump"], headline: "", labels: [], learns: "l", ...more });
+const board = {
+  topic: "a pump", world: { who: "a", start: "b", end: "c", places: "d" },
+  objects: [{ name: "pump", what: "a pump", size: [0.5, 0.5, 0.5], parts: [{ name: "body", on: "ground", shape: "a drum" }], moves: [] }],
+  processes: [{ name: "supply", what: "water", through: ["pump/body", "home"] }, { name: "power", what: "current", through: ["pump"], direction: "in" }],
+  shots: [shot("s01", "n01"), shot("s02", "n02", { flows: { supply: [0, 0.5] }, word: "fills", jump: "the next day" }), shot("s03", "n03", { place: "kitchen" })],
+};
+const words = { n01: [{ word: "The", startS: 0, endS: 0.2 }], n02: [{ word: "It", startS: 0, endS: 0.1 }, { word: "fills,", startS: 0.4, endS: 0.7 }] };
+
+describe("the page's board", () => {
+  it("pageBoard keeps what the page checks and nothing else", () => {
+    expect(pageBoard(parseStoryboard(JSON.stringify(board)), words)).toEqual({
+      processes: [{ name: "supply", through: ["pump/body", "home"] }, { name: "power", through: ["pump"] }],
+      shots: {
+        s01: { line: "n01", place: "home" },
+        s02: { line: "n02", place: "home", flows: { supply: [0, 0.5] }, word: "fills", jump: true },
+        s03: { line: "n03", place: "kitchen" },
+      },
+      words: { n01: [{ word: "The", startS: 0 }], n02: [{ word: "It", startS: 0 }, { word: "fills,", startS: 0.4 }] },
+    });
+  });
+  it("no board and no words give empty lists and null words", () => {
+    expect(pageBoard(null, null)).toEqual({ processes: [], shots: {}, words: null });
+  });
+});
+
+describe("the board laid beside a cutaway film", () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(path.join(tmpdir(), "board-")); });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  const read = () => {
+    const text = readFileSync(path.join(dir, "app", "board.js"), "utf8");
+    expect(text.startsWith("export default ")).toBe(true);
+    return JSON.parse(text.slice("export default ".length).replace(/;\s*$/, ""));
+  };
+  it("a film with a real voice gets its word times", async () => {
+    writeFileSync(path.join(dir, "STORYBOARD.json"), JSON.stringify(board));
+    mkdirSync(path.join(dir, "voice"));
+    writeFileSync(path.join(dir, "voice", "words.json"), JSON.stringify(words));
+    await lay(dir, 3, false, true);
+    expect(read().words.n02[1]).toEqual({ word: "fills,", startS: 0.4 });
+    expect(read().shots.s02.word).toBe("fills");
+  });
+  it("a test-tone voice gives no words", async () => {
+    writeFileSync(path.join(dir, "STORYBOARD.json"), JSON.stringify(board));
+    mkdirSync(path.join(dir, "voice"));
+    writeFileSync(path.join(dir, "voice", "words.json"), JSON.stringify(words));
+    writeFileSync(path.join(dir, "voice", "placeholder"), "");
+    await lay(dir, 3, false, true);
+    expect(read().words).toBeNull();
+  });
+  it("a film with no storyboard gets the empty board", async () => {
+    await lay(dir, 3, false, true);
+    expect(read()).toEqual({ processes: [], shots: {}, words: null });
+  });
+});

@@ -64,7 +64,7 @@ import { copySaved, saveObjects, savedObjects } from "./object-library";
 import { drawPlace } from "./place-draw";
 import { copySavedPlace, savePlace, savedPlaces } from "./place-library";
 import { measureMotion, motionFaults } from "./motion-delta";
-import { buildsObjects, ffmpegRunner, filmTools, type FilmToolDeps, objectPicture, shotFaults } from "./tools";
+import { buildsObjects, ffmpegRunner, filmTools, type FilmToolDeps, objectPicture, type PageCheck, pageChecks, shotFaults } from "./tools";
 import { stampWatermark } from "./watermark";
 import { castDir, castProblems, restoreCast } from "./cast";
 import { copyKept, retimeFilm, writeSeedFiles } from "./version";
@@ -293,7 +293,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   /** The page at these moments, small, on numbered sheets in the review folder: `across` in a row, at most 24 a sheet
    *  (the renderer also draws at most 24 stills a job). `big`: one picture a sheet at 720 wide, as a checker is shown each
    *  picture at most ~1568 px long, so a sheet of many shrinks every shot. Optionally measures start-vs-end motion per row before clearing `small`. */
-  const pictureSheets = async (times: number[], across: number, measureRows?: ReadonlyArray<{ shot: Parameters<typeof motionFaults>[0][number]["shot"]; startIndex: number; endIndex: number }>, big = false): Promise<{ faults: string[]; staticLines: string[] }> => {
+  const pictureSheets = async (times: number[], across: number, measureRows?: ReadonlyArray<{ shot: Parameters<typeof motionFaults>[0][number]["shot"]; startIndex: number; endIndex: number }>, big = false): Promise<{ faults: string[]; staticLines: string[]; checks: PageCheck[] }> => {
     const per = big ? 1 : 24;
     const said: string[] = [];
     let staticLines: string[] = [];
@@ -326,7 +326,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     } finally {
       await rm(small, { recursive: true, force: true });
     }
-    return { faults: shotFaults(said), staticLines };
+    return { faults: shotFaults(said), staticLines, checks: pageChecks(said) };
   };
 
   /** A storyboard film's shots and when the page starts each line. */
@@ -350,7 +350,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       await mkdir(reviewDir, { recursive: true });
       const measureRows = at.length >= 2 ? picked.map((x, i) => ({ shot: x.shot, startIndex: i * at.length, endIndex: i * at.length + at.length - 1 })) : undefined;
       // Stills are judged one shot to a picture, large; movement rows stay small, three to a row.
-      const { faults, staticLines } = await pictureSheets(picked.flatMap((x) => x.times), at.length === 1 ? 1 : at.length, measureRows, at.length === 1);
+      const { faults, staticLines, checks } = await pictureSheets(picked.flatMap((x) => x.times), at.length === 1 ? 1 : at.length, measureRows, at.length === 1);
+      await writeFile(path.join(reviewDir, "checks.json"), JSON.stringify(checks));
       if (at.length === 1) await copyFile(TARGET, path.join(reviewDir, "target.jpg"));
       // Only the stills are held to the measured framing of a shot's end: movement starts away from the approved pose. Movement is
       // held to the jumps at its cuts and to what is wrong at a shot's start or middle (storyboard.ts motionMeasured).
@@ -463,6 +464,10 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       async measuredFaults() {
         const text = await readFile(path.join(reviewDir, "lines.txt"), "utf8").catch(() => null);
         return parseMeasuredFaults(text);
+      },
+      async pageChecks() {
+        const text = await readFile(path.join(reviewDir, "checks.json"), "utf8").catch(() => "[]");
+        try { return pageChecks((JSON.parse(text) as PageCheck[]).map((c) => `CHECKED ${c.name}: ${c.status}${c.why ? ` (${c.why})` : ""}`)); } catch { return []; }
       },
       async sheetShots() {
         return parseSheetShots(await readFile(path.join(reviewDir, "lines.txt"), "utf8").catch(() => null));

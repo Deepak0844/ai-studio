@@ -38,7 +38,16 @@ describe("reading the statuses a look kept", () => {
   it("keeps well-formed statuses and drops anything else, so nothing unknown reads as checked", () => {
     expect(lookCheckStatus({ measured: "found", picture: "skipped", looked: ["s02"] })).toEqual({ measured: "found", picture: "skipped", looked: ["s02"] });
     expect(lookCheckStatus({ measured: "maybe", picture: "passed" })).toEqual({});
+    expect(lookCheckStatus({ checks: [{ name: "flows", status: "clear" }, { name: "word timing", status: "skipped", why: "test voice" }, { name: "x", status: "maybe" }] })).toEqual({ checks: [{ name: "flows", status: "clear" }, { name: "word timing", status: "skipped", why: "test voice" }] });
     expect(lookCheckStatus({})).toEqual({});
+  });
+});
+
+describe("the page's own checks on the look card", () => {
+  it("says each check in one plain line", () => {
+    const html = card({ checked: true, open: [], measured: "clear", picture: "clear", checks: [{ name: "flows", status: "clear" }, { name: "word timing", status: "skipped", why: "test voice" }] });
+    expect(html).toContain("Flows: clear");
+    expect(html).toContain("Word timing: skipped (test voice)");
   });
 });
 
