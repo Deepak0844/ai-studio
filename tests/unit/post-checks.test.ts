@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockOf, blockTime, youtubeLiveAt, checksDue, isLate, pickSuggestions, scoreBlocks, suggestionLabel, type BlockScore, type CheckedPost } from "@/server/core/post-checks";
+import { blockOf, blockTime, testProgress, youtubeLiveAt, checksDue, isLate, pickSuggestions, scoreBlocks, suggestionLabel, type BlockScore, type CheckedPost } from "@/server/core/post-checks";
 import type { PostingTimes } from "@/server/core/posting-times";
 
 const at = (iso: string) => new Date(iso);
@@ -109,5 +109,12 @@ describe("post checks: YouTube live time", () => {
     expect(youtubeLiveAt({ visibility: "public", publish_at: "tomorrow" }, done)).toBeNull();
     expect(youtubeLiveAt(null, done)).toBeNull();
     expect(youtubeLiveAt({ visibility: "public" }, null)).toBeNull();
+  });
+});
+
+describe("post checks: test progress", () => {
+  it("lists each test block's count, or says the test finished", () => {
+    expect(testProgress([own(8, 2, 1, "early"), own(14, 1, 1, "early"), own(18, 6, 1)])).toBe("Test: 9 am 2/5 · 1 pm 0/5 · 3 pm 1/5 · 1 am 0/5");
+    expect(testProgress([8, 12, 14, 0].map((h) => own(h, 5, 1)))).toBe("Test finished");
   });
 });

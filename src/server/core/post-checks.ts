@@ -149,3 +149,10 @@ export function suggestionLabel(s: Suggestion, platform: Platform): string {
       return `Guess from similar Shorts${platform === "instagram" ? " · borrowed from YouTube" : ""}`;
   }
 }
+
+/** "Test: 9 am 2/5 · 1 pm 0/5 · …", or "Test finished" once every test block has 5 posts. */
+export function testProgress(scores: readonly BlockScore[]): string {
+  const counts = TEST_BLOCKS.map((h) => [h, scores.find((s) => s.hour === h)?.count ?? 0] as const);
+  if (counts.every(([, n]) => n >= KNOWN_AT)) return "Test finished";
+  return `Test: ${counts.map(([h, n]) => `${blockTime(h).replace(":00", "")} ${Math.min(n, KNOWN_AT)}/${KNOWN_AT}`).join(" · ")}`;
+}

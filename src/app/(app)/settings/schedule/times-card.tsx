@@ -12,7 +12,7 @@ export function TimesCard({ words, times }: { words: string[]; times: PostingTim
   const [state, action, pending] = useActionState<ScheduleFormState, FormData>(refreshTimesAction, {});
   return (
     <form action={action} data-testid="posting-times" className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-pad">
-      <h2 className="m-0 text-title font-semibold">Posting times</h2>
+      <h2 className="m-0 text-title font-semibold">Guess from similar Shorts</h2>
       <p className="m-0 text-small text-muted">The app looks at when the channels you watch, and similar Shorts, were posted, then suggests times where you schedule. Leave the boxes empty and it picks the search words itself. Free; uses a little YouTube quota.</p>
       {[0, 1, 2].map((i) => (
         <input key={i} name={`word${i + 1}`} aria-label={`Search word ${i + 1} (optional)`} placeholder="Optional" defaultValue={words[i] ?? ""} maxLength={80} className={field} />

@@ -4,8 +4,10 @@ import { requireOwner } from "@/lib/auth/require-owner";
 import { formatIst } from "@/server/core/display-format";
 import { loadPostingTimes, loadSearchWords } from "@/server/db/posting-times";
 import { getPool } from "@/server/db/pool";
+import { loadOwnTimes } from "@/server/db/post-checks";
 import { recentRuns } from "@/server/db/scheduler";
 import { loadScheduler } from "@/server/db/system-settings";
+import { OwnTimesCard } from "./own-times-card";
 import { ScheduleForm } from "./schedule-form";
 import { TimesCard } from "./times-card";
 
@@ -23,13 +25,14 @@ export default function SchedulePage() {
 async function Owned() {
   await requireOwner();
   const db = getPool();
-  const [settings, runs, words, times] = await Promise.all([loadScheduler(db), recentRuns(db, 10), loadSearchWords(db), loadPostingTimes(db)]);
+  const [settings, runs, words, times, own] = await Promise.all([loadScheduler(db), recentRuns(db, 10), loadSearchWords(db), loadPostingTimes(db), loadOwnTimes(db)]);
   return (
     <div className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
       <header className="flex flex-col gap-1 xl:col-span-2">
         <h1 className="text-page-title font-semibold tracking-tight">Schedule</h1>
         <p className="m-0 text-body text-muted">Automated studio jobs and posting windows (IST).</p>
       </header>
+      <OwnTimesCard items={own} />
       <ScheduleForm s={settings} />
       <TimesCard words={words} times={times} />
       <section aria-labelledby="runs-h" className="rounded-card border border-border bg-surface p-pad">
