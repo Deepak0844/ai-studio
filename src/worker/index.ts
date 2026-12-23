@@ -24,6 +24,7 @@ import { createYouTubeUploader } from "@/server/providers/uploader/youtube";
 import { throttledCommentSync } from "@/server/db/comments";
 import { pullAnalytics, pullMessage } from "@/server/db/analytics";
 import { igPullMessage, pullInstagramAnalytics } from "@/server/db/instagram-analytics";
+import { throttledPostChecks } from "@/server/db/post-checks";
 import { runCompetitorsJob, throttledResearchPurge } from "@/server/db/research";
 import { runOptimizer, runWeeklyReview } from "@/server/db/insights";
 import { refreshChannelDescription } from "@/server/db/channel-description";
@@ -112,6 +113,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         // Scheduler (Phase 6): daily analytics pull (read only). Other jobs join as their pieces land.
         let scheduleTick: (() => Promise<void>) | undefined;
         let purgeTick: (() => Promise<void>) | undefined;
+        // Posting times: views exactly 24 h and 48 h after each Short and Reel goes live (read only), looked at every 5 minutes.
+        let postChecksTick: (() => Promise<void>) | undefined;
         // Backups (Phase 9): a database dump and a storage archive every 6 hours (an hour after a failure), one at a time. Asks the database at most every few minutes.
         let backupTick: (() => Promise<void>) | undefined;
         // The rupee rate: once a day from 09:00 IST, from a free public rate service (no AI, no browser); a failure keeps the last rate and retries in an hour.
@@ -155,6 +158,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           void scheduleTick();
           purgeTick ??= throttledResearchPurge(p);
           void purgeTick();
+          postChecksTick ??= throttledPostChecks(p, loadKeyring, defaultGoogleHttp, process.env.ENGINE_DRY_RUN === "1" ? createFakeInstagram() : createInstagramClient());
+          void postChecksTick();
           backupTick ??= throttledBackup(p);
           void backupTick();
           fxTick ??= throttledFxRate(p);

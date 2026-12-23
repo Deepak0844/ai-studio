@@ -1,7 +1,7 @@
 "use client";
 
 import { SuggestedTimes } from "@/app/(app)/_shell/suggested-times";
-import type { PostingTimes } from "@/server/core/posting-times";
+import type { Suggestion } from "@/server/core/post-checks";
 import { useActionState, useRef, useState } from "react";
 import { Button, type ButtonProps } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
@@ -190,9 +190,9 @@ const FIELD = "rounded-control border border-control bg-ground px-3 py-2 text-bo
  * counts. Times are typed in India time (IST). Public is greyed out unless the channel and the global switches allow it, and
  * needs the word "public" typed.
  */
-export function PublishChoiceForm({ videoId, visibility, publishAtIst, channelId, channels, publicOpen, times }: {
+export function PublishChoiceForm({ videoId, visibility, publishAtIst, channelId, channels, publicOpen, suggestions }: {
   videoId: string; visibility: string; publishAtIst: string; channelId: string;
-  channels: Array<{ channelId: string; title: string; allowPublic: boolean }>; publicOpen: boolean; times: PostingTimes | null;
+  channels: Array<{ channelId: string; title: string; allowPublic: boolean }>; publicOpen: boolean; suggestions: Record<string, Suggestion[]>;
 }) {
   const [state, run, pending] = useActionState<QueueState, FormData>(savePublishChoiceAction, {});
   const normal = (v: string) => (v === "unlisted" || v === "public" ? v : "private");
@@ -274,7 +274,7 @@ export function PublishChoiceForm({ videoId, visibility, publishAtIst, channelId
       ) : null}
       {channels.length === 0 ? <p className="m-0 text-small text-muted">No connected channel yet. Connect one in Settings, Channels.</p> : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <SuggestedTimes times={times} disabled={vis === "unlisted"} onPick={(v) => { if (goLive.current) { goLive.current.value = v; autosave(vis); } }} />
+        <SuggestedTimes suggestions={suggestions[ch] ?? []} platform="youtube" disabled={vis === "unlisted"} onPick={(v) => { if (goLive.current) { goLive.current.value = v; autosave(vis); } }} />
         <Result state={state} />
       </div>
     </form>

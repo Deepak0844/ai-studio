@@ -2,6 +2,7 @@
 // It shows when good Shorts went up, not that the hour made them good.
 
 import { z } from "zod";
+import { blockTime } from "./post-checks";
 
 export const postingTimesSchema = z.object({
   refreshedAt: z.string(),
@@ -78,6 +79,5 @@ export function nextSlot(hour: number, now: Date): string {
 }
 
 export function slotLabel(b: TimeBlock, borrowed: boolean): string {
-  const h = b.hour + 1;
-  return `${h % 12 || 12}:00 ${h < 12 ? "am" : "pm"} IST · ${b.count} similar Shorts, ${b.median} views per subscriber${borrowed ? " · borrowed from YouTube Shorts" : ""}`;
+  return `${blockTime(b.hour)} IST · ${b.count} similar Shorts, ${b.median} views per subscriber${borrowed ? " · borrowed from YouTube Shorts" : ""}`;
 }

@@ -4,7 +4,7 @@ import { instagramFull } from "@/server/core/seo";
 import { listAccounts } from "@/server/db/instagram-accounts";
 import { listPostsForVideo, REEL_COVER_PATH } from "@/server/db/instagram-posts";
 import { storageRoot } from "@/server/storage/paths";
-import { loadPostingTimes } from "@/server/db/posting-times";
+import { loadSuggestions } from "@/server/db/post-checks";
 import { getPool } from "@/server/db/pool";
 import { loadSeoTab } from "@/server/db/seo";
 import type { VideoPage } from "@/server/db/video-page";
@@ -19,7 +19,7 @@ import { pressable } from "@/ui/primitives/button";
 // No YouTube text is shown here.
 export async function InstagramTabPanel({ p }: { p: VideoPage }) {
   const pool = getPool();
-  const [t, accounts, posts, times] = await Promise.all([loadSeoTab(pool, p.head.id), listAccounts(pool), listPostsForVideo(pool, p.head.id), loadPostingTimes(pool)]);
+  const [t, accounts, posts, suggestions] = await Promise.all([loadSeoTab(pool, p.head.id), listAccounts(pool), listPostsForVideo(pool, p.head.id), loadSuggestions(pool, "instagram")]);
   const ig = t.body?.instagram;
   const lang = p.head.language;
   const hasCover = existsSync(path.join(storageRoot(), REEL_COVER_PATH(p.head.id)));
@@ -56,7 +56,7 @@ export async function InstagramTabPanel({ p }: { p: VideoPage }) {
 
       <section aria-label="Post to Instagram" className={CARD}>
         <h3 className="m-0 text-section font-semibold text-text">Post to Instagram</h3>
-        <InstagramPostPanel videoId={p.head.id} accounts={accounts} posts={posts} hasVideo={!!p.videoSrc} hasText={!!ig} hasCover={hasCover} times={times} />
+        <InstagramPostPanel videoId={p.head.id} accounts={accounts} posts={posts} hasVideo={!!p.videoSrc} hasText={!!ig} hasCover={hasCover} suggestions={suggestions} />
       </section>
 
       {ig && p.videoSrc ? (
