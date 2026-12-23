@@ -12,14 +12,20 @@ export function judge(id, m) {
   if (x0 < -0.02 || y0 < -0.02 || x1 > 1.02 || y1 > 1.02) out.push(`${id}: the focus is cut off by the frame`);
   if (m.seen < 0.6) out.push(`${id}: only ${pct(m.seen)} of the focus can be seen, the rest is behind other things: turn the camera, or cut away or remove what covers it, never what holds the subject`);
   for (const name of m.floating ?? []) out.push(`${id}: ${name} floats: it touches nothing; stand it on the ground or fix it to what holds it`);
-  // A backdrop that is mostly one surface reads as a plain wall, not the place the shot is set in.
-  if (m.backdrop && m.backdrop.share >= 0.25 && m.backdrop.dominant > 0.6) out.push(`${id}: the backdrop is one flat surface (${pct(m.backdrop.dominant)} of it is a single wall): it reads as a plain wall, not the place this shot is set in: move the camera, or put windows, a bench, a lamp or signs where the camera looks`);
+  out.push(...flatBackdrop(id, m.backdrop));
   for (const o of m.hiddenObjects ?? []) out.push(`${id}: ${o.name} is only ${pct(o.seen)} in view, the rest is behind other things: turn the camera, or move what covers it`);
   for (const name of m.cutObjects ?? []) out.push(`${id}: ${name} is cut off by the frame: move the camera back, or move it inside the picture`);
   for (const text of m.hidden) out.push(`${id}: the label "${text}" points at something hidden behind another part`);
   for (const [a, b] of m.overlaps ?? []) out.push(`${id}: "${a}" overlaps "${b}": move the label or gauge so nothing covers it`);
   if ((m.labelCount ?? 0) > 3) out.push(`${id}: ${m.labelCount} labels shown (max 3): remove extra labels`);
   return out;
+}
+
+/** A backdrop that is mostly one surface reads as a plain wall, not the place the shot is set in (judge's rule, also the
+ *  place page's). backdrop: measure()'s backdrop, or null. */
+export function flatBackdrop(id, backdrop) {
+  const m = { backdrop };
+  return m.backdrop && m.backdrop.share >= 0.25 && m.backdrop.dominant > 0.6 ? [`${id}: the backdrop is one flat surface (${pct(m.backdrop.dominant)} of it is a single wall): it reads as a plain wall, not the place this shot is set in: move the camera, or put windows, a bench, a lamp or signs where the camera looks`] : [];
 }
 
 /** A moving shot at its start or in its middle (when: "start" | "middle"), held only to what a viewer cannot follow: the subject

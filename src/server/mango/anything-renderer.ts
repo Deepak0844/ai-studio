@@ -9,7 +9,8 @@ import { LINE_ID } from "./blender-jobs";
 import { OBJECT_NAME } from "./model-file";
 import { filmDirOf } from "./film-folder";
 import type { MangoRequest } from "./jobs";
-import { parseStoryboard } from "./storyboard";
+import { placeEntrySchema, type PlaceEntry } from "./place-library";
+import { parseStoryboard, type PlaceSpec } from "./storyboard";
 import { MAX_ASSET_BYTES } from "./sync";
 import { mangoRenderer, type Drawn, type Helper } from "./renderer";
 import { spokenCaptions } from "./spoken-captions";
@@ -82,16 +83,28 @@ async function layPlaces(filmDir: string, app: string, codeOnly: boolean): Promi
   const to = path.join(app, "places");
   await mkdir(to, { recursive: true });
   await cp(path.join(OPEN, "starter-cutaway", "places.js"), path.join(app, "places.js"));
-  await cp(path.join(OPEN, "starter-cutaway", "places", "index.json"), path.join(to, "index.json"));
   for (const f of ["models.js", "surfaces.js"]) await cp(path.join(MANGO, "kit", f), path.join(to, f));
-  const index = await placesIndex();
+  const index: Record<string, unknown> = await placesIndex();
   const file = path.join(filmDir, "STORYBOARD.json");
   const board = (await lstat(file).catch(() => null))?.isFile() ? parseStoryboard(await readText(file)) : null;
-  const names = [...new Set(board?.shots.map((s) => s.place))].filter((p): p is string => !!p && Object.hasOwn(index, p));
+  const wanted = [...new Set([...(board?.shots.map((s) => s.place) ?? []), board?.place?.name])].filter((p): p is string => !!p);
+  // The film's own places (a new one it asked for, or a kept one brought in): ready places like the kit's, never in place of one.
+  const own = new Map<string, string>();
+  for (const n of wanted.filter((x) => OBJECT_NAME.test(x) && !Object.hasOwn(index, x))) {
+    const code = path.join(filmDir, "places", `${n}.js`), json = path.join(filmDir, "places", `${n}.json`);
+    if (!(await lstat(code).catch(() => null))?.isFile() || !(await lstat(json).catch(() => null))?.isFile()) continue;
+    let said;
+    try { said = placeEntrySchema.safeParse(JSON.parse((await readText(json)) ?? "")); } catch { continue; }
+    if (!said.success) continue;
+    index[n] = { ...said.data, for: board?.place?.name === n ? board.place.about : said.data.about, ready: true };
+    own.set(n, code);
+  }
+  await writeFile(path.join(to, "index.json"), JSON.stringify(index));
+  const names = wanted.filter((p) => board?.shots.some((s) => s.place === p) && Object.hasOwn(index, p));
   await writeFile(path.join(to, "list.js"), `export default ${JSON.stringify(names)};\n`);
   // Places drawn by code (places.index.json: "ready") are their own file and need no model.
-  const inCode = names.filter((n) => index[n]?.ready);
-  for (const f of inCode.length ? ["kit", ...inCode] : []) await cp(path.join(OPEN, "starter-cutaway", "places", `ready-${f}.js`), path.join(to, `ready-${f}.js`));
+  const inCode = names.filter((n) => (index[n] as { ready?: boolean }).ready);
+  for (const f of inCode.length ? ["kit", ...inCode] : []) await copyRegular(own.get(f) ?? path.join(OPEN, "starter-cutaway", "places", `ready-${f}.js`), path.join(to, `ready-${f}.js`), MAX_FILE);
   if (codeOnly || !names.length) return;
   const { objects } = JSON.parse(await readFile(path.join(LIBRARY, "catalog.json"), "utf8")) as { objects: Record<string, { file: string }> };
   for (const name of names.filter((n) => !inCode.includes(n))) {
@@ -124,16 +137,9 @@ export async function placesIndex(): Promise<Record<string, { for?: string; abou
   return JSON.parse(await readFile(path.join(OPEN, "starter-cutaway", "places", "index.json"), "utf8"));
 }
 
-/** The app's page that shows one object alone (made anew): the Cutaway kit, the page as index.html, the object's one file
- * and what the storyboard says it is. The AI's code is only the object file. */
-export async function layObjectPage(dir: string, filmDir: string, spec: { name: string }, cutawayAo = false): Promise<void> {
-  if (!OBJECT_NAME.test(spec.name)) throw new KnownFailure("The object name is not allowed.");
-  await rm(dir, { recursive: true, force: true });
-  await mkdir(path.join(dir, "objects"), { recursive: true });
-  await lay(dir, 3, false, true, false, false, cutawayAo);
+/** The film's look.js beside a page in `dir`, or the kit's when the film has none yet; a link or oversized one is refused. */
+async function copyLook(dir: string, filmDir: string): Promise<void> {
   const cutaway = path.join(OPEN, "starter-cutaway");
-  await cp(path.join(cutaway, "object-check.js"), path.join(dir, "app", "object-check.js"));
-  await cp(path.join(cutaway, "object-page.html"), path.join(dir, "index.html"));
   const look = path.join(dir, "look.js");
   try {
     await copyRegular(path.join(filmDir, "look.js"), look, MAX_FILE);
@@ -149,6 +155,37 @@ export async function layObjectPage(dir: string, filmDir: string, spec: { name: 
       throw err;
     }
   }
+}
+
+/** The app's page that shows one new place alone (made anew): the Cutaway kit with the place laid as a ready place, the page as
+ *  index.html, and place.json (the storyboard's place, its entry and the views to draw). The AI's code is only the place. */
+export async function layPlacePage(dir: string, filmDir: string, spec: PlaceSpec, entry: PlaceEntry, views: ReadonlyArray<{ id: string }>, cutawayAo = false): Promise<void> {
+  if (!OBJECT_NAME.test(spec.name)) throw new KnownFailure("The place name is not allowed.");
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(path.join(dir, "places"), { recursive: true });
+  for (const ext of ["js", "json"]) await copyRegular(path.join(filmDir, "places", `${spec.name}.${ext}`), path.join(dir, "places", `${spec.name}.${ext}`), MAX_FILE);
+  // A board of one shot in the place, so lay() brings it in as the film would.
+  const shot = { id: "s01", line: "n01", place: spec.name, shows: spec.about, moves: ["none"], causes: "-", parts: [], headline: "", labels: [], learns: "-" };
+  await writeFile(path.join(dir, "STORYBOARD.json"), JSON.stringify({ world: { who: "-", start: "-", end: "-", places: spec.about }, place: spec, shots: [shot] }));
+  await lay(dir, 3, false, true, false, false, cutawayAo);
+  const cutaway = path.join(OPEN, "starter-cutaway");
+  await cp(path.join(cutaway, "place-check.js"), path.join(dir, "app", "place-check.js"));
+  await cp(path.join(cutaway, "place-page.html"), path.join(dir, "index.html"));
+  await copyLook(dir, filmDir);
+  await writeFile(path.join(dir, "place.json"), JSON.stringify({ spec, entry, views }));
+}
+
+/** The app's page that shows one object alone (made anew): the Cutaway kit, the page as index.html, the object's one file
+ * and what the storyboard says it is. The AI's code is only the object file. */
+export async function layObjectPage(dir: string, filmDir: string, spec: { name: string }, cutawayAo = false): Promise<void> {
+  if (!OBJECT_NAME.test(spec.name)) throw new KnownFailure("The object name is not allowed.");
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(path.join(dir, "objects"), { recursive: true });
+  await lay(dir, 3, false, true, false, false, cutawayAo);
+  const cutaway = path.join(OPEN, "starter-cutaway");
+  await cp(path.join(cutaway, "object-check.js"), path.join(dir, "app", "object-check.js"));
+  await cp(path.join(cutaway, "object-page.html"), path.join(dir, "index.html"));
+  await copyLook(dir, filmDir);
   const file = `${spec.name}.js`;
   await copyRegular(path.join(filmDir, "objects", file), path.join(dir, "objects", file), MAX_FILE);
   // An object may load a model the AI built (../assets/<file>.glb). A link or an oversized file is left out.

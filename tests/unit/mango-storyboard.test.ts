@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { blueprintNotes, motionMeasured, parseStoryboard, PART_BUILDS, PART_HOLDS, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, type Shot } from "@/server/mango/storyboard";
+import { blueprintNotes, motionMeasured, parseStoryboard, PART_BUILDS, placeLayers, PART_HOLDS, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, type Shot } from "@/server/mango/storyboard";
 import { storyboardFix, storyboardTask } from "@/server/mango/prompts";
 import { FAULT_KINDS, storyboardRecheckPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 
@@ -784,5 +784,58 @@ describe("flows", () => {
     expect(problems([one, s02({ flows: { supply: [0, 1] } })])).toContain("s02 starts the flow supply at 0, but s01 left it at 1: start it there, or say in jump why time has passed");
     expect(problems([one, s02({ flows: { supply: [0, 1] }, jump: "the next morning" })])).not.toContain("starts the flow");
     expect(problems([one, s02({ flows: { supply: [0.96, 1] } })])).not.toContain("starts the flow");
+  });
+});
+
+describe("new place", () => {
+  const lift = { name: "lift-shaft", about: "a lift shaft: rails up both side walls, the car between them", mounts: ["car-rails"], covers: ["front-wall"], context: ["pit"], anchors: ["car-top"], size: [1.4, 2.2, 1.4] };
+  const object = { name: "car", what: "a lift car", size: [1.4, 2.2, 1.4], parts: [{ name: "cab", on: "ground", shape: "box" }], moves: [] };
+  const v2 = (o: Partial<Shot> = {}) => shot({ kind: "subject", place: "lift-shaft", parts: ["car"], ...o });
+  const PLACES = ["home", "kitchen"];
+  const text = (shots: Shot[], place: unknown = lift, topic: string | undefined = "a lift") => JSON.stringify({ ...(topic && { topic }), world: { who: "a", start: "b", end: "c", places: "d" }, objects: [object], ...(place !== undefined && { place }), shots });
+  const problems = (shots: Shot[], place: unknown = lift, soft = true) => storyboardProblems(text(shots, place), shots.map((s) => s.line), ["cable"], [], soft, PLACES, ["kitchen/counter"]).join("\n");
+
+  it("parses a board with a place", () => {
+    const b = parseStoryboard(text([v2()]));
+    expect(b?.place?.mounts).toEqual(["car-rails"]);
+    expect(b?.place?.size).toEqual([1.4, 2.2, 1.4]);
+  });
+  it("a new board may not use plain", () => {
+    expect(problems([v2({ place: "plain" })])).toContain('s01 has no place: pick one from the list, or describe a new one in "place"');
+    expect(problems([v2({ place: undefined })])).toContain('s01 has no place: pick one from the list, or describe a new one in "place"');
+  });
+  it("an old board may still use plain", () => {
+    const old = storyboardProblems(board([shot({ place: "plain", parts: ["cable"] })]), ["n01"], ["cable"], [], true, PLACES).join("\n");
+    expect(old).not.toContain("has no place");
+  });
+  it("a shot may stand in the new place", () => {
+    const got = problems([v2({ parts: ["car", "lift-shaft/car-rails"] })]);
+    expect(got).not.toContain("which is not a place");
+    expect(got).not.toContain('"lift-shaft/car-rails"');
+  });
+  it("the new place may not take a built-in name", () => {
+    expect(problems([v2({ place: "kitchen" })], { ...lift, name: "kitchen" })).toContain("place kitchen is already a ready place: use it in the shots, or give the new place its own name");
+  });
+  it("a part named twice", () => {
+    expect(problems([v2()], { ...lift, mounts: ["wall"], covers: ["wall"] })).toContain("place lift-shaft names wall twice: give each part one role");
+  });
+  it("an unused new place", () => {
+    expect(problems([v2({ place: "home" })])).toContain("the new place lift-shaft is described but no shot stands in it");
+    expect(problems([v2({ place: "home" })], lift, false)).not.toContain("is described but no shot");
+  });
+  it("placeLayers gives each part its role", () => {
+    expect(placeLayers(lift)).toEqual({ "car-rails": "mount", "front-wall": "cover", pit: "context" });
+  });
+  it("a place in the wrong form is left out with a note, and the board still reads", () => {
+    const b = parseStoryboard(text([v2({ place: "home" })], { name: "lift-shaft" }));
+    expect(b).not.toBeNull();
+    expect(b?.place).toBeUndefined();
+    expect(b?.faults?.join()).toContain("the new place lift-shaft is not {name, about, mounts, size}: left out");
+  });
+  it("a place whose parts are sentences is a hard problem that says why, when a shot stands in it", () => {
+    const said = problems([v2()], { ...lift, mounts: ["the concrete back wall holds the rails"] });
+    expect(said).toContain('film/STORYBOARD.json: the new place lift-shaft is left out: mounts "the concrete back wall holds the rails" is not a name: give each part and point a short name in lower case with hyphens, like back-wall');
+    expect(said).not.toContain("which is not a place");
+    expect(problems([v2({ place: "home" })], { ...lift, anchors: ["bolted to the wall"] }, false)).not.toContain("is left out");
   });
 });

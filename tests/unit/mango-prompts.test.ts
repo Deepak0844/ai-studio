@@ -1,4 +1,4 @@
-import { animateTask, objectTask, stillsTask, storyboardFix, storyboardTask } from "@/server/mango/prompts";
+import { animateTask, objectTask, placeFix, placeTask, stillsTask, storyboardFix, storyboardTask } from "@/server/mango/prompts";
 import { LOOK_FAULTS, motionRedraw, objectReviewPrompt, motionReviewPrompt, scriptReviewPrompt, stillsRedraw, stillsReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { reviewPrompt } from "@/server/mango/review";
@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { seedsFor } from "@/server/mango/seeds";
 import { createHash } from "node:crypto";
-import { CARD_LAYOUTS, PART_BUILDS, PART_HOLDS, placeChoices, SHOT_KINDS } from "@/server/mango/storyboard";
+import { CARD_LAYOUTS, PART_BUILDS, PART_HOLDS, placeChoices, placeSpecSchema, SHOT_KINDS } from "@/server/mango/storyboard";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FONT_FAMILIES } from "@/server/mango/fonts";
@@ -602,7 +602,7 @@ describe("storyboard film prompts", () => {
 describe("storyboard v2 and the fact check", () => {
   it("asks for the topic, each shot's kind, place, people, steps and card", () => {
     const task = storyboardTask([], placeChoices(PLACE_INDEX));
-    for (const word of ['"topic"', '"people"', '"steps"', '"card"', ...SHOT_KINDS, ...Object.keys(PLACE_INDEX), "plain", ...CARD_LAYOUTS, '"processes"', '"flows"', '"build"', '"held"', ...PART_BUILDS, ...PART_HOLDS, "End each claim with the FACTS.md line it rests on"]) expect(task).toContain(word);
+    for (const word of ['"topic"', '"people"', '"steps"', '"card"', ...SHOT_KINDS, ...Object.keys(PLACE_INDEX), ...CARD_LAYOUTS, '"processes"', '"flows"', '"build"', '"held"', ...PART_BUILDS, ...PART_HOLDS, "End each claim with the FACTS.md line it rests on"]) expect(task).toContain(word);
     expect(task).toContain('"topic":"what the subject is, in a few words"');
     expect(task).toContain("Anything that moves in real life is shown moving in 3D; a card never stands in for it.");
     expect(task).toContain("no person unless the shot needs one");
@@ -687,5 +687,47 @@ describe("the look is held to the target pictures", () => {
     expect(stillsTask([])).toContain("ref/style/target.jpg");
     for (const p of [objectReviewPrompt, stillsReviewPrompt]) expect(p).toContain("ref/review/target.jpg");
     expect(objectReviewPrompt).toContain("bare shapes");
+  });
+});
+
+describe("new place", () => {
+  const lift = { name: "lift-shaft", about: "a lift shaft: rails up both side walls, the car between them", mounts: ["car-rails"], covers: ["front-wall"], context: ["pit"], anchors: ["car-top"], size: [1.4, 2.2, 1.4] as [number, number, number] };
+  const task = storyboardTask([], placeChoices(PLACE_INDEX), [lift]);
+  it("storyboardTask offers no plain", () => {
+    expect(task).not.toContain('or "plain"');
+    expect(task).not.toContain("or plain");
+  });
+  it("storyboardTask describes the new place", () => {
+    expect(task).toContain('"place":{"name":');
+    expect(task).toContain("at most one new place");
+  });
+  it("the example place passes the place rules, so the AI copies names, not sentences", () => {
+    const at = task.indexOf('"place":') + '"place":'.length;
+    const example = JSON.parse(task.slice(at, task.indexOf("},", at) + 1));
+    expect(placeSpecSchema.safeParse(example).success).toBe(true);
+    expect(task).toContain("short names in lower case with hyphens");
+  });
+  it("storyboardTask lists kept places", () => {
+    expect(task).toContain("  - lift-shaft (built before; parts: car-rails, front-wall, pit; points: car-top): a lift shaft: rails up both side walls");
+    expect(storyboardTask([], placeChoices(PLACE_INDEX))).not.toContain("built before");
+  });
+  it("placeTask names the files and the rules", () => {
+    const t = placeTask(lift);
+    for (const word of ["film/places/lift-shaft.js", "film/places/lift-shaft.json", 'import { tools } from "./ready-kit.js"', "export default", "{ near, far }", "car-rails", "front-wall", "pit", "car-top", "ref/style/demo/app/places/ready-kitchen.js", "never build the subject"]) expect(t).toContain(word);
+  });
+  it("placeTask carries the lessons", () => {
+    expect(placeTask(lift, ["keep rails straight"])).toContain("- keep rails straight");
+  });
+  it("placeFix lists the faults and changes only the place", () => {
+    const t = placeFix(lift, ["PLACE lift-shaft: part beam has no role: name it in mounts, covers or context, or leave it out"]);
+    expect(t).toContain("part beam has no role");
+    expect(t).toContain("Change no other file");
+    expect(t).toContain("Make each change in place with Edit");
+  });
+  it("the stills say every shot stands in its place", () => {
+    const stills = stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }]);
+    expect(stills).not.toContain('other than "plain"');
+    expect(stills).toContain("A shot stands in its place");
+    expect(stills).toContain("film/places/");
   });
 });

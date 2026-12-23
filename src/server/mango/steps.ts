@@ -13,8 +13,9 @@ import { lengthProblems } from "./length-check";
 import { lineProblems } from "./script-lines";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { briefText, PROMPTS as MANGO_PROMPTS, animateTask, stillsTask, storyboardFix, objectFix, objectTask, storyboardTask, type FilmBrief } from "./prompts";
-import { parseStoryboard, type ObjectSpec, type PlaceChoice, storyboardProblems, textLimits } from "./storyboard";
+import { briefText, PROMPTS as MANGO_PROMPTS, animateTask, stillsTask, storyboardFix, objectFix, objectTask, placeFix, placeTask, storyboardTask, type FilmBrief } from "./prompts";
+import { placeFits, type SavedPlace } from "./place-library";
+import { parseStoryboard, type ObjectSpec, type PlaceChoice, type PlaceSpec, placeLayers, storyboardProblems, textLimits } from "./storyboard";
 import type { FilmSeed } from "@/server/db/films";
 import { parseLabels, translationProblems } from "./translation-check";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
@@ -34,7 +35,7 @@ interface PictureCheck { ready: boolean; sheet(only?: string[]): Promise<boolean
 // touches is handed in, and its whole progress is one plain record that is saved after every change, so a film continues
 // where it stopped.
 
-export type AiStep = "treatment" | "board" | "object" | "look" | "build" | "review" | "fix" | "change";
+export type AiStep = "treatment" | "board" | "object" | "place" | "look" | "build" | "review" | "fix" | "change";
 export interface AiRequest {
   step: AiStep;
   prompt: string;
@@ -73,6 +74,14 @@ export interface FilmDeps {
   useSaved?(name: string): Promise<ObjectSpec | null>;
   /** Saves these objects of the film for later ones. */
   keepObjects?(names: string[]): Promise<void>;
+  /** Draws the film's new place alone for the app's free check and returns what the page measured; null: it could not be drawn. */
+  placeSheet?(name: string): Promise<{ faults: string[] } | null>;
+  /** Places kept from earlier films (and the built-in ready ones); `useSavedPlace` puts a kept one into this film
+   *  (film/places/, and the storyboard's place when it is that one) and returns it. */
+  savedPlaces?(): Promise<SavedPlace[]>;
+  useSavedPlace?(name: string): Promise<PlaceSpec | null>;
+  /** Saves the film's new place for later ones. */
+  keepPlace?(name: string): Promise<void>;
   /** Free deterministic faults (`SHOT` / `MOTION`) from the last sheet; non-empty skips the paid Vision Judge. */
   measuredFaults?(gate: "stills" | "motion"): Promise<Finding[]>;
   /** The shots on the sheet just drawn (ref/review/lines.txt), so the AI can look at those the measurements passed. */
@@ -118,6 +127,8 @@ export const BIG_CHAT_USD = 0.4;
 const DRAWING_STEPS: readonly AiStep[] = ["look", "build", "fix", "change"];
 /** Fix rounds an object gets before it is kept as drawn. */
 const OBJECT_FIXES = 1;
+/** Fix rounds the film's new place gets before it is kept as drawn, with its faults shown. */
+export const PLACE_FIXES = 1;
 export type Gate = "treatment" | "look";
 export interface ReportRow { step: string; minutes: number; turns: number; input: number; output: number; cacheRead: number; cacheWrite: number; usd: number }
 export interface FilmState {
@@ -148,6 +159,9 @@ export interface FilmState {
   storyboard?: true;
   /** A storyboard film's objects, built and passed one by one before any picture. `reviewing`: a paid check is open. */
   objects?: Record<string, { stage: "building" | "fixing" | "checking" | "reviewing" | "passed" | "failed"; round: number; faults: Finding[]; hash?: string; saved?: true; kept?: true; before?: { code: string; faults: Finding[]; badness: number } }>;
+  /** The film's one new place (STORYBOARD.json "place"): checked free by the app's page, never by a paid look. `saved`: brought
+   *  from the library; `kept`: still has faults after its fix; `before`: the drawing before the fix, while it is checked. */
+  place?: { name: string; stage: "building" | "fixing" | "checking" | "passed"; round: number; faults: string[]; hash?: string; saved?: true; kept?: true; before?: { code: string; entry: string | null; faults: string[] } };
   /** The moments of the approved stills. */
   lookTimes?: number[];
   /** A storyboard film's movement: added, then compared with the approved stills. */
@@ -237,6 +251,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       s.done.push(s.gate.id);
       s.notes = null;
       // The owner kept the pictures: their objects are saved (not one that was only kept after its fixes ran out). A full disk must not undo the approval.
+      // The same for the film's new place: saved only when it passed its check here, not brought from the library or kept with faults.
+      if (s.gate.id === "look" && s.place?.stage === "passed" && !s.place.kept && !s.place.saved) await deps.keepPlace?.(s.place.name).catch(() => undefined);
       if (s.gate.id === "look" && s.objects) await deps.keepObjects?.(Object.keys(s.objects).filter((n) => s.objects![n]!.stage === "passed" && !s.objects![n]!.kept)).catch(() => undefined);
       s.gate = null;
       await deps.save(s);
@@ -284,7 +300,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     // notes and the pictures are all files, so a new session reads them again and takes a fresh still. Anything in 3D drawing only.
     const slot = step === "board" ? "boardSession" : "session";
     // A storyboard film draws every step in a new short chat (the files carry the work); a cut-off step carries on in its own.
-    const short = !!s.storyboard && (DRAWING_STEPS.includes(step) || step === "object");
+    const short = !!s.storyboard && (DRAWING_STEPS.includes(step) || step === "object" || step === "place");
     if (short && s.open !== step) { delete s.session; delete s.reloadUsd; }
     const fresh = s.session !== undefined && isOpen3d(s.brief.style) && (deps.kit ?? s.kit ?? 1) >= 2 && DRAWING_STEPS.includes(step) && (s.reloadUsd ?? 0) > BIG_CHAT_USD;
     if (fresh) {
@@ -435,11 +451,17 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   const storyboard = async (checkLines: () => Promise<string[]>) => {
     if (s.board === "done") return;
     const lines = async () => parseLines(await need("film/lines.json"));
-    const codeProblems = async (soft = true) => storyboardProblems(await deps.readWork("film/STORYBOARD.json"), (await lines()).map((l) => l.id), deps.partNames ?? [], ((await deps.savedObjects?.()) ?? []).map((o) => o.name), soft, deps.places ? [...deps.places.map((p) => p.name), "plain"] : [], deps.places ? deps.places.flatMap((p) => p.parts.map((x) => `${p.name}/${x}`)) : []);
+    const keptPlaces = async () => ((await deps.savedPlaces?.()) ?? []).filter((p) => !p.builtIn);
+    const codeProblems = async (soft = true) => {
+      const kept = await keptPlaces();
+      const names = deps.places ? [...deps.places.map((p) => p.name), ...kept.map((p) => p.name)] : [];
+      const parts = deps.places ? [...deps.places.flatMap((p) => p.parts.map((x) => `${p.name}/${x}`)), ...kept.flatMap((p) => Object.keys(placeLayers(p)).map((x) => `${p.name}/${x}`))] : [];
+      return storyboardProblems(await deps.readWork("film/STORYBOARD.json"), (await lines()).map((l) => l.id), deps.partNames ?? [], ((await deps.savedObjects?.()) ?? []).map((o) => o.name), soft, names, parts, kept.map((p) => p.name));
+    };
     if (s.board !== "checking") {
       s.board = "writing";
       await deps.save(s);
-      await ai("board", storyboardTask(await deps.savedObjects?.(), deps.places), { saved: () => { s.board = "checking"; } });
+      await ai("board", storyboardTask(await deps.savedObjects?.(), deps.places, await keptPlaces()), { saved: () => { s.board = "checking"; } });
     }
     // An older film kept only the first check's faults: they are its first answer (a [] may also be one already fixed).
     if (s.boardFound && !s.boardCheck) s.boardCheck = { first: { status: s.boardFound.length ? "found" : "passed", findings: s.boardFound } };
@@ -500,6 +522,66 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   /** Every object of the storyboard, one at a time: built alone, measured by the page, looked at by a fresh AI, fixed at most
    *  OBJECT_FIXES times. One that is still not right after that is kept as drawn (kept: true): a film is not lost over a detail, and
    *  the pictures check and the owner's approval still judge what is made from it. */
+  /** The film's one new place, built before the objects so they and the stills stand in it: a kept place a shot names is
+   *  brought in, free; the new place is reused from the library when a kept one has all it asks for, else built. The app's page
+   *  checks it, free: one fix, then the better drawing is kept with what is still wrong, for the owner to see. */
+  const buildPlace = async () => {
+    const board = parseStoryboard(await need("film/STORYBOARD.json"));
+    if (!board) throw new Stop({ status: "failed", message: "film/STORYBOARD.json cannot be read." });
+    const kept = ((await deps.savedPlaces?.()) ?? []).filter((p) => !p.builtIn);
+    for (const name of new Set(board.shots.map((x) => x.place))) {
+      if (name && name !== board.place?.name && kept.some((k) => k.name === name) && (await deps.readWork(`film/places/${name}.js`)) === null) await deps.useSavedPlace?.(name);
+    }
+    if (!board.place) return;
+    let spec = board.place;
+    const p = (s.place ??= { name: spec.name, stage: "building", round: 0, faults: [] });
+    const files = async () => ({ code: await deps.readWork(`film/places/${spec.name}.js`), entry: await deps.readWork(`film/places/${spec.name}.json`) });
+    const hash = async (): Promise<string | null> => { const f = await files(); return f.code === null ? null : createHash("sha256").update(`${f.code}\n${f.entry ?? ""}`).digest("hex"); };
+    const stop = async (stage: typeof p.stage, message: string): Promise<never> => {
+      p.stage = stage;
+      await deps.save(s);
+      throw new Stop({ status: "failed", message: message.slice(0, 900) });
+    };
+    // A later run that changed the passed place (the stills session may edit it) has it checked again.
+    if (p.stage === "passed" && p.hash !== undefined) {
+      const h = await hash();
+      if (h === null) await stop("checking", `film/places/${spec.name}.js is missing.`);
+      if (h !== p.hash) Object.assign(p, { stage: "checking", round: 0 });
+    }
+    const old = kept.find((k) => k.name === spec.name);
+    if (p.stage === "building" && !p.round && old && placeFits(old, spec)) {
+      const got = await deps.useSavedPlace?.(spec.name);
+      if (got) { spec = got; Object.assign(p, { stage: "checking", saved: true }); await deps.save(s); }
+    }
+    while (p.stage !== "passed") {
+      if (p.stage === "building" || p.stage === "fixing") {
+        const rules = p.stage === "building" ? ((await deps.lessons?.()) ?? []) : [];
+        await ai("place", p.stage === "building" ? placeTask(spec, rules) : placeFix(spec, p.faults), { ...(p.stage === "fixing" && { fixRound: true }), saved: () => { p.stage = "checking"; } });
+        continue;
+      }
+      const drawn = await deps.placeSheet!(spec.name);
+      if (!drawn) await stop("checking", `The app could not draw the place ${spec.name} to check it. Run again draws it again, free.`);
+      const found = drawn!.faults;
+      p.faults = found;
+      if (found.length) delete p.saved; // changed for this film: judged like a new one
+      if (!found.length) { p.stage = "passed"; delete p.kept; delete p.before; const h = await hash(); if (h !== null) p.hash = h; }
+      else if (p.round >= PLACE_FIXES) {
+        // The fix is used up: the drawing with fewer faults is kept, with what is left wrong in p.faults for the owner.
+        if (p.before && found.length > p.before.faults.length && deps.writeWork) {
+          await deps.writeWork(`film/places/${spec.name}.js`, p.before.code);
+          if (p.before.entry !== null) await deps.writeWork(`film/places/${spec.name}.json`, p.before.entry);
+          p.faults = p.before.faults;
+        }
+        delete p.before;
+        p.stage = "passed"; p.kept = true; const h = await hash(); if (h !== null) p.hash = h;
+      } else {
+        const f = await files();
+        if (f.code !== null) p.before = { code: f.code, entry: f.entry, faults: found };
+        p.round += 1; p.stage = "fixing";
+      }
+      await deps.save(s);
+    }
+  };
   const buildObjects = async () => {
     const board = parseStoryboard(await need("film/STORYBOARD.json"));
     if (!board) throw new Stop({ status: "failed", message: "film/STORYBOARD.json cannot be read." });
@@ -757,6 +839,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       await deps.retime!(s.voice!.durations);
       await finish("retime");
     }
+    if (s.storyboard && deps.placeSheet && !s.done.includes("look")) await buildPlace();
     if (s.storyboard && deps.objectSheet && !s.done.includes("look")) await buildObjects();
     if (s.reviewFrames && !animi && !version && !s.done.includes("look")) {
       await drawingSession("look");

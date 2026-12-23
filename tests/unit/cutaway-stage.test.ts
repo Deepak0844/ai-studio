@@ -190,5 +190,7 @@ describe("cutaway stage", () => {
     expect(await readdir(demo)).toEqual(expect.arrayContaining(["index.html", "look.js", "shots"]));
     expect(await readdir(path.join(scratch, "style"))).toContain("target.jpg"); // the pictures the look is held to
     expect(await readFile(path.join(demo, "shots", "s01.js"), "utf8")).toContain("export function place(");
+    // a film's new place is built as the ready places are: the kit's tools and the kitchen to read (placeTask)
+    expect(await readdir(path.join(demo, "app", "places"))).toEqual(expect.arrayContaining(["ready-kit.js", "ready-kitchen.js", "index.json"]));
   });
 });

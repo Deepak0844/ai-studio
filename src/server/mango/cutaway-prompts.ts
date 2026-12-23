@@ -3,8 +3,8 @@
 // the page is written, and the sound only where it is made. Audit 2026-12-22: the shared header told a still-picture run
 // it could install anything and also that nothing is downloaded, and explained fonts, music and voicing it never used.
 
-export type CutawayStep = "board" | "object" | "look" | "build" | "fix" | "change";
-const STEPS: readonly string[] = ["board", "object", "look", "build", "fix", "change"];
+export type CutawayStep = "board" | "object" | "place" | "look" | "build" | "fix" | "change";
+const STEPS: readonly string[] = ["board", "object", "place", "look", "build", "fix", "change"];
 export const isCutawayStep = (step: string): step is CutawayStep => STEPS.includes(step);
 
 const MOVING = ["milestone", "still", "contact_sheet", "events", "readcheck", "sound_check", "voice_lines", "copy_from_ref"] as const;
@@ -12,6 +12,7 @@ const MOVING = ["milestone", "still", "contact_sheet", "events", "readcheck", "s
 export const CUTAWAY_TOOLS: Readonly<Record<CutawayStep, readonly string[]>> = {
   board: ["milestone", "run", "box_put", "box_get"],
   object: ["milestone", "object_check", "copy_from_ref", "run", "box_put", "box_get"],
+  place: ["milestone", "copy_from_ref"], // the app's page draws and checks the place, free
   look: ["milestone", "still", "events", "copy_from_ref"],
   build: MOVING,
   fix: MOVING,
@@ -49,7 +50,7 @@ const FEW_REPLIES = "Every reply re-reads everything so far: read all you need, 
 const FEW_WRITES = "Every reply re-reads everything so far: read all you need in one reply and write each file whole, in one go.";
 
 export function cutawayHere(step: CutawayStep): string {
-  const page = step !== "board" && step !== "object";
+  const page = step !== "board" && step !== "object" && step !== "place";
   const lines = [
     "You are drawing one Cutaway 3D film. The owner's brief is in input/brief.md. Do not ask the owner questions.",
     ...(page ? [SHOT_FILES] : []),

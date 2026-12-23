@@ -58,6 +58,8 @@ export type GateContent =
       quick?: true;
       /** The objects this film builds itself, by name. */
       objects: string[];
+      /** The film's new place, and what its check still found wrong when it was kept after its fix (else empty). */
+      place?: { name: string; open: string[] };
       /** Signed links; empty when the media key is locked. */
       pictures: string[];
       /** Under each picture: its time and the line being said. Empty for pictures made before these were kept. */
@@ -160,6 +162,15 @@ const asObj = (v: unknown): Record<string, unknown> => (typeof v === "object" &&
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 /** The measured and AI picture statuses a look's check kept, when they are well formed. */
 const PICTURE: readonly PictureStatus[] = ["clear", "found", "skipped", "failed", "unseen"];
+/** The film's new place from its state (films.state.place), for the look card: its faults only when it was kept with them,
+ *  each without its "PLACE <name>" lead. Anything not well formed reads as no place. */
+export function lookPlace(state: unknown): { name: string; open: string[] } | undefined {
+  const p = asObj(asObj(state).place);
+  if (typeof p.name !== "string" || !p.name) return undefined;
+  const faults = p.kept === true && Array.isArray(p.faults) ? p.faults.filter((f): f is string => typeof f === "string") : [];
+  return { name: p.name, open: faults.map((f) => f.replace(/^PLACE [a-z0-9-]+(?: \((view [^)]+)\))?: /, (_, v: string | undefined) => (v ? `${v}: ` : ""))) };
+}
+
 export function lookCheckStatus(check: Record<string, unknown>): { measured?: "clear" | "found"; picture?: PictureStatus; looked?: string[] } {
   return {
     ...((check.measured === "clear" || check.measured === "found") && { measured: check.measured }),
@@ -256,8 +267,10 @@ async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<Re
     const pictures = (Array.isArray(files) ? files : []).flatMap((f) => (typeof f === "string" && LOOK_PICTURE.test(f) ? (src(`videos/${videoId}/${f}`) ?? []) : []));
     const captions = asObj(c.look_frames?.body).captions;
     const check = asObj(asObj(c.look_frames?.body).check);
-    const quick = !isBlender((await loadFilm(db, videoId))?.brief.style);
-    return { kind: "film_look", ...(quick && { quick }), pictures, captions: Array.isArray(captions) ? captions.map(String) : [], check: typeof check.checked === "boolean" ? { checked: check.checked, open: (Array.isArray(check.open) ? check.open : []).map((f) => `${asObj(f).line}: ${asObj(f).wrong}`), ...(typeof check.unfixed === "string" && { unfixed: check.unfixed }), ...lookCheckStatus(check) } : null, objects: objectNames(asObj(c.look_frames?.body).objects), memory: memoryNote(await lastFilmRunEnd(db, videoId), new Date(), "Approve or send back"), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
+    const film = await loadFilm(db, videoId);
+    const quick = !isBlender(film?.brief.style);
+    const place = lookPlace(film?.state);
+    return { kind: "film_look", ...(quick && { quick }), ...(place && { place }), pictures, captions: Array.isArray(captions) ? captions.map(String) : [], check: typeof check.checked === "boolean" ? { checked: check.checked, open: (Array.isArray(check.open) ? check.open : []).map((f) => `${asObj(f).line}: ${asObj(f).wrong}`), ...(typeof check.unfixed === "string" && { unfixed: check.unfixed }), ...lookCheckStatus(check) } : null, objects: objectNames(asObj(c.look_frames?.body).objects), memory: memoryNote(await lastFilmRunEnd(db, videoId), new Date(), "Approve or send back"), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
   }
   if (gate === "cost") return costGateContent(c.cost_plan?.body);
   if (gate === "video") {

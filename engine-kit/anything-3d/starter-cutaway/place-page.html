@@ -1,0 +1,49 @@
+<!doctype html><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// The app's picture of one new place a film asked for, alone, with a teal box the size of the subject at its stand point.
+// Made by the app, never by the film's AI. t = 0 its camera, then one picture from each side (place.json views).
+// Every fault is one console line "PLACE <name>...", measured before the first picture (app/place-check.js).
+import { createFilm } from "./app/kit.js";
+import { backdrop } from "./app/places.js";
+import { judgePlace, measurePlace, standIn } from "./app/place-check.js";
+import { openCovers } from "./app/place-view.js";
+import look from "./look.js";
+
+const { spec, entry, views } = await (await fetch("./place.json")).json();
+window.DUR = Math.max(1, views.length);
+window.EV = [{ type: "line", id: "l1", t: 0 }];
+const f = createFilm({ fov: 30, sky: look.sky });
+const { THREE, scene, camera } = f;
+try {
+  const group = new THREE.Group();
+  scene.add(group);
+  const place = backdrop(spec.name, f.far, { at: [0, 0, 0], size: 1, near: group });
+  const box = standIn(THREE, spec.size);
+  scene.add(box);
+  const cams = views.map((v) => ({ id: v.id, ...(v.id === "camera" ? place.camera : place.side(v.id)) }));
+  const anchors = Object.fromEntries((spec.anchors ?? []).filter((a) => entry.anchors?.[a]).map((a) => [a, place.anchor(a)]));
+  scene.updateMatrixWorld(true);
+  const m = measurePlace(THREE, { front: place.near, far: f.far, box, camera, stand: [0, 0, 0], anchors, views: cams }, spec);
+  for (const fault of judgePlace(spec, entry, m)) console.error(fault);
+  const seenErr = new Set();
+  window.render = (t) => {
+    try {
+      const v = cams[Math.min(cams.length - 1, Math.max(0, Math.round(t)))];
+      camera.position.set(...v.pos);
+      camera.lookAt(new THREE.Vector3(...v.look));
+      camera.updateMatrixWorld(true);
+      openCovers(THREE, camera, [place.near], [box]);
+      f.draw();
+    } catch (e) {
+      const msg = String(e?.message ?? e).slice(0, 300);
+      if (!seenErr.has(msg)) { seenErr.add(msg); console.error(`PLACE ${spec.name}: render failed: ${msg}`); }
+    }
+  };
+} catch (e) {
+  console.error(`PLACE ${spec.name}: film/places/${spec.name}.js failed: ${String(e?.message ?? e).slice(0, 300)}`);
+  window.render = () => f.draw();
+}
+window.render(0);
+window.READY = true;
+</script>

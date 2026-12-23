@@ -56,6 +56,16 @@ function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "f
           </ul>
         </section>
       ) : null}
+      {board.place ? (
+        <section aria-label="New place" data-testid="film-new-place-plan" className="flex min-w-0 flex-col gap-1 rounded-card border border-border p-3 text-small">
+          <span className="font-medium">{`New place: ${board.place.name}`}</span>
+          <span className="text-muted [overflow-wrap:anywhere]">{board.place.about}</span>
+          <span className="[overflow-wrap:anywhere]">{`Holds the subject: ${board.place.mounts.join(", ")}`}</span>
+          {board.place.covers.length ? <span className="[overflow-wrap:anywhere]">{`Opens for a view: ${board.place.covers.join(", ")}`}</span> : null}
+          {board.place.context.length ? <span className="[overflow-wrap:anywhere]">{`Round it: ${board.place.context.join(", ")}`}</span> : null}
+          {board.place.anchors.length ? <span className="text-faint [overflow-wrap:anywhere]">{`Points: ${board.place.anchors.join(", ")}`}</span> : null}
+        </section>
+      ) : null}
       {board.processes?.length ? (
         <section aria-label="Processes" className="flex min-w-0 flex-col gap-2">
           <h4 className="m-0 text-small font-medium text-muted">Processes ({board.processes.length})</h4>

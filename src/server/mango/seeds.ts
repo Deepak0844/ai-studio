@@ -41,6 +41,8 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
       await lay(demo, 3, isReal3d(style), isCutaway3d(style), true);
       // The cutaway starter is a page, a look file and one file per shot.
       if (isCutaway3d(style)) for (const f of ["look.js", "shots"]) await cp(path.join(KIT_OPEN, "starter-cutaway", f), path.join(demo, f), { recursive: true });
+      // A film that asks for a new place builds it as the ready places are: the kit's tools and one ready place to read.
+      if (isCutaway3d(style)) for (const f of ["ready-kit.js", "ready-kitchen.js"]) await cp(path.join(KIT_OPEN, "starter-cutaway", "places", f), path.join(demo, "app", "places", f));
       // The pictures the look is held to: the drawing AI opens them.
       if (isCutaway3d(style)) await cp(path.join(KIT_OPEN, "starter-cutaway", "target.jpg"), path.join(styleDir, "target.jpg"));
       return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: styleDir, to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };

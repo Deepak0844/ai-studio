@@ -1088,7 +1088,7 @@ describe("storyboard films (new Cutaway 3D)", () => {
     w.files["film/STORYBOARD.json"] = JSON.stringify({ topic: "machine", world: { who: "a cook", start: "home", end: "home", places: "kitchen" }, shots: [{ ...shot, kind: "place", place: "moon" }] });
     await runFilm(w.deps, newFilmState(cutaway));
     expect(w.runs[1]!.prompt).toContain("  - kitchen (drawn in full): a home kitchen counter");
-    expect(w.runs.slice(2).some((r) => r.step === "board" && r.prompt.includes('s01 is in "moon", which is not a place: give one of kitchen, plain'))).toBe(true);
+    expect(w.runs.slice(2).some((r) => r.step === "board" && r.prompt.includes('s01 is in "moon", which is not a place: give one of kitchen'))).toBe(true);
   });
 
   it("checks a process's path against the place parts it was given", async () => {
@@ -1816,5 +1816,130 @@ describe("storyboard films: kept objects", () => {
     await runFilm(w.deps, s, { approve: true });
     expect(used).toEqual([]);
     expect(w.runs.find((r) => r.step === "object")?.prompt).toContain('"hub"');
+  });
+});
+
+describe("storyboard films: the new place is built and checked before the objects", () => {
+  const cutaway: FilmBrief = { topic: "How a lift works", size: "1080x1920", seconds: [15, 25], lang: "en", style: "cutaway-3d" };
+  const car = { name: "car", what: "a lift car", size: [1.4, 2.2, 1.4], parts: [{ name: "cab", on: "ground", shape: "box" }], moves: [] };
+  const lift = { name: "lift-shaft", about: "a lift shaft", mounts: ["car-rails"], covers: ["front-wall"], context: ["pit"], anchors: ["car-top"], size: [1.4, 2.2, 1.4] as [number, number, number] };
+  const shot = (place = "lift-shaft") => ({ id: "s01", line: "n01", type: "cutaway", place, shows: "the car", startState: "car low", action: "car rises", endState: "car high", moves: ["none"], causes: "the rope pulls", parts: ["car"], headline: "", labels: [], learns: "a rope lifts it" });
+  const fixed = (prompt: string) => prompt.includes("Your task now: fix one place");
+  /** `measured`: what each place sheet found, in turn (null: it could not be drawn). `kept`: places kept from earlier films. */
+  function make(o: { measured?: Array<string[] | null>; kept?: Array<typeof lift>; place?: typeof lift | null; shotPlace?: string } = {}) {
+    const measured = [...(o.measured ?? [])], log: string[] = [], used: string[] = [], keptNow: string[] = [];
+    const board = { world: { who: "a", start: "b", end: "c", places: "d" }, objects: [car], ...(o.place !== null && { place: o.place ?? lift }), shots: [shot(o.shotPlace)] };
+    const w = world({
+      ai: (r) => { log.push(r.step === "place" ? (fixed(r.prompt) ? "fix place" : "build place") : r.step === "object" ? "build car" : r.step); return r.seed === "review" || r.inputs["storyboard.json"] ? { ok: true, usd: 0, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, costUsdEquiv: 0 }, turns: 1, text: "[]" } : undefined; },
+      files: { "film/STORYBOARD.json": JSON.stringify(board), "film/places/lift-shaft.js": "first", "film/places/lift-shaft.json": "{}" },
+    });
+    Object.assign(w.deps, {
+      partNames: ["person"],
+      objectSheet: async () => { log.push("sheet car"); return { faults: [] }; },
+      placeSheet: async (name: string) => { log.push(`sheet ${name}`); const m = measured.shift(); return m === null ? null : { faults: m ?? [] }; },
+      savedPlaces: async () => (o.kept ?? []).map((k) => ({ ...k, at: 1 })),
+      useSavedPlace: async (name: string) => { used.push(name); return o.kept?.find((k) => k.name === name) ?? null; },
+      keepPlace: async (name: string) => { keptNow.push(name); },
+      shotStills: async () => [1],
+      stillsSheet: async () => true,
+    });
+    const toStills = async (s: FilmState) => { await runFilm(w.deps, s); log.length = 0; return runFilm(w.deps, s, { approve: true }); };
+    return { ...w, log, used, keptNow, toStills };
+  }
+
+  it("builds the place before the objects", async () => {
+    const w = make();
+    const s = newFilmState(cutaway);
+    expect(await w.toStills(s)).toMatchObject({ status: "waiting", gate: "look" });
+    expect(w.log.slice(0, 4)).toEqual(["build place", "sheet lift-shaft", "build car", "sheet car"]);
+    expect(w.runs.find((r) => r.step === "place")!.prompt).toContain("film/places/lift-shaft.js");
+  });
+  it("a clean place passes with no paid look", async () => {
+    const w = make();
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(w.runs.filter((r) => r.step === "place")).toHaveLength(1);
+    expect(w.runs.some((r) => r.seed === "review" && Object.keys(r.inputs).some((k) => k.includes("place")))).toBe(false);
+    expect(s.place).toMatchObject({ name: "lift-shaft", stage: "passed", faults: [] });
+    expect(s.place?.hash).toBe(createHash("sha256").update("first\n{}").digest("hex"));
+  });
+  it("one fix, then kept with its faults", async () => {
+    const w = make({ measured: [["PLACE lift-shaft: part beam has no role"], ["PLACE lift-shaft: part beam has no role"]] });
+    const s = newFilmState(cutaway);
+    expect(await w.toStills(s)).toMatchObject({ status: "waiting", gate: "look" });
+    expect(w.log.slice(0, 4)).toEqual(["build place", "sheet lift-shaft", "fix place", "sheet lift-shaft"]);
+    expect(w.runs.filter((r) => r.step === "place")[1]!.prompt).toContain("- PLACE lift-shaft: part beam has no role");
+    expect(s.place).toMatchObject({ stage: "passed", kept: true, faults: ["PLACE lift-shaft: part beam has no role"] });
+  });
+  it("keeps the first drawing when its fix made it worse", async () => {
+    let n = 0;
+    const w = make({ measured: [["PLACE lift-shaft: a"], ["PLACE lift-shaft: a", "PLACE lift-shaft: b"]] });
+    const written: Array<[string, string]> = [];
+    Object.assign(w.deps, { writeWork: async (rel: string, text: string) => { written.push([rel, text]); w.files[rel] = text; } });
+    const ai = w.deps.ai;
+    w.deps.ai = async (r) => { if (r.step === "place" && n++ === 1) { w.files["film/places/lift-shaft.js"] = "fixed"; w.files["film/places/lift-shaft.json"] = '{"x":1}'; } return ai(r); };
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(written).toEqual([["film/places/lift-shaft.js", "first"], ["film/places/lift-shaft.json", "{}"]]);
+    expect(s.place).toMatchObject({ stage: "passed", kept: true, faults: ["PLACE lift-shaft: a"] });
+    expect(JSON.stringify(s.place)).not.toContain('"first"');
+  });
+  it("reuses a kept place that has all the storyboard asks for", async () => {
+    const w = make({ kept: [{ ...lift, covers: ["front-wall", "door"] }] });
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(w.used).toEqual(["lift-shaft"]);
+    expect(w.runs.some((r) => r.step === "place")).toBe(false);
+    expect(s.place).toMatchObject({ stage: "passed", saved: true });
+  });
+  it("builds again a kept place that misses a point the storyboard asks for", async () => {
+    const w = make({ kept: [{ ...lift, anchors: [] }] });
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(w.used).toEqual([]);
+    expect(w.runs.filter((r) => r.step === "place")).toHaveLength(1);
+  });
+  it("brings in a kept place a shot names, with no build", async () => {
+    const w = make({ place: null, shotPlace: "clinic", kept: [{ ...lift, name: "clinic" }] });
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(w.used).toEqual(["clinic"]);
+    expect(w.runs.some((r) => r.step === "place")).toBe(false);
+    expect(w.log).not.toContain("sheet clinic");
+  });
+  it("checks the place again when its code changed after it passed", async () => {
+    const w = make();
+    const s = newFilmState(cutaway);
+    await runFilm(w.deps, s);
+    s.place = { name: "lift-shaft", stage: "passed", round: 0, faults: [], hash: "old" };
+    await runFilm(w.deps, s, { approve: true });
+    expect(w.log).toContain("sheet lift-shaft");
+    expect(w.runs.some((r) => r.step === "place")).toBe(false);
+  });
+  it("stops, free, when the place cannot be drawn", async () => {
+    const w = make({ measured: [null] });
+    const s = newFilmState(cutaway);
+    expect(await w.toStills(s)).toMatchObject({ status: "failed", message: "The app could not draw the place lift-shaft to check it. Run again draws it again, free." });
+    expect(s.place?.stage).toBe("checking");
+  });
+  it("saves a clean place when the owner keeps the pictures, never one kept with faults", async () => {
+    const clean = make();
+    const s = newFilmState(cutaway);
+    await clean.toStills(s);
+    expect(clean.keptNow).toEqual([]);
+    await runFilm(clean.deps, s, { approve: true });
+    expect(clean.keptNow).toEqual(["lift-shaft"]);
+    const faulty = make({ measured: [["PLACE lift-shaft: a"], ["PLACE lift-shaft: a"]] });
+    const t = newFilmState(cutaway);
+    await faulty.toStills(t);
+    await runFilm(faulty.deps, t, { approve: true });
+    expect(faulty.keptNow).toEqual([]);
+  });
+  it("a storyboard with no new place runs no place step", async () => {
+    const w = make({ place: null, shotPlace: "kitchen" });
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(w.log).not.toContain("sheet lift-shaft");
+    expect(s.place).toBeUndefined();
   });
 });
