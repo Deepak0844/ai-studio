@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeKeyring } from "@/server/core/vault-crypto";
-import { GOOGLE_SCOPES } from "@/server/core/youtube-oauth";
+import { GOOGLE_SCOPES, quotaDay } from "@/server/core/youtube-oauth";
 import { saveOwnGoogleApp } from "@/server/db/google-app";
 import { loadChecked, loadOwnTimes, loadSuggestions, runPostChecks } from "@/server/db/post-checks";
 import { putSecret } from "@/server/db/vault";
@@ -112,6 +112,26 @@ describe("post checks", () => {
       { platform: "instagram", post_ref: id, mark_h: 24, views: 300, error: null },
       { platform: "instagram", post_ref: id, mark_h: 48, views: 500, error: null },
     ]);
+  });
+
+  it("still checks Reels when the YouTube quota is used up", async () => {
+    const http = fakeGoogle({ privacy: "public" });
+    await connect(http);
+    await short("public", 24.2);
+    const id = await reel(24.2);
+    await db.ownerPool.query("insert into quota_usage (day, units) values ($1, 1000000) on conflict (day) do update set units = 1000000", [quotaDay(new Date())]);
+    await runPostChecks(db.pool, ring, http, createFakeInstagram(), NOW);
+    expect(await rows()).toEqual([{ platform: "instagram", post_ref: id, mark_h: 24, views: 500, error: null }]);
+  });
+
+  it("leaves a failed check alone once it could only be late", async () => {
+    const http = fakeGoogle({ privacy: "private" });
+    await connect(http);
+    await short("public", 24.5);
+    await runPostChecks(db.pool, ring, http, createFakeInstagram(), NOW);
+    await db.ownerPool.query("truncate quota_usage");
+    await runPostChecks(db.pool, ring, fakeGoogle({ privacy: "public" }), createFakeInstagram(), new Date(NOW.getTime() + 2 * H));
+    expect(await rows()).toEqual([{ platform: "youtube", post_ref: YT, mark_h: 24, views: null, error: "not public at check time" }]);
   });
 
   it("ignores a post older than 50 h", async () => {

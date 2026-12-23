@@ -59,17 +59,16 @@ export async function runPostChecks(db: pg.Pool, ring: Ring, http: GoogleHttp, i
   const out = { saved: 0, failed: 0 };
   const posts = await livePosts(db, new Date(now.getTime() - 50 * H));
   if (posts.length === 0) return out;
-  const done = new Set(
-    (await db.query<{ k: string }>("select post_ref || ':' || mark_h as k from post_checks where error is null and post_ref = any($1::text[])", [posts.map((p) => p.postRef)])).rows.map((r) => r.k),
-  );
-  const due = checksDue(posts, done, now);
+  const saved = (await db.query<{ k: string; failed: boolean }>("select post_ref || ':' || mark_h as k, error is not null as failed from post_checks where post_ref = any($1::text[])", [posts.map((p) => p.postRef)])).rows;
+  const due = checksDue(posts, new Set(saved.filter((r) => !r.failed).map((r) => r.k)), now, new Set(saved.filter((r) => r.failed).map((r) => r.k)));
   const record = async (p: LivePost & { mark: Mark }, views: number | null, error: string | null) => {
     await save(db, p, views, error, now);
     if (error) out.failed++;
     else out.saved++;
   };
 
-  for (const [channelId, list] of groupBy(due.filter((d) => d.platform === "youtube"), (d) => d.targetId)) {
+  // Out of YouTube quota: YouTube waits for the next tick; Instagram still goes.
+  youtube: for (const [channelId, list] of groupBy(due.filter((d) => d.platform === "youtube"), (d) => d.targetId)) {
     const row = (await db.query<{ id: string }>("select id from youtube_channels where channel_id = $1 and status = 'connected' limit 1", [channelId])).rows[0];
     if (!row) continue;
     const tok = await getAccessToken(db, ring, http, row.id);
@@ -78,7 +77,7 @@ export async function runPostChecks(db: pg.Pool, ring: Ring, http: GoogleHttp, i
     const ids = [...new Set(list.map((d) => d.postRef))];
     for (let i = 0; i < ids.length; i += BATCH) {
       const batch = ids.slice(i, i + BATCH);
-      if (!(await reserveQuota(db, "videos.list"))) return out;
+      if (!(await reserveQuota(db, "videos.list"))) break youtube;
       let stats = new Map<string, Stats>();
       let failure: string | null = null;
       try {

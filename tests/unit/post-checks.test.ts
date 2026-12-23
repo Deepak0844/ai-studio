@@ -26,6 +26,14 @@ describe("post checks: timing", () => {
     expect(checksDue([live], new Set(["a:24"]), new Date(t + 48 * H + 5 * 60_000))).toEqual([{ ...live, mark: 48 }]);
     expect(checksDue([live], new Set(), new Date(t + 50 * H + 60_000))).toEqual([]);
   });
+  it("stops retrying a failed check once it could only be late", () => {
+    const live = p("a", "2026-12-20T13:30:00Z");
+    const t = live.liveAt.getTime();
+    const tried = new Set(["a:24"]);
+    expect(checksDue([live], new Set(), new Date(t + 25 * H), tried)).toEqual([{ ...live, mark: 24 }]);
+    expect(checksDue([live], new Set(), new Date(t + 26.5 * H), tried)).toEqual([]);
+    expect(checksDue([live], new Set(), new Date(t + 26.5 * H))).toEqual([{ ...live, mark: 24 }]); // never tried: one late read is still saved
+  });
   it("calls a check late only past 2 h after its mark", () => {
     const live = at("2026-12-20T13:30:00Z");
     expect(isLate(live, 24, new Date(live.getTime() + 26 * H))).toBe(false);

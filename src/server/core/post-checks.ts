@@ -39,13 +39,19 @@ export function youtubeLiveAt(meta: unknown, finishedAt: Date | null): Date | nu
   return m.visibility === "public" ? finishedAt : null;
 }
 
-/** `done` holds `${postRef}:${mark}` for checks already saved without an error. */
-export function checksDue(posts: readonly LivePost[], done: ReadonlySet<string>, now: Date): Array<LivePost & { mark: Mark }> {
+/**
+ * `done` holds `${postRef}:${mark}` for checks already saved without an error, `tried` those saved with one. A failed check is
+ * tried again only while a good read could still be on time: after that it could never be scored, so it is left alone.
+ */
+export function checksDue(posts: readonly LivePost[], done: ReadonlySet<string>, now: Date, tried: ReadonlySet<string> = new Set()): Array<LivePost & { mark: Mark }> {
   const out: Array<LivePost & { mark: Mark }> = [];
   for (const p of posts) {
     const age = now.getTime() - p.liveAt.getTime();
     if (age > WINDOW_MS) continue;
-    for (const mark of MARKS) if (age >= mark * H && !done.has(`${p.postRef}:${mark}`)) out.push({ ...p, mark });
+    for (const mark of MARKS) {
+      const key = `${p.postRef}:${mark}`;
+      if (age >= mark * H && !done.has(key) && !(tried.has(key) && age > mark * H + LATE_MS)) out.push({ ...p, mark });
+    }
   }
   return out;
 }
