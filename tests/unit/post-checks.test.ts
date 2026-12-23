@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockOf, blockTime, checksDue, isLate, pickSuggestions, scoreBlocks, suggestionLabel, type BlockScore, type CheckedPost } from "@/server/core/post-checks";
+import { blockOf, blockTime, youtubeLiveAt, checksDue, isLate, pickSuggestions, scoreBlocks, suggestionLabel, type BlockScore, type CheckedPost } from "@/server/core/post-checks";
 import type { PostingTimes } from "@/server/core/posting-times";
 
 const at = (iso: string) => new Date(iso);
@@ -91,5 +91,23 @@ describe("post checks: suggestions", () => {
     expect(suggestionLabel({ hour: 18, source: "guess", count: 0, ratio: null, pick: false }, "instagram")).toBe("Guess from similar Shorts · borrowed from YouTube");
     expect(suggestionLabel({ hour: 18, source: "guess", count: 0, ratio: null, pick: false }, "youtube")).toBe("Guess from similar Shorts");
     expect([blockTime(8), blockTime(0), blockTime(22)]).toEqual(["9:00 am", "1:00 am", "11:00 pm"]);
+  });
+});
+
+describe("post checks: YouTube live time", () => {
+  const done = at("2026-12-20T10:00:00Z");
+  it("uses the go-live time when set, else the upload finish, for public", () => {
+    expect(youtubeLiveAt({ visibility: "public", publish_at: "2026-12-20T13:30:00.000Z" }, done)).toEqual(at("2026-12-20T13:30:00Z"));
+    expect(youtubeLiveAt({ visibility: "public", publish_at: null }, done)).toEqual(done);
+  });
+  it("uses the go-live time for a scheduled private video", () => {
+    expect(youtubeLiveAt({ visibility: "private", publish_at: "2026-12-21T13:30:00Z" }, done)).toEqual(at("2026-12-21T13:30:00Z"));
+  });
+  it("skips unlisted, private with no go-live time, and unreadable metadata", () => {
+    expect(youtubeLiveAt({ visibility: "unlisted", publish_at: null }, done)).toBeNull();
+    expect(youtubeLiveAt({ visibility: "private", publish_at: null }, done)).toBeNull();
+    expect(youtubeLiveAt({ visibility: "public", publish_at: "tomorrow" }, done)).toBeNull();
+    expect(youtubeLiveAt(null, done)).toBeNull();
+    expect(youtubeLiveAt({ visibility: "public" }, null)).toBeNull();
   });
 });

@@ -24,6 +24,21 @@ export const blockOf = (liveAt: Date): number => Math.floor(new Date(liveAt.getT
 
 export interface LivePost { platform: Platform; targetId: string; postRef: string; liveAt: Date }
 
+/**
+ * When a Short went public, from its latest metadata. Public: the go-live time when set, else the upload finish. Private: the
+ * go-live time (a scheduled video), else never. Unlisted or unreadable: never.
+ */
+export function youtubeLiveAt(meta: unknown, finishedAt: Date | null): Date | null {
+  const m = meta as { visibility?: unknown; publish_at?: unknown } | null;
+  if (!m || (m.visibility !== "public" && m.visibility !== "private")) return null;
+  if (typeof m.publish_at === "string") {
+    const ms = Date.parse(m.publish_at);
+    return Number.isFinite(ms) ? new Date(ms) : null;
+  }
+  if (m.publish_at != null) return null;
+  return m.visibility === "public" ? finishedAt : null;
+}
+
 /** `done` holds `${postRef}:${mark}` for checks already saved without an error. */
 export function checksDue(posts: readonly LivePost[], done: ReadonlySet<string>, now: Date): Array<LivePost & { mark: Mark }> {
   const out: Array<LivePost & { mark: Mark }> = [];
