@@ -2116,7 +2116,11 @@ exports[`storyboards of past films read as before > eda7b922 > board 1`] = `
 
 exports[`storyboards of past films read as before > eda7b922 > notes 1`] = `[]`;
 
-exports[`storyboards of past films read as before > eda7b922 > problems 1`] = `[]`;
+exports[`storyboards of past films read as before > eda7b922 > problems 1`] = `
+[
+  "film/STORYBOARD.json: s03 has no place: pick one from the list, or describe a new one in "place"",
+]
+`;
 
 exports[`storyboards of past films read as before > f99c6a99 > board 1`] = `
 {

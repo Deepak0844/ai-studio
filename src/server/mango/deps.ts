@@ -61,6 +61,8 @@ import { cutawayOffer } from "./cutaway-prompts";
 import { drawObject, objectViews } from "./object-draw";
 import { activeLessonRules, addLesson, parseMeasuredFaults, parseSheetShots } from "./lessons";
 import { copySaved, saveObjects, savedObjects } from "./object-library";
+import { drawPlace } from "./place-draw";
+import { copySavedPlace, savePlace, savedPlaces } from "./place-library";
 import { measureMotion, motionFaults } from "./motion-delta";
 import { buildsObjects, ffmpegRunner, filmTools, type FilmToolDeps, objectPicture, shotFaults } from "./tools";
 import { stampWatermark } from "./watermark";
@@ -373,6 +375,14 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     const views = objectViews(board, name, await placesIndex());
     return drawObject({ filmDir, dir: path.join(root, "videos", videoId, "object-page"), spec, views, cutawayAo, draw: (dir, times) => drawer.drawPage(ctx, dir, times, "720x1280") });
   };
+  /** The film's new place drawn alone on the app's page, with a box the size of the subject: what the page measured. */
+  const lookAtPlace = async (from: string, name: string) => {
+    await syncFilm(from, filmDir, sync);
+    const spec = parseStoryboard(await readWork("film/STORYBOARD.json"))?.place;
+    if (spec?.name !== name) throw new KnownFailure(`"${name}" is not the storyboard's new place.`);
+    const drawer = mangoRenderer({ ...pieces(), helper: null });
+    return drawPlace({ filmDir, dir: path.join(root, "videos", videoId, "place-page"), spec, cutawayAo, draw: (dir, times) => drawer.drawPage(ctx, dir, times, "720x1280") });
+  };
 
   return {
     ...(isCutaway3d(style) && {
@@ -394,6 +404,36 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         await restoreWork();
         const board = parseStoryboard(await readWork("film/STORYBOARD.json"));
         await saveObjects(root, filmDir, board?.objects.filter((o) => names.includes(o.name)) ?? []);
+      },
+      savedPlaces: () => savedPlaces(root),
+      async useSavedPlace(name: string) {
+        await restoreWork();
+        const got = await copySavedPlace(root, name, path.join(workDir, "film"));
+        if (!got) return null;
+        // The storyboard's new place, when it is this one, takes the kept place's description (its parts and points).
+        const board = parseStoryboard(await readWork("film/STORYBOARD.json"));
+        if (board?.place?.name === name) {
+          const file = path.join(workDir, "film", "STORYBOARD.json");
+          await rm(file, { force: true });
+          await writeFile(file, JSON.stringify({ ...board, faults: undefined, place: got.spec }), { flag: "wx" });
+        }
+        await syncFilm(workDir, filmDir, sync);
+        return got.spec;
+      },
+      async keepPlace(name: string) {
+        await restoreWork();
+        const spec = parseStoryboard(await readWork("film/STORYBOARD.json"))?.place;
+        if (spec?.name === name) await savePlace(root, filmDir, spec);
+      },
+      async placeSheet(name: string) {
+        try {
+          await restoreWork();
+          return { faults: (await lookAtPlace(workDir, name)).faults };
+        } catch (e) {
+          ctx.signal.throwIfAborted();
+          ctx.log(`the place ${name} was not drawn: ${e instanceof Error ? e.message.slice(0, 300) : "unknown error"}`);
+          return null;
+        }
       },
       async objectSheet(name: string) {
         try {

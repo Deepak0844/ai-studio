@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CUTAWAY_TOOLS, cutawayHere, cutawayOffer, isCutawayStep, needsBox, type CutawayStep } from "@/server/mango/cutaway-prompts";
 
-const STEPS: CutawayStep[] = ["board", "object", "look", "build", "fix", "change"];
+const STEPS: CutawayStep[] = ["board", "object", "place", "look", "build", "fix", "change"];
 const ALL_TOOLS = ["still", "contact_sheet", "events", "readcheck", "sound_check", "voice_lines", "object_check", "copy_from_ref", "milestone", "run", "box_put", "box_get", "fetch_font", "find_model", "get_model"];
 
 describe("the Cutaway header of each step", () => {
@@ -15,6 +15,8 @@ describe("the Cutaway header of each step", () => {
     expect(CUTAWAY_TOOLS.board).toEqual(["milestone", "run", "box_put", "box_get"]);
     expect(CUTAWAY_TOOLS.object).toEqual(["milestone", "object_check", "copy_from_ref", "run", "box_put", "box_get"]);
     expect(CUTAWAY_TOOLS.look).toEqual(["milestone", "still", "events", "copy_from_ref"]);
+    expect(CUTAWAY_TOOLS.place).toEqual(["milestone", "copy_from_ref"]); // the place is checked by the app's page, free
+    expect(cutawayHere("place")).not.toContain("film/index.html");
     for (const step of ["build", "fix"] as const) expect(CUTAWAY_TOOLS[step]).toEqual(["milestone", "still", "contact_sheet", "events", "readcheck", "sound_check", "voice_lines", "copy_from_ref"]);
     // the app voices only in build and fix runs: a change run is never offered voice_lines
     expect(CUTAWAY_TOOLS.change).toEqual(["milestone", "still", "contact_sheet", "events", "readcheck", "sound_check", "copy_from_ref"]);

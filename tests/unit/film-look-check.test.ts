@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { FilmLook } from "@/app/(app)/queue/film-look";
-import { lookCheckStatus, type GateContent } from "@/server/db/queue-data";
+import { lookCheckStatus, lookPlace, type GateContent } from "@/server/db/queue-data";
 
 // The look card says what the page's own measurements found and what the AI picture check did, apart: a check that was
 // skipped, gave no answer or never finished is never shown as passed.
@@ -39,5 +39,27 @@ describe("reading the statuses a look kept", () => {
     expect(lookCheckStatus({ measured: "found", picture: "skipped", looked: ["s02"] })).toEqual({ measured: "found", picture: "skipped", looked: ["s02"] });
     expect(lookCheckStatus({ measured: "maybe", picture: "passed" })).toEqual({});
     expect(lookCheckStatus({})).toEqual({});
+  });
+});
+
+describe("the film's new place on the look card", () => {
+  const look = (place?: Look["place"]) => renderToStaticMarkup(createElement(FilmLook, { c: { kind: "film_look", pictures: [], captions: [], check: null, objects: [], memory: null, limitInr: 500, usedInr: 100, ...(place && { place }) } as Look }));
+  it("reads the place from the film, with what is still wrong only when it was kept with faults", () => {
+    const faults = ["PLACE lift-shaft: part beam has no role", "PLACE lift-shaft (view back): 31% of the picture is bare floor or sky"];
+    expect(lookPlace({ place: { name: "lift-shaft", stage: "passed", round: 1, faults, kept: true } })).toEqual({ name: "lift-shaft", open: ["part beam has no role", "view back: 31% of the picture is bare floor or sky"] });
+    expect(lookPlace({ place: { name: "lift-shaft", stage: "passed", round: 0, faults: [] } })).toEqual({ name: "lift-shaft", open: [] });
+    expect(lookPlace({ place: { name: "lift-shaft", stage: "passed", round: 0, faults, saved: true } })).toEqual({ name: "lift-shaft", open: [] });
+    expect(lookPlace({})).toBeUndefined();
+    expect(lookPlace({ place: { name: 3 } })).toBeUndefined();
+    expect(lookPlace(null)).toBeUndefined();
+  });
+  it("names the new place, and lists what is still wrong with it", () => {
+    const html = look({ name: "lift-shaft", open: ["part beam has no role", "view back: too much sky"] });
+    expect(html).toContain('data-testid="film-new-place"');
+    expect(html).toContain("New place: lift-shaft");
+    expect(html).toContain("Still wrong after the fix (2)");
+    expect(html).toContain("part beam has no role");
+    expect(look({ name: "lift-shaft", open: [] })).not.toContain("Still wrong");
+    expect(look()).not.toContain("New place");
   });
 });

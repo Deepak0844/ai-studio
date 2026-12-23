@@ -39,6 +39,19 @@ describe("the storyboard on the plan card", () => {
     expect(html).toContain("juice 0 → 1");
     expect(page()).not.toContain("Processes");
   });
+  it("shows the film's new place: what it is, what holds the subject, what opens and its points", () => {
+    const place = { name: "lift-shaft", about: "a lift shaft: rails up both side walls", mounts: ["car-rails"], covers: ["front-wall", "door"], context: ["pit"], anchors: ["car-top"], size: [1.4, 2.2, 1.4] };
+    const shot = { id: "s01", line: "n01", kind: "subject", place: "lift-shaft", framing: "wide", shows: "the car", startState: "low", action: "rises", endState: "high", moves: ["push-in"], causes: "c", parts: [], headline: "", labels: [], learns: "l" };
+    const page = (withPlace: boolean) => renderToStaticMarkup(createElement(FilmPlan, { c: { storyboard: parseStoryboard(JSON.stringify({ topic: "a lift", world: { who: "a", start: "b", end: "c", places: "d" }, ...(withPlace && { place }), shots: [shot] })), lines: [{ id: "n01", text: "It rises." }], factFixes: [] } as never, lang: "en", part: "storyboard" }));
+    const html = page(true);
+    expect(html).toContain("New place: lift-shaft");
+    expect(html).toContain("a lift shaft: rails up both side walls");
+    expect(html).toContain("Holds the subject: car-rails");
+    expect(html).toContain("Opens for a view: front-wall, door");
+    expect(html).toContain("Round it: pit");
+    expect(html).toContain("Points: car-top");
+    expect(page(false)).not.toContain("New place");
+  });
   it("shows the storyboard's topic, and the same shots when a new board gives none", () => {
     const shots = [{ id: "s01", line: "n01", kind: "subject", place: "home", framing: "close-up", shows: "the pump", startState: "low", action: "lifts", endState: "up", moves: ["push-in"], causes: "c", parts: ["pump"], headline: "", labels: [], learns: "it lifts water" }];
     const page = (topic?: string) => {

@@ -89,8 +89,22 @@ const processSchema = z.object({
   unsure: z.array(words).transform((a) => a.slice(0, 6)).optional(),
 });
 const MAX_PROCESSES = 6;
+const metres = z.number().min(0.05).max(20);
+/** The one new place a film may ask for, when no ready place is where the thing really is: built by the app before the
+ *  objects. mounts hold the subject, covers may open for a view, context stands round it; anchors are points the subject
+ *  fixes to; size is the subject's width, height and depth in metres (the stand-in box the place is checked with). */
+export const placeSpecSchema = z.object({
+  name, about: words, mounts: z.array(name).min(1).max(8), covers: z.array(name).max(8).default([]), context: z.array(name).max(12).default([]),
+  anchors: z.array(name).max(6).default([]), size: z.tuple([metres, metres, metres]),
+});
+export type PlaceSpec = z.infer<typeof placeSpecSchema>;
+export type PlaceRole = "mount" | "cover" | "context";
+/** Each part of a new place with its role, as a place's index entry gives its layers. */
+export function placeLayers(p: Pick<PlaceSpec, "mounts" | "covers" | "context">): Record<string, PlaceRole> {
+  return Object.fromEntries([...p.context.map((n) => [n, "context"] as const), ...p.covers.map((n) => [n, "cover"] as const), ...p.mounts.map((n) => [n, "mount"] as const)]);
+}
 // faults: what tidy() left out or read another way, kept with the board so the plan page shows the same notes.
-const boardSchema = z.object({ faults: z.array(z.string()).optional(), topic: z.string().trim().min(1).max(200).optional(), world: z.object({ who: words, start: words, end: words, places: words }), objects: z.array(objectSchema).max(12).default([]), processes: z.array(processSchema).max(MAX_PROCESSES).optional(), shots: z.array(shotSchema).min(1).max(MAX_SHOTS) });
+const boardSchema = z.object({ faults: z.array(z.string()).optional(), topic: z.string().trim().min(1).max(200).optional(), world: z.object({ who: words, start: words, end: words, places: words }), objects: z.array(objectSchema).max(12).default([]), processes: z.array(processSchema).max(MAX_PROCESSES).optional(), place: placeSpecSchema.optional(), shots: z.array(shotSchema).min(1).max(MAX_SHOTS) });
 export type ObjectSpec = z.infer<typeof objectSchema>;
 export type Shot = z.infer<typeof shotSchema>;
 export type Storyboard = z.infer<typeof boardSchema>;
@@ -122,6 +136,18 @@ function tidyValue(v: unknown, where: string, notes: string[]): [number, number]
 
 /** The blueprint fields are optional: one in the wrong form is left out with a note (blueprintNotes shows it), so it never
  *  makes the whole storyboard unreadable. Nothing is guessed: only one number becomes a held move, and that is said too. */
+/** Why a new place was left out, naming it when it has a name, so a shot that stands in it hears the real reason. */
+function placeLeftOut(p: unknown): string {
+  const n = isObj(p) && typeof p.name === "string" && OBJECT_NAME.test(p.name) ? p.name : null;
+  if (!n || !isObj(p)) return "the new place is not {name, about, mounts, size}: left out";
+  for (const k of ["mounts", "covers", "context", "anchors"] as const) {
+    const v = Array.isArray(p[k]) ? p[k].find((x: unknown) => typeof x === "string" && !OBJECT_NAME.test(x)) : undefined;
+    if (v !== undefined) return `the new place ${n} is left out: ${k} "${String(v).slice(0, 60)}" is not a name: give each part and point a short name in lower case with hyphens, like back-wall`;
+  }
+  return `the new place ${n} is not {name, about, mounts, size}: left out`;
+}
+const LEFT_OUT = /^the new place ([a-z][a-z0-9-]*) (?:is left out|is not \{)/;
+
 function tidy(raw: unknown): string[] {
   const notes: string[] = [];
   if (!isObj(raw)) return notes;
@@ -171,6 +197,10 @@ function tidy(raw: unknown): string[] {
       o.unsure = good.slice(0, 12);
       if (!good.length) delete o.unsure;
     }
+  }
+  if (raw.place !== undefined && !placeSpecSchema.safeParse(raw.place).success) {
+    if (!blank(raw.place)) notes.push(placeLeftOut(raw.place));
+    delete raw.place;
   }
   if (raw.processes !== undefined && !Array.isArray(raw.processes)) {
     if (!blank(raw.processes)) notes.push("processes is not a list of processes: left out");
@@ -319,13 +349,13 @@ function objectProblems(objects: readonly ObjectSpec[], ready: readonly string[]
   return out;
 }
 
-/** `places`: the names a shot may use, "plain" included; when it is empty, names are not checked. */
+/** `places`: the names a shot may use; when it is empty, names are not checked. A new board has no "plain". */
 function shotV2Problems(s: Shot, places: readonly string[]): string[] {
   const out: string[] = [];
   if (!s.kind) out.push(`${s.id} has no kind: give one of ${SHOT_KINDS.join(", ")}`);
   if (s.kind === "card") {
     if (!s.card) out.push(`${s.id} is a card shot with no card`);
-  } else if (!s.place) out.push(`${s.id} has no place`);
+  } else if (!s.place || s.place === "plain") out.push(`${s.id} has no place: pick one from the list, or describe a new one in "place"`);
   else if (places.length && !places.includes(s.place)) out.push(`${s.id} is in "${s.place}", which is not a place: give one of ${places.join(", ")}`);
   if (s.steps?.length && (s.steps.length < 2 || s.steps.length > 3)) out.push(`${s.id} has ${s.steps.length} steps: give 2 or 3`);
   return out;
@@ -339,18 +369,33 @@ export function shotSummary(s: Shot): string {
 }
 
 /** `soft`: also the gaps of blueprintNotes, which a fix round is asked to close but which never fail a film. `places`: the
- *  names a shot may use, "plain" included; when it is empty, names are not checked. `placeParts`: "place/part" names a
- *  process may pass through. */
-export function storyboardProblems(text: string | null, lineIds: readonly string[], parts: readonly string[], saved: readonly string[] = [], soft = true, places: readonly string[] = [], placeParts: readonly string[] = []): string[] {
+ *  names a shot may use; when it is empty, names are not checked. `placeParts`: "place/part" names a process may pass
+ *  through. `keptPlaces`: the kept places among `places`, which the board's new place may name to have one reused. */
+export function storyboardProblems(text: string | null, lineIds: readonly string[], parts: readonly string[], saved: readonly string[] = [], soft = true, places: readonly string[] = [], placeParts: readonly string[] = [], keptPlaces: readonly string[] = []): string[] {
   const say = (why: string) => `film/STORYBOARD.json: ${why}`;
   const r = read(text);
   if (!("board" in r)) return [say(r.why)];
-  const { shots, objects } = r.board;
+  const { shots, objects, place: own } = r.board;
   const newBoard = isNewBoard(r.board);
   const out: string[] = objectProblems(objects, parts).map(say);
+  const ownParts = own ? Object.keys(placeLayers(own)).map((p) => `${own.name}/${p}`) : [];
+  if (own) {
+    if (places.includes(own.name) && !keptPlaces.includes(own.name)) out.push(say(`place ${own.name} is already a ready place: use it in the shots, or give the new place its own name`));
+    const all = [...own.mounts, ...own.covers, ...own.context];
+    for (const p of new Set(all.filter((x, i) => all.indexOf(x) !== i))) out.push(say(`place ${own.name} names ${p} twice: give each part one role`));
+    if (places.length && !places.includes(own.name)) places = [...places, own.name];
+    placeParts = [...placeParts, ...ownParts];
+  }
+  // A new place left out by the reader: a shot standing in it hears why, not that the name is unknown.
+  for (const f of r.board.faults ?? []) {
+    const left = LEFT_OUT.exec(f)?.[1];
+    if (!left || own || !shots.some((s) => s.place === left)) continue;
+    out.push(say(f));
+    if (places.length) places = [...places, left];
+  }
   const fresh = objects.filter((o) => !saved.includes(o.name)).length;
   if (fresh > MAX_NEW_OBJECTS) out.push(say(`${fresh} objects to build; at most ${MAX_NEW_OBJECTS}: keep only what the story cannot be told without, and make small things parts of another object`));
-  const known = new Set([...parts, ...objects.flatMap((o) => [o.name, ...o.parts.map((p) => `${o.name}/${p.name}`)])]);
+  const known = new Set([...parts, ...ownParts, ...objects.flatMap((o) => [o.name, ...o.parts.map((p) => `${o.name}/${p.name}`)])]);
   const seen = new Set<string>();
   let at = 0;
   let sameFraming = 0;
@@ -455,6 +500,7 @@ export function blueprintNotes(board: Storyboard, saved: readonly string[] = [])
       }
     }
   }
+  if (board.place && !board.shots.some((s) => s.place === board.place!.name)) out.push(`the new place ${board.place.name} is described but no shot stands in it`);
   if (!isNewBoard(board)) return out;
   if (!board.topic) out.push("the storyboard gives no topic: write what the subject is, in a few words");
   for (const o of board.objects) if (!saved.includes(o.name)) for (const p of o.parts) if (p.on !== "ground" && !p.at) out.push(`${o.name}: ${p.name} is on ${p.on} but does not say where (at): give the spot on ${p.on} it is fixed to`);

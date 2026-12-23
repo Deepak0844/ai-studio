@@ -105,3 +105,56 @@ describe("the real photos the object check compares with", () => {
     await expect(copyRefPhotos(dir, dir, "motor")).resolves.toBeUndefined();
   });
 });
+
+describe("a film's own place", () => {
+  const entry = { stand: [0, 0, 0], camera: { pos: [0, 1.5, 5], look: [0, 1, 0] }, about: "a lift shaft, in metres", anchors: { "car-top": [0, 2.2, 0] }, layers: { "car-rails": "mount", "front-wall": "cover" } };
+  const own = (name: string, e: unknown = entry, code = "export default () => ({})") => {
+    mkdirSync(path.join(dir, "places"), { recursive: true });
+    writeFileSync(path.join(dir, "places", `${name}.js`), code);
+    writeFileSync(path.join(dir, "places", `${name}.json`), typeof e === "string" ? e : JSON.stringify(e));
+  };
+  const board = (shots: string[], place?: object) => {
+    storyboard(shots);
+    if (!place) return;
+    const b = JSON.parse(readFileSync(path.join(dir, "STORYBOARD.json"), "utf8"));
+    writeFileSync(path.join(dir, "STORYBOARD.json"), JSON.stringify({ ...b, place }));
+  };
+  const lift = { name: "lift-shaft", about: "a lift shaft", mounts: ["car-rails"], covers: ["front-wall"], size: [1.4, 2.2, 1.4] };
+  const index = () => JSON.parse(readFileSync(app("places", "index.json"), "utf8"));
+
+  it("lays a film place as a ready place", async () => {
+    board(["lift-shaft", "home"], lift);
+    own("lift-shaft");
+    await lay(dir, 3, false, true);
+    expect(readFileSync(app("places", "ready-lift-shaft.js"), "utf8")).toBe("export default () => ({})");
+    expect(index()["lift-shaft"]).toMatchObject({ ready: true, for: "a lift shaft", layers: entry.layers, anchors: entry.anchors });
+    expect(index().kitchen.ready).toBe(true); // the built-ins are still there
+    expect(list()).toContain('"lift-shaft"');
+    expect(readdirSync(app("places"))).toContain("ready-kit.js");
+    await lay(dir, 3, false, true, true); // the AI's reading copy has it too
+    expect(readdirSync(app("places"))).toContain("ready-lift-shaft.js");
+  });
+  it("lays a kept place a shot names, with no new place in the board", async () => {
+    board(["clinic"]);
+    own("clinic", { ...entry, about: "a clinic" });
+    await lay(dir, 3, false, true);
+    expect(index().clinic).toMatchObject({ ready: true, for: "a clinic" });
+    expect(list()).toContain('["clinic"]');
+  });
+  it("skips a film place with a broken entry", async () => {
+    board(["lift-shaft"], lift);
+    own("lift-shaft", "{ not json");
+    await expect(lay(dir, 3, false, true)).resolves.toBeUndefined();
+    expect(list()).not.toContain("lift-shaft");
+    own("lift-shaft", { stand: "here" });
+    await lay(dir, 3, false, true);
+    expect(list()).not.toContain("lift-shaft");
+  });
+  it("a film place never replaces a built-in", async () => {
+    board(["kitchen"]);
+    own("kitchen", entry, "my kitchen");
+    await lay(dir, 3, false, true);
+    expect(readFileSync(app("places", "ready-kitchen.js"), "utf8")).not.toBe("my kitchen");
+    expect(index().kitchen.layers).toBeUndefined();
+  });
+});

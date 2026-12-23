@@ -16,7 +16,7 @@ const BUILT_IN = path.resolve("engine-kit/anything-3d/starter-cutaway/objects");
 
 const dirOf = (root: string, name: string): string => path.join(root, "objects-kept", name);
 
-async function readRegularText(file: string, maxBytes: number): Promise<string | null> {
+export async function readRegularText(file: string, maxBytes: number): Promise<string | null> {
   const fh = await openRegular(file).catch(() => null);
   if (!fh) return null;
   try {
