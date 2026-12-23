@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { blockOf, checksDue, isLate, scoreBlocks, type CheckedPost } from "@/server/core/post-checks";
+import { blockOf, blockTime, checksDue, isLate, pickSuggestions, scoreBlocks, suggestionLabel, type BlockScore, type CheckedPost } from "@/server/core/post-checks";
+import type { PostingTimes } from "@/server/core/posting-times";
 
 const at = (iso: string) => new Date(iso);
 const H = 3600_000;
@@ -54,5 +55,41 @@ describe("post checks: scoring", () => {
   it("marks a block with fewer than 5 scored posts as early", () => {
     const b = scoreBlocks(elevenPosts.slice(0, 9)); // 6 evening, 3 morning
     expect(b.find((x) => x.hour === 8)?.status).toBe("early");
+  });
+});
+
+const own = (hour: number, count: number, median: number, status: BlockScore["status"] = "known"): BlockScore => ({ hour, count, median, views24: 100, views48: null, status });
+const guess = (hours: number[]): PostingTimes => ({ refreshedAt: "2026-12-20T00:00:00Z", checked: 50, words: [], blocks: hours.map((hour) => ({ hour, count: 5, median: 1 })) });
+
+describe("post checks: suggestions", () => {
+  it("starts the test with no history", () => {
+    expect(pickSuggestions([], null, guess([18, 20])).map((s) => [s.hour, s.source, s.pick])).toEqual([[8, "test", true], [18, "guess", false], [20, "guess", false]]);
+  });
+  it("alternates: after a test post the best block is the pick", () => {
+    const s = pickSuggestions([own(18, 5, 1.2), own(8, 1, 0.9, "early")], 8, null);
+    expect(s[0]).toMatchObject({ hour: 18, source: "own", pick: true });
+    expect(s[1]).toMatchObject({ hour: 12, source: "test", pick: false });
+  });
+  it("breaks a tie by test order", () => {
+    const counts = [own(8, 2, 1, "early"), own(12, 1, 1, "early"), own(14, 1, 1, "early"), own(0, 3, 1, "early")];
+    expect(pickSuggestions(counts, 18, null)[0]).toMatchObject({ hour: 12, source: "test", count: 1, pick: true });
+  });
+  it("ends the test when every test block has 5 posts", () => {
+    const done = [8, 12, 14, 0].map((h) => own(h, 5, 1));
+    expect(pickSuggestions(done, 18, null).some((s) => s.source === "test")).toBe(false);
+  });
+  it("never shows an hour twice and at most 3 times", () => {
+    const s = pickSuggestions([own(18, 5, 1.2), own(20, 2, 1, "early")], null, guess([18, 20, 22, 16]));
+    expect(s).toHaveLength(3);
+    expect(new Set(s.map((x) => x.hour)).size).toBe(3);
+  });
+  it("labels each source", () => {
+    expect(suggestionLabel({ hour: 18, source: "own", count: 6, ratio: 2.1, pick: true }, "youtube")).toBe("From your 6 Shorts · 2.1× your usual");
+    expect(suggestionLabel({ hour: 18, source: "own", count: 6, ratio: 2.1, pick: true }, "instagram")).toBe("From your 6 Reels · 2.1× your usual");
+    expect(suggestionLabel({ hour: 8, source: "early", count: 3, ratio: 1.4, pick: false }, "youtube")).toBe("Early · 3 of 5");
+    expect(suggestionLabel({ hour: 12, source: "test", count: 2, ratio: null, pick: true }, "youtube")).toBe("Test slot · 2 of 5");
+    expect(suggestionLabel({ hour: 18, source: "guess", count: 0, ratio: null, pick: false }, "instagram")).toBe("Guess from similar Shorts · borrowed from YouTube");
+    expect(suggestionLabel({ hour: 18, source: "guess", count: 0, ratio: null, pick: false }, "youtube")).toBe("Guess from similar Shorts");
+    expect([blockTime(8), blockTime(0), blockTime(22)]).toEqual(["9:00 am", "1:00 am", "11:00 pm"]);
   });
 });

@@ -83,3 +83,54 @@ export function scoreBlocks(posts: readonly CheckedPost[]): BlockScore[] {
     }))
     .sort((a, b) => b.median - a.median || b.count - a.count);
 }
+
+// ---- suggestions ----
+
+export interface Suggestion { hour: number; source: "test" | "own" | "early" | "guess"; count: number; ratio: number | null; pick: boolean }
+
+/** The middle of a block, for example "9:00 am" for the 8–10 am block. */
+export function blockTime(hour: number): string {
+  const h = hour + 1;
+  return `${h % 12 || 12}:00 ${h < 12 ? "am" : "pm"}`;
+}
+
+const isTest = (hour: number): boolean => (TEST_BLOCKS as readonly number[]).includes(hour);
+const fromOwn = (b: BlockScore): Suggestion => ({ hour: b.hour, source: b.status === "known" ? "own" : "early", count: b.count, ratio: b.median, pick: false });
+
+/**
+ * At most 3, the pick first. While some test block has fewer than 5 posts, every other post goes to the emptiest test block
+ * (ties by TEST_BLOCKS order); the rest go to the best own block outside the test, else the guess's best outside the test.
+ */
+export function pickSuggestions(scores: readonly BlockScore[], lastBlock: number | null, guess: { blocks: ReadonlyArray<{ hour: number; count: number }> } | null): Suggestion[] {
+  const ranked = [...scores].sort((a, b) => (a.status === b.status ? 0 : a.status === "known" ? -1 : 1) || b.median - a.median || b.count - a.count);
+  const countOf = (hour: number) => scores.find((s) => s.hour === hour)?.count ?? 0;
+  const open = TEST_BLOCKS.filter((h) => countOf(h) < KNOWN_AT);
+  const testHour = open.reduce<number | null>((best, h) => (best === null || countOf(h) < countOf(best) ? h : best), null);
+  const test: Suggestion | null = testHour === null ? null : { hour: testHour, source: "test", count: countOf(testHour), ratio: null, pick: false };
+  const guesses: Suggestion[] = (guess?.blocks ?? []).map((g) => ({ hour: g.hour, source: "guess", count: g.count, ratio: null, pick: false }));
+  const inTest = test !== null;
+  const ownBest = ranked.find((b) => !inTest || !isTest(b.hour));
+  const best: Suggestion | null = ownBest ? fromOwn(ownBest) : (guesses.find((g) => !inTest || !isTest(g.hour)) ?? null);
+  const testFirst = test !== null && (lastBlock === null || !isTest(lastBlock));
+  const out: Suggestion[] = [];
+  const add = (s: Suggestion | null | undefined) => {
+    if (s && out.length < 3 && !out.some((o) => o.hour === s.hour)) out.push({ ...s, pick: out.length === 0 });
+  };
+  for (const s of testFirst ? [test, best] : [best, test]) add(s);
+  for (const b of ranked) add(fromOwn(b));
+  for (const g of guesses) add(g);
+  return out;
+}
+
+export function suggestionLabel(s: Suggestion, platform: Platform): string {
+  switch (s.source) {
+    case "test":
+      return `Test slot · ${s.count} of ${KNOWN_AT}`;
+    case "own":
+      return `From your ${s.count} ${platform === "youtube" ? "Shorts" : "Reels"} · ${s.ratio}× your usual`;
+    case "early":
+      return `Early · ${s.count} of ${KNOWN_AT}`;
+    case "guess":
+      return `Guess from similar Shorts${platform === "instagram" ? " · borrowed from YouTube" : ""}`;
+  }
+}
