@@ -1084,11 +1084,19 @@ describe("storyboard films (new Cutaway 3D)", () => {
 
   it("gives the storyboard the places of the index and checks a shot's place against them", async () => {
     const w = make();
-    w.deps.places = [{ name: "kitchen", for: "a home kitchen counter", ready: true, sides: [] }];
+    w.deps.places = [{ name: "kitchen", for: "a home kitchen counter", ready: true, sides: [], parts: [] }];
     w.files["film/STORYBOARD.json"] = JSON.stringify({ topic: "machine", world: { who: "a cook", start: "home", end: "home", places: "kitchen" }, shots: [{ ...shot, kind: "place", place: "moon" }] });
     await runFilm(w.deps, newFilmState(cutaway));
     expect(w.runs[1]!.prompt).toContain("  - kitchen (drawn in full): a home kitchen counter");
     expect(w.runs.slice(2).some((r) => r.step === "board" && r.prompt.includes('s01 is in "moon", which is not a place: give one of kitchen, plain'))).toBe(true);
+  });
+
+  it("checks a process's path against the place parts it was given", async () => {
+    const w = make();
+    w.deps.places = [{ name: "kitchen", for: "a counter", ready: true, sides: [], parts: ["counter"] }];
+    w.files["film/STORYBOARD.json"] = JSON.stringify({ topic: "a tap", world: { who: "a cook", start: "home", end: "home", places: "kitchen" }, processes: [{ name: "supply", what: "water", through: ["kitchen/counter"] }], shots: [{ ...shot, kind: "place", place: "kitchen" }] });
+    await runFilm(w.deps, newFilmState(cutaway));
+    expect(w.runs.filter((r) => r.step === "board").some((r) => r.prompt.includes("which is not an object"))).toBe(false);
   });
 
   it("repairs once when the check finds a fault, and names a line that has no shot", async () => {

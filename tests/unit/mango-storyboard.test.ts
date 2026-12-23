@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { blueprintNotes, motionMeasured, parseStoryboard, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, type Shot } from "@/server/mango/storyboard";
+import { blueprintNotes, motionMeasured, parseStoryboard, PART_BUILDS, PART_HOLDS, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, type Shot } from "@/server/mango/storyboard";
 import { storyboardFix, storyboardTask } from "@/server/mango/prompts";
 import { FAULT_KINDS, storyboardRecheckPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 
@@ -652,5 +652,137 @@ describe("topic and move words are the AI's own", () => {
     expect(b).not.toBeNull();
     expect(b!.objects[0]!.moves[0]!.how).toBeUndefined();
     expect(b!.faults?.join()).toContain("pump: close how is");
+  });
+});
+
+describe("parts say their build and how they are held", () => {
+  const v2 = (o: Partial<Shot> = {}) => shot({ kind: "subject", place: "home", parts: ["pump"], ...o });
+  /** One object, pump: case on the ground and valve on case, with the given fields on each. */
+  const board = (caseExtra: Record<string, unknown>, valveExtra: Record<string, unknown>) => JSON.stringify({
+    topic: "a pump", world: { who: "a", start: "b", end: "c", places: "d" },
+    objects: [{ name: "pump", what: "a hand pump", size: [0.3, 1, 0.3], parts: [{ name: "case", on: "ground", shape: "tube", ...caseExtra }, { name: "valve", on: "case", at: "inside the case, at the bottom", shape: "disc", ...valveExtra }], moves: [] }],
+    shots: [v2()],
+  });
+  const part = (b: string, n: number) => parseStoryboard(b)!.objects[0]!.parts[n]!;
+  it("reads every build and every way of being held", () => {
+    expect(part(board({ build: "shell" }, { held: "inside" }), 0).build).toBe("shell");
+    expect(part(board({ build: "shell" }, { held: "inside" }), 1).held).toBe("inside");
+    for (const build of PART_BUILDS) expect(part(board({ build }, {}), 0).build).toBe(build);
+    for (const held of PART_HOLDS) expect(part(board({}, { held }), 1).held).toBe(held);
+  });
+  it("leaves out a build that is not one of the list, with a note", () => {
+    const b = parseStoryboard(board({}, { build: "squishy" }));
+    expect(b).not.toBeNull();
+    expect(b!.objects[0]!.parts[1]!.build).toBeUndefined();
+    expect(b!.faults).toContain('pump: valve build is "squishy", not one of solid, shell, layered, hollow, fluid, soft, sheet, tube, particles: left out');
+  });
+  it("reads an empty or null held as not given, with no note", () => {
+    for (const held of ["", null]) {
+      const b = parseStoryboard(board({}, { held }));
+      expect(b).not.toBeNull();
+      expect(b!.objects[0]!.parts[1]!.held).toBeUndefined();
+      expect(b!.faults ?? []).toEqual([]);
+    }
+  });
+  it("notes a part held inside one whose build cannot hold it", () => {
+    const note = "pump: valve is held inside case, whose build is sheet: give case a build that can hold it (shell, layered, hollow or solid), or hold valve another way";
+    expect(blueprintNotes(parseStoryboard(board({ build: "sheet" }, { held: "inside" }))!)).toContain(note);
+    expect(blueprintNotes(parseStoryboard(board({ build: "shell" }, { held: "inside" }))!).join()).not.toContain("is held inside");
+    expect(blueprintNotes(parseStoryboard(board({}, { held: "inside" }))!).join()).not.toContain("is held inside");
+  });
+});
+
+describe("processes", () => {
+  const v2 = (o: Partial<Shot> = {}) => shot({ kind: "subject", place: "kitchen", parts: ["tank"], ...o });
+  const supply = { name: "supply", what: "water", through: ["tank/outlet", "kitchen/counter"] };
+  /** One object, tank (shell, outlet; the move drain), one shot, and the given processes. */
+  const board = (processes: unknown) => JSON.stringify({
+    topic: "a water tank", world: { who: "a", start: "b", end: "c", places: "d" },
+    objects: [{ name: "tank", what: "a tank", size: [1, 1, 1], parts: [{ name: "shell", on: "ground", shape: "drum" }, { name: "outlet", on: "shell", at: "at the bottom", shape: "pipe" }], moves: [{ name: "drain", part: "outlet", what: "water leaves" }] }],
+    processes, shots: [v2()],
+  });
+  const PLACES = ["kitchen", "plain"], PARTS = ["kitchen/counter"];
+  const problems = (processes: unknown, places: readonly string[] = PLACES, placeParts: readonly string[] = PARTS, soft = true) => storyboardProblems(board(processes), ["n01"], [], [], soft, places, placeParts).join();
+
+  it("reads a process", () => {
+    expect(parseStoryboard(board([supply]))?.processes).toEqual([supply]);
+  });
+  it("leaves out processes in the wrong form, with a note, and the board still reads", () => {
+    const b = parseStoryboard(board("water goes down"));
+    expect(b).not.toBeNull();
+    expect(b!.processes).toBeUndefined();
+    expect(b!.faults).toContain("processes is not a list of processes: left out");
+    const c = parseStoryboard(board([{ name: "supply", what: "water" }]));
+    expect(c).not.toBeNull();
+    expect(c!.processes ?? []).toEqual([]);
+    expect(c!.faults).toContain('process "supply" is not {name, what, through}: left out');
+  });
+  it("keeps the first six of more", () => {
+    const seven = Array.from({ length: 7 }, (_, i) => ({ ...supply, name: `p${i + 1}` }));
+    const b = parseStoryboard(board(seven));
+    expect(b!.processes?.map((p) => p.name)).toEqual(["p1", "p2", "p3", "p4", "p5", "p6"]);
+    expect(b!.faults).toContain("7 processes; the first 6 are kept");
+  });
+  it("knows objects, their parts, places and the place parts it was given", () => {
+    expect(problems([supply])).not.toContain("process supply");
+  });
+  it("fails a name a process passes through that is nothing, after its fix round too", () => {
+    const wrong = 'process supply passes through "tank/lid", which is not an object, an object\'s part, a ready part, a place or a place\'s part';
+    expect(problems([{ ...supply, through: ["tank/lid"] }])).toContain(wrong);
+    expect(problems([{ ...supply, through: ["tank/lid"] }], PLACES, PARTS, false)).toContain(wrong);
+  });
+  it("checks a place's part only when it has the place list", () => {
+    expect(problems([{ ...supply, through: ["kitchen/sink"] }], [], [])).not.toContain("passes through");
+    expect(problems([{ ...supply, through: ["kitchen/sink"] }])).toContain('process supply passes through "kitchen/sink"');
+  });
+  it("checks a driver only when it names an object, and then as object/move", () => {
+    expect(problems([{ ...supply, driver: "tank/drain" }])).not.toContain("is driven by");
+    expect(problems([{ ...supply, driver: "gravity/pressure" }])).not.toContain("is driven by");
+    expect(problems([{ ...supply, driver: "tank/spin" }])).toContain('process supply is driven by "tank/spin", which is not a move of tank: name the move as object/move, or say the driver in words');
+  });
+  it("lets a driver in words begin with object/move, and checks only that move (the rain film)", () => {
+    expect(problems([{ ...supply, driver: "tank/drain lets the water out; then gravity pulls it down" }])).not.toContain("is driven by");
+    expect(problems([{ ...supply, driver: "tank/spin, then gravity pulls it down" }])).toContain('process supply is driven by "tank/spin", which is not a move of tank');
+  });
+});
+
+describe("flows", () => {
+  const supply = { name: "supply", what: "water", through: ["tank/outlet", "kitchen/counter"] };
+  /** A v2 shot; `o` may hold a flows value in the wrong form. */
+  const v2 = (o: Record<string, unknown> = {}) => shot({ kind: "subject", place: "kitchen", parts: ["tank"], ...o } as unknown as Partial<Shot>);
+  const s02 = (o: Record<string, unknown> = {}) => v2({ id: "s02", line: "n02", ...o });
+  const board = (shots: Shot[]) => JSON.stringify({
+    topic: "a water tank", world: { who: "a", start: "b", end: "c", places: "d" },
+    objects: [{ name: "tank", what: "a tank", size: [1, 1, 1], parts: [{ name: "shell", on: "ground", shape: "drum" }, { name: "outlet", on: "shell", at: "at the bottom", shape: "pipe" }], moves: [{ name: "drain", part: "outlet", what: "water leaves" }] }],
+    processes: [supply], shots,
+  });
+  const problems = (shots: Shot[]) => storyboardProblems(board(shots), ["n01", "n02"], ["cable"], [], true, ["kitchen", "home", "plain"], ["kitchen/counter"]).join();
+
+  it("reads a flow, and one number as held, with a note", () => {
+    expect(parseStoryboard(board([v2({ flows: { supply: [0, 1] } })]))?.shots[0]!.flows).toEqual({ supply: [0, 1] });
+    const b = parseStoryboard(board([v2({ flows: { supply: 0.5 } })]));
+    expect(b?.shots[0]!.flows).toEqual({ supply: [0.5, 0.5] });
+    expect(b?.faults?.join()).toContain("s01 gives flow supply one number (0.5)");
+  });
+  it("leaves out flows in the wrong form, with a note", () => {
+    const b = parseStoryboard(board([v2({ flows: "on" })]));
+    expect(b).not.toBeNull();
+    expect(b!.shots[0]!.flows).toBeUndefined();
+    expect(b!.faults?.join()).toContain("s01");
+  });
+  it("fails a flow that is not a process", () => {
+    expect(problems([v2({ flows: { drain: [0, 1] } })])).toContain('s01 gives a flow for "drain", which is not a process');
+  });
+  it("notes a flow in a shot that shows none of what it passes through nor its place", () => {
+    const note = "s02 has the flow supply but shows none of what it passes through (tank/outlet, kitchen/counter) nor its place: add one to its parts";
+    expect(problems([v2(), s02({ parts: ["cable"], place: "home", flows: { supply: [0, 1] } })])).toContain(note);
+    expect(problems([v2(), s02({ parts: ["tank"], place: "home", flows: { supply: [0, 1] } })])).not.toContain("has the flow supply");
+    expect(problems([v2(), s02({ parts: ["cable"], place: "kitchen", flows: { supply: [0, 1] } })])).not.toContain("has the flow supply");
+  });
+  it("carries a flow on from the shot before, unless jump says why", () => {
+    const one = v2({ flows: { supply: [0, 1] } });
+    expect(problems([one, s02({ flows: { supply: [0, 1] } })])).toContain("s02 starts the flow supply at 0, but s01 left it at 1: start it there, or say in jump why time has passed");
+    expect(problems([one, s02({ flows: { supply: [0, 1] }, jump: "the next morning" })])).not.toContain("starts the flow");
+    expect(problems([one, s02({ flows: { supply: [0.96, 1] } })])).not.toContain("starts the flow");
   });
 });

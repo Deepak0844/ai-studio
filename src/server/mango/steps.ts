@@ -435,7 +435,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   const storyboard = async (checkLines: () => Promise<string[]>) => {
     if (s.board === "done") return;
     const lines = async () => parseLines(await need("film/lines.json"));
-    const codeProblems = async (soft = true) => storyboardProblems(await deps.readWork("film/STORYBOARD.json"), (await lines()).map((l) => l.id), deps.partNames ?? [], ((await deps.savedObjects?.()) ?? []).map((o) => o.name), soft, deps.places ? [...deps.places.map((p) => p.name), "plain"] : []);
+    const codeProblems = async (soft = true) => storyboardProblems(await deps.readWork("film/STORYBOARD.json"), (await lines()).map((l) => l.id), deps.partNames ?? [], ((await deps.savedObjects?.()) ?? []).map((o) => o.name), soft, deps.places ? [...deps.places.map((p) => p.name), "plain"] : [], deps.places ? deps.places.flatMap((p) => p.parts.map((x) => `${p.name}/${x}`)) : []);
     if (s.board !== "checking") {
       s.board = "writing";
       await deps.save(s);

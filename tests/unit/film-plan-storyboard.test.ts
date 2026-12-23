@@ -21,6 +21,24 @@ describe("the storyboard on the plan card", () => {
     expect(html).toContain("water-tank fill 0.2 → 0.6");
     expect(html).toContain("<details");
   });
+  it("shows each process, its guesses, and each shot's flows", () => {
+    const juicer = { name: "cane-juicer", what: "a juicer", size: [0.9, 1.2, 0.6],
+      parts: [{ name: "frame", on: "ground", shape: "box frame", build: "tube", held: "rests" }, { name: "rollers", on: "frame", at: "in the top", shape: "two drums", build: "solid", held: "hinge" }, { name: "tray", on: "frame", at: "under the rollers", shape: "tray", build: "sheet", held: "fixed" }],
+      moves: [{ name: "squeeze", part: "rollers", how: "turn", what: "" }] };
+    const juice = { name: "juice", what: "cane juice", through: ["cane-juicer/rollers", "cane-juicer/tray"], driver: "cane-juicer/squeeze", direction: "down from the rollers into the tray and out of its spout", unsure: ["the tray's slope"] };
+    const shot = { id: "s01", line: "n01", kind: "subject", place: "street", framing: "close-up", shows: "the juicer", startState: "dry", action: "squeezes", endState: "juice runs", moves: ["push-in"], causes: "c", parts: ["cane-juicer"], state: { "cane-juicer": { squeeze: [0, 1] } }, flows: { juice: [0, 1] }, headline: "", labels: [], learns: "it squeezes" };
+    const page = (processes?: unknown[]) => {
+      const storyboard = parseStoryboard(JSON.stringify({ topic: "a cane juicer", world: { who: "a", start: "b", end: "c", places: "d" }, objects: [juicer], ...(processes && { processes }), shots: [shot] }));
+      expect(storyboard).not.toBeNull();
+      return renderToStaticMarkup(createElement(FilmPlan, { c: { storyboard, lines: [{ id: "n01", text: "It squeezes." }], factFixes: [] } as never, lang: "en", part: "storyboard" }));
+    };
+    const html = page([juice]);
+    expect(html).toContain("juice: cane juice, through cane-juicer/rollers → cane-juicer/tray, driven by cane-juicer/squeeze (down from the rollers into the tray and out of its spout)");
+    expect(html).toContain("Guessed: the tray&#x27;s slope");
+    expect(html).toContain("Flows");
+    expect(html).toContain("juice 0 → 1");
+    expect(page()).not.toContain("Processes");
+  });
   it("shows the storyboard's topic, and the same shots when a new board gives none", () => {
     const shots = [{ id: "s01", line: "n01", kind: "subject", place: "home", framing: "close-up", shows: "the pump", startState: "low", action: "lifts", endState: "up", moves: ["push-in"], causes: "c", parts: ["pump"], headline: "", labels: [], learns: "it lifts water" }];
     const page = (topic?: string) => {

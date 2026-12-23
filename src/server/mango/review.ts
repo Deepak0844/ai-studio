@@ -6,7 +6,7 @@ import { SHOT_RULES } from "./storyboard";
 // what a first-time viewer cannot see. Pure helpers only; steps.ts runs it.
 
 /** What kind of fault a storyboard check found, as its prompt names them: two answers about one shot are matched by it. */
-export const FAULT_KINDS = ["moment", "place", "object", "path", "anatomy", "follows", "state", "real", "learn", "cause", "order", "facts"] as const;
+export const FAULT_KINDS = ["moment", "place", "object", "path", "anatomy", "follows", "state", "real", "learn", "cause", "order", "facts", "process"] as const;
 export type FaultKind = (typeof FAULT_KINDS)[number];
 /** `was`: in a check of a fixed storyboard, the id of the earlier fault this one repeats (input/earlier.json). */
 export interface Finding { line: string; wrong: string; show: string; was?: string; kind?: FaultKind }
@@ -268,6 +268,7 @@ Report a shot when (the word before each is the fault's kind):
 - place: it breaks the place rules above;
 - object: a shot needs an object that is not listed, or an object lists a part that nothing really holds;
 - path: a cause reaches its effect through something between them (air, water, a pull along a cable, heat through metal, a signal) and no shot shows that thing moving from one to the other (where the two sit apart, shots in turn, one place each);
+- process: a process in "processes" passes through the wrong parts or in the wrong order, goes the wrong way, has the wrong driver, or cannot happen in real life;
 - anatomy: an object lacks a working part that input/refs.md says the real thing has and a shot shows or its line names, or a part's "at" puts it where it is not on the real thing;
 - follows: a move that something else causes in real life does not follow that move;
 - state: a shot's state moves what its line does not say moves, or breaks the state rules above;
@@ -276,7 +277,7 @@ Report a shot when (the word before each is the fault's kind):
 - cause: its line states a result and no shot shows the cause;
 - order: it does not follow on from the shot before it, so the viewer would not know where they are.
 A card shot is a 2D card that shows its items over the scene: several items on one card are not several moments. A part "on" "ground" stands on the floor or is fixed in the place (a wall, a frame, a vehicle): that is not a fault.
-Then check every claim in input/refs.md of what moves, what is fixed, what flows where and why, against input/facts.md and what is known about the real thing. Report each wrong claim as {"line":"facts","kind":"facts","wrong":"what the note says","show":"what is true"}.
+Then check every claim in input/refs.md of what moves, what is fixed, what flows where and why, against input/facts.md and what is known about the real thing. Report each wrong claim as {"line":"facts","kind":"facts","wrong":"what the note says","show":"what is true"}. A claim marked [unsure] that you cannot confirm is reported too, as kind facts, its wrong starting "unsure:".
 These limits are fixed, so never ask to break them: one shot per line, at most 2 objects built, and people are the ready part "person", which is not listed.
 Every "show" keeps the picture rules and these limits: never ask for two places in one picture, for a shot to start a move other than where the last shot left it, or for a movement the shot is there to teach to be frozen or taken out.
 Report only clear faults, never taste.

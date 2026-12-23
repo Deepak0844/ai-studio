@@ -73,7 +73,9 @@ describe("library places of a cutaway film", () => {
     expect(choices.map((p) => p.name)).toEqual(Object.keys(index));
     expect(choices.find((p) => p.name === "car-footwell")).toMatchObject({ ready: true, sides: ["cabin", "engine"] });
     expect(choices.find((p) => p.name === "home")).toMatchObject({ ready: false, sides: [] });
-    expect(placeChoices({ shed: { about: "a garden shed" } })).toEqual([{ name: "shed", for: "a garden shed", ready: false, sides: [] }]);
+    expect(placeChoices({ shed: { about: "a garden shed" } })).toEqual([{ name: "shed", for: "a garden shed", ready: false, sides: [], parts: [] }]);
+    expect(choices.find((p) => p.name === "car-footwell")!.parts).toContain("firewall");
+    expect(choices.find((p) => p.name === "home")!.parts).toEqual([]);
   });
   it("gives every place built in code its file, a stand point and a camera", () => {
     const index = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8")) as Record<string, { ready?: boolean; camera?: { pos: number[]; look: number[] } }>;
