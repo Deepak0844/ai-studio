@@ -40,6 +40,32 @@ function world(o: { failRender?: number; ai?: (r: AiRequest, n: number) => Await
 }
 const steps = (runs: AiRequest[]) => runs.map((r) => r.step);
 
+// Brake film 2a450fe0: a fix round left shots/_fix.js, the next copy refused its name, and the film failed without the AI
+// ever hearing why.
+describe("a drawing the app cannot copy", () => {
+  const refused = "The film folder was not copied: shots/_fix.js has a name that is not allowed.";
+  it("tells the AI why once, and carries on when it fixes it", async () => {
+    const w = world();
+    const said = [refused, null];
+    let asked = 0;
+    w.deps.copyProblem = async () => (said[asked++] ?? null);
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "done" });
+    expect(steps(w.runs)).toEqual(["treatment", "build", "build"]);
+    expect(w.runs[2]!.prompt).toContain(refused);
+    expect(w.runs[2]!.prompt).toContain("rename the file and fix what imports it, or delete it if nothing uses it");
+  });
+  it("stops the film with the app's reason when the one fix does not clear it", async () => {
+    const w = world();
+    w.deps.copyProblem = async () => refused;
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "failed", message: refused });
+    expect(steps(w.runs)).toEqual(["treatment", "build", "build"]);
+  });
+});
+
 describe("runFilm", () => {
   it("keeps the render's warnings for the owner without paying for a fix round", async () => {
     const w = world();
@@ -827,6 +853,16 @@ describe("the chat about a film", () => {
     expect(s.chat!.map((c) => [c.gate, c.note])).toEqual([["look", "bigger crane"], ["video", "add ramps"]]);
     expect(w.files["film/lines.json"]).toBe(lines);
     expect(w.voiced).toHaveLength(1);
+  });
+  it("shows a note once when the drawing it asked for also needed a file name repair", async () => {
+    const w = world({ ai: (r) => (r.step === "look" ? answered(r.prompt.includes("could not copy film/") ? "renamed it" : "made the crane bigger") : undefined) });
+    const s = newFilmState(brief, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    const said = ["shots/_fix.js has a name that is not allowed."];
+    w.deps.copyProblem = async () => said.shift() ?? null;
+    await runFilm(w.deps, s, { notes: "bigger crane" });
+    expect(s.chat).toEqual([{ gate: "look", note: "bigger crane", reply: "made the crane bigger" }]);
   });
 
   it("adds nothing for a run that failed, and keeps the last 30", async () => {
@@ -1782,6 +1818,26 @@ describe("storyboard films: every object is built and passed before any picture"
     expect(w.runs.filter(isStillsCheck)).toHaveLength(0);
     expect(s.review).toMatchObject({ stage: "done", checked: false, picture: "unseen" });
   });
+
+  // Brake film 2a450fe0: the copy stopped the film right after the redraw, and Retry showed the faults from before the
+  // redraw as if no one had looked: the look after it had never started.
+  it("on Retry looks at a redraw that finished before the film stopped, and does not draw again", async () => {
+    let looks = 0, broken = false;
+    const refused = "The film folder was not copied: shots/_fix.js has a name that is not allowed.";
+    const w = make({ ai: (r) => {
+      if (r.step === "look" && r.prompt.includes("A checker compared")) broken = true;
+      return isStillsCheck(r) ? ok(++looks === 1 ? wheelFloats : "[]") : undefined;
+    } });
+    w.deps.copyProblem = async () => (broken ? refused : null);
+    const s = newFilmState(cutaway);
+    expect(await w.toStills(s)).toMatchObject({ status: "failed", message: refused });
+    broken = false;
+    w.runs.length = 0;
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "look" });
+    expect(w.runs.filter(isStillsCheck)).toHaveLength(1);
+    expect(w.runs.filter((r) => r.step === "look" && !isStillsCheck(r))).toHaveLength(0);
+    expect(s.review).toMatchObject({ stage: "done", checked: true, open: [] });
+  });
 });
 
 describe("storyboard films: kept objects", () => {
@@ -1918,6 +1974,17 @@ describe("storyboard films: the new place is built and checked before the object
     await w.toStills(s);
     expect(written).toEqual([]);
     expect(s.place).toMatchObject({ stage: "passed", kept: true, faults: ["PLACE lift-shaft: a", "PLACE lift-shaft: b"] });
+  });
+  it("tells the AI once when the place it built has a file name the app cannot copy", async () => {
+    const refused = "The film folder was not copied: places/_try.js has a name that is not allowed.";
+    const w = make({ measured: [[]] });
+    const said = [refused];
+    Object.assign(w.deps, { copyProblem: async () => said.shift() ?? null });
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(w.runs.filter((r) => r.step === "place")).toHaveLength(2);
+    expect(w.runs.filter((r) => r.step === "place")[1]!.prompt).toContain(refused);
+    expect(s.place).toMatchObject({ stage: "passed" });
   });
   it("reuses a kept place that has all the storyboard asks for", async () => {
     const w = make({ kept: [{ ...lift, covers: ["front-wall", "door"] }] });

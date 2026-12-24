@@ -56,7 +56,7 @@ import { fontTool } from "./fonts";
 import { helperFromEnv, mangoRenderer, stillTime, SUBJECT_REPORT } from "./renderer";
 import { seedsFor } from "./seeds";
 import type { FilmDeps, FilmState } from "./steps";
-import { syncFilm } from "./sync";
+import { dropUnused, syncFilm } from "./sync";
 import { cutawayOffer } from "./cutaway-prompts";
 import { drawObject, objectViews } from "./object-draw";
 import { activeLessonRules, addLesson, parseMeasuredFaults, objectPageFault, parseSheetShots, placePageFault } from "./lessons";
@@ -513,6 +513,18 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     restoreWork,
     readWork,
     writeWork,
+    async copyProblem() {
+      try {
+        await restoreWork();
+        const gone = await dropUnused(workDir);
+        if (gone.length) ctx.log(`removed unused ${gone.join(", ")}: the copy refuses that name`);
+        await syncFilm(workDir, filmDir, sync);
+        return null;
+      } catch (e) {
+        if (e instanceof KnownFailure) return e.message;
+        throw e;
+      }
+    },
     ...(blender && { object: (name: string) => extras!.object(ctx, videoId, name) }),
     save,
     voice: speak,
