@@ -11,8 +11,13 @@ export { callToAction };
 
 const text = z.string().trim().min(1).max(300);
 const lineId = z.string().trim().min(1).max(40);
-/** answer, main and next are optional so a film started before they existed still parses; ladderProblems asks for them. */
-export const turnsSchema = z.object({ turns: z.array(z.object({ line: text, problem: text, fix: text }).strict()).min(1).max(12), payoff: text, answer: lineId.optional(), main: lineId.optional(), next: lineId.optional() }).strict();
+/**
+ * line says the problem, fixLine the fix, nameLine the part's name; leaves is what the fix still leaves weak, which the next
+ * problem grows from. The later fields are optional so a film started before they existed still parses (main is no longer
+ * asked for); ladderProblems asks for the ones it needs.
+ */
+const turnSchema = z.object({ line: text, problem: text, fix: text, fixLine: lineId.optional(), nameLine: lineId.optional(), leaves: text.optional() }).strict();
+export const turnsSchema = z.object({ turns: z.array(turnSchema).min(1).max(12), payoff: text, answer: lineId.optional(), main: lineId.optional(), next: lineId.optional() }).strict();
 export type Turns = z.infer<typeof turnsSchema>;
 
 export const MIN_TURNS = 3;
