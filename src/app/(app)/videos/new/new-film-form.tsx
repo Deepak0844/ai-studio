@@ -9,6 +9,7 @@ import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import type { FilmPrefill } from "@/server/db/ideas";
+import { costWarning } from "@/server/core/film-cost";
 import type { HookChoice } from "@/server/core/hook-suggest";
 import type { StoryIdea } from "@/server/core/story-ideas";
 import { autoVoice, voiceFits } from "@/server/core/voice-profiles";
@@ -52,7 +53,7 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 );
 
 /** `prefill` fills the form in when it was opened from Ideas or a series (`from` says which); nothing starts until Start film is pressed. */
-export function NewFilmForm({ requestId, limitInr, channels, prefill = null, from = {}, threeDProblem = null, voices, series = null }: { /** Opened from a series part: 2D tall only, with the series' genre and Part 1's settings. */ series?: { genre: string | null; locked: Locked | null } | null; /** Why 3D cannot be chosen now, or null. */ threeDProblem?: string | null; /** The voice profiles on offer (empty when narration does not come from VoiceStudio or it did not answer). */ voices: VoiceChoices; requestId: string; limitInr: number; channels: ReadonlyArray<{ channelId: string; title: string; language?: string }>; prefill?: FilmPrefill | null; from?: Record<string, string> }) {
+export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefill = null, from = {}, threeDProblem = null, voices, series = null }: { /** Opened from a series part: 2D tall only, with the series' genre and Part 1's settings. */ series?: { genre: string | null; locked: Locked | null } | null; /** Why 3D cannot be chosen now, or null. */ threeDProblem?: string | null; /** The voice profiles on offer (empty when narration does not come from VoiceStudio or it did not answer). */ voices: VoiceChoices; requestId: string; limitInr: number; /** The Claude model films run on now, or null when they run elsewhere. */ model: "sonnet" | "opus" | null; /** Rupees per dollar. */ rate: number; channels: ReadonlyArray<{ channelId: string; title: string; language?: string }>; prefill?: FilmPrefill | null; from?: Record<string, string> }) {
   const [state, run, pending] = useActionState<NewFilmState, FormData>(startFilmAction, {});
   const lock = series?.locked ?? null;
   const [style, setStyle] = useState<string>(lock?.style ?? FILM_STYLES[0].id);
@@ -150,6 +151,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const orientNow = three ? "tall" : orient; // 3D is tall only
   const sizeNow = (orientNow === "tall" ? (quality === "720" ? "720x1280" : "1080x1920") : quality === "720" ? "1280x720" : "1920x1080") as FilmSize;
   const lengthNow = pickedLength && lengths.some((l) => l.id === pickedLength) ? pickedLength : defaultLength(lang === "ta" ? "ta" : "en", shape, style, sizeNow);
+  const overCost = costWarning({ style, seconds: lengths.find((l) => l.id === lengthNow)!.seconds, model, rate, limitInr });
   // A story and a series need a 2D look; a later part keeps Part 1's.
   // Blender is hidden from new films for now; films already made in it still run.
   const offered = FILM_STYLES.filter((s) => !isBlender(s.id)).length;
@@ -454,6 +456,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             <p className="m-0 rounded-control border border-border bg-ground px-3 py-1.5 text-small text-muted">
               Draft &amp; script → {checkPictures || isBlender(style) ? "Frame check → " : ""}Render &amp; publish
             </p>
+            {overCost ? <p role="status" data-testid="film-cost-warning" className="m-0 rounded-control bg-pill-warning-bg px-3 py-2 text-small text-pill-warning-ink">{overCost}</p> : null}
             <Button type="submit" loading={pending} className="w-full">Start film</Button>
             <StatusLine tone="error">{state.error}</StatusLine>
             <p data-testid="film-cost" className="m-0 text-small text-muted">

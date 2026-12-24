@@ -112,6 +112,11 @@ export async function loadEngineModel(db: pg.Pool): Promise<"sonnet" | "opus"> {
   return (await getSetting(db, "engine.model")) === "opus" ? "opus" : "sonnet";
 }
 
+/** The model a film's rupee limit is counted on, or null when films run on Antigravity: those stop on tokens instead. */
+export async function loadPricedFilmModel(db: pg.Pool): Promise<"sonnet" | "opus" | null> {
+  return (await getSetting(db, "antigravity.enabled")) === true ? null : loadEngineModel(db);
+}
+
 /**
  * Turns the film engine on or off and, when given, sets its model (Sonnet or Opus) and the rupee limit new films get.
  * Session only (writeAudited), audited as setting.changed.

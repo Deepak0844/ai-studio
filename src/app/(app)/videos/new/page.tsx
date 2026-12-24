@@ -5,7 +5,7 @@ import { connectedChannelOptions, ideaForFilm } from "@/server/db/ideas";
 import { getPool } from "@/server/db/pool";
 import { partForFilm } from "@/server/db/series";
 import { film3dProblem } from "@/server/db/worker-film3d";
-import { loadFilmStopInr } from "@/server/db/system-settings";
+import { loadFilmStopInr, loadInrRate, loadPricedFilmModel } from "@/server/db/system-settings";
 import { loadVoiceChoices } from "@/server/db/voice-profiles";
 import { PageSkeleton } from "@/ui/states/page-skeleton";
 import { NewFilmForm } from "./new-film-form";
@@ -26,6 +26,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/videos/new">[
   const sp = await searchParams;
   const [blocker, limitInr, channels, idea, part, voices] = await Promise.all([filmBlocker(db), loadFilmStopInr(db), connectedChannelOptions(db), ideaForFilm(db, sp.idea), partForFilm(db, sp.series, sp.part), loadVoiceChoices(db)]);
   const threeDProblem = await film3dProblem(db);
+  const [model, rate] = await Promise.all([loadPricedFilmModel(db), loadInrRate(db)]);
   // Where the form was filled from: sent back with it, so that idea or series part is marked once its film exists.
   const from: Record<string, string> = idea ? { idea: idea.id } : part ? { series: String(sp.series), part: String(sp.part), partTitle: part.part.title, partLine: part.part.oneLine } : {};
   return (
@@ -35,7 +36,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/videos/new">[
         <p className="m-0 text-small text-muted">Topic, look, then start. You approve the plan before rendering.</p>
       </header>
       {blocker ? <p role="status" data-testid="film-blocker" className="m-0 max-w-prose rounded-card bg-pill-warning-bg p-pad text-body text-pill-warning-ink">{blocker}</p> : null}
-      <NewFilmForm voices={voices} threeDProblem={threeDProblem} key={Object.values(from).join("-") || "blank"} requestId={crypto.randomUUID()} limitInr={limitInr} channels={channels} prefill={idea ?? part} series={!idea && part ? { genre: part.genre, locked: part.locked } : null} from={from} />
+      <NewFilmForm voices={voices} threeDProblem={threeDProblem} key={Object.values(from).join("-") || "blank"} requestId={crypto.randomUUID()} limitInr={limitInr} model={model} rate={rate} channels={channels} prefill={idea ?? part} series={!idea && part ? { genre: part.genre, locked: part.locked } : null} from={from} />
     </div>
   );
 }
