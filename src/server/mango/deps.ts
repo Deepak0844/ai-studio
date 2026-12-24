@@ -237,7 +237,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const speak = async (lines: FilmLine[]) => {
     if (process.env.MANGO_SKIP_VOICE === "1") {
       ctx.log("voice: skipped for testing, a tone stands in");
-      return standInVoice(lines, brief.lang, filmDir, brief.slowerPct);
+      return standInVoice(lines, brief.lang, filmDir, brief.slowerPct, brief.shape === "ladder");
     }
     const video = await loadVideo(db, ctx);
     const choice = await a.stage.voiceFor({ lang: brief.lang, format: video.format, kind: "mango", budgetScopes: await videoMoneyScopes(db, video), ...(brief.voice && { override: { provider: "voicestudio", voice: brief.voice } }) });

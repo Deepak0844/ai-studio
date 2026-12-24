@@ -22,7 +22,7 @@ import { StatusLine } from "@/ui/states/status-line";
 type Shape = ScriptShape;
 const SHAPES: ReadonlyArray<{ id: Shape; title: string; line: string; best: string }> = [
   { id: "explain", title: "Explainer", line: "Step-by-step breakdown.", best: "Default structure" },
-  { id: "ladder", title: "Ladder", line: "Builds twist by twist to a reveal.", best: "Great for retention" },
+  { id: "ladder", title: "Ladder", line: "You build it: each fix leads to the next problem.", best: "Great for retention" },
   { id: "riddle", title: "Riddle", line: "Question, pause, then reveal.", best: "Comment-friendly" },
   { id: "tale", title: "Story", line: "Narrative: mystery, comedy, folk, drama.", best: "2D looks only" },
   { id: "story", title: "Kids story", line: "Character fable with a moral.", best: "Character look" },

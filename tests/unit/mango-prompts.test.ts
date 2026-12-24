@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FONT_FAMILIES } from "@/server/mango/fonts";
 import { CUTAWAY_KIT } from "@/server/mango/anything-renderer";
-import { ANSWER_RULE, briefText, EXPLAINER_EXAMPLE, holdRules, OLD_ENGAGE_RULES, OPENING_SHOT, PROMPTS, SOUND_REFERENCE, THING_FOCUS, TRUTH_RULES } from "@/server/mango/prompts";
+import { ANSWER_RULE, briefText, EXPLAINER_EXAMPLE, holdRules, ladderHoldRules, OLD_ENGAGE_RULES, OPENING_SHOT, PROMPTS, SOUND_REFERENCE, THING_FOCUS, TRUTH_RULES } from "@/server/mango/prompts";
 const PLACE_INDEX = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8"));
 
 // The film works the way the terminal's did (plan 2026-11-30, option A): one director who reads the guide, searches for what
@@ -173,7 +173,7 @@ describe("ladder shape prompts", () => {
   it("swaps the 'not a problem story' rule for the ladder rules, for every style", () => {
     for (const style of [undefined, "blender-3d", "whiteboard"] as const) {
       const p = PROMPTS.treatment(style, { shape: "ladder", niche: "objects" });
-      for (const need of ["This film is a LADDER", "Now the main problem", "3 to 6 of them", "film/TURNS.json", "Opening hook", "\"answer\"", "3 to 8 spoken words", "never ask to subscribe"]) expect(p).toContain(need);
+      for (const need of ["This film is a LADDER", "3 to 6 of them", "film/TURNS.json", "Opening hook", "\"fixLine\"", "\"leaves\"", "about 13 words on average and never over 20", "Never ask to subscribe"]) expect(p).toContain(need);
       expect(p).not.toContain("Do not turn it into a problem story");
     }
   });
@@ -400,10 +400,10 @@ describe("the engagement rules", () => {
 // The owner's reference channels (plan 2026-12-17): a hook answered late, a question open at every moment, no forced danger or quiz.
 describe("hold-the-viewer rules", () => {
   const b = { topic: "T", size: "1080x1920" as const, seconds: [90, 120] as [number, number], lang: "en" as const };
-  it("explainers and ladders get the truth rules and the hold rules, never the old danger or quiz rules", () => {
-    for (const p of [PROMPTS.treatment(undefined, { shape: "explain" }), PROMPTS.treatment(undefined, { shape: "ladder", niche: "objects" }), PROMPTS.treatment()]) {
+  it("explainers and ladders get the truth rules and their own hold rules, never the old danger or quiz rules", () => {
+    for (const [p, hold] of [[PROMPTS.treatment(undefined, { shape: "explain" }), holdRules("en")], [PROMPTS.treatment(undefined, { shape: "ladder", niche: "objects" }), ladderHoldRules("en")], [PROMPTS.treatment(), holdRules("en")]] as const) {
       expect(p).toContain(TRUTH_RULES);
-      expect(p).toContain(holdRules("en"));
+      expect(p).toContain(hold);
       expect(p).not.toMatch(/stuck, hurt, broke|closing question/);
     }
   });
@@ -415,6 +415,9 @@ describe("hold-the-viewer rules", () => {
     expect(holdRules("ta")).toContain("about 2 words a second");
     expect(holdRules("en")).toContain("about 2.7 words a second");
     expect(PROMPTS.treatment(undefined, { shape: "explain", lang: "ta" })).toContain(holdRules("ta"));
+    expect(ladderHoldRules("en")).toContain("about 2.9 words a second");
+    expect(ladderHoldRules("ta")).toContain("about 2 words a second");
+    expect(ladderHoldRules("ta")).toContain("about 10 words on average and never over 15");
   });
   it("the explainer gets the worked example, the ladder does not", () => {
     expect(PROMPTS.treatment(undefined, { shape: "explain" })).toContain(EXPLAINER_EXAMPLE);
@@ -498,6 +501,16 @@ describe("storyboard film prompts", () => {
     const task = storyboardTask();
     for (const said of ["film/REFS.md", "api.openverse.org", "no photo", "film/STORYBOARD.json", "ref/style/demo/app/parts/index.json", "film/lines.json"]) expect(task).toContain(said);
     expect(task.indexOf("film/REFS.md")).toBeLessThan(task.indexOf("Then write film/STORYBOARD.json"));
+  });
+  it("tells a ladder's storyboard which line breaks and which line fixes, and leaves every other film's task as it was", () => {
+    const plain = storyboardTask(), ladder = storyboardTask([], [], [], true);
+    expect(plain).not.toMatch(/TURNS|ladder/);
+    // Only the file to read and one block of rules are added.
+    const block = /- This film is a ladder[\s\S]*?never a card\.\n(?=Then stop\.)/.exec(ladder)![0];
+    expect(ladder.replace(block, "").replace("film/lines.json, film/TURNS.json and", "film/lines.json and")).toBe(plain);
+    for (const said of ['"fixLine"', "for the worse", "starts from that same broken picture", "only if the viewer sees it happen", "stays fixed", "adds only the label", "never a card for a break or a fix"]) expect(block).toContain(said);
+    expect(storyboardFix([])).not.toContain("TURNS");
+    expect(storyboardFix([], [], true)).toContain("keep film/TURNS.json agreeing");
   });
   it("draws stills with no movement, and a note on one shot changes that file only", () => {
     for (const said of ["no animate", "only that shot's file", "no new search", "film/look.js", "s01: at most 22 characters", "s02: no headline and no label"]) expect(stills).toContain(said);

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { blueprintNotes, motionMeasured, parseStoryboard, PART_BUILDS, placeLayers, PART_HOLDS, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, type Shot } from "@/server/mango/storyboard";
+import { blueprintNotes, motionMeasured, parseStoryboard, PART_BUILDS, placeLayers, PART_HOLDS, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, turnNotes, type Shot } from "@/server/mango/storyboard";
 import { storyboardFix, storyboardTask } from "@/server/mango/prompts";
 import { FAULT_KINDS, storyboardRecheckPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 
@@ -886,5 +886,44 @@ describe("the shot's word", () => {
     const empty = board("");
     expect(empty?.shots[0]?.word).toBeUndefined();
     expect(empty?.faults?.join() ?? "").not.toContain("word is");
+  });
+});
+
+describe("a ladder's turns on the storyboard (the airbag film, 2026-12-25)", () => {
+  const at = (n: number, o: Partial<Shot> = {}): Shot => shot({ id: `s0${n}`, line: `n0${n}`, kind: "subject", ...o });
+  const notes = (shots: Shot[], turn: object = {}) => turnNotes(parseStoryboard(board(shots))!, { turns: [{ line: "n01", problem: "p", fix: "f", fixLine: "n03", ...turn }], payoff: "x" });
+  const broke = (a: number, b: number) => at(1, { state: { tank: { leak: [a, b] } } });
+  it("has nothing to say of a break that is seen and a fix that starts from it", () => {
+    expect(notes([broke(0, 1), at(2), at(3)])).toEqual([]);
+  });
+  it("wants the break and the fix on the real thing, not on a card", () => {
+    const out = notes([at(1, { kind: "card", state: { tank: { leak: [0, 0] } } }), at(2, { kind: "card" }), at(3, { kind: "card" }), at(4)]);
+    expect(out).toEqual([expect.stringMatching(/^s01 shows the break \(line n01\) on a card/), expect.stringMatching(/^s03 shows the fix \(line n03\) on a card/)]);
+  });
+  it("notes a break that changes nothing big enough to see, from 0.2", () => {
+    const still = [expect.stringMatching(/^s01 is where something breaks \(line n01\), but nothing in it changes/)];
+    expect(notes([broke(0, 0), at(3)])).toEqual(still);
+    expect(notes([broke(0, 0.19), at(3)])).toEqual(still);
+    expect(notes([broke(0.8, 1), at(3)])).toEqual([]); // 1 - 0.8 is 0.19999...
+    // A running move's pair is its speed: slowing down is a change, spinning on is not. One flow that changes is enough.
+    expect(notes([broke(1, 0.2), at(3)])).toEqual([]);
+    expect(notes([broke(1, 1), at(3)])).toEqual(still);
+    expect(notes([at(1, { state: { tank: { leak: [0, 0] } }, flows: { air: [1, 0] } }), at(3)])).toEqual([]);
+    expect(notes([at(1, { flows: { air: [1, 1] } }), at(3)])).toEqual(still);
+  });
+  it("notes a jump after the break up to the fix, and still allows a swap or a replay the viewer sees", () => {
+    const jump = "a new tank";
+    const out = notes([at(1, { jump }), at(2, { jump }), at(3, { jump }), at(4, { jump })]);
+    expect(out.map((n) => n.slice(0, 3))).toEqual(["s02", "s03"]);
+    expect(out[1]).toContain("start each move where the shot before left it and drop the jump");
+    expect(out[1]).toContain("keep the jump and say in startState and shows what the viewer sees of it");
+  });
+  it("ends on the real thing working, never on a card, and says so once", () => {
+    expect(notes([broke(0, 1), at(3), at(4, { kind: "card" })])).toEqual([expect.stringMatching(/^s04 ends the film on a card/)]);
+  });
+  it("leaves out what it cannot place: no fixLine, no shot for a line, an old board with no kind, state or flows", () => {
+    expect(notes([broke(0, 0), at(2, { jump: "later" }), at(3, { kind: "card" }), at(4)], { fixLine: undefined })).toHaveLength(1);
+    expect(notes([at(3, { jump: "later" })])).toEqual([]);
+    expect(notes([shot(), shot({ id: "s03", line: "n03" })])).toEqual([]);
   });
 });

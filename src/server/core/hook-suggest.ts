@@ -1,5 +1,6 @@
 import { LADDER_PACKS } from "@/server/mango/ladder-packs";
 import type { LadderNiche } from "@/server/mango/prompts";
+import { forLang, LADDER_LINE_WORDS } from "@/server/mango/script-lines";
 import { FORMULAS, HOOK_FLOOR, hookMaxWords, rankHooks } from "./hooks/score";
 import { langName, type Lang, SPOKEN_ENGLISH, SPOKEN_TAMIL } from "./lang";
 
@@ -16,21 +17,25 @@ export const HOOKS_SHOWN = 4;
 export const HOOKS_MIN_USABLE = 2;
 
 /**
- * A ladder film allows only these: the others assert a number, a result or advice that no research has backed yet, and
- * invention-ladder is the made-up "If you..., you have a..." setup the ladder rules now forbid.
+ * A ladder film allows only these: the others assert a number, a result or advice that no research has backed yet.
  */
-const LADDER_FORMULAS = new Set(["the-question", "the-direct-address"]);
+const LADDER_FORMULAS = new Set(["the-question", "the-direct-address", "invention-ladder"]);
+
+/** The builder opening as a ladder film wants it: the formula list's own words ask for a toy version of the thing. */
+const BUILDER = { shape: "The real, whole thing working or just put together, then the moment it is about to fail.", fails_when: "Dies if the thing is a toy version, or the failure is not a real one." };
 
 export interface HookOption { text: string; textEn: string; formula: string }
 export interface HookChoice extends HookOption { formulaName: string; score: number; belowFloor: boolean }
 
 export function hookPrompt(i: { topic: string; lang: Lang; niche?: LadderNiche; notes?: string }): { system: string; user: string } {
-  const max = hookMaxWords(i.lang);
-  const formulas = FORMULAS.filter((f) => !i.niche || LADDER_FORMULAS.has(f.id)).map((f) => `- ${f.id}: ${f.name}. ${f.shape} Warning: ${f.fails_when}`).join("\n");
+  // A ladder says its hook as one line, so the hook must fit one.
+  const max = i.niche ? Math.min(hookMaxWords(i.lang), forLang(LADDER_LINE_WORDS, i.lang)) : hookMaxWords(i.lang);
+  const formulas = FORMULAS.filter((f) => !i.niche || LADDER_FORMULAS.has(f.id)).map((f) => (i.niche && f.id === "invention-ladder" ? { ...f, ...BUILDER } : f)).map((f) => `- ${f.id}: ${f.name}. ${f.shape} Warning: ${f.fails_when}`).join("\n");
   const user = [
     `Write ${HOOKS_WANTED} different opening lines (the first spoken sentence) for ONE short video, ${i.niche ? "each built on a formula from the list." : "each built on a DIFFERENT formula from the list."} The video is narrated in ${langName(i.lang)}.`,
     "The opening line names the topic within its first few words (the first 3 seconds), using the common name a viewer would type to search for it: Instagram and YouTube read the spoken words for search.",
     "The opening line is built to stop a thumb in 2 to 3 seconds: a moment the viewer has lived or seen, then a who, why or how question about it, saying the topic's common name. Use the four kinds: a \"you\" moment in the present (\"You press the switch and the fan starts at once. How?\"); a number that clashes with what the viewer expects, only if the topic or the owner's notes give it; a thing everyone has seen, then a question (\"Every escalator step folds flat at the top. Where does it go?\"); a clock, only when the topic really has one. Each line ends with the question and never says how or why, so the viewer stays for the answer. Never open with a negation (\"No X?\"), a setup, or a definition.",
+    i.niche ? "This film has the viewer build the thing, so one or two of the lines use invention-ladder: the real, whole thing working or just put together, then the moment it is about to fail (\"Hang chairs on a moving steel rope, and you've got a ski lift, until the first chair comes round.\"). Such a line may open with that setup and needs no question; it is a real version of the thing, never a toy one." : "",
     "The surprise itself lands in the first 8 words, and no word in it sounds like it contradicts another to someone who does not know the answer yet.",
     "It holds one idea, is specific rather than big, never starts with who the speaker is, and never says \"in this video\".",
     "Nothing has been researched yet: state no number, date, statistic, named person or result unless the topic or the owner's notes give it.",
@@ -83,12 +88,13 @@ export const namesTopic = (textEn: string, topic: string): boolean => {
 };
 
 /** Best first, at most HOOKS_SHOWN, each with its score. A score under the floor only warns. Hooks that name the topic come
- * before ones that do not (stable, so scores still order each group). Only the English version is scored, against the English word limit. */
-export function chooseHooks(raw: string, topic = ""): HookChoice[] {
+ * before ones that do not (stable, so scores still order each group). Only the English version is scored, against the English word limit.
+ * The scorer looks for questions and "you", so it cannot judge a ladder's builder opening, and gives no warning on one. */
+export function chooseHooks(raw: string, topic = "", ladder = false): HookChoice[] {
   const names = new Map(FORMULAS.map((f) => [f.id, f.name]));
   const ranked = rankHooks(parseHooks(raw), { maxWords: hookMaxWords("en") });
   const named = (h: { textEn: string }) => (namesTopic(h.textEn, topic) ? 0 : 1);
   return ranked.sort((a, b) => named(a) - named(b)).slice(0, HOOKS_SHOWN).map((h) => ({
-    text: h.text, textEn: h.textEn, formula: h.formula, formulaName: names.get(h.formula) ?? "Other", score: h.hookScore.score, belowFloor: h.hookScore.score < HOOK_FLOOR,
+    text: h.text, textEn: h.textEn, formula: h.formula, formulaName: names.get(h.formula) ?? "Other", score: h.hookScore.score, belowFloor: h.hookScore.score < HOOK_FLOOR && !(ladder && h.formula === "invention-ladder"),
   }));
 }

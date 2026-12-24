@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { speakingRate, wordCount, type Lang } from "@/server/core/lang";
+import { type Lang } from "@/server/core/lang";
 import type { FilmHook } from "./prompts";
 import type { FilmLine } from "./voice";
-import { callToAction, lineProblems } from "./script-lines";
+import { spokenSeconds } from "./length-check";
+import { averageProblems, callToAction, lineProblems } from "./script-lines";
 
 export { callToAction };
 
@@ -11,8 +12,15 @@ export { callToAction };
 
 const text = z.string().trim().min(1).max(300);
 const lineId = z.string().trim().min(1).max(40);
-/** answer, main and next are optional so a film started before they existed still parses; ladderProblems asks for them. */
-export const turnsSchema = z.object({ turns: z.array(z.object({ line: text, problem: text, fix: text }).strict()).min(1).max(12), payoff: text, answer: lineId.optional(), main: lineId.optional(), next: lineId.optional() }).strict();
+/**
+ * line says the problem, fixLine the fix, nameLine the part's name; leaves is what the fix still leaves weak, which the next
+ * problem grows from. The later fields are optional so a film started before they existed still parses (main is no longer
+ * asked for); ladderProblems asks for the ones it needs.
+ */
+const turnSchema = z.object({ line: text, problem: text, fix: text, fixLine: lineId.optional(), nameLine: lineId.optional(), leaves: text.optional() }).strict();
+/** A field left empty ("nameLine": null, "leaves": "") says the same as one left out. */
+const filled = (_: string, v: unknown): unknown => (v === null || v === "" ? undefined : v);
+export const turnsSchema = z.object({ turns: z.array(turnSchema).min(1).max(12), payoff: text, answer: lineId.optional(), main: lineId.optional(), next: lineId.optional() }).strict();
 export type Turns = z.infer<typeof turnsSchema>;
 
 export const MIN_TURNS = 3;
@@ -26,18 +34,15 @@ export const minTurnsFor = (maxSeconds: number): number => (maxSeconds <= SHORT_
  * of its viewers in a 16-word setup line); the owner's reference films reach their first problem in 6 to 15 seconds.
  */
 export const FIRST_PROBLEM_MAX_S = 15;
-/** Where the main problem sits, as a share of the lines, and the earliest the hook may be answered. */
-export const MAIN_FROM = 0.5;
-export const MAIN_TO = 0.85;
+/** The earliest the hook may be answered, as a share of the lines. */
 export const ANSWER_FROM = 0.5;
 const fold = (s: string): string => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 
-
 export function parseTurns(raw: string): { ok: true; value: Turns } | { ok: false; problem: string } {
   let json: unknown;
-  try { json = JSON.parse(raw); } catch { return { ok: false, problem: "film/TURNS.json is not valid JSON." }; }
+  try { json = JSON.parse(raw, filled); } catch { return { ok: false, problem: "film/TURNS.json is not valid JSON." }; }
   const r = turnsSchema.safeParse(json);
-  return r.success ? { ok: true, value: r.data } : { ok: false, problem: `film/TURNS.json is not {turns:[{line,problem,fix}], payoff}: ${r.error.issues[0]?.message ?? "bad shape"}.` };
+  return r.success ? { ok: true, value: r.data } : { ok: false, problem: `film/TURNS.json is not {turns:[{line,problem,fix,fixLine,nameLine,leaves}], payoff}: ${r.error.issues[0]?.message ?? "bad shape"}.` };
 }
 
 /** Empty list = the ladder passes. */
@@ -52,27 +57,36 @@ export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; la
   // Each turn must point at its own later narration line, in order: a turns file cannot claim turns nobody hears.
   const at = i.turns.turns.map((t) => i.lines.findIndex((l) => l.id === t.line));
   if (at.some((k, j) => k <= (j ? at[j - 1]! : 0))) out.push(`In film/TURNS.json each turn's "line" must be the id of its own line in lines.json, after the first line and in narration order.`);
+  i.turns.turns.forEach((t, j) => {
+    const from = at[j]!;
+    if (from < 0) return;
+    const next = at[j + 1] ?? i.lines.length;
+    const fix = i.lines.findIndex((l) => l.id === t.fixLine);
+    if (fix <= from || (next > from && fix >= next)) out.push(`In film/TURNS.json the turn on "${t.line}" needs "fixLine": the id of the line where its fix is said, after "${t.line}" and before the next problem.`);
+    else if (t.nameLine !== undefined) {
+      const named = i.lines.findIndex((l) => l.id === t.nameLine);
+      if (named < fix || (next > from && named >= next)) out.push(`In film/TURNS.json "nameLine" of the turn on "${t.line}" must be a line from its fix on, before the next problem: the part is named after it is seen working.`);
+    }
+    if (j < n - 1 && !t.leaves) out.push(`In film/TURNS.json the turn on "${t.line}" needs "leaves": what its fix still leaves weak, or the next step of the same job, which the next problem grows from.`);
+  });
   // Joined, because a two-sentence hook may be split over two short lines.
   const opening = i.lines.map((l) => l.text).join(" ");
   if (i.hook && !fold(opening).startsWith(fold(i.hook.text))) out.push(`The first narration line must be the chosen hook: "${i.hook.text}".`);
   if (at[0] !== undefined && at[0] > 0) {
-    const words = i.lines.slice(0, at[0]).reduce((w, l) => w + wordCount(l.say ?? l.text), 0);
-    const seconds = words / speakingRate(i.lang);
+    const seconds = spokenSeconds(i.lines.slice(0, at[0]), i.lang, 0, true);
     if (seconds > FIRST_PROBLEM_MAX_S) out.push(`The first problem (line "${i.turns.turns[0]!.line}") comes after about ${Math.round(seconds)} spoken seconds: viewers leave during a slow start, so reach it within ${FIRST_PROBLEM_MAX_S} seconds.`);
   }
   const pos = (id: string | undefined): number => (id ? i.lines.findIndex((l) => l.id === id) : -1);
   const share = (k: number): number => (k + 1) / i.lines.length;
+  // An opening that only shows the thing failing asks nothing, so no line has to answer it.
+  const asks = i.lines.slice(0, Math.max(1, at[0] ?? 1)).some((l) => l.text.includes("?"));
   const answer = pos(i.turns.answer);
-  if (answer < 0) out.push(`film/TURNS.json needs "answer": the id of the line that answers the hook.`);
-  else if (share(answer) < ANSWER_FROM) out.push(`The hook is answered on line "${i.turns.answer}", too early: answer it after at least half the lines, and update "answer".`);
-  if (!short) {
-    const main = pos(i.turns.main);
-    if (main < 0) out.push(`film/TURNS.json needs "main": the id of the "Now the main problem" line.`);
-    else if (share(main) < MAIN_FROM || share(main) > MAIN_TO) out.push(`The main problem is on line "${i.turns.main}": put it between half and 85% of the way through, and update "main".`);
-  }
+  if (answer < 0) {
+    if (asks || i.turns.answer) out.push(`film/TURNS.json needs "answer": the id of the line that answers the question the opening asks (leave "answer" out only when it asks none).`);
+  } else if (asks && share(answer) < ANSWER_FROM) out.push(`The hook is answered on line "${i.turns.answer}", too early: answer it after at least half the lines, and update "answer".`);
   const last = i.lines.at(-1)?.id;
   if (i.tease && i.turns.next !== last) out.push(`This film is a Series part: its last line teases the next part, and film/TURNS.json gives that line's id as "next".`);
   if (!i.tease && i.turns.next) out.push(`This film is not a Series part: end on the answer, with no tease of a next part, and remove "next" from film/TURNS.json.`);
-  out.push(...lineProblems(i.lines, i.lang));
+  out.push(...lineProblems(i.lines, i.lang, true), ...averageProblems(i.lines, i.lang));
   return out;
 }
