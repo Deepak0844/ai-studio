@@ -107,6 +107,15 @@ describe("film money", () => {
       { label: "A run that was cut off", inr: 30, minutes: 0 },
     ]);
   });
+  it("lists money a step has spent before it ends, so the steps add up to the total", () => {
+    const row = (step: string, usd: number, minutes: number) => ({ step, usd, minutes, turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+    expect(costByStep([row("treatment", 2, 7)], 100, 0.53, true)).toEqual([
+      { label: "Research and plan", inr: 200, minutes: 7 },
+      { label: "Running now (so far)", inr: 53, minutes: null },
+    ]);
+    expect(costByStep([row("treatment", 2, 7)], 100, 0.53, false).at(-1)).toEqual({ label: "A run that was cut off", inr: 53, minutes: null });
+    expect(costByStep([row("treatment", 2, 7)], 100, 0, true)).toHaveLength(1);
+  });
   it("knows a stop by the film's present limit, so Allow more is offered once", () => {
     const err = "Stopped: this film reached about ₹410, over its ₹400 limit.";
     expect(stoppedByLimit(err, 400)).toBe(true);

@@ -34,7 +34,7 @@ function Cost({ p }: { p: VideoPage }) {
               {film.steps.map((s) => (
                 <li key={s.label} className="flex justify-between gap-4 border-b border-rule py-1.5 last:border-0">
                   <span className="min-w-0 [overflow-wrap:anywhere]">{s.label}</span>
-                  <span className="shrink-0 text-muted tabular-nums">{s.minutes} min · ₹{s.inr}</span>
+                  <span className="shrink-0 text-muted tabular-nums">{s.minutes === null ? "" : `${s.minutes} min · `}₹{s.inr}</span>
                 </li>
               ))}
             </ul>
