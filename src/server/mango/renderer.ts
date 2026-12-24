@@ -6,11 +6,12 @@ import { redactLine } from "@/server/core/log-redact";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import type { ContainerRunner } from "@/server/providers/renderer/container-runner";
+import { FAULT_LINE } from "@/server/providers/renderer/run-container";
 import { NAME_PREFIX, renderConfig } from "@/server/render/render-job";
 import { copyRegular, MAX_VIDEO_BYTES } from "@/server/storage/regular-file";
 import type { BlenderRequest } from "./blender-jobs";
 import { filmDirOf } from "./film-folder";
-import type { MangoJob, MangoRequest } from "./jobs";
+import type { MangoJob, MangoPage, MangoRequest } from "./jobs";
 import { mixAndJoin } from "./sound";
 
 // Chooses where a film is drawn: the render helper (graphics chip) when it answers and has one, else the processor
@@ -20,6 +21,8 @@ export interface HelperHealth {
   gpu: "gpu" | "cpu";
   renderer: string;
   missing: string[];
+  /** Whether it draws the app's check pages now: not while a whole film is on it. Absent from an older helper. */
+  pages?: boolean;
   /** 3D films; absent from a helper installed before there were any. */
   blender?: { ok: boolean; version: string; reason: string };
 }
@@ -85,6 +88,9 @@ const MAX_REPORT = 1024 * 1024;
 export const stillTime = (t: number): number => Math.round(t * 100) / 100;
 const stillSec = (f: string): number => Number(f.slice(2, -4));
 
+/** The pictures of one container job: slow without the graphics chip, and a job has five minutes. */
+const BOX_PICTURES = 24;
+
 export function mangoRenderer(deps: { root: string; helper: Helper | null; runner: ContainerRunner; workerId?: string }) {
   async function where(): Promise<{ where: "gpu" | "cpu"; reason: string }> {
     const cpu = (why: string) => ({ where: "cpu" as const, reason: `Processor (slower): ${why}.` });
@@ -143,6 +149,34 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
     }
   }
 
+  async function onHelper(ctx: StageContext, req: MangoRequest): Promise<{ code: number | null; timedOut: boolean; lines: string[] }> {
+    const lines: string[] = [];
+    // The reading-time check prints its failing texts among the passing ones: they are kept apart, or the early ones
+    // fall off the end of the tail. A text that fails many times (a running counter) is kept once.
+    const failing = new Map<string, string>();
+    const faults = new Set<string>();
+    let end: Awaited<ReturnType<Helper["run"]>>;
+    try {
+      end = await deps.helper!.run(req, (e) => {
+        if (e.t === "progress") return ctx.progress?.(e.pct);
+        const s = redactLine(e.s).slice(0, 300);
+        ctx.log(`draw: ${s}`);
+        if (FAULT_LINE.test(s) && faults.size < 40) faults.add(s);
+        lines.push(s);
+        if (lines.length > 40) lines.shift();
+        const text = req.job.kind === "readcheck" && s.startsWith("BAD") ? s.split(" at ")[0]! : null;
+        if (text !== null && failing.size < 40 && !failing.has(text)) failing.set(text, s);
+      }, ctx.signal);
+    } catch (e) {
+      if (ctx.signal.aborted) throw ctx.signal.reason ?? new Error("drawing aborted");
+      if (e instanceof KnownFailure) throw e;
+      throw new NotProcessedError("The render helper stopped. Press retry.");
+    }
+    if (end.error) throw new NotProcessedError("The render helper could not run the job. Press retry.");
+    const preserved = [...faults].filter((l) => !lines.includes(l));
+    return { ...end, lines: failing.size > 0 ? [...failing.values()] : [...preserved, ...lines] };
+  }
+
   return {
     where,
     async run(ctx: StageContext, req: MangoRequest): Promise<Drawn> {
@@ -155,31 +189,7 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
       try {
         let r: { code: number | null; timedOut: boolean; lines: string[] };
         if (place === "gpu") {
-          const lines: string[] = [];
-          // The reading-time check prints its failing texts among the passing ones: they are kept apart, or the early ones
-          // fall off the end of the tail. A text that fails many times (a running counter) is kept once.
-          const failing = new Map<string, string>();
-          const faults = new Set<string>();
-          let end: Awaited<ReturnType<Helper["run"]>>;
-          try {
-            end = await deps.helper!.run(req, (e) => {
-              if (e.t === "progress") return ctx.progress?.(e.pct);
-              const s = redactLine(e.s).slice(0, 300);
-              ctx.log(`draw: ${s}`);
-              if (/\b(SHOT s\d{2}|OBJECT [a-z0-9-]+): /.test(s) && faults.size < 40) faults.add(s);
-              lines.push(s);
-              if (lines.length > 40) lines.shift();
-              const text = req.job.kind === "readcheck" && s.startsWith("BAD") ? s.split(" at ")[0]! : null;
-              if (text !== null && failing.size < 40 && !failing.has(text)) failing.set(text, s);
-            }, ctx.signal);
-          } catch (e) {
-            if (ctx.signal.aborted) throw ctx.signal.reason ?? new Error("drawing aborted");
-            if (e instanceof KnownFailure) throw e;
-            throw new NotProcessedError("The render helper stopped. Press retry.");
-          }
-          if (end.error) throw new NotProcessedError("The render helper could not run the job. Press retry.");
-          const preserved = [...faults].filter((l) => !lines.includes(l));
-          r = { ...end, lines: failing.size > 0 ? [...failing.values()] : [...preserved, ...lines] };
+          r = await onHelper(ctx, req);
         } else r = await inContainer(ctx, req, filmDir);
         if (r.timedOut) throw new KnownFailure("The drawing step took too long and was stopped.");
         const answered = r.code === 0 || (req.job.kind === "readcheck" && (r.code === 1 || r.code === 2));
@@ -196,14 +206,33 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
     async drawDir(ctx: StageContext, dir: string, times: number[], size: MangoRequest["size"]): Promise<string[]> {
       return (await this.drawPage(ctx, dir, times, size)).files;
     },
-    /** drawDir, with what the page said (its console lines): the object check page reports its faults there. */
-    async drawPage(ctx: StageContext, dir: string, times: number[], size: MangoRequest["size"]): Promise<{ files: string[]; lines: string[] }> {
-      const job = { kind: "stills" as const, times };
-      await rm(path.join(dir, "stills"), { recursive: true, force: true });
-      const r = await inContainer(ctx, { videoId: "00000000-0000-0000-0000-000000000000", size, job }, dir);
-      if (r.timedOut) throw new KnownFailure("The pictures took too long and were stopped.");
-      if (r.code !== 0) throw new KnownFailure(`The pictures could not be drawn (exit ${r.code}). Last lines: ${r.lines.slice(-3).join(" | ")}`.slice(0, 600));
-      return { files: (await listed(dir, job)).map((f) => path.join(dir, f)), lines: r.lines };
+    /** drawDir, with what the page said (its console lines): the check pages report their faults there. `at`: the page is that
+     *  video's own check page, so the helper may draw it (3 s of pictures instead of minutes); without its help the processor does. */
+    async drawPage(ctx: StageContext, dir: string, times: number[], size: MangoRequest["size"], at?: { videoId: string; page: MangoPage }): Promise<{ files: string[]; lines: string[] }> {
+      const clear = () => rm(path.join(dir, "stills"), { recursive: true, force: true });
+      const checked = (r: { code: number | null; timedOut: boolean; lines: string[] }): string[] => {
+        if (r.timedOut) throw new KnownFailure("The pictures took too long and were stopped.");
+        if (r.code !== 0) throw new KnownFailure(`The pictures could not be drawn (exit ${r.code}). Last lines: ${r.lines.slice(-3).join(" | ")}`.slice(0, 600));
+        return r.lines;
+      };
+      const made = async (lines: string[]) => ({ files: (await listed(dir, { kind: "stills", times })).map((f) => path.join(dir, f)), lines });
+      await clear();
+      const h = at && deps.helper ? await deps.helper.health().catch(() => null) : null;
+      if (at && h?.pages && h.gpu === "gpu" && h.missing.length === 0) {
+        const r = await onHelper(ctx, { ...at, size, job: { kind: "stills", times } }).catch((e: unknown) => {
+          if (ctx.signal.aborted) throw e;
+          ctx.log(`the render helper did not draw this check, the processor does: ${e instanceof Error ? e.message : "unknown error"}`);
+          return null;
+        });
+        if (r) return made(checked(r));
+        await clear();
+      }
+      const lines: string[] = [];
+      for (let from = 0; from < times.length; from += BOX_PICTURES) {
+        const job = { kind: "stills" as const, times: times.slice(from, from + BOX_PICTURES) };
+        lines.push(...checked(await inContainer(ctx, { videoId: "00000000-0000-0000-0000-000000000000", size, job }, dir)));
+      }
+      return made(lines);
     },
     /** Sound and join: `<film>/video.mp4` plus the film's own sound script, in the sound container. */
     async finish(ctx: StageContext, videoId: string, o: { fps: 24 | 30; grain: number }): Promise<{ finalPath: string; mixPath: string }> {

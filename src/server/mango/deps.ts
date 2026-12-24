@@ -368,24 +368,22 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     }
   };
 
-  /** One object of the film drawn alone by the app's own page, in the processor container, from the work folder `from`. */
+  /** One object of the film drawn alone by the app's own page, from the work folder `from`. */
   const lookAtObject = async (from: string, name: string) => {
     await syncFilm(from, filmDir, sync);
     const board = parseStoryboard(await readWork("film/STORYBOARD.json"));
     const spec = board?.objects.find((o) => o.name === name);
     if (!board || !spec) throw new KnownFailure(`"${name}" is not in the storyboard's objects.`);
-    const drawer = mangoRenderer({ ...pieces(), helper: null });
     // Also seen from the camera of each shot that names its parts, so a cut on the wrong side is found before the stills.
     const views = objectViews(board, name, await placesIndex());
-    return drawObject({ filmDir, dir: path.join(root, "videos", videoId, "object-page"), spec, views, cutawayAo, draw: (dir, times) => drawer.drawPage(ctx, dir, times, "720x1280") });
+    return drawObject({ filmDir, dir: path.join(root, "videos", videoId, "object-page"), spec, views, cutawayAo, draw: (dir, times) => mangoRenderer(pieces()).drawPage(ctx, dir, times, "720x1280", { videoId, page: "object" }) });
   };
   /** The film's new place drawn alone on the app's page, with a box the size of the subject: what the page measured. */
   const lookAtPlace = async (from: string, name: string) => {
     await syncFilm(from, filmDir, sync);
     const spec = parseStoryboard(await readWork("film/STORYBOARD.json"))?.place;
     if (spec?.name !== name) throw new KnownFailure(`"${name}" is not the storyboard's new place.`);
-    const drawer = mangoRenderer({ ...pieces(), helper: null });
-    return drawPlace({ filmDir, dir: path.join(root, "videos", videoId, "place-page"), spec, cutawayAo, draw: (dir, times) => drawer.drawPage(ctx, dir, times, "720x1280") });
+    return drawPlace({ filmDir, dir: path.join(root, "videos", videoId, "place-page"), spec, cutawayAo, draw: (dir, times) => mangoRenderer(pieces()).drawPage(ctx, dir, times, "720x1280", { videoId, page: "place" }) });
   };
 
   return {

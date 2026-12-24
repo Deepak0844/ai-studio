@@ -3,7 +3,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHelper, type HelperDeps } from "../../helper/render/server";
 import { mangoRequestSchema, progressOf, toolRun } from "@/server/mango/jobs";
 
@@ -49,7 +49,7 @@ describe("job shapes", () => {
     }
     for (const bad of [
       body({ videoId: "../x" }), body({ size: "640x480" }), body({ extra: 1 }), body({ job: { kind: "shell" } }),
-      body({ job: { kind: "stills", times: [] } }), body({ job: { kind: "stills", times: Array(25).fill(1) } }), body({ job: { kind: "stills", times: [601] } }),
+      body({ job: { kind: "stills", times: [] } }), body({ job: { kind: "stills", times: Array(33).fill(1) } }), body({ job: { kind: "stills", times: [601] } }), body({ page: "../x", job: { kind: "stills", times: [0] } }), body({ page: "object" }),
       body({ job: { kind: "video", fps: 60, workers: 1 } }), body({ job: { kind: "video", fps: 24, workers: 6 } }), body({ job: { kind: "events", args: ["-x"] } }),
     ]) expect(mangoRequestSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
   });
@@ -110,6 +110,31 @@ describe("render helper", () => {
     expect(res.at(-3)).toEqual({ t: "line", s: "(more lines are not shown)" });
     expect(res.slice(-2)).toEqual([{ t: "progress", pct: 100 }, { t: "end", code: 0, timedOut: false }]);
   });
+  it("draws the check page of an object or a place from its own fixed folder of that video, never through a link", async () => {
+    await start();
+    const page = (name: string) => post(body({ size: "720x1280", page: name, job: { kind: "stills", times: [0, 1] } }));
+    expect((await page("object")).status).toBe(400); // not laid yet
+    const dir = path.join(root, "videos", ID, "object-page");
+    mkdirSync(dir);
+    expect(await events(await page("object"))).toEqual([{ t: "end", code: 0, timedOut: false }]);
+    expect(calls[0]!.args.slice(1, 4)).toEqual([dir, "0", "1"]);
+    expect(calls[0]!.args.at(-1)).toBe(path.join(dir, "stills"));
+    symlinkSync(film(), path.join(root, "videos", ID, "place-page"));
+    expect((await page("place")).status).toBe(400);
+    expect(calls).toHaveLength(1);
+  });
+  it("says it draws check pages, but not while a whole film is being drawn: a check would wait for all of it", async () => {
+    let free = () => {};
+    await start((args) => (args[0]!.endsWith("video.mjs") ? new Promise((r) => { free = () => r({ code: 0, timedOut: false }); }) : Promise.resolve({ code: 0, timedOut: false })));
+    const pages = async () => ((await (await fetch(`${base}/v1/health`, { headers: auth })).json()) as { pages?: boolean }).pages;
+    expect(await pages()).toBe(true);
+    const film = await post(body({ job: { kind: "video", fps: 24, workers: 1 } }));
+    expect(await pages()).toBe(false);
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    free();
+    await film.text();
+    expect(await pages()).toBe(true);
+  });
   it("runs one job at a time", async () => {
     let running = 0, most = 0;
     await start(async () => { most = Math.max(most, ++running); await new Promise((r) => setTimeout(r, 60)); running--; return { code: 0, timedOut: false }; });
@@ -130,7 +155,7 @@ describe("render helper", () => {
   });
   it("answers health", async () => {
     await start();
-    expect(await (await fetch(`${base}/v1/health`, { headers: auth })).json()).toEqual({ gpu: "gpu", renderer: "Apple M3", missing: [], blender: { ok: false, version: "", reason: "this helper draws no 3D films" } });
+    expect(await (await fetch(`${base}/v1/health`, { headers: auth })).json()).toEqual({ gpu: "gpu", renderer: "Apple M3", missing: [], pages: true, blender: { ok: false, version: "", reason: "this helper draws no 3D films" } });
   });
 });
 
