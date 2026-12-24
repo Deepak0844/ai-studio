@@ -13,7 +13,8 @@ describe.skipIf(!THREE)("surface paint presets", async () => {
   const { PRESETS, pattern } = await import("../../engine-kit/anything-3d/starter-cutaway/paint.js");
   const { cutFaceColor } = await import("../../engine-kit/anything-3d/starter-cutaway/reveal.js");
   const { section } = await import("../../engine-kit/anything-3d/starter-cutaway/machine.js");
-  const f = { THREE, scene: new THREE.Scene(), renderer: { localClippingEnabled: false } };
+  // A skipped describe still runs its body, so nothing here may need THREE when it is not installed.
+  const f = { THREE, scene: THREE && new THREE.Scene(), renderer: { localClippingEnabled: false } };
 
   it("lists its presets", () => {
     expect(PRESETS).toEqual(["pores", "fibre", "wet", "spongy", "rods", "rings", "veins", "weave", "grain"]);
