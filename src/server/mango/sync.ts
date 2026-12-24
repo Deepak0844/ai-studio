@@ -61,6 +61,32 @@ async function listed(root: string, rel: string, depth: number, out: Array<{ rel
   }
 }
 
+const TEXT = new Set([".html", ".js", ".json", ".css", ".py", ".md", ".txt"]);
+/** Removes the plain files the copy would refuse by name (brake film 2a450fe0's leftover shots/_fix.js) that no film file
+ *  names: a drawing run has no tool to delete them, so one left behind stopped the film for good. A file something still
+ *  names stays, for the copy to refuse and the AI to move. Links and folders are never touched. Returns what went. */
+export async function dropUnused(workDir: string): Promise<string[]> {
+  const from = path.join(workDir, "film");
+  const bad: string[] = [];
+  const texts: string[] = [];
+  const walk = async (rel: string, depth: number): Promise<void> => {
+    for (const e of await readdir(path.join(from, rel), { withFileTypes: true }).catch(() => [])) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isSymbolicLink()) continue;
+      if (e.isDirectory()) {
+        if (depth < MAX_DEPTH && SEGMENT.test(e.name)) await walk(r, depth + 1);
+      } else if (e.isFile()) {
+        if (!SEGMENT.test(e.name)) bad.push(r);
+        else if (TEXT.has(path.extname(e.name).toLowerCase())) texts.push(await readFile(path.join(from, r), "utf8"));
+      }
+    }
+  };
+  await walk("", 1);
+  const gone = bad.filter((r) => !texts.some((t) => t.includes(path.basename(r))));
+  for (const r of gone) await rm(path.join(from, r), { force: true });
+  return gone;
+}
+
 export async function syncFilm(workDir: string, filmDir: string, options: SyncOptions = {}): Promise<{ files: number; bytes: number }> {
   const max: Max = { ...LIMITS, ...options };
   const from = path.join(workDir, "film");

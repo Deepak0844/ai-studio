@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ANYTHING_SYNC, syncFilm } from "@/server/mango/sync";
+import { ANYTHING_SYNC, dropUnused, syncFilm } from "@/server/mango/sync";
 
 // SECURITY CONTROL: the only way a file the AI wrote reaches the folder the renderers read.
 let root: string;
@@ -21,6 +21,27 @@ beforeEach(() => {
   mkdirSync(film, { recursive: true });
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+// Brake film 2a450fe0: a drawing run (no shell, no delete) left shots/_fix.js twice, and the copy refused the film for it.
+describe("dropUnused", () => {
+  it("removes a file the copy would refuse by name when no film file names it, and nothing else", async () => {
+    put("shots/_fix.js", 'export * from "./fixes.js";'); put("shots/fixes.js", "f"); put("shots/s01.js", 'import { wall } from "./fixes.js";');
+    expect(await dropUnused(work)).toEqual(["shots/_fix.js"]);
+    expect(readdirSync(path.join(work, "film", "shots")).sort()).toEqual(["fixes.js", "s01.js"]);
+    expect(await syncFilm(work, film)).toMatchObject({ files: 2 });
+  });
+  it("keeps one a film file still names, so the copy refuses it and the AI is told", async () => {
+    put("shots/_fix.js", "f"); put("shots/s01.js", 'import { wall } from "./_fix.js";');
+    expect(await dropUnused(work)).toEqual([]);
+    await expect(syncFilm(work, film)).rejects.toThrow("shots/_fix.js has a name that is not allowed");
+  });
+  it("never follows a link or removes a folder", async () => {
+    put("_old/a.js", "a"); symlinkSync(path.join(root, "film"), path.join(work, "film", "_link"));
+    expect(await dropUnused(work)).toEqual([]);
+    expect(existsSync(path.join(work, "film", "_old", "a.js"))).toBe(true);
+    expect(lstatSync(path.join(work, "film", "_link")).isSymbolicLink()).toBe(true);
+  });
+});
 
 describe("syncFilm", () => {
   it("copies the film's plain files, sub-folders and CREDITS", async () => {

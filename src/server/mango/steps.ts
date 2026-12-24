@@ -38,6 +38,10 @@ interface PictureCheck { ready: boolean; sheet(only?: string[]): Promise<boolean
 // where it stopped.
 
 export type AiStep = "treatment" | "board" | "object" | "place" | "look" | "build" | "review" | "fix" | "change";
+/** The runs that write the film's page, objects and place: the app copies their folder next. */
+const DRAWS: ReadonlySet<AiStep> = new Set(["object", "place", "look", "build", "fix", "change"]);
+const copyFixTask = (why: string): string =>
+  `The app could not copy film/ after your last run: ${why} Fix only that: rename the file and fix what imports it, or delete it if nothing uses it. Change nothing else.`;
 export interface AiRequest {
   step: AiStep;
   prompt: string;
@@ -63,6 +67,8 @@ export interface FilmDeps {
   editScript?: boolean;
   /** A file the AI wrote (path relative to its work folder), or null. */
   readWork(rel: string): Promise<string | null>;
+  /** Copies the AI's film folder as every later step does; null when it copies, else the app's reason it cannot. */
+  copyProblem?(): Promise<string | null>;
   /** Puts a file back in the AI's work folder (an object's earlier drawing, when its fix made it worse). */
   writeWork?(rel: string, text: string): Promise<void>;
   voice(lines: FilmLine[]): Promise<Voiced>;
@@ -204,8 +210,9 @@ export interface FilmState {
   /** The director check: done once a film. `open` is what it still found wrong. */
   /** checked: an AI picture check ran and its answer is what open shows. measured: what the page's own measurements found (a
    *  check that measures). picture: what the AI picture check did, said apart: it never reads as passed when it did not run.
-   *  looked: the shots the AI looked at, when measured faults kept it from the others. */
-  review?: { stage: "checking" | "redraw" | "rechecking" | "done"; checked: boolean; open: Finding[]; round?: number; unfixed?: string; measured?: "clear" | "found"; picture?: PictureStatus; looked?: string[]; checks?: PageCheck[] };
+   *  looked: the shots the AI looked at, when measured faults kept it from the others. redrawn: the redraw ran and was saved,
+   *  and the look after it has not started, so a Retry looks without drawing again. */
+  review?: { stage: "checking" | "redraw" | "redrawn" | "rechecking" | "done"; checked: boolean; open: Finding[]; round?: number; unfixed?: string; measured?: "clear" | "found"; picture?: PictureStatus; looked?: string[]; checks?: PageCheck[] };
   /** The subject model check failed on this step's drawing. While `recheck`, Retry checks the same drawing again (free);
    *  after a second failure Retry draws again (paid). */
   subjectFail?: { step: "look" | "build"; recheck: boolean };
@@ -299,7 +306,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   });
 
   /** One AI run in the film's session: the first one starts it, every later one continues it. */
-  const ai = async (step: AiStep, task: string, o: { search?: boolean; optional?: boolean; fixRound?: boolean; saved?: () => void } = {}): Promise<string | undefined> => {
+  const ai = async (step: AiStep, task: string, o: { search?: boolean; optional?: boolean; fixRound?: boolean; saved?: () => void; copyFix?: true } = {}): Promise<string | undefined> => {
     // A big saved chat (mostly the pictures it looked at) costs more to reopen than a new session costs to start: the page, the
     // notes and the pictures are all files, so a new session reads them again and takes a fresh still. Anything in 3D drawing only.
     const slot = step === "board" ? "boardSession" : "session";
@@ -354,8 +361,16 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     s.open = null;
     o.saved?.(); // goes into the same write, so a restart cannot buy this run again
     // The notes of these two steps are always the owner's answer to something seen.
-    if (s.notes && (step === "look" || step === "change")) s.chat = [...(s.chat ?? []), { gate: step === "look" ? "look" as const : "video" as const, note: s.notes, reply: (r.text ?? "").trim().slice(0, 1000) }].slice(-30);
+    if (s.notes && !o.copyFix && (step === "look" || step === "change")) s.chat = [...(s.chat ?? []), { gate: step === "look" ? "look" as const : "video" as const, note: s.notes, reply: (r.text ?? "").trim().slice(0, 1000) }].slice(-30);
     await deps.save(s);
+    // A drawing the app cannot copy (a stray shots/_fix.js in brake film 2a450fe0) stops the film at the next copy, and the AI
+    // never hears why: it is told once, right after its run, and the film stops with the app's reason if that does not clear it.
+    if (o.copyFix || !DRAWS.has(step) || !deps.copyProblem) return;
+    const why = await deps.copyProblem();
+    if (!why) return;
+    const failed = await ai(step, copyFixTask(why), { optional: true, copyFix: true });
+    const still = failed ?? (await deps.copyProblem());
+    if (still) throw new Stop({ status: "failed", message: still });
   };
   const need = async (rel: string): Promise<string> => {
     const text = await deps.readWork(rel);
@@ -685,7 +700,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       await deps.save(s);
     };
     // A stop on the way keeps what the last look did, so a run that carries on after a restart still reports it.
-    const at = async (stage: "checking" | "redraw" | "rechecking", open: Finding[], round = s.review?.round) => {
+    const at = async (stage: "checking" | "redraw" | "redrawn" | "rechecking", open: Finding[], round = s.review?.round) => {
       s.review = { stage, checked: false, open, ...(round && { round }), ...(stage !== "checking" && seen.measured && { measured: seen.measured }), ...(stage !== "checking" && { picture: seen.picture }), ...(stage !== "checking" && seen.looked && { looked: seen.looked }), ...(stage !== "checking" && seen.checks && { checks: seen.checks }) };
       await deps.save(s);
     };
@@ -708,8 +723,11 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const found = s.review!.open;
       const round = s.review!.round ?? 1;
       const before = seen;
-      const failed = await ai(step, check.redraw(found, round > 1), { optional: true, fixRound: true, saved: () => { s.review = { stage: "rechecking", checked: false, open: found, round }; } });
-      if (failed !== undefined) return done(found, failed, before); // not fixed: the owner is told why, and no second look is paid for
+      // Brake film 2a450fe0: the copy after the redraw stopped the film, and Retry reported the faults from before the redraw.
+      if (s.review!.stage !== "redrawn") {
+        const failed = await ai(step, check.redraw(found, round > 1), { optional: true, fixRound: true, saved: () => { s.review = { stage: "redrawn", checked: false, open: found, round }; } });
+        if (failed !== undefined) return done(found, failed, before); // not fixed: the owner is told why, and no second look is paid for
+      }
       await at("rechecking", found);
       const again = found.some((f) => f.line === "kit") && deps.kitBypass ? await deps.kitBypass() : null;
       const lines = [...new Set(found.filter((f) => f.line !== "kit").map((f) => f.line))];
