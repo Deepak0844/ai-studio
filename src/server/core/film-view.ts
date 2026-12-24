@@ -124,14 +124,20 @@ export const moneyLine = (usedInr: number, limitInr: number): string => `₹${us
 
 const STEP_NAMES: Readonly<Record<string, string>> = { treatment: "Research and plan", board: "Storyboard", "storyboard check": "Storyboard check", "storyboard recheck": "Storyboard check after the fix", object: "Hero object", "object check": "Object check", look: "Test pictures", build: "Drawing and sound", "render and check": "Render and checks", fix: "Fix round", "stopped run": "A run that was cut off" };
 
-export function costByStep(rows: readonly ReportRow[], rate: number): Array<{ label: string; inr: number; minutes: number }> {
+/**
+ * Cost by step. A step gets its row only when it ends, but the total counts its money live: `unsavedUsd` (live total
+ * minus saved rows) is shown as its own row so the steps add up to the total.
+ */
+export function costByStep(rows: readonly ReportRow[], rate: number, unsavedUsd = 0, running = false): Array<{ label: string; inr: number; minutes: number | null }> {
   const by = new Map<string, { usd: number; minutes: number }>();
   for (const r of rows) {
     const label = STEP_NAMES[r.step] ?? r.step;
     const have = by.get(label) ?? { usd: 0, minutes: 0 };
     by.set(label, { usd: have.usd + r.usd, minutes: have.minutes + r.minutes });
   }
-  return [...by].map(([label, v]) => ({ label, inr: Math.round(v.usd * rate), minutes: Math.round(v.minutes) }));
+  const out: Array<{ label: string; inr: number; minutes: number | null }> = [...by].map(([label, v]) => ({ label, inr: Math.round(v.usd * rate), minutes: Math.round(v.minutes) }));
+  if (unsavedUsd > 1e-6) out.push({ label: running ? "Running now (so far)" : "A run that was cut off", inr: Math.round(unsavedUsd * rate), minutes: null });
+  return out;
 }
 
 /** A film's money used, in whole rupees: the live figure of a run, or the saved total if that is higher. */
