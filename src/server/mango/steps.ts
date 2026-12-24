@@ -7,12 +7,13 @@ import type { EngineSession } from "@/server/engine/args";
 import { KnownFailure } from "@/server/core/paid-call";
 import { castTask } from "./cast";
 import { cutawayHere, isCutawayStep } from "./cutaway-prompts";
-import { extractLessonsPrompt, formatLessons, parseLessonRules } from "./lessons";
+import { extractLessonsPrompt, formatLessons, PAGE_FAULT, parseLessonRules } from "./lessons";
 import { ANSWER_FILE, answerProblems, shapeProblems, SIDECAR } from "./shape-check";
 import { lengthProblems } from "./length-check";
 import { lineProblems } from "./script-lines";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
 import { isAnimiStyle } from "@/server/animi/jobs";
+import { boardScales } from "./scale";
 import { briefText, PROMPTS as MANGO_PROMPTS, animateTask, stillsTask, storyboardFix, objectFix, objectTask, placeFix, placeTask, storyboardTask, type FilmBrief } from "./prompts";
 import { placeFits, type SavedPlace } from "./place-library";
 import type { PageCheck } from "./tools";
@@ -574,7 +575,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       if (!found.length) { p.stage = "passed"; delete p.kept; delete p.before; const h = await hash(); if (h !== null) p.hash = h; }
       else if (p.round >= PLACE_FIXES) {
         // The fix is used up: the drawing with fewer faults is kept, with what is left wrong in p.faults for the owner.
-        if (p.before && found.length > p.before.faults.length && deps.writeWork) {
+        // a first drawing whose page could not load is worse than any drawn one, whatever the count
+        if (p.before && !p.before.faults.some((f) => f.startsWith(PAGE_FAULT)) && found.length > p.before.faults.length && deps.writeWork) {
           await deps.writeWork(`film/places/${spec.name}.js`, p.before.code);
           if (p.before.entry !== null) await deps.writeWork(`film/places/${spec.name}.json`, p.before.entry);
           p.faults = p.before.faults;
@@ -653,8 +655,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         if (!found.length) { o.stage = "passed"; delete o.kept; delete o.before; const h = await code(); if (h !== null) o.hash = h; }
         else if (o.round >= OBJECT_FIXES) {
           // The fixes are used up: the better of the drawing before the fix and after it is kept, with what is left wrong in
-          // o.faults; the pictures check and the owner still see the result.
-          if (o.before && badness > o.before.badness && deps.writeWork) { await deps.writeWork(`film/objects/${spec.name}.js`, o.before.code); o.faults = o.before.faults; }
+          // o.faults; the pictures check and the owner still see the result. A first drawing whose page could not load is
+          // never the better one.
+          if (o.before && !o.before.faults.some((f) => f.wrong.startsWith(PAGE_FAULT)) && badness > o.before.badness && deps.writeWork) { await deps.writeWork(`film/objects/${spec.name}.js`, o.before.code); o.faults = o.before.faults; }
           delete o.before;
           o.stage = "passed"; o.kept = true; const h = await code(); if (h !== null) o.hash = h;
         } else {
@@ -853,7 +856,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       if (s.storyboard) {
         const board = parseStoryboard(await need("film/STORYBOARD.json"));
         if (!board) throw new Stop({ status: "failed", message: "film/STORYBOARD.json cannot be read." });
-        if (!recheckOnly("look")) await drawAndReview("look", stillsTask(textLimits(board.shots, s.voice!.durations), (await deps.lessons?.()) ?? []) + cast, stillsCheck());
+        if (!recheckOnly("look")) await drawAndReview("look", stillsTask(textLimits(board.shots, s.voice!.durations), (await deps.lessons?.()) ?? [], boardScales(board)) + cast, stillsCheck());
         await checkSubject("look");
         if (deps.objectSheet) {
           const before = new Map(Object.entries(s.objects ?? {}).map(([n, o]) => [n, o.hash]));

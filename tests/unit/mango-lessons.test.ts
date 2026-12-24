@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { activeLessonRules, addLesson, deleteLesson, formatLessons, MAX_LESSONS, parseLessonRules, parseMeasuredFaults, parseSheetShots, setLessonActive } from "@/server/mango/lessons";
+import { activeLessonRules, addLesson, deleteLesson, formatLessons, MAX_LESSONS, parseLessonRules, parseMeasuredFaults, objectPageFault, parseSheetShots, placePageFault, setLessonActive } from "@/server/mango/lessons";
 
 let root: string;
 beforeEach(() => { root = mkdtempSync(path.join(tmpdir(), "lessons-")); });
@@ -65,5 +65,28 @@ describe("lesson formatting and parsing", () => {
   it("reads which shots a sheet holds, so the AI can look at those the measurements passed", () => {
     expect(parseSheetShots('1 s02\n2 s05\nSHOT s05: looks the same as s04\n3 t2.5\n4 n01: a line')).toEqual(["s02", "s05"]);
     expect(parseSheetShots(null)).toEqual([]);
+  });
+});
+
+describe("a place page that cannot load", () => {
+  const failed = (lines: string) => `The pictures could not be drawn (exit 1). Last lines: ${lines}`;
+  it("is a fault in the place's own code, sent to the place fix", () => {
+    const said = placePageFault("chest", failed("[page] 404 http://127.0.0.1:4/@film/app/app/shape.js | the page needs /@film/app/app/shape.js (a script) but the server answered 404 | [pageerror] Failed to fetch dynamically imported module: http://127.0.0.1:4/@film/app/places/ready-chest.js"));
+    expect(said).toContain("the page could not load, so nothing was drawn");
+    expect(said).toContain("[page] 404 http://127.0.0.1:4/@film/app/app/shape.js");
+    expect(said).toContain("film/places/chest.js runs as app/places/ready-chest.js, beside ready-kit.js: the kit's own files are one folder up (../shape.js)");
+    expect(placePageFault("chest", failed("[pageerror] TypeError: t.box is not a function"))).toContain("TypeError: t.box is not a function");
+  });
+  it("leaves a failure outside the page (the browser, the machine) to the free run again", () => {
+    expect(placePageFault("chest", failed("Target page, context or browser has been closed"))).toBeNull();
+    expect(placePageFault("chest", "spawn chromium ENOENT")).toBeNull();
+  });
+});
+
+describe("an object page that cannot load", () => {
+  it("is a fault in the object's own code, sent to the object fix; a failure outside the page is not", () => {
+    const said = objectPageFault("germ", "The pictures could not be drawn (exit 1). Last lines: [pageerror] ReferenceError: R is not defined");
+    expect(said).toContain("the page could not load, so nothing was drawn ([pageerror] ReferenceError: R is not defined): fix film/objects/germ.js so it loads");
+    expect(objectPageFault("germ", "The pictures could not be drawn (exit 1). Last lines: Target page, context or browser has been closed")).toBeNull();
   });
 });

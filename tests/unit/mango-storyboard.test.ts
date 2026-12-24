@@ -838,21 +838,36 @@ describe("new place", () => {
     expect(said).not.toContain("which is not a place");
     expect(problems([v2({ place: "home" })], { ...lift, anchors: ["bolted to the wall"] }, false)).not.toContain("is left out");
   });
-  // The tooth film, 2026-12-23: a mouth for a 2 cm molar was left out with no reason, and the fix round could not mend it.
-  it("a place for a subject too small for the camera says so, and how to mend it", () => {
-    const said = problems([v2()], { ...lift, size: [0.012, 0.022, 0.01] });
-    expect(said).toContain("film/STORYBOARD.json: the new place lift-shaft is left out: its size [0.012,0.022,0.01] is under 0.05 m at its largest, too small for the camera, which comes no closer than 0.1 m: build the subject enlarged, like a model, every part scaled the same, and give the size it is built at");
-    expect(problems([v2()], { ...lift, size: [0.3, 0.002, 0.2] })).not.toContain("is left out"); // a thin side is fine
-    expect(problems([v2()], { ...lift, size: [30, 2, 2] })).toContain("the new place lift-shaft is left out: its size [30,2,2] is not width, height and depth in metres, each above 0 and at most 20");
+  // Phase 5: sizes are real, however small or big; the app picks the size each thing is built at (scale.ts).
+  it("a place for a tiny or a big subject reads at its real size", () => {
+    expect(problems([v2()], { ...lift, size: [0.012, 0.022, 0.01] })).not.toContain("is left out");
+    expect(problems([v2()], { ...lift, size: [300, 20, 20] })).not.toContain("is left out");
+    expect(problems([v2()], { ...lift, size: [20000, 2, 2] })).toContain("the new place lift-shaft is left out: its size [20000,2,2] is not width, height and depth in metres, each above 0 and at most 10000");
   });
   it("a shot that names a new place's part without the place hears its full name", () => {
     expect(problems([v2({ parts: ["car", "pit"] })])).toContain('s01 uses the part "pit", which is not in objects (or a ready part): name the new place\'s part as lift-shaft/pit');
   });
-  it("an object too small for the camera is a problem that says to build it enlarged", () => {
-    const tiny = { ...object, size: [0.012, 0.022, 0.01] };
+  it("an object of any real size is no problem", () => {
+    const tiny = { ...object, size: [1e-6, 2e-6, 1e-6] };
     const said = storyboardProblems(JSON.stringify({ topic: "a lift", world: { who: "a", start: "b", end: "c", places: "d" }, objects: [tiny], place: lift, shots: [v2()] }), ["n01"], ["cable"], [], true, PLACES, ["kitchen/counter"]).join("\n");
-    expect(said).toContain("film/STORYBOARD.json: the object car is 0.022 m at its largest, too small for the camera, which comes no closer than 0.1 m: build it enlarged, like a model, every part scaled the same, to at least 0.1 m, and give the size it is built at");
-    expect(problems([v2()])).not.toContain("too small for the camera");
+    expect(said).not.toContain("too small for the camera");
+    expect(said).not.toContain(tiny.name + " is");
+  });
+});
+
+describe("a zoom into the next shot (into)", () => {
+  const two = (a: Partial<Shot>, b: Partial<Shot> | null = {}) => parseStoryboard(board([shot({ parts: ["arm", "arm/vein"], ...a }), ...(b ? [shot({ id: "s02", ...b })] : [])]));
+  const NOTE = "into must name a part this shot shows, and the next shot must be a 3D shot inside it";
+  it("a good into is read", () => {
+    expect(two({ into: "arm/vein" })?.shots[0]?.into).toBe("arm/vein");
+  });
+  it("a part the shot does not show, a card next, or no next shot leaves it out with a note", () => {
+    for (const [a, b] of [[{ into: "arm/bone" }, {}], [{ into: "arm/vein" }, { kind: "card", card: { layout: "steps", items: ["a"] } }], [{ into: "arm/vein" }, null]] as Array<[Partial<Shot>, Partial<Shot> | null]>) {
+      const got = two(a, b as Partial<Shot> | null);
+      expect(got).not.toBeNull();
+      expect(got?.shots[0]?.into).toBeUndefined();
+      expect(got?.faults?.join()).toContain(NOTE);
+    }
   });
 });
 

@@ -55,6 +55,11 @@ describe("faults of one object", () => {
     expect(faults({ ...good, moves: { tip: { changed: false, at: [rest] } } })).toContain("tip changes nothing");
     expect(faults({ ...good, moves: {} })).toContain("tip changes nothing");
   });
+  it("the size check is in real metres", () => {
+    // good is the lamp built 1 m high; at 1e5 its real size is 1e-5 m.
+    expect(faults(good, { ...lamp, size: [0.4e-5, 1e-5, 0.1e-5], scale: 1e5 })).not.toContain("size");
+    expect(faults(good, { ...lamp, size: [0.4e-4, 1e-4, 0.1e-4], scale: 1e5 })).toContain("lamp: its size is 10 µm in life (built 1.00 m at 100000×), listed 0.0001 m: build it to size");
+  });
   it("names a size more than double or under half of the listed one", () => {
     expect(faults(good, { ...lamp, size: [0.4, 3, 0.1] })).toContain("size");
     expect(faults(good, { ...lamp, size: [0.4, 0.3, 0.1] })).toContain("size");

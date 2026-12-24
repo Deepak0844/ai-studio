@@ -16,6 +16,8 @@
 //   mats.paint("#128577"), mats.texturedPaint(hex), mats.brushed(hex), mats.rubber(hex?), mats.chrome, mats.brass, mats.copper, mats.dark, mats.ghost (see-through shell)
 //   mats.tissue(hex?), mats.bone(hex?), mats.rock(hex?), mats.soil(hex?), mats.leaf(hex?): living and natural things;
 //   mats.water: clear, for water only (never to see through a solid part)
+//   mats.xray(hex?): a see-through outer body that glows at its edges, to show the insides of a living thing
+//   f.light("body" | "product" | "default"): soft warm light for skin and flesh, crisp light for metal and screens
 //   const name = f.label("Lever", new THREE.Vector3(x, y, z), { dx: 200, dy: -120, alert: false });  name.show(true)
 //       dx, dy: where the label sits from the point, in pixels of a 1080-wide frame. It is kept in frame, above the captions.
 //   f.headline("Why it turns")                            // big white words at the top, up to 5; "" hides them
@@ -23,10 +25,13 @@
 //   const fly = f.shots([{ t: 0, pos: [0, 2, 24], look: [0, 0, 0] }, ...]);
 //   window.render = (t) => { fly(t); ...move things from t alone...; f.draw(); drawCaption(t); };
 // window.CLASHES() lists labels that cover each other: fix every one.
+//   f.fit(things)  lights and camera fitted to a shot built at another scale (the stage calls it); f.fit(null) the kit's own
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { clampTag, clashes, poseAt } from "./layout.js";
+import { MarchingCubes } from "three/addons/objects/MarchingCubes.js";
+import { clampTag, clashes, fitLights, poseAt } from "./layout.js";
 import renderConfig from "./render-config.js";
+import { lightPreset, xrayMaterial } from "./looks.js";
 
 // Load post-processing passes only when the owner turns on Settings → System → Cutaway 3D crevice shadows (SSAOPass).
 let aoModules = null;
@@ -56,7 +61,7 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
   const back = layer("canvas", useAo ? "" : `filter:blur(${backBlur * px}px);transform:scale(${backBlur > 0 ? 1.05 : 1})`);
   back.width = W; back.height = H;
   // Keep alpha enabled even in AO mode so empty sky pixels stay transparent when compositing far over the sky gradient.
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, stencil: true }); // stencil: true cut faces (reveal.js)
   renderer.setSize(W, H);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -92,7 +97,8 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
   pmrem.dispose();
   envScene.traverse((obj) => { obj.geometry?.dispose?.(); obj.material?.dispose?.(); });
   const camera = new THREE.PerspectiveCamera(fov, W / H, 0.1, 500);
-  scene.add(new THREE.HemisphereLight(0xfff4e0, 0x2f434a, 0.48));
+  const hemi = new THREE.HemisphereLight(0xfff4e0, 0x2f434a, 0.48);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff0d8, 2.25);
   sun.position.set(-5, 9, 7);
   sun.castShadow = true;
@@ -104,8 +110,36 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
   const rim = new THREE.DirectionalLight(0xd9f2ff, 1.05);
   rim.position.set(6.5, 5, -5.5);
   scene.add(rim);
+  scene.add(sun.target, rim.target);
+  /** Lights and camera for a shot about the things given (a few units round them), or the kit's own for null. */
+  const RIM = [6.5, 5, -5.5];
+  function fit(things) {
+    const box = new THREE.Box3();
+    for (const o of things ?? []) if (o?.isObject3D) box.expandByObject(o);
+    const r = box.isEmpty() ? 7 : Math.max(1e-4, 3 * box.getSize(new THREE.Vector3()).length() / 2);
+    const mid = box.isEmpty() ? [0, 0, 0] : box.getCenter(new THREE.Vector3()).toArray();
+    const l = fitLights(r, mid);
+    sun.position.set(...l.sun);
+    sun.target.position.set(...mid);
+    rim.position.set(...RIM.map((v, i) => mid[i] + v * (r / 7)));
+    rim.target.position.set(...mid);
+    Object.assign(sun.shadow.camera, { left: -l.shadow, right: l.shadow, top: l.shadow, bottom: -l.shadow, near: 0.5 * (r / 7), far: 500 * (r / 7) });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = l.normalBias;
+    camera.near = l.near;
+    camera.far = l.far;
+    camera.updateProjectionMatrix();
+  }
   const far = new THREE.Group();
   scene.add(far);
+  // Kit helpers that are no object's (true cut faces): checks and framing skip userData.kitLayer.
+  const cutCaps = new THREE.Group();
+  cutCaps.name = "cut-caps";
+  cutCaps.userData.kitLayer = true;
+  scene.add(cutCaps);
+  const drawHooks = [];
+  /** fn runs at every draw, after the camera moved and before the frame is drawn. */
+  const onDraw = (fn) => { drawHooks.push(fn); };
 
   // ---- procedural surface grain (deterministic, cached per color)
   const hash2 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123; return s - Math.floor(s); };
@@ -227,6 +261,7 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
     soil: (hex = "#7a5a3a") => soil(hex),
     leaf: (hex = "#4f8f3a") => leaf(hex),
     water: Object.assign(new THREE.MeshPhysicalMaterial({ color: 0x3fa7dc, transparent: true, opacity: 0.55, roughness: 0.05, clearcoat: 1, depthWrite: false }), { userData: { seeThrough: true } }), // clear in life (app/framing.js)
+    xray: (hex) => xrayMaterial(THREE, hex), // a see-through shell, glowing at its edges (app/looks.js)
     ghost: Object.assign(new THREE.MeshPhysicalMaterial({ color: 0x8ff0e0, transparent: true, opacity: 0.14, roughness: 0.05, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }), { userData: { seeThrough: true } }), // glass: seen through on purpose (app/framing.js)
   };
   const edge = new THREE.LineBasicMaterial({ color: 0xc9fff4, transparent: true, opacity: 0.75 });
@@ -235,7 +270,7 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
   function add(geometry, material, x = 0, y = 0, z = 0, parent = scene) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(x, y, z);
-    mesh.castShadow = material !== mats.ghost;
+    mesh.castShadow = material !== mats.ghost && !material?.userData?.xray;
     mesh.receiveShadow = true;
     parent.add(mesh);
     return mesh;
@@ -422,7 +457,7 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
   if (backTex) backTex.colorSpace = THREE.SRGBColorSpace;
   const composer = useAo ? (() => {
     const [{ EffectComposer }, { RenderPass }, { SSAOPass }, { OutputPass }] = aoModules;
-    const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType });
+    const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, stencilBuffer: true });
     const c = new EffectComposer(renderer, rt);
     c.addPass(new RenderPass(scene, camera));
     const ssao = new SSAOPass(scene, camera, W, H);
@@ -430,6 +465,9 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
     ssao.minDistance = 0.0025;
     ssao.maxDistance = 0.065;
     ssao.output = SSAOPass.OUTPUT.Default;
+    // The shading pass draws every mesh without its own material: the cut caps would show as big flat squares there.
+    const hideForAo = ssao.overrideVisibility.bind(ssao);
+    ssao.overrideVisibility = () => { hideForAo(); cutCaps.visible = false; };
     c.addPass(ssao);
     c.addPass(new OutputPass());
     return c;
@@ -437,6 +475,7 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
 
   function draw() {
     camera.updateMatrixWorld();
+    for (const fn of drawHooks) fn();
     const shade = g.createLinearGradient(0, 0, 0, H);
     shade.addColorStop(0, sky[0]);
     shade.addColorStop(1, sky[1]);
@@ -490,5 +529,5 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
   }
   const fade = (k) => { mix.style.opacity = String(k); };
 
-  return { THREE, scene, camera, renderer, far, mats, box, cyl, disc, ring, ball, tube, serpentine, coil, hexBolt, liquid, gear, screw, arrow, outline, headline, label, gauge, shots, draw, snap, fade, words, labels };
+  return { THREE, scene, camera, renderer, far, mats, box, cyl, disc, ring, ball, tube, serpentine, coil, hexBolt, liquid, gear, screw, arrow, outline, headline, label, gauge, shots, draw, snap, fade, words, labels, fit, cutCaps, onDraw, MarchingCubes, light: (name) => lightPreset({ scene, hemi, sun, rim }, name), RoundedBoxGeometry, makeCanvas: (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h }) };
 }

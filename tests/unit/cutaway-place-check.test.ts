@@ -2,13 +2,21 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { flatBackdrop, judge } from "../../engine-kit/anything-3d/starter-cutaway/framing.js";
-import { judgePlace, measurePlace, standIn } from "../../engine-kit/anything-3d/starter-cutaway/place-check.js";
+import { builtSpec, judgePlace, measurePlace, standIn } from "../../engine-kit/anything-3d/starter-cutaway/place-check.js";
 
 const lift = { name: "lift-shaft", about: "a lift shaft", mounts: ["car-rails"], covers: ["front-wall"], context: ["pit"], anchors: ["car-top"], size: [1.4, 2.2, 1.4] };
 const entry = { stand: [0, 0, 0], camera: { pos: [0, 1.5, 5], look: [0, 1, 0] }, about: "a lift shaft", anchors: { "car-top": [0, 2.2, 0] }, layers: { "car-rails": "mount", "front-wall": "cover", pit: "context" } };
 const view = { id: "camera", seen: 0.9, blockers: [], bare: 0.1, backdrop: null };
 const good = { stand: { on: "pit", role: "context" }, parts: ["car-rails", "front-wall", "pit"], unroled: [], anchors: { "car-top": "car-rails" }, views: [view] };
 const faults = (m: object, e: object = entry, spec: object = lift) => judgePlace(spec, e, { ...good, ...m });
+
+describe("a place built at its scale", () => {
+  it("a place's stand-in is built at its scale", () => {
+    const spec = builtSpec({ ...lift, size: [0.01, 0.005, 0.01] }, 100);
+    expect(spec.size).toEqual([1, 0.5, 1]);
+    expect(builtSpec(lift, 1)).toBe(lift);
+  });
+});
 
 describe("faults of a new place", () => {
   it("passes a clean place", () => {

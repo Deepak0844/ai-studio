@@ -1,6 +1,7 @@
 // Measures one object on its own (the app's check page), so a loose, missing or wrongly sized part is found by numbers.
 // The object module: make(f, parent) -> { group, parts: { name: Object3D }, set(move, u) }; u runs 0 to 1, 0 is rest.
 import { firstSolid } from "./place-view.js";
+import { realLabel } from "./scale.js";
 
 /** Words that say a part really is a sphere or a cylinder; a box is never let off. */
 export const REAL_SHAPE = { sphere: /\b(ball|balls|sphere|spherical|globe|bead|pellet|drop)\b/i, cylinder: /\b(cylinder|cylindrical|rod|disc|disk|pin|shaft|peg|tube)\b/i };
@@ -70,8 +71,9 @@ export function judgeObject(spec, m) {
   // The shots skip a marked object when they look for things that float, so the mark must match the storyboard's free.
   if (m.free === false && spec.free) out.push(say("it hangs in the air on purpose (free): set group.userData.free = true, so the shots do not report it floating"));
   if (m.free && !spec.free) out.push(say("it is not free in the storyboard: remove group.userData.free and fix it to what holds it"));
-  const want = Math.max(...spec.size);
-  if (big > want * 2 || big < want / 2) out.push(say(`its size is ${big.toFixed(2)} m, listed ${want} m: build it to size`));
+  // Sizes are real; an object built at spec.scale (a grain of dust at 100000×) is measured back in real metres.
+  const want = Math.max(...spec.size), scale = spec.scale ?? 1, life = big / scale;
+  if (life > want * 2 || life < want / 2) out.push(say(scale === 1 ? `its size is ${big.toFixed(2)} m, listed ${want} m: build it to size` : `its size is ${realLabel(life)} in life (built ${big.toFixed(2)} m at ${scale}×), listed ${want} m: build it to size`));
   return out;
 }
 

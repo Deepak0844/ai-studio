@@ -6,12 +6,14 @@
 // Every fault is one console line "PLACE <name>...", measured before the first picture (app/place-check.js).
 import { createFilm } from "./app/kit.js";
 import { backdrop } from "./app/places.js";
-import { judgePlace, measurePlace, standIn } from "./app/place-check.js";
+import { builtSpec, judgePlace, measurePlace, standIn } from "./app/place-check.js";
 import { openCovers } from "./app/place-view.js";
 import { placePathFaults } from "./app/paths.js";
 import look from "./look.js";
 
-const { spec, entry, views, processes = [] } = await (await fetch("./place.json")).json();
+const { spec: real, entry, views, processes = [], scale = 1 } = await (await fetch("./place.json")).json();
+// Built at scale (scale.js): the subject's box is its real size times scale.
+const spec = builtSpec(real, scale);
 window.DUR = Math.max(1, views.length);
 window.EV = [{ type: "line", id: "l1", t: 0 }];
 const f = createFilm({ fov: 30, sky: look.sky });

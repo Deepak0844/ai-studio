@@ -10,7 +10,7 @@ const THREE = existsSync(three) ? await import(/* @vite-ignore */ three) : null;
 describe.skipIf(!THREE)("machine.section cuts a housing open on the side the camera looks from", async () => {
   const { section } = await import("../../engine-kit/anything-3d/starter-cutaway/machine.js");
   const { measure } = await import("../../engine-kit/anything-3d/starter-cutaway/framing.js");
-  const fake = () => ({ THREE, renderer: { localClippingEnabled: false }, mats: { paint: () => new THREE.MeshStandardMaterial() } });
+  const fake = () => ({ THREE, scene: new THREE.Scene(), renderer: { localClippingEnabled: false }, mats: { paint: () => new THREE.MeshStandardMaterial() } });
   /** A closed housing (a solid box) with a round piston inside it, and nothing else. */
   const caliper = () => {
     const root = new THREE.Group(), housing = new THREE.Group();
@@ -37,10 +37,16 @@ describe.skipIf(!THREE)("machine.section cuts a housing open on the side the cam
     const shell = housing.children[0] as InstanceType<typeof THREE.Mesh>;
     expect((shell.material as { clippingPlanes: unknown[] }).clippingPlanes).toEqual([cut.plane]);
     expect((shell.material as { side: number }).side).toBe(THREE.FrontSide);
-    const face = shell.getObjectByName("cut-face") as InstanceType<typeof THREE.Mesh>;
-    expect(face.geometry).toBe(shell.geometry);
-    expect((face.material as { side: number; clippingPlanes: unknown[] }).side).toBe(THREE.BackSide);
-    expect((face.material as { clippingPlanes: unknown[] }).clippingPlanes).toEqual([cut.plane]);
+    // a closed shell's cut face is a stencil cap on the plane, in the film's cut-caps group (reveal.js)
+    const layer = f.scene.getObjectByName("cut-caps") as InstanceType<typeof THREE.Group>;
+    const counters = layer.children.filter((o: { name: string; geometry: unknown }) => o.name === "cut-count" && o.geometry === shell.geometry) as InstanceType<typeof THREE.Mesh>[];
+    expect(counters).toHaveLength(2);
+    for (const c of counters) expect((c.material as { clippingPlanes: unknown[] }).clippingPlanes).toEqual([cut.plane]);
+    // the piston is whole inside the housing: the housing shows its inside (back faces in the cut colour), never a flat slab
+    expect(layer.children.filter((o: { name: string; visible: boolean; userData: { of?: unknown } }) => o.name === "cut-face" && o.userData.of === shell && o.visible)).toEqual([]);
+    const inside = shell.getObjectByName("cut-face") as InstanceType<typeof THREE.Mesh>;
+    expect(inside.visible).toBe(true);
+    expect((inside.material as { side: number }).side).toBe(THREE.BackSide);
     expect((piston.material as { clippingPlanes: unknown }).clippingPlanes).toBeNull(); // what is inside stays whole and round
   });
   it("turns the cut when it is aimed from another side", () => {

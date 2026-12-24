@@ -8,6 +8,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { filmWarnings } from "@/server/core/film-view";
 import { FilmWarnings } from "@/app/(app)/videos/[id]/film-warnings";
 import { cutawayHere } from "@/server/mango/cutaway-prompts";
+import { objectPageFault, placePageFault } from "@/server/mango/lessons";
+import { WORK_WRITABLE } from "@/server/mango/deps";
 import { SHOT_RULES } from "@/server/mango/storyboard";
 import type { Finding } from "@/server/mango/review";
 
@@ -1504,6 +1506,20 @@ describe("storyboard films: every object is built and passed before any picture"
     expect(s.objects?.wheel?.hash).toBe(createHash("sha256").update("first").digest("hex"));
     expect(JSON.stringify(s.objects?.wheel)).not.toContain('"first"'); // the copy is not left in the film's state
   });
+  it("never puts back a first object drawing whose page could not load, however few its faults", async () => {
+    let n = 0;
+    const broken = objectPageFault("wheel", "The pictures could not be drawn (exit 1). Last lines: [pageerror] SyntaxError: Unexpected token");
+    const w = make({ measured: [[broken!], ["OBJECT wheel: a", "OBJECT wheel: b"]] });
+    w.files["film/objects/wheel.js"] = "first";
+    const written: string[] = [];
+    Object.assign(w.deps, { writeWork: async (rel: string) => { written.push(rel); } });
+    const ai = w.deps.ai;
+    w.deps.ai = async (r) => { if (r.step === "object" && r.prompt.includes("objects/wheel.js") && n++ === 1) w.files["film/objects/wheel.js"] = "fixed"; return ai(r); };
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(written).toEqual([]);
+    expect(s.objects?.wheel).toMatchObject({ kept: true, faults: [{ wrong: "OBJECT wheel: a" }, { wrong: "OBJECT wheel: b" }] });
+  });
   it("keeps the fixed drawing when its fix made it better or no worse", async () => {
     let n = 0;
     const w = make({ measured: [["OBJECT wheel: a"], ["OBJECT wheel: b"]] }); // as bad as before: the fix is kept
@@ -1893,6 +1909,16 @@ describe("storyboard films: the new place is built and checked before the object
     expect(s.place).toMatchObject({ stage: "passed", kept: true, faults: ["PLACE lift-shaft: a"] });
     expect(JSON.stringify(s.place)).not.toContain('"first"');
   });
+  it("never puts back a first drawing whose page could not load, however few its faults", async () => {
+    const broken = placePageFault("lift-shaft", "The pictures could not be drawn (exit 1). Last lines: [pageerror] Failed to fetch");
+    const w = make({ measured: [[broken!], ["PLACE lift-shaft: a", "PLACE lift-shaft: b"]] });
+    const written: Array<[string, string]> = [];
+    Object.assign(w.deps, { writeWork: async (rel: string, text: string) => { written.push([rel, text]); w.files[rel] = text; } });
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(written).toEqual([]);
+    expect(s.place).toMatchObject({ stage: "passed", kept: true, faults: ["PLACE lift-shaft: a", "PLACE lift-shaft: b"] });
+  });
   it("reuses a kept place that has all the storyboard asks for", async () => {
     const w = make({ kept: [{ ...lift, covers: ["front-wall", "door"] }] });
     const s = newFilmState(cutaway);
@@ -1950,5 +1976,12 @@ describe("storyboard films: the new place is built and checked before the object
     await w.toStills(s);
     expect(w.log).not.toContain("sheet lift-shaft");
     expect(s.place).toBeUndefined();
+  });
+});
+
+describe("what a step may write back into the work folder", () => {
+  it("an object's file, and a place's own two files; nothing else", () => {
+    for (const ok of ["film/objects/germ-fake.js", "film/places/chest.js", "film/places/chest.json"]) expect(WORK_WRITABLE.test(ok), ok).toBe(true);
+    for (const no of ["film/places/../x.js", "film/index.html", "film/objects/a.json", "film/places/chest.html", "film/app/kit.js"]) expect(WORK_WRITABLE.test(no), no).toBe(false);
   });
 });
