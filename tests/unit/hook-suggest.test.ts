@@ -23,6 +23,17 @@ describe("hookPrompt", () => {
     // The owner's reference reels (2026-12-25) open by building the thing and letting it fail, with no question.
     expect(p).toContain("- invention-ladder:");
     expect(p).toContain("one or two of the lines use invention-ladder");
+    expect(p).not.toMatch(/trivial/);
+  });
+  it("keeps a ladder's hook to what one of its lines may hold", () => {
+    expect(hookPrompt({ topic: "t", lang: "en", niche: "objects" }).user).toContain("at most 20 spoken words");
+    expect(hookPrompt({ topic: "t", lang: "ta", niche: "objects" }).user).toContain("at most 15 spoken words");
+    expect(hookPrompt({ topic: "t", lang: "en" }).user).toContain("at most 22 spoken words");
+  });
+  it("does not warn on a ladder's builder opening, which the scorer cannot judge", () => {
+    const raw = JSON.stringify({ hooks: [h("Hang chairs on a moving steel rope, and you've got a ski lift, until the first chair comes round.")] });
+    expect(chooseHooks(raw, "ski lift")[0]!.belowFloor).toBe(true);
+    expect(chooseHooks(raw, "ski lift", true)[0]!.belowFloor).toBe(false);
   });
   it("asks for 5 hooks with text, textEn and a formula id", () => {
     const p = hookPrompt({ topic: "How a lock works", lang: "en", niche: "objects" }).user;

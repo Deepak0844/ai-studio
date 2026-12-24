@@ -18,7 +18,7 @@ export const OPENER_SHARE = 0.4;
 /** Below this many lines the opener share is not checked: two "So" lines in a short script are fine. */
 export const OPENER_MIN_LINES = 8;
 
-const forLang = (words: { en: number; ta: number }, lang: Lang): number => (lang === "en" ? words.en : words.ta);
+export const forLang = (words: { en: number; ta: number }, lang: Lang): number => (lang === "en" ? words.en : words.ta);
 const fold = (s: string): string => s.normalize("NFC").trim();
 
 const OPENER_EN = /^(but|so)\b/i;
@@ -40,6 +40,13 @@ const CTA = [
 /** The first narration line that asks the viewer to subscribe, like or follow, or undefined. */
 export const callToAction = (lines: readonly FilmLine[]): string | undefined => lines.find((l) => CTA.some((re) => re.test(fold(l.text))))?.text;
 
+/** A ladder's own script only: a language version may not split the main film's lines, and its words are longer or shorter. */
+export function averageProblems(lines: readonly FilmLine[], lang: Lang): string[] {
+  const average = lines.reduce((n, l) => n + wordCount(l.say ?? l.text), 0) / Math.max(1, lines.length);
+  const most = forLang(LADDER_AVERAGE_WORDS, lang);
+  return average > most + AVERAGE_SLACK ? [`The lines hold ${average.toFixed(1)} words on average: bring that to ${most} or fewer by splitting or cutting the longest ones.`] : [];
+}
+
 /** Empty list = the lines pass. */
 export function lineProblems(lines: readonly FilmLine[], lang: Lang, ladder = false): string[] {
   const out: string[] = [];
@@ -50,9 +57,6 @@ export function lineProblems(lines: readonly FilmLine[], lang: Lang, ladder = fa
   }
   const re = lang === "en" ? OPENER_EN : OPENER_TA;
   if (ladder) {
-    const average = lines.reduce((n, l) => n + wordCount(l.say ?? l.text), 0) / Math.max(1, lines.length);
-    const most = forLang(LADDER_AVERAGE_WORDS, lang);
-    if (average > most + AVERAGE_SLACK) out.push(`The lines hold ${average.toFixed(1)} words on average: bring that to ${most} or fewer by splitting or cutting the longest ones.`);
     let run = 0;
     for (const l of lines) {
       run = re.test(fold(l.text)) ? run + 1 : 0;

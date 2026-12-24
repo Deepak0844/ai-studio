@@ -7,7 +7,7 @@ import { filmStyle, is720, type FilmSize, type FilmStyle, type SlowerPct, type S
 import type { AnimiStyleId } from "@/server/animi/jobs";
 import { SHORT_MAX_S } from "./ladder";
 import { paceOf } from "./length-check";
-import { LADDER_AVERAGE_WORDS, LADDER_LINE_WORDS, LADDER_OPENER_RUN } from "./script-lines";
+import { forLang, LADDER_AVERAGE_WORDS, LADDER_LINE_WORDS, LADDER_OPENER_RUN } from "./script-lines";
 import type { Subject } from "@/server/models/subject";
 import { subjectFile } from "./subject-place";
 import { ladderBlock, WORD_CAPTIONS } from "./ladder-packs";
@@ -441,11 +441,10 @@ ${lengthLine(speakingRate(lang))} Stop when the hook is answered, and never add 
  * problem, so it needs no question at every moment and its turns may run on But and So.
  */
 export const ladderHoldRules = (lang: Lang = "en"): string => {
-  const words = (w: { en: number; ta: number }) => (lang === "en" ? w.en : w.ta);
   return `The script holds a general viewer, whatever the topic (a machine, food, health, money, an app, code):
 - What holds the viewer is seeing the thing fail and wanting it fixed. At every line either something is broken or you are putting it right; a line that does neither is cut. No greeting, definition or "in this video".
 - Wit only where it is earned by what just happened; no required joke. No invented danger: a problem is one the real thing really has.
-- Lines are whole spoken sentences that run on from each other, about ${words(LADDER_AVERAGE_WORDS)} words on average and never over ${words(LADDER_LINE_WORDS)} (the app refuses more), with a tiny line for a name or a blow. Not a row of clipped facts.
+- Lines are whole spoken sentences that run on from each other, about ${forLang(LADDER_AVERAGE_WORDS, lang)} words on average and never over ${forLang(LADDER_LINE_WORDS, lang)} (the app refuses more), with a tiny line for a name or a blow. Not a row of clipped facts.
 - "But" and "So" may join the turns, never on more than ${LADDER_OPENER_RUN} lines in a row: start the others with what you do, the part's name or a question.
 - Never ask to subscribe, like or follow, and end with no quiz question.
 ${SCREEN_LINE}
@@ -559,7 +558,7 @@ const LADDER_BOARD = `- This film is a ladder of problems and fixes. In film/TUR
   - The fix's shot starts from that same broken picture, in the same view (same place and side; the framing rule still holds), and puts it right. A part may be swapped, or the moment played again, only if the viewer sees it happen: jump says why, startState and shows say what is seen of it. Where the part that fixes it sits somewhere else in life, show it there and come back to the broken thing in a next shot.
   - What was fixed stays fixed for the rest of the film.
   - The name line's shot adds only the label, while the part keeps working.
-  - There is never a card for a break or a fix, and the film's last shot shows the real thing working, never a card.
+  - Whatever the card rules above say, there is never a card for a break or a fix (a rule or a message that fails is seen failing on the real thing that carries it), and the film's last shot shows the real thing working, never a card.
 `;
 
 /** `ladder`: the film has a readable film/TURNS.json. */

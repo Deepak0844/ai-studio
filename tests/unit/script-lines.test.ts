@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lineProblems } from "@/server/mango/script-lines";
+import { averageProblems, lineProblems } from "@/server/mango/script-lines";
 
 const L = (texts: string[], say?: Record<number, string>) => texts.map((text, i) => ({ id: `n${String(i + 1).padStart(2, "0")}`, text, ...(say?.[i] ? { say: say[i] } : {}) }));
 
@@ -56,11 +56,12 @@ describe("lineProblems for a ladder", () => {
     expect(lineProblems(L([w(20), ...short]), "en")).toHaveLength(1);
   });
 
-  it("keeps the average line short", () => {
-    expect(lineProblems(L(Array(10).fill(w(14))), "en", true)).toEqual([]);
-    expect(lineProblems(L(Array(10).fill(w(15))), "en", true).join(" ")).toContain("to 13 or fewer");
-    expect(lineProblems(L(Array(10).fill(w(11))), "ta", true)).toEqual([]);
-    expect(lineProblems(L(Array(10).fill(w(12))), "ta", true).join(" ")).toContain("to 10 or fewer");
+  it("keeps the average line short in a ladder's own script, not in a language version, whose lines cannot be split", () => {
+    expect(averageProblems(L(Array(10).fill(w(14))), "en")).toEqual([]);
+    expect(averageProblems(L(Array(10).fill(w(15))), "en").join(" ")).toContain("to 13 or fewer");
+    expect(averageProblems(L(Array(10).fill(w(11))), "ta")).toEqual([]);
+    expect(averageProblems(L(Array(10).fill(w(12))), "ta").join(" ")).toContain("to 10 or fewer");
+    expect(lineProblems(L(Array(10).fill(w(17))), "en", true)).toEqual([]);
   });
 
   it("allows three But or So lines in a row, never four, whatever their share", () => {

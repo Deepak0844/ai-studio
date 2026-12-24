@@ -53,8 +53,8 @@ export const LADDER_RULES = ladderRules(false);
 
 export const LADDER_PACKS: Record<LadderNiche, string> = {
   objects: "Topic area: how a physical object works. Open with the real thing at its simplest, working or just put together (a stack of steel boxes on a ship, a wooden disc on an axle). Each problem is a real physical failure of the previous version (it tips, leaks, snaps, overheats). Each fix adds one part. Stop when the real object appears.",
-  tech: "Topic area: how software or the internet works. Start from the simplest possible version (a postcard, one list in one file). Each problem must be a real failure of the previous version (anyone can read it, it is too slow, it breaks at scale), never trivia. Where a step is a simplification of how it really works, say \"roughly\".",
-  "science-history": "Topic area: an invention or discovery. Each turn is a real problem the people of the time had and the fix they found, in the true order. Every date, name and number must be in film/FACTS.md with a source, or be left out. Say \"about\" where sources differ.",
+  tech: "Topic area: how software or the internet works. Open with the simplest version that really works (a postcard, one list in one file). Each problem must be a real failure of the version before it, seen happening (a stranger reads the card, the screen freezes, two people take the last seat), never trivia. Where a step is a simplification of how it really works, say \"roughly\".",
+  "science-history": "Topic area: an invention or discovery. Each turn is a real problem the people of the time had and the fix they found, in the true order: drop a row that does not lead on, never move it. Every date, name and number must be in film/FACTS.md with a source, or be left out. Say \"about\" where sources differ.",
   money: "Topic area: how a money system works (UPI, tax, loans). Explain how it works and give no advice: no \"you should\", no guaranteed returns. Every rule, rate or limit needs a source in film/FACTS.md and is stated as of its date. A legal or safety claim must be sourced from an official body.",
 };
 

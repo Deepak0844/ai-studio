@@ -3,7 +3,7 @@ import { type Lang } from "@/server/core/lang";
 import type { FilmHook } from "./prompts";
 import type { FilmLine } from "./voice";
 import { spokenSeconds } from "./length-check";
-import { callToAction, lineProblems } from "./script-lines";
+import { averageProblems, callToAction, lineProblems } from "./script-lines";
 
 export { callToAction };
 
@@ -18,6 +18,8 @@ const lineId = z.string().trim().min(1).max(40);
  * asked for); ladderProblems asks for the ones it needs.
  */
 const turnSchema = z.object({ line: text, problem: text, fix: text, fixLine: lineId.optional(), nameLine: lineId.optional(), leaves: text.optional() }).strict();
+/** A field left empty ("nameLine": null, "leaves": "") says the same as one left out. */
+const filled = (_: string, v: unknown): unknown => (v === null || v === "" ? undefined : v);
 export const turnsSchema = z.object({ turns: z.array(turnSchema).min(1).max(12), payoff: text, answer: lineId.optional(), main: lineId.optional(), next: lineId.optional() }).strict();
 export type Turns = z.infer<typeof turnsSchema>;
 
@@ -38,9 +40,9 @@ const fold = (s: string): string => s.normalize("NFC").toLowerCase().replace(/[^
 
 export function parseTurns(raw: string): { ok: true; value: Turns } | { ok: false; problem: string } {
   let json: unknown;
-  try { json = JSON.parse(raw); } catch { return { ok: false, problem: "film/TURNS.json is not valid JSON." }; }
+  try { json = JSON.parse(raw, filled); } catch { return { ok: false, problem: "film/TURNS.json is not valid JSON." }; }
   const r = turnsSchema.safeParse(json);
-  return r.success ? { ok: true, value: r.data } : { ok: false, problem: `film/TURNS.json is not {turns:[{line,problem,fix}], payoff}: ${r.error.issues[0]?.message ?? "bad shape"}.` };
+  return r.success ? { ok: true, value: r.data } : { ok: false, problem: `film/TURNS.json is not {turns:[{line,problem,fix,fixLine,nameLine,leaves}], payoff}: ${r.error.issues[0]?.message ?? "bad shape"}.` };
 }
 
 /** Empty list = the ladder passes. */
@@ -81,10 +83,10 @@ export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; la
   const answer = pos(i.turns.answer);
   if (answer < 0) {
     if (asks || i.turns.answer) out.push(`film/TURNS.json needs "answer": the id of the line that answers the question the opening asks (leave "answer" out only when it asks none).`);
-  } else if (share(answer) < ANSWER_FROM) out.push(`The hook is answered on line "${i.turns.answer}", too early: answer it after at least half the lines, and update "answer".`);
+  } else if (asks && share(answer) < ANSWER_FROM) out.push(`The hook is answered on line "${i.turns.answer}", too early: answer it after at least half the lines, and update "answer".`);
   const last = i.lines.at(-1)?.id;
   if (i.tease && i.turns.next !== last) out.push(`This film is a Series part: its last line teases the next part, and film/TURNS.json gives that line's id as "next".`);
   if (!i.tease && i.turns.next) out.push(`This film is not a Series part: end on the answer, with no tease of a next part, and remove "next" from film/TURNS.json.`);
-  out.push(...lineProblems(i.lines, i.lang, true));
+  out.push(...lineProblems(i.lines, i.lang, true), ...averageProblems(i.lines, i.lang));
   return out;
 }

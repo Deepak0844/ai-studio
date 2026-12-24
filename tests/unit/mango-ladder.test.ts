@@ -30,7 +30,7 @@ describe("the ladder's real-event line", () => {
   });
 });
 
-// The owner's reference channels (2026-12-17): 3 to 6 felt problems, the hook answered late, a main problem near the end.
+// The owner's reference channels (2026-12-17): 3 to 6 felt problems, and a hook's question answered late.
 describe("ladder structure check", () => {
   // 20 short lines; problems on n2, n5, n9, n13, each fixed on the next line; no question in the opening.
   const L = (n = 20, set: Record<number, string> = {}) => Array.from({ length: n }, (_, i) => ({ id: `n${i + 1}`, text: set[i + 1] ?? `Line ${i + 1}.` }));
@@ -50,6 +50,7 @@ describe("ladder structure check", () => {
     expect(run(ok({ answer: "n3" }), asks).join(" ")).toContain("too early");
     expect(run(ok({ answer: "n15" }), asks)).toEqual([]);
     expect(run(ok({ answer: "n99" })).join(" ")).toContain('"answer"');
+    expect(run(ok({ answer: "n3" }))).toEqual([]); // nothing was asked, so nothing is answered too early
   });
   it("asks which line fixes each problem: after it, and before the next problem", () => {
     const set = (fixLine?: string) => { const t = ok(); if (fixLine) t.turns[0]!.fixLine = fixLine; else delete t.turns[0]!.fixLine; return run(t).join(" "); };
@@ -95,6 +96,9 @@ describe("ladder structure check", () => {
     expect(run(ok({ next: "n20" }), { tease: true })).toEqual([]);
     expect(run(ok({ next: "n20" })).join(" ")).toContain('"next"');
   });
+  it("holds the average line of its own script", () => {
+    expect(ladderProblems({ turns: ok(), lines: L(20).map((l, i) => ({ ...l, text: words(i ? 16 : 3) })), lang: "en" }).join(" ")).toContain("on average");
+  });
   it("runs the spoken-line checks", () => {
     expect(ladderProblems({ turns: ok(), lines: L(20, { 3: words(21) }), lang: "en" }).join(" ")).toContain("Line n3");
   });
@@ -131,6 +135,8 @@ describe("parseTurns", () => {
     // A film started before answer/main/next existed still parses; the check then asks for them.
     expect(parseTurns(JSON.stringify({ turns: [turn(1)], payoff: "x" }))).toMatchObject({ ok: true });
     expect(parseTurns(JSON.stringify({ turns: [turn(1)], payoff: "x", answer: "n9", main: "n7", next: "n10" }))).toMatchObject({ ok: true });
+    // An empty optional field is a field left out, not a broken file.
+    expect(parseTurns(JSON.stringify({ turns: [{ ...turn(1), fixLine: "n3", nameLine: null, leaves: "" }], payoff: "x", answer: null }))).toEqual({ ok: true, value: { turns: [{ ...turn(1), fixLine: "n3" }], payoff: "x" } });
     expect(parseTurns("{nope")).toMatchObject({ ok: false });
     expect(parseTurns(JSON.stringify({ steps: [] }))).toMatchObject({ ok: false });
     expect(parseTurns(JSON.stringify({ turns: [{ line: "n2", problem: "p", fix: " " }], payoff: "x" }))).toMatchObject({ ok: false });
