@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { cutJumps, judge, judgeMoving, measure, repeatedCameras } from "../../engine-kit/anything-3d/starter-cutaway/framing.js";
 
 // What the page measures of a shot's approved picture, in shares of the frame.
@@ -259,5 +259,73 @@ describe.skipIf(!THREE)("measuring a real scene", () => {
     expect(run()!.cutObjects).toEqual([]);
     kettle.position.set(3, 0, 0);
     expect(run()!.cutObjects).toEqual(["kettle"]);
+  });
+});
+
+describe("parts a shot draws by hand", () => {
+  const kit = new URL("../../engine-kit/anything-3d/starter-cutaway/", import.meta.url).href;
+  const at = (...urls: string[]) => ["Error", ...urls.map((u) => `    at fn (${u}:10:5)`)].join("\n");
+  it("names the film file that added a mesh, past the kit and three.js", async () => {
+    const { addedBy } = await import("../../engine-kit/anything-3d/starter-cutaway/framing.js");
+    const film = "http://127.0.0.1:5000/@film/";
+    expect(addedBy(at(`${film}node_modules/three/build/three.module.js`, `${kit}kit.js`, `${film}shots/arm.js`, `${film}shots/s03.js`, `${kit}stage.js`))).toBe("shots/arm.js");
+    expect(addedBy(at(`${kit}kit.js`, `${film}objects/germ.js`, `${film}shots/s03.js`))).toBe("object");
+    expect(addedBy(at(`${film}places/chest.js`, `${kit}places.js`, `${film}shots/s01.js`))).toBe("place");
+    expect(addedBy(at(`${kit}places/ready-kitchen.js`, `${kit}places.js`, `${film}shots/s01.js`))).toBe("place");
+    expect(addedBy(at(`${film}heartshot.js`, `${film}shots/s05.js`))).toBe("heartshot.js");
+    expect(addedBy(at(`${kit}kit.js`, `${kit}stage.js`))).toBeNull();
+  });
+});
+
+describe.skipIf(!THREE)("what a shot draws by hand, measured", () => {
+  it("measures how much of the picture hand-drawn parts cover and how many are in view, leaving out effects, cut faces and size cues", async () => {
+    const { handDrawn, judgeHand } = await import("../../engine-kit/anything-3d/starter-cutaway/framing.js");
+    const camera = new THREE.PerspectiveCamera(30, 9 / 16, 0.1, 100);
+    camera.position.set(0, 0, 3); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+    const root = new THREE.Group(), mat = new THREE.MeshStandardMaterial();
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.1), mat); // a big slab the shot built
+    const beads = Array.from({ length: 7 }, (_, i) => { const b = new THREE.Mesh(new THREE.SphereGeometry(0.02), mat); b.position.set(-0.3 + i * 0.1, -0.75, 0); return b; });
+    const fx = new THREE.Group(); fx.userData.effect = true;
+    const arrow = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 0.1), mat); arrow.position.z = 0.5; fx.add(arrow);
+    root.add(slab, ...beads, fx);
+    root.updateMatrixWorld(true);
+    const hand = new Map<unknown, string>([[slab, "shots/arm.js"], ...beads.map((b) => [b, "shots/s05.js"] as [unknown, string]), [arrow, "shots/s05.js"]]);
+    // the effect in front covers the slab, so only the beads count
+    const m = handDrawn(THREE, camera, [root], hand)!;
+    expect(m.count).toBe(7);
+    expect(m.share).toBeLessThan(0.05);
+    expect(judgeHand("s05", m).join()).toContain("s05: the shot draws 7 parts itself (shots/s05.js)");
+    fx.visible = false;
+    const big = handDrawn(THREE, camera, [root], new Map([[slab, "shots/arm.js"]]))!;
+    expect(big.share).toBeGreaterThan(0.1);
+    expect(judgeHand("s03", big).join()).toMatch(/s03: the shot draws 1 part itself \(shots\/arm\.js\), covering \d+% of the picture/);
+    expect(judgeHand("s03", { count: 2, share: 0.04, files: ["shots/s03.js"] })).toEqual([]);
+    expect(handDrawn(THREE, camera, [root], new Map())).toBeNull();
+    // a place the shot stands in is a clone made by places.js backdrop() (userData.place): it is the place's, not the shot's
+    const placed = new THREE.Group(); placed.userData.place = "room";
+    root.remove(slab); placed.add(slab); root.add(placed); root.updateMatrixWorld(true);
+    expect(handDrawn(THREE, camera, [root], new Map([[slab, "shots/s01.js"]]))).toBeNull();
+  });
+  it("is said by the stage for a shot whose own code builds a big part, and not for its objects", async () => {
+    const { stage } = await import("../../engine-kit/anything-3d/starter-cutaway/stage.js");
+    const scene = new THREE.Scene(), far = new THREE.Group();
+    scene.add(far);
+    const f = { THREE, scene, far, words: [] as unknown[], labels: [] as unknown[], camera: new THREE.PerspectiveCamera(30, 9 / 16, 0.1, 100), draw() {}, headline() {} };
+    const shot = {
+      id: "s01", line: "n01",
+      place: ({ group }: { group: InstanceType<typeof THREE.Group> }) => {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 0.1), new THREE.MeshStandardMaterial());
+        wall.position.z = -1;
+        const subject = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), new THREE.MeshStandardMaterial());
+        group.add(wall, subject);
+        return { camera: { pos: [0, 0, 3], look: [0, 0, 0] }, headline: "", focus: [subject], objects: [] };
+      },
+    };
+    const out: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((m: string) => { out.push(String(m)); });
+    stage(f, [shot], { n01: 0 }, 4)(3.6);
+    spy.mockRestore();
+    expect(out.join("\n")).toMatch(/SHOT s01: the shot draws 2 parts itself \(unit\/cutaway-framing\.test\.ts\), covering \d+% of the picture/);
+    expect(THREE.Object3D.prototype.add.name).toBe("add"); // the stage puts three's own add back
   });
 });

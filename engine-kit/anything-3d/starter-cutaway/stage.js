@@ -7,12 +7,13 @@
 // What a storyboard process carries is drawn with fx.along (app/effects.js); app/flow-check.js checks it at each shot's end
 // pose and at each cut, against app/board.js.
 import * as moves from "./moves.js";
-import { shotAt, shotSpan } from "./layout.js";
-import { cutJumps, judge, judgeMoving, measure, repeatedCameras } from "./framing.js";
+import { shotAt, shotSpan, zoomPose } from "./layout.js";
+import { addedBy, cutJumps, handDrawn, judge, judgeHand, judgeMoving, measure, repeatedCameras } from "./framing.js";
 import { createCards } from "./cards.js";
 import { openCovers } from "./place-view.js";
 import board from "./board.js";
-import { actionTime, cutFlows, flowDirection, flowEnds, flowInFrame, flowStatus, flowsIn, measureFlow, wordChecks } from "./flow-check.js";
+import { cueFaults, measureScale, shownFaults, sizeStatus } from "./scale-check.js";
+import { actionTime, cutFlows, flowDirection, flowEnds, flowInFrame, flowStatus, flowsIn, measureFlow, meshesNamed, wordChecks } from "./flow-check.js";
 
 // The place a shot stands in, as places.js backdrop() marked it; none for a shot that builds its own.
 const placeOf = (b) => b.things.flatMap((o) => o.children ?? []).find((c) => c.userData?.place)?.userData.place;
@@ -63,6 +64,24 @@ const blockedSay = (id, shot) => {
   return out;
 };
 
+/** Runs build and notes in hand each mesh a shot's own code adds (framing.js addedBy): the first add of a mesh says who made it.
+ *  three's own add is put back after, even when build throws. */
+const handMade = (THREE, hand, build) => {
+  const proto = THREE.Object3D?.prototype, add = proto?.add, limit = Error.stackTraceLimit;
+  if (!add) return build();
+  const seen = new WeakSet();
+  proto.add = function (...objs) {
+    const fresh = objs.filter((o) => o?.isMesh && !seen.has(o));
+    if (fresh.length) {
+      const by = addedBy(new Error().stack);
+      for (const o of fresh) { seen.add(o); if (by && by !== "object" && by !== "place") hand.set(o, by); }
+    }
+    return add.apply(this, objs);
+  };
+  Error.stackTraceLimit = 40;
+  try { return build(); } finally { proto.add = add; Error.stackTraceLimit = limit; }
+};
+
 export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = createCards) {
   const built = shots.map((shot) => {
     const group = new f.THREE.Group(), far = new f.THREE.Group();
@@ -70,14 +89,14 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     f.far.add(far);
     // Whatever place() adds is this shot's, wherever it put it: most helpers add to the scene unless told otherwise.
     const before = [f.scene.children.length, f.far.children.length, f.words.length, f.labels.length];
-    const said = shot.place({ f, group, far, parts, look, moves });
+    const hand = new Map(), said = handMade(f.THREE, hand, () => shot.place({ f, group, far, parts, look, moves }));
     const things = [group, far, ...f.scene.children.slice(before[0]), ...f.far.children.slice(before[1])];
     // The front parts of the ready places this shot stands in: their covers open for its camera (app/place-view.js).
     const nears = [];
     // Housings cut open with machine.section: each is aimed at this shot's camera.
     const sections = [];
     for (const t of things) t.traverse?.((o) => { if (o.userData?.near) nears.push(o); if (o.userData?.section) sections.push(o.userData.section); });
-    return { ...said, things, nears, sections, words: f.words.slice(before[2]), labels: f.labels.slice(before[3]) };
+    return { ...said, things, nears, sections, hand, words: f.words.slice(before[2]), labels: f.labels.slice(before[3]) };
   });
   // k: how far the shot's words have faded in.
   const show = (el, on, k = 1) => { el.style.display = on ? "" : "none"; el.style.opacity = on && k < 1 ? String(k) : ""; };
@@ -86,10 +105,23 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     for (const el of b.words) show(el, i === index, k);
     for (const l of b.labels) for (const el of [l.el, l.line, l.dot]) show(el, i === index, k);
   });
+  /** The centre of the part a shot pushes into (board into), or null when it is not drawn. */
+  const intoOf = (i) => {
+    const into = board.shots?.[shots[i].id]?.into, meshes = into && f.THREE.Box3 ? meshesNamed(built[i].things, into) : [];
+    if (!meshes.length) return null;
+    const box = new f.THREE.Box3();
+    for (const m of meshes) box.expandByObject(m, true);
+    return box.getCenter(new f.THREE.Vector3()).toArray();
+  };
+  /** A zoom between sizes: the shot pushes into its into part after its still, and the shot inside it starts wide. */
+  const zoom = (i, u, cam) => built[i].card ? cam : zoomPose(cam, u, { into: u > 0.9 ? intoOf(i) : null, wide: i > 0 && !built[i - 1].card && !!board.shots?.[shots[i - 1].id]?.into });
   /** The shot's things as they are at u, and its camera (cards keep theirs: the scene behind a card is blurred). */
   const pose = (i, u) => {
     const moved = built[i].animate?.(u);
-    const camera = built[i].card ? (moved?.camera ?? built[i].camera) : drift(moved?.camera ?? built[i].camera, u);
+    const camera = built[i].card ? (moved?.camera ?? built[i].camera) : zoom(i, u, drift(moved?.camera ?? built[i].camera, u));
+    // A shot built at another scale than life (a grain of dust at 100000×) gets lights and a camera fitted to its subject; a
+    // life-size shot keeps the kit's own (f.fit(null)).
+    if (f.fit) f.fit(built[i].card || (board.scales?.shots?.[shots[i].id] ?? 1) === 1 ? null : (built[i].focus?.length ? built[i].focus : built[i].objects ?? []));
     f.camera.position.set(...camera.pos);
     f.camera.lookAt(...camera.look);
     for (const cut of built[i].sections) cut.aim(camera.pos);
@@ -127,6 +159,32 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
       return [...(flow.through.length ? [...flowEnds(id, flow, m.ends), ...flowDirection(id, flow, m.direction)] : []), ...flowInFrame(id, flow, m.frame)];
     });
     sayFlows(faults, list.length);
+  };
+  // The size checks (app/scale-check.js), only where a shot or its objects are built at another scale than life: each
+  // storyboard object at its real size, and a cue beside a subject under 1 mm or over 100 m.
+  const sizes = { found: 0, measured: 0 };
+  const checkSizes = (i) => {
+    const id = shots[i].id, m = f.THREE.Box3 ? measureScale(f.THREE, built[i].things, board.scales, id) : null;
+    const faults = [];
+    if (m?.scaled && m.objects.length) {
+      const here = board.scales?.shots?.[id] ?? 1;
+      const subject = m.objects.find((o) => (board.scales?.objects?.[o.name] ?? 1) === here) ?? m.objects[0];
+      faults.push(...shownFaults(id, m.objects), ...cueFaults(id, { real: subject.real, cue: m.cue, person: m.person }));
+      sizes.measured += m.objects.length;
+    }
+    for (const fault of faults) console.error(`SHOT ${fault}`);
+    sizes.found += faults.length;
+    const status = sizeStatus(sizes.found, sizes.measured);
+    console.error(`CHECKED size: ${status}${status === "skipped" ? " (every shot is life size)" : ""}`);
+  };
+  // A shot that pushes into a part (board into): the part is in the picture at its still, so the push has somewhere to go.
+  const checkInto = (i) => {
+    const into = board.shots?.[shots[i].id]?.into;
+    if (!into || !f.THREE.Box3) return;
+    const at = intoOf(i), v = new f.THREE.Vector3();
+    f.camera.updateMatrixWorld(true);
+    const seen = at && (v.set(...at).project(f.camera), Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 && v.z < 1);
+    if (!seen) console.error(`SHOT ${shots[i].id}: the shot pushes into ${into} at its end, but ${into} cannot be seen there: frame it`);
   };
   // The same object at the end of one moving shot and the start of the next: measured once, before anything is drawn.
   const checkCuts = () => {
@@ -205,7 +263,9 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     }
     // A moving shot is also measured once near its start and once in its middle: a subject outside the picture or behind things
     // there is said too (framing.js judgeMoving), though the stills only ever show its end.
-    const moment = now.animate && !now.card && f.THREE.Raycaster ? (u >= 0.1 && u < 0.4 ? "start" : u >= 0.4 && u < 0.85 ? "middle" : null) : null;
+    // A shot that starts wide (a zoom from the shot before) is measured once it has come in.
+    const startsAt = index > 0 && !built[index - 1].card && board.shots?.[shots[index - 1].id]?.into ? 0.15 : 0.1;
+    const moment = now.animate && !now.card && f.THREE.Raycaster ? (u >= startsAt && u < 0.4 ? "start" : u >= 0.4 && u < 0.85 ? "middle" : null) : null;
     if (moment && !checked.has(`${index}:${moment}`)) {
       checked.add(`${index}:${moment}`);
       for (const fault of judgeMoving(shots[index].id, moment, measure(f.THREE, f.camera, now.things, now.focus, now.labels, now.objects, f.far, now.words))) console.error(`SHOT ${fault}`);
@@ -214,10 +274,13 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     if (f.THREE.Raycaster && !now.card && !checked.has(index) && (!now.animate || u >= 0.85)) {
       checked.add(index);
       for (const fault of judge(shots[index].id, measure(f.THREE, f.camera, now.things, now.focus, now.labels, now.objects, f.far, now.words))) console.error(`SHOT ${fault}`);
+      for (const fault of judgeHand(shots[index].id, handDrawn(f.THREE, f.camera, now.things, now.hand))) console.error(`SHOT ${fault}`);
       // A kit person pressing a part (P.press) whose limb stops short of it.
       for (const t of now.things) t.traverse?.((o) => { const p = o.userData?.press; if (p && p.miss > 0.03) console.error(`SHOT ${shots[index].id}: the person's ${p.limb} misses ${p.part} by ${Math.round(p.miss * 100)} cm: sit them at the place's seat point (place.anchor) or bring the part to them; never stretch a limb or leave it in the air`); });
       if (now.blocked?.length) for (const said of blockedSay(shots[index].id, now)) console.error(said);
       checkFlows(index);
+      checkSizes(index);
+      checkInto(index);
     }
   };
 }

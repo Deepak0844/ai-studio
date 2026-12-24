@@ -10,6 +10,7 @@ import { CARD_LAYOUTS, PART_BUILDS, PART_HOLDS, placeChoices, placeSpecSchema, S
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FONT_FAMILIES } from "@/server/mango/fonts";
+import { CUTAWAY_KIT } from "@/server/mango/anything-renderer";
 import { ANSWER_RULE, briefText, EXPLAINER_EXAMPLE, holdRules, OLD_ENGAGE_RULES, OPENING_SHOT, PROMPTS, SOUND_REFERENCE, THING_FOCUS, TRUTH_RULES } from "@/server/mango/prompts";
 const PLACE_INDEX = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8"));
 
@@ -544,6 +545,24 @@ describe("storyboard film prompts", () => {
     expect(objectTask(spec)).toContain("Build nothing the shot's place gives (the body, walls, floor or frame round it)");
     expect(objectTask(spec)).toContain("An object with free: true hangs in the air on purpose and sets group.userData.free = true; no other object sets it");
   });
+  it("teaches the drawing tools for curved and living parts and screens, and copies them into every film", () => {
+    const spec = { name: "x", what: "x", size: [0.2, 0.2, 0.2] as [number, number, number], parts: [{ name: "a", on: "ground", shape: "disc" }], moves: [] };
+    for (const task of [objectTask(spec), stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }])]) {
+      for (const tool of ["shape.js", "blob.js", "paint.js", "screen.js", 'f.light("body")']) expect(task).toContain(tool);
+      expect(task).toContain("never stack balls and tubes for one living part");
+    }
+    // a place is drawn with the same tools; it has no film, so it passes its tools object (which holds THREE) as f
+    const room = placeTask({ name: "p", about: "p", mounts: ["wall"], covers: [], context: [], anchors: [], size: [1, 1, 1] });
+    // a place runs as app/places/ready-<name>.js (beside ready-kit.js), so the kit's files are one folder up
+    for (const tool of ['from "../shape.js"', 'from "../paint.js"', "shape.loft(t, rows)", "pattern(t, "]) expect(room).toContain(tool);
+    expect(room).not.toContain("../app/");
+    for (const file of ["shape.js", "paint.js", "places/ready-kit.js"]) expect(existsSync(path.resolve("engine-kit/anything-3d/starter-cutaway", file)), file).toBe(true);
+    expect(room).toContain("never a box, slab, dome or bar for a living part");
+    expect(stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }])).toContain("A shot builds nothing itself: it places, poses, cuts and labels what film/objects/ and film/places/ give (the page counts every part a shot's own code draws)");
+    expect(stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }])).toMatch(/Never Read a whole kit file \([^)]*paint\.js[^)]*\)/);
+    for (const file of ["shape.js", "noise.js", "paint.js", "blob.js", "screen.js", "looks.js"]) expect(CUTAWAY_KIT).toContain(file);
+    for (const file of CUTAWAY_KIT) expect(existsSync(path.resolve("engine-kit/anything-3d/starter-cutaway", file)), file).toBe(true);
+  });
   it("seats a person who works a part at the place's seat and presses the part every frame; heat lights the part itself", () => {
     const spec = { name: "x", what: "x", size: [0.2, 0.2, 0.2] as [number, number, number], parts: [{ name: "a", on: "ground", shape: "disc" }], moves: [] };
     const stills = stillsTask([{ id: "s01", seconds: 3, maxChars: 22 }]);
@@ -690,14 +709,56 @@ describe("the look is held to the target pictures", () => {
   });
 });
 
-describe("a subject too small for the camera", () => {
-  it("the storyboard builds it enlarged and the object is built at its listed size", () => {
-    expect(storyboardTask()).toContain("size is wide, high, deep in metres, as built: a subject under 5 cm at its largest is built enlarged, like a model, every part scaled the same, to at least 0.1 m");
-    const t = objectTask({ name: "thing", what: "a thing", size: [0.2, 0.2, 0.2], parts: [{ name: "body", on: "ground", shape: "a box" }], moves: [] });
-    expect(t).toContain("at its listed size");
-    expect(t).not.toContain("at its true size");
+describe("sizes as they are in life", () => {
+  const thing = (size: [number, number, number]) => ({ name: "thing", what: "a thing", size, parts: [{ name: "body", on: "ground", shape: "a box" }], moves: [] });
+  const place = (size: [number, number, number]) => ({ name: "vein", about: "a vein", mounts: ["wall"], covers: [], context: [], anchors: [], size });
+  it("the storyboard gives real sizes and the app picks the build size", () => {
+    expect(storyboardTask()).toContain("size is wide, high, deep in metres as it is in life, however small or big: the app picks the size it is built at.");
+    expect(storyboardTask()).not.toContain("built enlarged");
+  });
+  it("a tiny object is told its build size", () => {
+    expect(objectTask(thing([1e-5, 1e-5, 1e-5]))).toContain("Build it at 100000× life size: its largest side is 1 m as built, every part scaled the same; the app checks it in real metres.");
+    expect(objectTask(thing([300, 40, 20]))).toContain("Build it at 0.01× life size: its largest side is 3 m as built");
+  });
+  it("a tiny object is never also told to build at its listed size", () => {
+    const t = objectTask(thing([1e-5, 1e-5, 1e-5]));
+    expect(t).toContain("at its listed size times 100000");
+    expect(t).not.toMatch(/at its listed size;/);
+  });
+  it("a place is told its build size", () => {
+    expect(placeTask(place([0.004, 0.004, 0.02]))).toContain("Build it at 100× life size, every part scaled the same: the subject's box is 2 m at its largest as built.");
+  });
+  it("the storyboard can zoom into the next shot", () => {
+    expect(storyboardTask()).toContain('- into: when the next shot is inside a part of this one at another size, the "object/part" this shot pushes into; the next shot starts wide inside it.');
+  });
+  it("the stills are told each shot's scale and how to show things at it", () => {
+    const t = stillsTask([{ id: "s01", seconds: 3, maxChars: 20 }], [], { objects: { grain: 1e5, arm: 1 }, places: { home: 1, vein: 100 }, shots: { s01: 1, s02: 1e5 }, real: { grain: 1e-5, arm: 0.6 } });
+    expect(t).toContain("- s02: 100000× (its subject is 10 µm in life)");
+    expect(t).toContain("- s01: 1×");
+    expect(t).toContain("Objects are built at: grain 100000×, arm 1×. Places are built at: home 1×, vein 100×.");
+    expect(t).toContain("Show each object at its shot's scale with scale.toShot(w.group, the object's scale, the shot's scale), give backdrop the shot's scale divided by the place's as its size, and add scale.sizeCue beside a subject under 1 mm or over 100 m in life.");
+  });
+  it("a life-size film's stills hear nothing of scale", () => {
+    const t = stillsTask([{ id: "s01", seconds: 3, maxChars: 20 }], [], { objects: { arm: 1 }, places: { home: 1 }, shots: { s01: 1 }, real: { arm: 0.6 } });
+    expect(t).not.toContain("scale.toShot");
+    expect(stillsTask([{ id: "s01", seconds: 3, maxChars: 20 }])).not.toContain("scale.toShot");
+  });
+  it("a new place's size is the subject's real size", () => {
+    expect(storyboardTask()).toContain("size (the subject's width, height and depth in metres, as in life)");
+  });
+  it("a scaled place gives the subject's box as built and never says build at true size alone", () => {
+    const t = placeTask(place([0.004, 0.004, 0.02]));
+    expect(t).toContain("The subject is 0.004 × 0.004 × 0.02 m (width, height, depth) in life, 0.4 × 0.4 × 2 as built. The app stands a box of that size");
+    expect(t).toContain("at its true size times 100,");
+    expect(placeTask(place([1, 2, 1]))).toContain("The subject is 1 × 2 × 1 m (width, height, depth). The app stands");
+  });
+  it("scale 1 adds nothing", () => {
+    expect(objectTask(thing([0.2, 0.2, 0.2]))).not.toContain("life size");
+    expect(placeTask(place([1, 2, 1]))).not.toContain("life size");
+    expect(objectTask(thing([0.2, 0.2, 0.2]))).toContain("at its listed size");
   });
 });
+
 
 describe("ways in and part builds", () => {
   it("objectTask points to the reveal tools and part builds", () => {

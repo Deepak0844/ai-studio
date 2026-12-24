@@ -59,7 +59,7 @@ import type { FilmDeps, FilmState } from "./steps";
 import { syncFilm } from "./sync";
 import { cutawayOffer } from "./cutaway-prompts";
 import { drawObject, objectViews } from "./object-draw";
-import { activeLessonRules, addLesson, parseMeasuredFaults, parseSheetShots } from "./lessons";
+import { activeLessonRules, addLesson, parseMeasuredFaults, parseSheetShots, placePageFault } from "./lessons";
 import { copySaved, saveObjects, savedObjects } from "./object-library";
 import { drawPlace } from "./place-draw";
 import { copySavedPlace, savePlace, savedPlaces } from "./place-library";
@@ -91,6 +91,9 @@ const stillsBudget = async (storyboard: string): Promise<number> => {
   const board = parseStoryboard(await readFile(storyboard, "utf8").catch(() => ""));
   return Math.max(12, (board?.shots.length ?? 8) * 3);
 };
+
+/** What a step may write back into the work folder: an object's file, or a place's own two files. */
+export const WORK_WRITABLE = /^film\/(objects\/[a-z0-9-]+\.js|places\/[a-z0-9-]+\.(js|json))$/;
 
 export const approveBudget = (budgetInr: number | undefined, rate: number): ImageToolDeps["approve"] => async (need) => {
   const limit = budgetInr === undefined ? 0 : Math.floor((budgetInr / rate) * 1_000_000);
@@ -268,9 +271,9 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     }
   };
 
-  /** Puts an object's earlier drawing back in the work folder (the next draw copies it to the film), only under film/objects/. */
+  /** Puts an object's or place's earlier drawing back in the work folder (the next draw copies it to the film), only there. */
   const writeWork = async (rel: string, text: string): Promise<void> => {
-    if (!/^film\/objects\/[a-z0-9-]+\.js$/.test(rel)) throw new KnownFailure(`${rel} is not an object's file.`);
+    if (!WORK_WRITABLE.test(rel)) throw new KnownFailure(`${rel} is not an object's or a place's file.`);
     await restoreWork();
     const full = safeWorkPath(workDir, rel);
     if (!full) throw new KnownFailure(`${rel} is outside the work folder.`);
@@ -432,8 +435,11 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           return { faults: (await lookAtPlace(workDir, name)).faults };
         } catch (e) {
           ctx.signal.throwIfAborted();
-          ctx.log(`the place ${name} was not drawn: ${e instanceof Error ? e.message.slice(0, 300) : "unknown error"}`);
-          return null;
+          const message = e instanceof Error ? e.message : "unknown error";
+          ctx.log(`the place ${name} was not drawn: ${message.slice(0, 300)}`);
+          // a page that fails on the place's own code goes to the place fix; anything else stops for a free run again
+          const fault = placePageFault(name, message);
+          return fault ? { faults: [fault] } : null;
         }
       },
       async objectSheet(name: string) {

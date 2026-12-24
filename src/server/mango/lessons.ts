@@ -102,6 +102,15 @@ export async function deleteLesson(root: string, style: string, id: string): Pro
 export const formatLessons = (rules: readonly string[]): string =>
   rules.length ? `\n\nLessons from earlier films (do not repeat these mistakes):\n${rules.slice(0, MAX_LESSONS).map((r) => `- ${r}`).join("\n")}` : "";
 
+/** A place page that failed on its own code (a missing script, an error in the page) as a fault the place fix can mend, or null
+ *  for a failure outside the page (the browser, the machine), which a free run again may clear. */
+export const PAGE_FAULT = "the place's page could not load";
+export function placePageFault(name: string, message: string): string | null {
+  if (!/\[pageerror\]|\[page\] 404 /.test(message)) return null;
+  const lines = message.split("Last lines: ").at(-1);
+  return `${PAGE_FAULT}, so nothing was drawn (${lines}): fix film/places/${name}.js so it loads; film/places/${name}.js runs as app/places/ready-${name}.js, beside ready-kit.js: the kit's own files are one folder up (../shape.js)`;
+}
+
 /** Parses `SHOT s01: ...` or `MOTION s02: ...` measured lines written into review/lines.txt into Finding items. */
 export function parseMeasuredFaults(linesText: string | null | undefined): Array<{ line: string; wrong: string; show: string }> {
   if (!linesText) return [];

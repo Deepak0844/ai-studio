@@ -7,13 +7,16 @@ const three = path.resolve("engine-kit/mango/node_modules/three/build/three.modu
 const THREE = existsSync(three) ? await import(/* @vite-ignore */ three) : null;
 
 type Mesh = InstanceType<NonNullable<typeof THREE>["Mesh"]>;
-const fake = () => ({ THREE, renderer: { localClippingEnabled: false }, mats: { paint: () => new THREE.MeshStandardMaterial() } });
+const fake = () => ({ THREE, scene: new THREE.Scene(), renderer: { localClippingEnabled: false }, mats: { paint: () => new THREE.MeshStandardMaterial() } });
 const cube = (color: string, x = 0) => {
   const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshStandardMaterial({ color }));
   m.position.x = x;
   return m;
 };
-const cap = (m: Mesh) => (m.getObjectByName("cut-face") as Mesh).material as InstanceType<typeof THREE.MeshStandardMaterial>;
+type Film = ReturnType<typeof fake>;
+// A closed part's cut face is a stencil cap in the film's cut-caps group (reveal.js), not a child of the part.
+const capsFor = (f: Film, m: unknown) => (f.scene.getObjectByName("cut-caps")?.children ?? []).filter((o: { name: string; userData: Record<string, unknown> }) => o.name === "cut-face" && o.userData.of === m && !o.userData.line) as Mesh[];
+const cap = (f: Film, m: Mesh) => capsFor(f, m)[0]!.material as InstanceType<typeof THREE.MeshStandardMaterial>;
 
 describe.skipIf(!THREE)("each cut part shows its own solid cut face", async () => {
   const { section } = await import("../../engine-kit/anything-3d/starter-cutaway/machine.js");
@@ -23,22 +26,25 @@ describe.skipIf(!THREE)("each cut part shows its own solid cut face", async () =
     const root = new THREE.Group(), red = cube("#c0392b"), blue = cube("#2e6fd8", 0.2);
     root.add(red, blue);
     root.updateMatrixWorld(true);
-    section(fake(), root, { toward: [0, 0, 1] });
-    expect(cap(red).color.getHexString()).not.toBe(cap(blue).color.getHexString());
-    expect(cap(red).color.getHexString()).toBe(new THREE.Color(cutFaceColor(new THREE.MeshStandardMaterial({ color: "#c0392b" }))).getHexString());
+    const f = fake();
+    section(f, root, { toward: [0, 0, 1] });
+    expect(cap(f, red).color.getHexString()).not.toBe(cap(f, blue).color.getHexString());
+    expect(cap(f, red).color.getHexString()).toBe(new THREE.Color(cutFaceColor(new THREE.MeshStandardMaterial({ color: "#c0392b" }))).getHexString());
   });
   it("an explicit colour still paints every cut face", () => {
     const root = new THREE.Group(), red = cube("#c0392b"), blue = cube("#2e6fd8", 0.2);
     root.add(red, blue);
-    section(fake(), root, { color: "#9aa1a9", toward: [0, 0, 1] });
-    expect(cap(red).color.getHexString()).toBe("9aa1a9");
-    expect(cap(blue).color.getHexString()).toBe("9aa1a9");
+    const f = fake();
+    section(f, root, { color: "#9aa1a9", toward: [0, 0, 1] });
+    expect(cap(f, red).color.getHexString()).toBe("9aa1a9");
+    expect(cap(f, blue).color.getHexString()).toBe("9aa1a9");
   });
   it("userData.cut sets a part's cut colour", () => {
     const m = cube("#c0392b");
     (m.material as { userData: Record<string, string> }).userData.cut = "#ffeeaa";
-    section(fake(), m, { toward: [0, 0, 1] });
-    expect(cap(m).color.getHexString()).toBe("ffeeaa");
+    const f = fake();
+    section(f, m, { toward: [0, 0, 1] });
+    expect(cap(f, m).color.getHexString()).toBe("ffeeaa");
   });
   it("a textured material's cut colour comes from its paint, not its white base colour", () => {
     // the kit's textured materials (rubber, texturedPaint, brushed, tissue, rock...) carry their colour in a texture
@@ -53,11 +59,12 @@ describe.skipIf(!THREE)("each cut part shows its own solid cut face", async () =
     const b = new THREE.Mesh(a.geometry, own);
     b.position.x = 0.3;
     root.add(a, b);
-    const cut = section(fake(), root, { toward: [0, 0, 1] });
+    const f = fake();
+    const cut = section(f, root, { toward: [0, 0, 1] });
     for (const mat of a.material as { clippingPlanes: unknown[] }[]) expect(mat.clippingPlanes).toEqual([cut.plane]);
     expect((b.material as { clippingPlanes: unknown[] }).clippingPlanes).toEqual([cut.plane]);
-    expect(a.children.filter((c: { name: string }) => c.name === "cut-face")).toHaveLength(1);
-    expect(b.children.filter((c: { name: string }) => c.name === "cut-face")).toHaveLength(1);
+    expect(capsFor(f, a)).toHaveLength(1);
+    expect(capsFor(f, b)).toHaveLength(1);
     expect(own.clippingPlanes).toBeNull(); // cloned, never changed in place
   });
 });
@@ -131,11 +138,12 @@ describe.skipIf(!THREE)("the ways in", async () => {
   });
   it("slice keeps a slab and caps both faces", () => {
     const g = target();
-    const cut = reveal.slice(fake(), g, { thickness: 0.02, toward: [0, 0, 1] });
+    const f = fake();
+    const cut = reveal.slice(f, g, { thickness: 0.02, toward: [0, 0, 1] });
     expect(anyClip(cut.planes, [0, 0, 0])).toBe(false);
     expect(anyClip(cut.planes, [0, 0, 0.05])).toBe(true);
     expect(anyClip(cut.planes, [0, 0, -0.05])).toBe(true);
-    expect(g.children[0]!.children.filter((c: { name: string }) => c.name === "cut-face")).toHaveLength(1);
+    expect(capsFor(f, g.children[0])).toHaveLength(2); // one on each face
   });
   it("slide-off moves the cover along its path and back", () => {
     const lid = new THREE.Group();
@@ -150,9 +158,10 @@ describe.skipIf(!THREE)("the ways in", async () => {
   });
   it("a second tool replaces the first", () => {
     const g = target();
-    section(fake(), g, { toward: [0, 0, 1] });
-    const win = reveal.windowCut(fake(), g, { size: [0.08, 0.08], toward: [0, 0, 1] });
-    expect(g.children[0]!.children.filter((c: { name: string }) => c.name === "cut-face")).toHaveLength(1);
+    const f = fake();
+    section(f, g, { toward: [0, 0, 1] });
+    const win = reveal.windowCut(f, g, { size: [0.08, 0.08], toward: [0, 0, 1] });
+    expect(capsFor(f, g.children[0])).toHaveLength(5); // the window's five planes, none left from the flat cut
     expect(g.userData.section).toBe(win);
   });
   it("firstSolid skips a hit inside a quarter cut's wedge and keeps one outside it", () => {

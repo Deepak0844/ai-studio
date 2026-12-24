@@ -23,4 +23,11 @@ describe("the Cutaway guide", () => {
     const section = guide.slice(at, guide.indexOf("\n## ", at + 1));
     for (const said of ["sound off", "Indian", "3 painted metal blades", "real place", "never in place of motion", "No person in the background", "hangs from its wires"]) expect(section).toContain(said);
   });
+
+  it("shows how to draw curved and living things with worked examples", () => {
+    const at = guide.indexOf("## Drawing curved and living things");
+    expect(at).toBeGreaterThan(0);
+    const section = guide.slice(at, guide.indexOf("\n## ", at + 1) < 0 ? undefined : guide.indexOf("\n## ", at + 1));
+    for (const said of ["fish", "jug", "peach", "hand", "ticket machine", "shape.loft", "wall:", "shape.layer", "pattern(", "cut:", "blob(", "device(", 'f.light("body")', "mats.xray"]) expect(section, said).toContain(said);
+  });
 });

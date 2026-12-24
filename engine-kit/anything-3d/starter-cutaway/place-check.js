@@ -103,6 +103,12 @@ export function measurePlace(THREE, { front, far, box, camera, stand, anchors = 
   return { stand: standOn, parts: [...new Set(named.map((o) => o.name))], unroled: [...new Set(unroled)], anchors: onMount, views: seenViews };
 }
 
+/** The place's spec in build units: a place built at scale (a vein at 100×) is checked with its subject's box at that size.
+ *  @template {{ size: number[] }} T @param {T} spec @param {number} scale @returns {T} */
+export function builtSpec(spec, scale) {
+  return scale === 1 ? spec : { ...spec, size: spec.size.map((v) => v * scale) };
+}
+
 /** The teal stand-in for the subject a new place is checked with: its size, its bottom on the stand point (0, 0, 0).
  *  Its faces are cut into a grid: what is seen is measured at its points, and a plain box has only its 8 corners, the very
  *  places a floor or a ceiling touches (the lift film's 12 m box was "50% seen" while most of it was in view).

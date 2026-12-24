@@ -15,7 +15,7 @@
 //   piston({ r, length, travel, fluid })          a round chrome piston with its seal in a cut-open bore, axis y, pushing
 //                                                 towards +y; g.slide(u) moves it out by travel * u (0 in, 1 out) along
 //                                                 y only, and the fluid behind it fills the space it leaves
-//   section(housing, { depth, color })          cuts a closed housing open on the side the shot's camera looks from,
+//   section(housing, { depth, color, fill })    cuts a closed housing open on the side the shot's camera looks from,
 //                                                 with solid cut faces, each in its part's own cut colour;
 //                                                 the stage aims it at each shot's camera, so one
 //                                                 object shows its inside from any shot. Only the housing: what is
@@ -227,12 +227,12 @@ export function piston(f, parent, { r = 0.025, length = 0.04, travel = 0.012, fl
  *  sees what is inside.
  *  @param {any} f the film (createFilm)
  *  @param {any} target the housing to cut
- *  @param {{ depth?: number, color?: string | null, toward?: any }} [options] */
-export function section(f, target, { depth = 0, color = null, toward = null } = {}) {
+ *  @param {{ depth?: number, color?: string | null, toward?: any, fill?: boolean | null }} [options] */
+export function section(f, target, { depth = 0, color = null, toward = null, fill = null } = {}) {
   const { THREE } = f;
   const plane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
   const handle = clipWith(f, target, [plane], {
-    color,
+    color, fill,
     aim([p], mid, size, n) { p.setFromNormalAndCoplanarPoint(n.clone().negate(), mid.clone().addScaledVector(n, (depth * size.length()) / 2)); },
   });
   const cut = Object.assign(handle, { plane });

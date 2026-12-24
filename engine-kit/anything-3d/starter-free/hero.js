@@ -26,6 +26,7 @@ export function makePerson(scene, { who = "hero", outfit = "everyday" } = {}) {
   const root = clone(MODELS[who].scene);
   const g = new THREE.Group(), tilt = new THREE.Group(), turn = new THREE.Group();
   turn.rotation.y = Math.PI / 2; turn.add(root); tilt.add(turn); g.add(tilt); scene.add(g); // the model faces +z, the film walks along +x
+  g.userData.person = who; // a person beside a subject shows its size (app/scale-check.js)
   const moods = [], outfits = [];
   root.traverse((o) => {
     if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; }

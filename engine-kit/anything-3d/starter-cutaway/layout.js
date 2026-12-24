@@ -9,6 +9,31 @@ export function clampTag({ x, y, w, h }, { W, H }) {
   };
 }
 
+/** The kit's lights and camera are made for a shot about 7 units round its middle: the sun up and to the left (-5, 9, 7),
+ *  its shadow box ±9, the camera's near plane 0.1. fitLights gives them for a shot r units round mid instead; what stands far
+ *  behind is still drawn (far 500). */
+const SUN = [-5, 9, 7], ROOM = 7;
+export function fitLights(r, mid) {
+  const k = r / ROOM;
+  return { sun: SUN.map((v, i) => mid[i] + v * k), shadow: 9 * k, near: 0.1 * k, normalBias: 0.05 * k, far: 500 * Math.max(1, k) };
+}
+
+/** A zoom between sizes (a shot whose storyboard says into, and the shot inside it). into: the centre of the part the shot
+ *  pushes into: after the still (u 0.9) the camera goes 85% of the way to it. wide: the shot inside starts three times as
+ *  far from what it looks at and comes to its own pose by u 0.15. */
+export function zoomPose(cam, u, { into, wide } = {}) {
+  const ease = (x) => x * x * (3 - 2 * x);
+  if (into && u > 0.9) {
+    const k = 0.85 * ease(Math.min(1, (u - 0.9) / 0.1));
+    return { pos: cam.pos.map((v, i) => v + (into[i] - v) * k), look: cam.look.map((v, i) => v + (into[i] - v) * k) };
+  }
+  if (wide && u < 0.15) {
+    const s = 1 + 2 * (1 - ease(Math.max(0, u) / 0.15));
+    return { pos: cam.pos.map((v, i) => cam.look[i] + (v - cam.look[i]) * s), look: cam.look };
+  }
+  return cam;
+}
+
 /** The pairs of boxes ({id, x0, y0, x1, y1}) that cover each other. */
 export function clashes(boxes) {
   return boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1).map((b) => [a.id, b.id]));

@@ -76,6 +76,53 @@ A tiny colour nudge or thin line alone is not seen.
 ## Objects
 Every real thing of a storyboard film is its own file, `film/objects/<name>.js`, built and checked alone before any picture: `make(f, parent)` returns `{ group, parts, set(move, u) }`, parts by their storyboard names, metres, standing on y = 0. Shots import it, place `group` and drive its moves with `set`; they never model it again. `place()` also returns `objects`: the groups that stand on or are fixed to something.
 
+## Drawing curved and living things
+Living, soft and curved things are never stacked balls and tubes. Build each part as one smooth closed skin, paint it with a pattern, and light it for what it is. Metres throughout; all of these return a geometry: `new THREE.Mesh(geometry, material)`.
+- `shape.loft(f, rows, { round, wall, n })` (`../app/shape.js`): a skin through rows `[x, y, z, rx, ry?, outline?]`, smooth along a bent path, never twisted. `round: [start, end]` gives round ends; `wall: 0.004` makes it a hollow shell that thick (a cup, a pipe, a hull); `n: 4` makes a rounded square; a row's `outline` (`[[u, v], ...]` within -1..1) gives that row any shape and blends into the next.
+- `shape.layer(f, profile, { zs })`: an outline `[[radius, height], ...]` spun round the y axis, both ends at radius 0 (a fruit, a bottle, a dome). Nest layers outer first for things made of layers.
+- `blob(f, parts, { res })` (`../app/blob.js`): parts that melt into one skin with no seam: `{ chain: [[x, y, z, r], ...] }`, `{ ellipsoid: [c, [rx, ry, rz]] }`, `{ box: [c, [hx, hy, hz], round] }`, `{ cone: [a, b, ra, rb] }`; `k` on a part is how wide it melts into those before it.
+- `pattern(f, preset, { color, feature, cut })` (`../app/paint.js`): fine painted detail, never plain plastic. Presets: pores, fibre, wet, spongy, rods, rings, veins, weave, grain. `feature` is one detail's size, about 1/50 of the part's largest side. `cut:` is the preset its cut face shows.
+- A cut of a closed part has a true flat face in its cut colour with a thin dark line round it; inner parts show their own faces over outer ones. A closed housing with a whole part inside it (a piston, a gear) shows its inside instead; `fill: true` on the cut forces the flat face, `fill: false` never draws one.
+- `f.light("body")` for skin, flesh and soft insides; `f.light("product")` for metal, glass and screens. `mats.xray(hex)` is an outer body you look through to its insides, glowing at its edges (only where a see-through body is the point).
+- `device(f, { w, h, d, radius, frame, draw })` (`../app/screen.js`): a phone, a card reader or a ticket machine with a sharp drawn screen; `draw(ui)` uses `ui.title`, `ui.text`, `ui.row`, `ui.button`, `ui.card`, `ui.avatar`, `ui.status`, `ui.bar` (sizes in % of the screen's width; long words shrink to fit). `redraw(draw)` shows the next step.
+
+A fish, as `shape.loft` along x (with the default hint, rx is half the height and ry half the width):
+| x | y | rx | ry |
+|---|---|---|---|
+| -0.15 | 0 | 0.012 | 0.008 |
+| -0.10 | 0.004 | 0.045 | 0.022 |
+| -0.02 | 0.006 | 0.062 | 0.028 |
+| 0.07 | 0.003 | 0.042 | 0.018 |
+| 0.13 | 0 | 0.014 | 0.006 |
+`shape.loft(f, rows.map(([x, y, rx, ry]) => [x, y, 0, rx, ry]), { round: [true, false] })` with `pattern(f, "wet", { color: "#7d93a6", feature: 0.004 })`; the tail is a second loft `[[0.13, 0, 0, 0.012, 0.003], [0.17, 0, 0, 0.05, 0.002]]` with `round: [false, false]`.
+
+A jug, cut in half to show its wall: `shape.loft(f, rows, { wall: 0.004 })` up the y axis, plus a base `shape.loft(f, [[0, 0, 0, 0.055], [0, 0.004, 0, 0.055]], { round: [false, false] })`, then `machine.section(f, jug)`:
+| y | r |
+|---|---|
+| 0 | 0.055 |
+| 0.03 | 0.065 |
+| 0.10 | 0.06 |
+| 0.16 | 0.04 |
+| 0.20 | 0.045 |
+
+A peach, cut in half: three `shape.layer` outlines, outer first, each its own mesh in one group, then `machine.section(f, peach)`:
+| layer | profile [radius, height] | paint |
+|---|---|---|
+| skin | [0, 0] [0.03, 0.004] [0.05, 0.02] [0.058, 0.045] [0.052, 0.075] [0.03, 0.095] [0, 0.1] | `pattern(f, "pores", { color: "#e8845a", feature: 0.0015 })` |
+| flesh | the skin's numbers x 0.97 | `pattern(f, "wet", { color: "#f6b26b", feature: 0.003, cut: "fibre" })` |
+| stone | [0, 0.03] [0.012, 0.034] [0.02, 0.05] [0.018, 0.068] [0.008, 0.078] [0, 0.08] | `pattern(f, "grain", { color: "#8a4b32", feature: 0.002, cut: "rings" })` |
+
+A hand, as one `blob(f, parts, { res: 160 })` with `pattern(f, "pores", { color: "#e0a988", feature: 0.002 })` and `f.light("body")`:
+| part | numbers |
+|---|---|
+| palm | `{ box: [[0, 0.05, 0], [0.04, 0.045, 0.012], 0.01] }` |
+| fingers | `{ chain: [[x, 0.09, 0, 0.009], [x, 0.13, 0, 0.0085], [x, top, 0, 0.007]], k: 0.006 }` for x -0.027, -0.009, 0.009, 0.027 and top 0.172, 0.18, 0.175, 0.155 |
+| thumb | `{ chain: [[0.035, 0.035, 0.008, 0.012], [0.055, 0.06, 0.012, 0.01], [0.066, 0.085, 0.014, 0.009]], k: 0.008 }` |
+| thumb base | `{ ellipsoid: [[0.028, 0.03, 0.006], [0.02, 0.025, 0.012]] }` |
+| wrist | `{ chain: [[0, -0.03, 0, 0.026], [0, 0.01, 0, 0.03]] }` |
+
+A ticket machine: `device(f, { w: 0.32, h: 0.5, d: 0.06, radius: 0.025, frame: "plastic", draw })` with `draw = (ui) => { ui.title("Choose a ticket"); ui.row("Single", "One trip", 30); ui.row("Return", "There and back", 50); ui.button("Buy", 130); }`, and `f.light("product")`.
+
 ## People
 `./app/hero.js` gives ready people; its top lines say how. Use them when the story truly has a person interacting with the thing; never build a person from shapes. When a wearable or attachment must sit on a person, **measure the actual mesh bounds** (ear/head/hand/crown coordinates), never guess from a bone offset alone.
 
@@ -92,6 +139,13 @@ A storyboard process (what passes: a liquid, current, a message) runs along path
 - **The app checks** that each end sits on a part it passes (or leaves the picture toward the next shot's place), that the path is in the picture, that it runs in the process's order, and that its amount carries across a cut unless the shot's `jump` says time has passed.
 - **Soft moves:** a part that changes shape uses `app/soft.js` (squeeze, bend, swell, split, melt); a colour change in a solid part uses `fx.gradient`.
 - **On the word:** each shot's main action happens when the voice says the shot's storyboard `word`.
+
+## Very small and very big
+Storyboard sizes are real, from a grain of dust to a bridge. The app builds each object, place and shot at a power of ten so it is a few units across (`app/board.js` `scales`), and fits the lights and camera to each shot.
+- **Show it at the shot's scale:** `scale.toShot(w.group, scales.objects[name], scales.shots[id])`; `backdrop(..., { size: scales.shots[id] / scales.places[place] })`.
+- **A size cue:** beside a subject under 1 mm or over 100 m in life, `scale.sizeCue(f, group, { real, scale })` (a bar with its real length, or `kind: "hair"`), or a person.
+- **A zoom between sizes:** a shot's `into` names the part it pushes into after its still; the next shot, inside it, starts wide. Each shot stays one action in one place.
+- **The app checks** each object's real size in each shot, the cue, and that the `into` part is in the picture.
 
 ## Cutaway detail & physics rules (every topic)
 1. **Real tapered silhouettes (no boxy slabs or "tiffin box" cylinders):** Sculpt rounded, contoured, low-profile housings (`LatheGeometry` / `ExtrudeGeometry` with soft bevels and realistic shallow depth) — never boxy stamped slabs or deep straight-walled cylindrical barrels. Build soft pads/cushions with pillowed cross-sections, never fat round `TorusGeometry` donuts.

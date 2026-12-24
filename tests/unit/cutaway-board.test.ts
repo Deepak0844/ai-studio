@@ -24,10 +24,11 @@ describe("the page's board", () => {
         s03: { line: "n03", place: "kitchen" },
       },
       words: { n01: [{ word: "The", startS: 0 }], n02: [{ word: "It", startS: 0 }, { word: "fills,", startS: 0.4 }] },
+      scales: { objects: { pump: 1 }, places: { home: 1, kitchen: 1 }, shots: { s01: 1, s02: 1, s03: 1 }, real: { pump: 0.5 } },
     });
   });
   it("no board and no words give empty lists and null words", () => {
-    expect(pageBoard(null, null)).toEqual({ processes: [], shots: {}, words: null });
+    expect(pageBoard(null, null)).toEqual({ processes: [], shots: {}, words: null, scales: { objects: {}, places: {}, shots: {}, real: {} } });
   });
 });
 
@@ -58,6 +59,6 @@ describe("the board laid beside a cutaway film", () => {
   });
   it("a film with no storyboard gets the empty board", async () => {
     await lay(dir, 3, false, true);
-    expect(read()).toEqual({ processes: [], shots: {}, words: null });
+    expect(read()).toEqual({ processes: [], shots: {}, words: null, scales: { objects: {}, places: {}, shots: {}, real: {} } });
   });
 });

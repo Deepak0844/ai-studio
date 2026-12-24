@@ -20,6 +20,8 @@ function partOf(mesh, near) {
 }
 
 const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+/** A kit helper (true cut faces): never a part of a place. */
+const kitLayer = (o) => { for (let p = o; p; p = p.parent) if (p.userData?.kitLayer) return true; return false; };
 
 /** Points over what the shot is about: the middle of its box and its corners drawn a third of the way in. */
 function targets(THREE, focus) {
@@ -62,7 +64,7 @@ export function openCovers(THREE, camera, nears, focus) {
   for (const n of places) n.updateWorldMatrix(true, true);
   for (const f of focus) f?.updateWorldMatrix?.(true, true);
   const all = [];
-  for (const near of places) near.traverse((o) => { if (o.isMesh) all.push({ mesh: o, near }); });
+  for (const near of places) near.traverse((o) => { if (o.isMesh && !kitLayer(o)) all.push({ mesh: o, near }); });
   const eye = camera.getWorldPosition(new THREE.Vector3()), ray = new THREE.Raycaster();
   for (const point of targets(THREE, focus)) {
     const to = point.clone().sub(eye), dist = to.length();

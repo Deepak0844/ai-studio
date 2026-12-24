@@ -14,6 +14,7 @@ import { parseStoryboard, processesThrough, type PlaceSpec, type Storyboard } fr
 import { MAX_ASSET_BYTES } from "./sync";
 import { mangoRenderer, type Drawn, type Helper } from "./renderer";
 import { spokenCaptions } from "./spoken-captions";
+import { boardScales, buildScale, filmScales, type BoardScales } from "./scale";
 
 // A free-form 3D film's drawer: the AI's own web page, drawn as every Mango film is, with the app's captions code and models
 // (for a free drawing, the hero) put beside it and its captions made from the line starts the page gives.
@@ -27,6 +28,8 @@ export const REAL_PEOPLE = ["woman1", "woman2", "man1", "man2"];
 /** The kit and guide of each version. 3 is the free drawing: the AI writes the whole page, only the captions code is put beside it.
  * Kits 1 and 2 are frozen: films made with them keep their look when redrawn or fixed. */
 export type KitVersion = 1 | 2 | 3;
+/** The Cutaway kit files every storyboard film gets in film/app/. */
+export const CUTAWAY_KIT: readonly string[] = ["kit.js", "layout.js", "stage.js", "moves.js", "framing.js", "cards.js", "machine.js", "effects.js", "place-view.js", "reveal.js", "builds.js", "board.js", "paths.js", "soft.js", "flow-check.js", "scale.js", "scale-check.js", "shape.js", "noise.js", "paint.js", "blob.js", "screen.js", "looks.js"];
 export const kitDirs = (version: KitVersion, real = false): { kit: string; guide: string } =>
   version === 3 ? { kit: path.join(OPEN, "kit"), guide: path.join(OPEN, real ? "GUIDE-real.md" : "GUIDE-free.md") } : version === 1 ? { kit: path.join(OPEN, "kit-v1"), guide: path.join(OPEN, "GUIDE-v1.md") } : { kit: path.join(OPEN, "kit"), guide: path.join(OPEN, "GUIDE.md") };
 /** A film's kit version: a language version follows its main film; a film saved before versions existed is kit 1. */
@@ -61,7 +64,7 @@ export async function lay(filmDir: string, version: KitVersion, real = false, cu
     if (!codeOnly) for (const who of PEOPLE) await cp(path.join(LIBRARY, "models", `person-${who}.glb`), path.join(app, "models", `person-${who}.glb`));
     if (cutaway) {
       await cp(path.join(REAL, "captions.js"), path.join(app, "captions.js")); // captions low: its labels stay above them
-      for (const f of ["kit.js", "layout.js", "stage.js", "moves.js", "framing.js", "cards.js", "machine.js", "effects.js", "place-view.js", "reveal.js", "builds.js", "board.js", "paths.js", "soft.js", "flow-check.js"]) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));
+      for (const f of CUTAWAY_KIT) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));
       await cp(path.join(REAL, "card.js"), path.join(app, "card.js"));
       await writeFile(path.join(app, "render-config.js"), `export default { ao: ${Boolean(cutawayAo)} };\n`);
       const parts = path.join(OPEN, "parts");
@@ -82,19 +85,22 @@ export async function lay(filmDir: string, version: KitVersion, real = false, cu
 type VoiceWords = Record<string, Array<{ word: string; startS: number; endS?: number }>>;
 export type PageBoard = {
   processes: Array<{ name: string; through: string[] }>;
-  shots: Record<string, { line: string; place?: string; flows?: Record<string, [number, number]>; word?: string; jump?: boolean }>;
+  shots: Record<string, { line: string; place?: string; flows?: Record<string, [number, number]>; word?: string; jump?: boolean; into?: string }>;
   words: Record<string, Array<{ word: string; startS: number }>> | null;
+  /** The size each object, place and shot is built at (scale.ts), and each object's largest real side in metres. */
+  scales: BoardScales;
 };
 
 /** What the film page checks against (app/board.js): each process's way, each shot's line, place, flows, word and whether
- *  it says time has passed, and the voice's word times. Nothing else of the storyboard goes to the page. */
+ *  it says time has passed, the voice's word times, and the build scales. Nothing else of the storyboard goes to the page. */
 export function pageBoard(board: Storyboard | null, words: VoiceWords | null): PageBoard {
   return {
     processes: (board?.processes ?? []).map((p) => ({ name: p.name, through: [...p.through] })),
     shots: Object.fromEntries((board?.shots ?? []).map((s) => [s.id, {
-      line: s.line, ...(s.place && { place: s.place }), ...(s.flows && { flows: s.flows }), ...(s.word && { word: s.word }), ...(s.jump && { jump: true }),
+      line: s.line, ...(s.place && { place: s.place }), ...(s.flows && { flows: s.flows }), ...(s.word && { word: s.word }), ...(s.jump && { jump: true }), ...(s.into && { into: s.into }),
     }])),
     words: words ? Object.fromEntries(Object.entries(words).map(([line, list]) => [line, list.map((w) => ({ word: w.word, startS: w.startS }))])) : null,
+    scales: boardScales(board),
   };
 }
 
@@ -209,7 +215,8 @@ export async function layPlacePage(dir: string, filmDir: string, spec: PlaceSpec
   // The processes that pass through it: the page checks the paths its entry gives for them stay on its parts.
   const boardFile = path.join(filmDir, "STORYBOARD.json");
   const board = (await lstat(boardFile).catch(() => null))?.isFile() ? parseStoryboard(await readText(boardFile)) : null;
-  await writeFile(path.join(dir, "place.json"), JSON.stringify({ spec, entry, views, processes: board ? processesThrough(board, spec.name) : [] }));
+  const scale = buildScale(Math.max(...spec.size));
+  await writeFile(path.join(dir, "place.json"), JSON.stringify({ spec, entry, views, processes: board ? processesThrough(board, spec.name) : [], ...(scale !== 1 && { scale }) }));
 }
 
 /** The app's page that shows one object alone (made anew): the Cutaway kit, the page as index.html, the object's one file
@@ -239,7 +246,9 @@ export async function layObjectPage(dir: string, filmDir: string, spec: { name: 
       });
     }
   }
-  await writeFile(path.join(dir, "object.json"), JSON.stringify(processes.length ? { ...spec, processes } : spec));
+  // Built at scale (scale.ts): the page measures it back in real metres.
+  const scale = board?.objects.find((o) => o.name === spec.name) ? filmScales(board).objects[spec.name]! : 1;
+  await writeFile(path.join(dir, "object.json"), JSON.stringify({ ...spec, ...(processes.length && { processes }), ...(scale !== 1 && { scale }) }));
 }
 
 async function write(filmDir: string, name: string, body: unknown): Promise<void> {

@@ -21,6 +21,60 @@ export function judge(id, m) {
   return out;
 }
 
+// The kit's own folder (film/app/ in a film) and the film's root above it.
+const KIT = new URL(".", import.meta.url).pathname, ROOT = new URL("..", import.meta.url).pathname;
+const FRAME = /((?:https?:\/\/[^/\s)]+|file:\/\/)?\/[^\s():?]+\.(?:mjs|js|ts))(?:\?[^\s():]*)?(?::\d+)+/;
+
+/** Which film file added a mesh, from the stack at the add: the first frame past the kit and three.js. "object" or "place"
+ *  for an object or place file (they build what they should); any other film file is a shot's own code, named from the
+ *  film's root ("shots/s03.js"); null when only kit frames are found. */
+export function addedBy(stack) {
+  for (const line of String(stack).split("\n").slice(1)) {
+    const url = line.match(FRAME)?.[1];
+    if (!url) continue;
+    const p = url.includes("://") ? new URL(url).pathname : url;
+    if (/\/places\//.test(p)) return "place";
+    if (/\/objects\//.test(p)) return "object";
+    if (p.startsWith(KIT) || /\/(three|node_modules)\//.test(p) || /three(\.module)?(\.min)?\.js$/.test(p)) continue;
+    return p.includes("/@film/") ? p.split("/@film/")[1] : p.startsWith(ROOT) ? p.slice(ROOT.length) : p.split("/").slice(-2).join("/");
+  }
+  return null;
+}
+
+/** What a shot's own code drew (hand: Map mesh -> file, from addedBy), as the camera sees it: share of the picture whose first
+ *  solid thing is one of them, count of them in plain view, and their files. null when the shot drew nothing itself. */
+export function handDrawn(THREE, camera, things, hand, cols = 12, rows = 20) {
+  // effects, cut faces, size cues and a backdrop place's clone (places.js marks it userData.place) are not the shot's own
+  // shortcut: an object the shot clones counts as hand-drawn; key on the source's userData if shots clone objects often.
+  const kits = (o) => { for (let p = o; p; p = p.parent) if (p.userData?.effect || p.userData?.kitLayer || p.userData?.sizeCue || p.userData?.place) return true; return false; };
+  const solid = meshes(THREE, things).filter((o) => !seeThrough(o));
+  const own = new Set(solid.filter((o) => hand.has(o) && !kits(o)));
+  if (!own.size) return null;
+  camera.updateMatrixWorld();
+  const ray = new THREE.Raycaster(), seen = new Set();
+  const first = () => firstSolid(ray.intersectObjects(solid, false))?.object;
+  let hits = 0;
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+    ray.setFromCamera(new THREE.Vector2(((i + 0.5) / cols) * 2 - 1, 1 - ((j + 0.5) / rows) * 2), camera);
+    const o = first();
+    if (own.has(o)) { hits++; seen.add(o); }
+  }
+  const eye = camera.getWorldPosition(new THREE.Vector3());
+  for (const o of own) {
+    const c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()), n = c.clone().project(camera);
+    if (Math.abs(n.x) > 1 || Math.abs(n.y) > 1 || n.z > 1) continue;
+    ray.set(eye, c.clone().sub(eye).normalize());
+    if (first() === o) seen.add(o);
+  }
+  return { share: hits / (cols * rows), count: seen.size, files: [...new Set([...seen].map((o) => hand.get(o)))] };
+}
+
+/** A shot builds nothing itself: a big part it drew, or many small ones (a row of beads for a flow), is said. */
+export function judgeHand(id, m) {
+  if (!m || (m.share < 0.1 && m.count < 6)) return [];
+  return [`${id}: the shot draws ${m.count} part${m.count === 1 ? "" : "s"} itself (${m.files.join(", ")}), covering ${pct(m.share)} of the picture: a shot only places, poses, cuts and labels what film/objects/ and film/places/ give; build a missing part in its object or place file, and draw what moves along a path with fx.along`];
+}
+
 /** A backdrop that is mostly one surface reads as a plain wall, not the place the shot is set in (judge's rule, also the
  *  place page's). backdrop: measure()'s backdrop, or null. */
 export function flatBackdrop(id, backdrop) {
@@ -66,7 +120,7 @@ export function repeatedCameras(shots) {
 const meshes = (THREE, roots) => {
   const out = [];
   const walk = (o) => {
-    if (!o.visible) return;
+    if (!o.visible || o.userData?.kitLayer) return;
     if (o.isMesh) out.push(o);
     o.children.forEach(walk);
   };

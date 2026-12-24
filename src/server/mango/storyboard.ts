@@ -80,6 +80,8 @@ const shotSchema = z.object({
   jump: z.string().trim().max(2000).optional(),
   /** The one word of the shot's line that names its main action: the page times that action to when the voice says it. */
   word: z.string().trim().regex(SHOT_WORD).optional(),
+  /** A part this shot pushes into at its end, at another size: the next shot shows its inside and starts wide (5.3). */
+  into: z.string().trim().min(1).max(200).optional(),
   moves: z.array(z.enum(MOVES)).min(1).max(6), causes: words,
   parts: z.array(words).max(20),
   headline: z.string().max(100), labels: z.array(words).max(3), learns: words,
@@ -92,19 +94,14 @@ const processSchema = z.object({
   unsure: z.array(words).transform((a) => a.slice(0, 6)).optional(),
 });
 const MAX_PROCESSES = 6;
-const metres = z.number().positive().max(20);
-/** The kit's camera comes no closer than 0.1 m (kit.js), so a subject under 0.05 m at its largest cannot be framed: it is
- *  built enlarged, like a model. A thin side is fine. */
-const CAMERA_NEAR = 0.1;
-const SMALLEST = 0.05;
-const tooSmall = (size: readonly number[]) => Math.max(...size) < SMALLEST;
-const ENLARGE = "build the subject enlarged, like a model, every part scaled the same, and give the size it is built at";
+/** Real sizes, from a grain of dust to a building: the app picks the size each thing is built at (scale.ts). */
+const metres = side;
 /** The one new place a film may ask for, when no ready place is where the thing really is: built by the app before the
  *  objects. mounts hold the subject, covers may open for a view, context stands round it; anchors are points the subject
  *  fixes to; size is the subject's width, height and depth in metres (the stand-in box the place is checked with). */
 export const placeSpecSchema = z.object({
   name, about: words, mounts: z.array(name).min(1).max(8), covers: z.array(name).max(8).default([]), context: z.array(name).max(12).default([]),
-  anchors: z.array(name).max(6).default([]), size: z.tuple([metres, metres, metres]).refine((v) => !tooSmall(v)),
+  anchors: z.array(name).max(6).default([]), size: z.tuple([metres, metres, metres]),
 });
 export type PlaceSpec = z.infer<typeof placeSpecSchema>;
 export type PlaceRole = "mount" | "cover" | "context";
@@ -154,8 +151,7 @@ function placeLeftOut(p: unknown): string {
     if (v !== undefined) return `the new place ${n} is left out: ${k} "${String(v).slice(0, 60)}" is not a name: give each part and point a short name in lower case with hyphens, like back-wall`;
   }
   const size = p.size;
-  if (size !== undefined && !z.tuple([metres, metres, metres]).safeParse(size).success) return `the new place ${n} is left out: its size ${shown(size)} is not width, height and depth in metres, each above 0 and at most 20`;
-  if (size !== undefined && tooSmall(size as number[])) return `the new place ${n} is left out: its size ${shown(size)} is under ${SMALLEST} m at its largest, too small for the camera, which comes no closer than ${CAMERA_NEAR} m: ${ENLARGE}`;
+  if (size !== undefined && !z.tuple([metres, metres, metres]).safeParse(size).success) return `the new place ${n} is left out: its size ${shown(size)} is not width, height and depth in metres, each above 0 and at most 10000`;
   return `the new place ${n} is not {name, about, mounts, size}: left out`;
 }
 const LEFT_OUT = /^the new place ([a-z][a-z0-9-]*) (?:is left out|is not \{)/;
@@ -236,10 +232,20 @@ function tidy(raw: unknown): string[] {
     if (good.length > MAX_PROCESSES) notes.push(`${good.length} processes; the first ${MAX_PROCESSES} are kept`);
     raw.processes = good.slice(0, MAX_PROCESSES);
   }
-  for (const s of Array.isArray(raw.shots) ? raw.shots : []) {
+  const shotList: unknown[] = Array.isArray(raw.shots) ? raw.shots : [];
+  for (const [at, s] of shotList.entries()) {
     if (!isObj(s)) continue;
     const id = String(s.id);
     keep(s, "jump", text(2000), id, "a reason in words");
+    if (s.into !== undefined) {
+      const next = shotList[at + 1];
+      const shows = typeof s.into === "string" && Array.isArray(s.parts) && s.parts.includes(s.into.trim());
+      const inside = isObj(next) && next.kind !== "card" && next.type !== "card" && next.card === undefined;
+      if (!shows || !inside) {
+        if (!blank(s.into)) notes.push(`${id} into is ${shown(s.into)}: into must name a part this shot shows, and the next shot must be a 3D shot inside it: left out`);
+        delete s.into;
+      }
+    }
     keep(s, "word", (v) => typeof v === "string" && SHOT_WORD.test(v.trim()), id, "one word of its line that names its main action");
     if (s.flows !== undefined && !isObj(s.flows)) { notes.push(`${id} gives its flows as ${shown(s.flows)}, which is not {"process": [start, end]}: left out`); delete s.flows; }
     if (isObj(s.flows)) for (const [k, v] of Object.entries(s.flows)) {
@@ -354,7 +360,6 @@ function objectProblems(objects: readonly ObjectSpec[], ready: readonly string[]
     if (ready.includes(o.name)) out.push(`the object ${o.name} has the name of a ready part the app already has, which is closed and cannot be opened: to show it opened up, keep your object and rename it (for example ${o.name}-open) and use that name in every shot's parts; to show it closed, delete your object and use the ready part`);
     else if (PERSON_NAME.test(o.name) || PERSON_WHAT.test(o.what)) out.push(`the object ${o.name} is a person: never build one; write "person" in the shot's parts and leave it out of objects`);
     names.add(o.name);
-    if (tooSmall(o.size)) out.push(`the object ${o.name} is ${Math.max(...o.size)} m at its largest, too small for the camera, which comes no closer than ${CAMERA_NEAR} m: build it enlarged, like a model, every part scaled the same, to at least ${CAMERA_NEAR} m, and give the size it is built at`);
     const on = new Map(o.parts.map((p) => [p.name, p.on]));
     if (on.size !== o.parts.length) out.push(`${o.name} lists a part twice`);
     for (const p of o.parts) {
