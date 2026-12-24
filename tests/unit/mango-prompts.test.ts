@@ -502,6 +502,16 @@ describe("storyboard film prompts", () => {
     for (const said of ["film/REFS.md", "api.openverse.org", "no photo", "film/STORYBOARD.json", "ref/style/demo/app/parts/index.json", "film/lines.json"]) expect(task).toContain(said);
     expect(task.indexOf("film/REFS.md")).toBeLessThan(task.indexOf("Then write film/STORYBOARD.json"));
   });
+  it("tells a ladder's storyboard which line breaks and which line fixes, and leaves every other film's task as it was", () => {
+    const plain = storyboardTask(), ladder = storyboardTask([], [], [], true);
+    expect(plain).not.toMatch(/TURNS|ladder/);
+    // Only the file to read and one block of rules are added.
+    const block = /- This film is a ladder[\s\S]*?never a card\.\n(?=Then stop\.)/.exec(ladder)![0];
+    expect(ladder.replace(block, "").replace("film/lines.json, film/TURNS.json and", "film/lines.json and")).toBe(plain);
+    for (const said of ['"fixLine"', "for the worse", "starts from that same broken picture", "only if the viewer sees it happen", "stays fixed", "adds only the label", "never a card for a break or a fix"]) expect(block).toContain(said);
+    expect(storyboardFix([])).not.toContain("TURNS");
+    expect(storyboardFix([], [], true)).toContain("keep film/TURNS.json agreeing");
+  });
   it("draws stills with no movement, and a note on one shot changes that file only", () => {
     for (const said of ["no animate", "only that shot's file", "no new search", "film/look.js", "s01: at most 22 characters", "s02: no headline and no label"]) expect(stills).toContain(said);
   });

@@ -553,8 +553,18 @@ const DRAWING = 'Curved or living parts: ../app/shape.js (loft, layer) or ../app
 const SHOT_READS = `Read first, all in one reply: ref/style/STYLE.md, ref/style/demo/index.html, ref/style/demo/look.js, ref/style/demo/shots/s01.js, ref/style/demo/app/parts/index.json and film/lines.json. ${KIT_GREP}`;
 const MOVE_READS = `Read first, all in one reply: ref/style/demo/app/moves.js and film/lines.json. ${KIT_GREP}`;
 
-export const storyboardTask = (saved: readonly ObjectSpec[] = [], places: readonly PlaceChoice[] = [], kept: readonly PlaceSpec[] = []): string => `Your task now: the storyboard. Draw nothing and write no drawing code. Web search is over.
-Read first, all in one reply: ref/style/STYLE.md, ref/style/demo/app/parts/index.json, film/lines.json and film/FACTS.md.
+/** A ladder film's own storyboard rules. The turns are the script's, so its pictures break and repair on the lines that say so. */
+const LADDER_BOARD = `- This film is a ladder of problems and fixes. In film/TURNS.json each turn's "line" is the line where something breaks, "fixLine" the line that puts it right and "nameLine" the line that only names the part (one not given: find it in film/lines.json).
+  - The break's shot visibly changes the real thing for the worse, in its state or flows, big enough to see with the sound off.
+  - The fix's shot starts from that same broken picture, in the same view (same place and side; the framing rule still holds), and puts it right. A part may be swapped, or the moment played again, only if the viewer sees it happen: jump says why, startState and shows say what is seen of it. Where the part that fixes it sits somewhere else in life, show it there and come back to the broken thing in a next shot.
+  - What was fixed stays fixed for the rest of the film.
+  - The name line's shot adds only the label, while the part keeps working.
+  - There is never a card for a break or a fix, and the film's last shot shows the real thing working, never a card.
+`;
+
+/** `ladder`: the film has a readable film/TURNS.json. */
+export const storyboardTask = (saved: readonly ObjectSpec[] = [], places: readonly PlaceChoice[] = [], kept: readonly PlaceSpec[] = [], ladder = false): string => `Your task now: the storyboard. Draw nothing and write no drawing code. Web search is over.
+Read first, all in one reply: ref/style/STYLE.md, ref/style/demo/app/parts/index.json, film/lines.json${ladder ? ", film/TURNS.json" : ""} and film/FACTS.md.
 Look at real pictures before you decide anything (this is allowed although web search is over):
 - Choose the at most 6 things and places a viewer has to recognise. In your box find one photo of each: first try Openverse \`curl "https://api.openverse.org/v1/images/?q=WORDS&license=cc0,by&page_size=5"\`. If Openverse is throttled or empty, fall back to Wikimedia Commons: \`curl -A "ai-studio-ref/1.0" "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=5&gsrsearch=WORDS&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=640&format=json"\` (accept only CC0, CC-BY, or Public Domain from extmetadata.LicenseShortName).
 - Download a result's thumbnail, keep it under 640 px wide, check it is a picture first (\`file ref-NAME.jpg\` says JPEG or PNG; Wikimedia sometimes sends a text page instead), and never box_get or open one that is not. box_get it as ref-NAME.jpg, list it in film/assets.json with its url, license and author, and open it with Read once.
@@ -593,13 +603,13 @@ ${SHOT_RULES}
 - unsure: what you had to guess about an object (no photo shows it, FACTS.md does not say). Never state a guess as fact in a line.
 - The world is real: each thing is where it is in life (a phone in a hand on land, a cable on the seabed, a shore at both ends of the sea). Nothing floats. A close look at a piece of something bigger (skin, a leaf, a wall) shows it in its place, on the arm, the plant or the house, with the camera close: never a cut-out block held up or set apart, which reads as something else (a cake, a brick).
 - Headlines and labels are in the film's language and short.
-Then stop.${saved.length ? `\nObjects already built and kept. Where one is the very thing a shot needs, list it in objects under this exact name (the app brings its parts and code). If the film needs a part or move it does not have, list them too: it is then built again, which costs a build:\n${saved.map((o) => `- ${o.name}: ${o.what} (parts: ${o.parts.map((p) => p.name).join(", ")}; moves: ${o.moves.map((m) => m.name).join(", ") || "none"})`).join("\n")}` : ""}`;
+${ladder ? LADDER_BOARD : ""}Then stop.${saved.length ? `\nObjects already built and kept. Where one is the very thing a shot needs, list it in objects under this exact name (the app brings its parts and code). If the film needs a part or move it does not have, list them too: it is then built again, which costs a build:\n${saved.map((o) => `- ${o.name}: ${o.what} (parts: ${o.parts.map((p) => p.name).join(", ")}; moves: ${o.moves.map((m) => m.name).join(", ") || "none"})`).join("\n")}` : ""}`;
 
 /** The one fix round: the check's faults by the ids the check after the fix judges them by, the app's own notes, and the
  *  picture rules, which a fault's suggestion never overrides. */
-export const storyboardFix = (faults: readonly Finding[], notes: readonly string[] = []): string => `A viewer who only has the lines and the storyboard, and the app's own check, found these faults:
+export const storyboardFix = (faults: readonly Finding[], notes: readonly string[] = [], ladder = false): string => `A viewer who only has the lines and the storyboard, and the app's own check, found these faults:
 ${[...faults.map((f, i) => `- f${i + 1}, ${f.line}: ${f.wrong}${f.show ? ` -> ${f.show}` : ""}`), ...notes.map((n) => `- storyboard: ${n}`)].join("\n")}
-Read film/STORYBOARD.json, film/lines.json and film/REFS.md, then fix every one in film/STORYBOARD.json in this one reply. Make each change in place with Edit, only where a fault needs it: never write film/STORYBOARD.json or film/REFS.md over again. A fault under "facts" is a wrong note on how the thing works: correct it in film/REFS.md and in every shot and object that follows it. Change a line in film/lines.json only where its shot cannot be made to show it, and state nothing that is not in film/FACTS.md.
+Read film/STORYBOARD.json, film/lines.json and film/REFS.md, then fix every one in film/STORYBOARD.json in this one reply. Make each change in place with Edit, only where a fault needs it: never write film/STORYBOARD.json or film/REFS.md over again. A fault under "facts" is a wrong note on how the thing works: correct it in film/REFS.md and in every shot and object that follows it. Change a line in film/lines.json only where its shot cannot be made to show it, and state nothing that is not in film/FACTS.md.${ladder ? " If you change a line, keep film/TURNS.json agreeing with it." : ""}
 Every rule of the storyboard still holds, these above all:
 ${SHOT_RULES}
 What comes after "->" is only a suggestion: where it would break a rule, put the fault right another way that keeps the rules. End your reply with one line per fault id saying what you changed for it. Then stop.`;

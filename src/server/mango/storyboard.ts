@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Turns } from "./ladder";
 import { OBJECT_NAME } from "./model-file";
 
 // What each spoken line of a 3D film shows, written before anything is drawn (film/STORYBOARD.json), and the checks code
@@ -600,6 +601,29 @@ export function blueprintNotes(board: Storyboard, saved: readonly string[] = [])
 }
 
 const round = (t: number): number => Math.round(t * 100) / 100;
+
+/** What a ladder film's pictures leave unseen of its turns (film/TURNS.json): each break and its fix must be seen on the real
+ *  thing. For the fix round only, never a failed film. A line with no shot has its own problem in storyboardProblems. */
+export function turnNotes(board: Storyboard, turns: Turns): string[] {
+  const { shots } = board;
+  const out: string[] = [];
+  const at = (line: string | undefined) => shots.findIndex((s) => s.line === line);
+  for (const t of turns.turns) {
+    const from = at(t.line), to = at(t.fixLine);
+    const broke = shots[from], fix = shots[to];
+    if (!broke) continue;
+    // A running move's pair is its speed, so one that slows down is a change too. The limit is blueprintNotes' own.
+    const pairs = [...Object.values(broke.state ?? {}).flatMap((moves) => Object.values(moves)), ...Object.values(broke.flows ?? {})];
+    if (broke.kind === "card") out.push(`${broke.id} shows the break (line ${t.line}) on a card: make it a 3D shot, with its place and state, where the real thing is seen going wrong`);
+    else if (pairs.length && pairs.every(([a, b]) => round(Math.abs(b - a)) < 0.2)) out.push(`${broke.id} is where something breaks (line ${t.line}), but nothing in it changes: from where the shot before left it, give the move or flow that goes wrong, or what it does to the things round it, a change of 0.2 or more`);
+    if (!fix) continue;
+    if (fix.kind === "card") out.push(`${fix.id} shows the fix (line ${t.fixLine}) on a card: make it a 3D shot, with its place and state, where the real broken thing is seen put right`);
+    for (const s of shots.slice(from + 1, to + 1)) if (s.jump) out.push(`${s.id} jumps between the break (${broke.id}) and its fix (${fix.id}), so the viewer may not see the broken thing put right: start each move where the shot before left it and drop the jump; or, where a part is swapped or the moment is played again, keep the jump and say in startState and shows what the viewer sees of it (the new part going in, or the same view set back to just before the break)`);
+  }
+  const last = shots.at(-1);
+  if (last?.kind === "card") out.push(`${last.id} ends the film on a card: end on the real thing working, in a 3D shot with its place and state; a number or comparison goes in its headline or labels`);
+  return out;
+}
 
 /** Each shot's still, in the shots' order. A line runs from its start to the next line's start (the last to `dur`);
  * the shots of one line split that evenly. */

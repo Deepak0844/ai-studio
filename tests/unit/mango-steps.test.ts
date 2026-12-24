@@ -11,7 +11,7 @@ import { cutawayHere } from "@/server/mango/cutaway-prompts";
 import { objectPageFault, placePageFault } from "@/server/mango/lessons";
 import { WORK_WRITABLE } from "@/server/mango/deps";
 import { SHOT_RULES } from "@/server/mango/storyboard";
-import { type Finding, ladderReviewPrompt, scriptReviewPrompt } from "@/server/mango/review";
+import { type Finding, LADDER_CHECK, ladderReviewPrompt, scriptReviewPrompt, storyboardRecheckPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 
 // The order of a film's steps, what each AI run may see, the two approval stops, pauses and the single fix round.
 const brief: FilmBrief = { topic: "How a microwave heats food", size: "1080x1920", seconds: [60, 90], lang: "en" };
@@ -1377,6 +1377,68 @@ describe("storyboard films (new Cutaway 3D)", () => {
     expect(names(w.runs)).toEqual(["board", "board-check"]); // its fix, then the recheck: the first check is not bought again
     expect(JSON.parse(w.runs[1]!.inputs["earlier.json"]!)).toEqual([{ id: "f1", ...phone }]);
     expect(s).not.toHaveProperty("boardFound");
+  });
+
+  describe("a ladder", () => {
+    const ladder: FilmBrief = { ...cutaway, shape: "ladder", niche: "objects", seconds: [60, 90] };
+    const ids = ["n01", "n02", "n03", "n04", "n05", "n06", "n07"];
+    const TURNS = JSON.stringify({ turns: [2, 4, 6].map((n) => ({ line: `n0${n}`, problem: `p${n}`, fix: `f${n}`, fixLine: `n0${n + 1}`, leaves: `w${n}` })), payoff: "A cable." });
+    const good = board(ids.map((line, i) => ({ ...shot, id: `s0${i + 1}`, line })));
+    // The fix of line n03 jumps away from the break.
+    const reset = board(ids.map((line, i) => ({ ...shot, id: `s0${i + 1}`, line, ...(line === "n03" && { jump: "a new cable" }) })));
+    const makeLadder = (text: string, said?: string, ai?: Parameters<typeof make>[1]) => {
+      const w = make(said, ai);
+      Object.assign(w.files, { "film/lines.json": JSON.stringify(ids.map((id, i) => ({ id, text: `Line ${i + 1}.` }))), "film/TURNS.json": TURNS, "film/STORYBOARD.json": text });
+      return w;
+    };
+    const boards = (runs: AiRequest[]) => runs.filter((r) => r.step === "board" || r.inputs["storyboard.json"]);
+
+    it("gives the storyboard and both its checks the turns", async () => {
+      const w = makeLadder(good, fault);
+      expect(await runFilm(w.deps, newFilmState(ladder))).toMatchObject({ status: "waiting", gate: "treatment" });
+      const [task, first, fix, after] = boards(w.runs);
+      expect(task!.prompt).toContain("This film is a ladder");
+      expect(first!.prompt.startsWith(storyboardReviewPrompt + LADDER_CHECK)).toBe(true);
+      expect(JSON.parse(first!.inputs["turns.json"]!)).toEqual(JSON.parse(TURNS));
+      expect(fix!.prompt).toContain("keep film/TURNS.json agreeing");
+      expect(after!.prompt.startsWith(storyboardRecheckPrompt + LADDER_CHECK)).toBe(true);
+      expect(after!.inputs["turns.json"]).toBeDefined();
+    });
+
+    it("sends the turns' notes to the one fix round, buys no second check for them, and never fails the film on them", async () => {
+      const w = makeLadder(reset); // the fix leaves the jump
+      const s = newFilmState(ladder);
+      expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+      expect(names(w.runs)).toEqual(["treatment", "board", "board-check", "board"]);
+      expect(w.runs[3]!.prompt).toContain("- storyboard: film/STORYBOARD.json: s03 jumps between the break (s02) and its fix (s03)");
+      expect(s.board).toBe("done");
+    });
+
+    it("draws the storyboard as for any other film when TURNS.json is gone or cannot be read", async () => {
+      for (const text of [null, "not json"]) {
+        const w = makeLadder(reset);
+        const read = w.deps.readWork;
+        let reads = 0;
+        w.deps.readWork = async (rel) => (rel === "film/TURNS.json" && ++reads > 1 ? text : read(rel)); // there for the script's own check
+        // That check runs once more after the storyboard, and it stops the film as before.
+        expect(await runFilm(w.deps, newFilmState(ladder))).toMatchObject({ status: "failed", message: expect.stringMatching(/^film\/TURNS\.json is /) });
+        expect(names(w.runs)).toEqual(["treatment", "board", "board-check"]);
+        expect(w.runs[1]!.prompt).not.toContain("TURNS.json");
+        expect(w.runs[2]!.prompt.startsWith(storyboardReviewPrompt)).toBe(true);
+        expect(w.runs[2]!.prompt).not.toContain(LADDER_CHECK);
+        expect(w.runs[2]!.inputs).not.toHaveProperty("turns.json");
+      }
+    });
+
+    it("changes nothing for a film of another shape, even with a TURNS.json beside it", async () => {
+      const w = make(fault);
+      w.files["film/TURNS.json"] = TURNS;
+      await runFilm(w.deps, newFilmState(cutaway));
+      for (const r of boards(w.runs)) {
+        expect(r.prompt).not.toMatch(/TURNS\.json|This film is a ladder/);
+        expect(r.inputs).not.toHaveProperty("turns.json");
+      }
+    });
   });
 
   it("leaves a film without the flag as it was", async () => {

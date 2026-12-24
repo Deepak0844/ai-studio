@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { animateTask, objectFix, objectTask, stillsTask, storyboardFix, storyboardTask } from "@/server/mango/prompts";
 import { placeChoices, SHOT_RULES, type PlaceChoice } from "@/server/mango/storyboard";
-import { keptLookPrompt, LOOK_FAULTS, motionRedraw, motionReviewPrompt, objectReviewPrompt, reviewPrompt, SEEN_FAULTS, stillsRedraw, stillsReviewPrompt, storyboardRecheckPrompt, storyboardReviewPrompt } from "@/server/mango/review";
+import { keptLookPrompt, LADDER_CHECK, LOOK_FAULTS, motionRedraw, motionReviewPrompt, objectReviewPrompt, reviewPrompt, SEEN_FAULTS, stillsRedraw, stillsReviewPrompt, storyboardRecheckPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 import { cutawayHere, type CutawayStep } from "@/server/mango/cutaway-prompts";
 
 // The universal Cutaway work: a film on any how-it-works topic comes out right without the topic written into the AI's
@@ -28,6 +28,7 @@ function aiTexts(places: PlaceChoice[]): Record<string, string> {
   const steps: CutawayStep[] = ["board", "object", "look", "build", "fix", "change"];
   return {
     storyboardTask: storyboardTask([], places),
+    ladderStoryboardTask: storyboardTask([], places, [], true),
     storyboardFix: storyboardFix([]),
     objectTask: objectTask(spec),
     objectFix: objectFix(spec, []),
@@ -39,6 +40,7 @@ function aiTexts(places: PlaceChoice[]): Record<string, string> {
     LOOK_FAULTS,
     storyboardReviewPrompt,
     storyboardRecheckPrompt,
+    LADDER_CHECK,
     objectReviewPrompt,
     stillsReviewPrompt,
     stillsRedraw: stillsRedraw([]),
