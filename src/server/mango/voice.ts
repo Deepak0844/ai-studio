@@ -86,6 +86,8 @@ export async function standInVoice(lines: FilmLine[], lang: VideoLanguage, filmD
   }
   await writeFile(path.join(voiceDir, "dur.json"), JSON.stringify(durations, null, 1));
   await writeFile(path.join(voiceDir, "words.json"), JSON.stringify(words));
+  // The word times above are spread evenly, not heard: the film page never times an action to them (app/board.js).
+  await writeFile(path.join(voiceDir, "placeholder"), "");
   return { durations, words, warnings: [], spentMicroUsd: 0 };
 }
 

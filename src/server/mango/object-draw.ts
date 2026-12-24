@@ -1,5 +1,5 @@
 import path from "node:path";
-import { lstat } from "node:fs/promises";
+import { copyFile, lstat, mkdir, rm } from "node:fs/promises";
 import { KnownFailure } from "@/server/core/paid-call";
 import { layObjectPage } from "./anything-renderer";
 import { OBJECT_NAME } from "./model-file";
@@ -48,7 +48,25 @@ export async function drawObject(a: { filmDir: string; dir: string; spec: Object
   if (!(await lstat(path.join(a.filmDir, file)).catch(() => null))) throw new KnownFailure(`Write film/${file} first.`);
   await layObjectPage(a.dir, a.filmDir, a.views?.length ? Object.assign({}, a.spec, { views: a.views }) : a.spec, a.cutawayAo);
   const times = objectTimes(a.spec, a.views);
-  const got = await a.draw(a.dir, times);
-  if (got.files.length < times.length) throw new KnownFailure("The object's pictures were not all made.");
-  return { files: got.files, faults: [...new Set(got.lines.flatMap((l) => /OBJECT [a-z0-9-]+: .*/.exec(l)?.[0] ?? []))] };
+  // One job takes at most JOB_PICTURES; an object with more (many moves) is drawn in several, and each job starts from an
+  // empty stills folder, so the pictures of all but the last are kept aside first.
+  const files: string[] = [], lines: string[] = [];
+  const kept = path.join(a.dir, "kept");
+  if (times.length > JOB_PICTURES) {
+    await rm(kept, { recursive: true, force: true });
+    await mkdir(kept, { recursive: true });
+  }
+  for (let from = 0; from < times.length; from += JOB_PICTURES) {
+    const batch = times.slice(from, from + JOB_PICTURES);
+    const got = await a.draw(a.dir, batch);
+    if (got.files.length < batch.length) throw new KnownFailure("The object's pictures were not all made.");
+    lines.push(...got.lines);
+    if (times.length <= JOB_PICTURES) files.push(...got.files);
+    else for (const f of got.files) {
+      const to = path.join(kept, path.basename(f));
+      await copyFile(f, to);
+      files.push(to);
+    }
+  }
+  return { files, faults: [...new Set(lines.flatMap((l) => /OBJECT [a-z0-9-]+: .*/.exec(l)?.[0] ?? []))] };
 }

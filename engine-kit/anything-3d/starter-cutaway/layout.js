@@ -27,14 +27,17 @@ export function poseAt(keys, t) {
 
 /** Which shot is on screen at t and how far through it (0 to 1). A line runs from its start to the next line's start (the
  * last to dur); the shots of one line split that evenly. The app times its stills by the same rule. */
-export function shotAt(shots, starts, dur, t) {
+/** When shot i begins (seconds) and how long it lasts: its line's time, shared evenly by the shots on that line. */
+export function shotSpan(shots, starts, dur, i) {
+  const s = shots[i], from = starts[s.line] ?? 0;
   const begins = Object.values(starts).sort((a, b) => a - b);
-  const spans = shots.map((s) => {
-    const from = starts[s.line] ?? 0;
-    const mine = shots.filter((x) => x.line === s.line);
-    const each = ((begins.find((b) => b > from) ?? dur) - from) / mine.length;
-    return { from: from + each * mine.indexOf(s), each };
-  });
+  const mine = shots.filter((x) => x.line === s.line);
+  const each = ((begins.find((b) => b > from) ?? dur) - from) / mine.length;
+  return { from: from + each * mine.indexOf(s), each };
+}
+
+export function shotAt(shots, starts, dur, t) {
+  const spans = shots.map((_, i) => shotSpan(shots, starts, dur, i));
   const next = spans.findIndex((x) => x.from > t);
   const index = next < 0 ? spans.length - 1 : Math.max(0, next - 1);
   const { from, each } = spans[index];

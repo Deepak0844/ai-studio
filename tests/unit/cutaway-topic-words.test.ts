@@ -10,7 +10,7 @@ import { cutawayHere, type CutawayStep } from "@/server/mango/cutaway-prompts";
 // texts. These guards keep one-topic sentences out of the prompts, checks, guide and kit.
 
 // The test topics of the universal Cutaway work: films about them must come out right without being written in.
-const TEST_TOPIC = ["elevator", "lift shaft", "lift car", "counterweight", "tooth", "enamel", "dentin", "dentine", "wall switch", "wall-switch", "light switch", "switch on the wall", "switchboard", "light bulb", "bulb", "filament", "heart", "ventricle", "atrium", "artery", "arteries", "blood", "UPI", "vaccine", "vaccination", "antibody", "antibodies", "antigen", "immune", "raindrop", "rainfall", "rain cloud", "water vapour", "water vapor", "monsoon", "pressure cooker", "pressure-cooker", "cooker", "whistle"];
+const TEST_TOPIC = ["elevator", "lift shaft", "lift car", "counterweight", "tooth", "enamel", "dentin", "dentine", "wall switch", "wall-switch", "light switch", "switch on the wall", "switchboard", "light bulb", "bulb", "filament", "heart", "ventricle", "atrium", "artery", "arteries", "blood", "UPI", "vaccine", "vaccination", "antibody", "antibodies", "antigen", "immune", "raindrop", "rainfall", "rain cloud", "water vapour", "water vapor", "monsoon", "pressure cooker", "pressure-cooker", "cooker", "whistle", "payment", "pumps"]; // not "heartbeat": the sound library's heartbeat(v) is a real call the prompts list
 // Words only one-topic sentences of past films used; a general rule never needs them.
 const PAST_TOPIC = ["car", "firewall", "footwell", "caliper", "condenser", "evaporator", "fridge", "steering"];
 

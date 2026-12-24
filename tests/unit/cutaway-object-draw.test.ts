@@ -20,6 +20,23 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe("drawing one object alone", () => {
+  it("draws an object with more pictures than one job takes in jobs of 24, keeping every picture", async () => {
+    const many: ObjectSpec = { ...spec, moves: Array.from({ length: 8 }, (_, i) => ({ name: `m${i}`, part: "rim", how: "turn", what: "" })) };
+    const jobs: number[][] = [];
+    // As the real drawer does: each job starts from an empty stills folder.
+    const got = await drawObject({ filmDir: film, dir, spec: many, draw: async (at, times) => {
+      jobs.push(times);
+      const stills = path.join(at, "stills");
+      rmSync(stills, { recursive: true, force: true });
+      mkdirSync(stills, { recursive: true });
+      for (const t of times) writeFileSync(path.join(stills, `t_${t}.jpg`), `picture ${t}`);
+      return { files: times.map((t) => path.join(stills, `t_${t}.jpg`)), lines: [`OBJECT wheel: job of ${times.length}`] };
+    } });
+    expect(jobs.map((j) => j.length)).toEqual([24, 3]);
+    expect(got.files).toHaveLength(27);
+    expect(got.files.map((f) => readFileSync(f, "utf8"))).toEqual(Array.from({ length: 27 }, (_, t) => `picture ${t}`));
+    expect(got.faults).toEqual(["OBJECT wheel: job of 24", "OBJECT wheel: job of 3"]);
+  });
   it("lays the app's page, the one object file and its spec, draws three views and three frames a move, and keeps its OBJECT lines", async () => {
     let asked: number[] = [];
     const got = await drawObject({ filmDir: film, dir, spec, draw: async (at, times) => {

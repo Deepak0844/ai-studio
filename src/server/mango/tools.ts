@@ -71,6 +71,18 @@ export interface FilmToolDeps {
 
 /** The 3D steps that write the film's drawing code: the test pictures are already the whole film's code. */
 /** The "SHOT ..." lines a page printed while its stills were drawn, once each. */
+/** What one of the page's own checks said (app/flow-check.js): clear, found or skipped, with why when skipped. */
+export type PageCheck = { name: string; status: "clear" | "found" | "skipped"; why?: string };
+const CHECKED = /CHECKED ([a-z][a-z ]{0,30}): (clear|found|skipped)(?: \(([^)]{1,120})\))?\s*$/;
+/** The page's "CHECKED <name>: <status> (<why>)" lines: the last one for each check, in the order the checks first spoke. */
+export const pageChecks = (lines: readonly string[]): PageCheck[] => {
+  const by = new Map<string, PageCheck>();
+  for (const l of lines) {
+    const m = CHECKED.exec(l);
+    if (m) by.set(m[1]!, { name: m[1]!, status: m[2] as PageCheck["status"], ...(m[3] && { why: m[3] }) });
+  }
+  return [...by.values()];
+};
 export const shotFaults = (lines: readonly string[]): string[] => [...new Set(lines.flatMap((l) => /SHOT s\d{2}: .*/.exec(l)?.[0] ?? []))];
 
 export const buildsObjects = (three: boolean, step: AiStep): boolean => three && step !== "treatment";

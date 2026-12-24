@@ -8,9 +8,10 @@ import { createFilm } from "./app/kit.js";
 import { backdrop } from "./app/places.js";
 import { judgePlace, measurePlace, standIn } from "./app/place-check.js";
 import { openCovers } from "./app/place-view.js";
+import { placePathFaults } from "./app/paths.js";
 import look from "./look.js";
 
-const { spec, entry, views } = await (await fetch("./place.json")).json();
+const { spec, entry, views, processes = [] } = await (await fetch("./place.json")).json();
 window.DUR = Math.max(1, views.length);
 window.EV = [{ type: "line", id: "l1", t: 0 }];
 const f = createFilm({ fov: 30, sky: look.sky });
@@ -26,6 +27,8 @@ try {
   scene.updateMatrixWorld(true);
   const m = measurePlace(THREE, { front: place.near, far: f.far, box, camera, stand: [0, 0, 0], anchors, views: cams }, spec);
   for (const fault of judgePlace(spec, entry, m)) console.error(fault);
+  const paths = Object.fromEntries(processes.filter((p) => entry.paths?.[p.name]).map((p) => [p.name, place.path(p.name)]));
+  for (const fault of placePathFaults(THREE, place.near, paths, spec, processes)) console.error(`PLACE ${fault}`);
   const seenErr = new Set();
   window.render = (t) => {
     try {

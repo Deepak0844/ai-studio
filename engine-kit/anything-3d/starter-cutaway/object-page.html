@@ -7,6 +7,7 @@
 // A housing cut with machine.section turns its cut to every one of these cameras.
 import { createFilm } from "./app/kit.js";
 import { closeUp, judgeObject, measureObject, viewFaults } from "./app/object-check.js";
+import { pathFaults } from "./app/paths.js";
 import look from "./look.js";
 
 const spec = await (await fetch("./object.json")).json();
@@ -22,6 +23,15 @@ try {
   const measured = measureObject(THREE, made, spec);
   for (const fault of judgeObject(spec, measured)) console.error(`OBJECT ${fault}`);
   for (const fault of viewFaults(THREE, made, spec, spec.views ?? [])) console.error(`OBJECT ${fault}`);
+  for (const fault of pathFaults(THREE, made, spec)) console.error(`OBJECT ${fault}`);
+  // Each path the object gives, as a thin bright line over everything, so its pictures show where what passes runs.
+  for (const [name, points] of Object.entries(made.paths ?? {})) {
+    if (!Array.isArray(points) || points.length < 2) continue;
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points.map((p) => new THREE.Vector3(...p))), new THREE.LineBasicMaterial({ color: 0xffd400, depthTest: false, transparent: true }));
+    line.name = `path-${name}`;
+    line.renderOrder = 999;
+    made.group.add(line);
+  }
   const box = new THREE.Box3().setFromObject(made.group);
   const mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
   const away = (side) => (Math.max(side, 0.01) * 1.25) / (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.min(1, camera.aspect));

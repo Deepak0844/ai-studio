@@ -85,6 +85,14 @@ The kit draws these; you only name them, exactly as the storyboard says.
 - **Place:** `import { backdrop } from "../app/places.js";` then `backdrop("home", far, { at: [0, -2, 0], size: 1 })`. `at` is the point under your subject; `size` is your units for one metre. `app/places/index.json` says what is where.
 - **Steps:** `return { camera, steps: ["mic", "chip", "speaker"] }`.
 
+## What passes through
+A storyboard process (what passes: a liquid, current, a message) runs along paths the objects and places give.
+- **Paths:** an object's `make()` returns `paths: { name: [[x, y, z], ...] }` in its own frame, through its parts in order; a place gives them in its `.json`. `app/paths.js` `worldPath` turns them into the shot's frame.
+- **Draw it:** `fx.along(f, parent, { process, points })`, look `"flow"`, `"pulse"` or `"ribbon"`; `set(u, amount)` with the shot's flows value. Nothing passing is drawn by hand: the app checks a flow only through `fx.along`.
+- **The app checks** that each end sits on a part it passes (or leaves the picture toward the next shot's place), that the path is in the picture, that it runs in the process's order, and that its amount carries across a cut unless the shot's `jump` says time has passed.
+- **Soft moves:** a part that changes shape uses `app/soft.js` (squeeze, bend, swell, split, melt); a colour change in a solid part uses `fx.gradient`.
+- **On the word:** each shot's main action happens when the voice says the shot's storyboard `word`.
+
 ## Cutaway detail & physics rules (every topic)
 1. **Real tapered silhouettes (no boxy slabs or "tiffin box" cylinders):** Sculpt rounded, contoured, low-profile housings (`LatheGeometry` / `ExtrudeGeometry` with soft bevels and realistic shallow depth) — never boxy stamped slabs or deep straight-walled cylindrical barrels. Build soft pads/cushions with pillowed cross-sections, never fat round `TorusGeometry` donuts.
 2. **Solid cross-sections & outward-fading cutaway covers:** Every cut-open housing or chamber needs a dark recessed cavity backing plus a solid bevelled cut-face rim. Prefer removable translucent outer covers that glide outward and fade (`opacity → 0`) instead of opaque hinged slabs jutting sideways out of frame. Place background pipes/ducts strictly behind translucent fluids and glass so nothing z-fights or pokes through.

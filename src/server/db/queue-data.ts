@@ -67,7 +67,7 @@ export type GateContent =
       captions: string[];
       /** The director check: null when none ran, else whether it finished and what it still found wrong. measured and picture
        *  (pictures made since they were kept) say apart what the page's measurements found and what the AI picture check did. */
-      check: { checked: boolean; open: string[]; unfixed?: string; measured?: "clear" | "found"; picture?: PictureStatus; looked?: string[] } | null;
+      check: { checked: boolean; open: string[]; unfixed?: string; measured?: "clear" | "found"; picture?: PictureStatus; looked?: string[]; checks?: Array<{ name: string; status: "clear" | "found" | "skipped"; why?: string }> } | null;
       /** By when to answer so the next step stays cheap, or null. */
       memory: string | null;
       limitInr: number;
@@ -172,8 +172,19 @@ export function lookPlace(state: unknown): { name: string; open: string[] } | un
   return { name: p.name, open: faults.map((f) => f.replace(/^PLACE [a-z0-9-]+(?: \((view [^)]+)\))?: /, (_, v: string | undefined) => (v ? `${v}: ` : ""))) };
 }
 
-export function lookCheckStatus(check: Record<string, unknown>): { measured?: "clear" | "found"; picture?: PictureStatus; looked?: string[] } {
+const CHECK_STATUS = ["clear", "found", "skipped"] as const;
+/** The page's own checks a look kept, each well formed; anything else is left out. */
+const pageChecksOf = (v: unknown): Array<{ name: string; status: (typeof CHECK_STATUS)[number]; why?: string }> =>
+  (Array.isArray(v) ? v : []).flatMap((c) => {
+    const o = asObj(c);
+    if (typeof o.name !== "string" || !o.name || !CHECK_STATUS.includes(o.status as (typeof CHECK_STATUS)[number])) return [];
+    return [{ name: o.name, status: o.status as (typeof CHECK_STATUS)[number], ...(typeof o.why === "string" && o.why && { why: o.why }) }];
+  });
+
+export function lookCheckStatus(check: Record<string, unknown>): { measured?: "clear" | "found"; picture?: PictureStatus; looked?: string[]; checks?: ReturnType<typeof pageChecksOf> } {
+  const checks = pageChecksOf(check.checks);
   return {
+    ...(checks.length && { checks }),
     ...((check.measured === "clear" || check.measured === "found") && { measured: check.measured }),
     ...(PICTURE.includes(check.picture as PictureStatus) && { picture: check.picture as PictureStatus }),
     ...(Array.isArray(check.looked) && { looked: check.looked.map(String) }),

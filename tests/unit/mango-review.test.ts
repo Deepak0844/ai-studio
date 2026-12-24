@@ -296,3 +296,13 @@ describe("the check of a fixed storyboard answers for every earlier fault", () =
     expect(checkResult({ ok: true, text: '[{"was":"f1","fixed":"done"}]' }).status).toBe("malformed");
   });
 });
+
+describe("an answer that names its thing", () => {
+  it("reads name as line, as an object check answered (heart film 8c645736)", async () => {
+    const { parseFindings } = await import("@/server/mango/review");
+    expect(parseFindings('[{"name":"heart-open","wrong":"no valve can be seen","show":"pale rings between the rooms"}]')).toEqual([
+      { line: "heart-open", wrong: "no valve can be seen", show: "pale rings between the rooms" },
+    ]);
+    expect(parseFindings('[{"wrong":"no valve can be seen","show":"x"}]')).toBeNull(); // still nothing to say where
+  });
+});

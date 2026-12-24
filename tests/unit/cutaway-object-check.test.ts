@@ -422,3 +422,29 @@ describe.skipIf(!THREE)("contact between parts", () => {
     expect(said).toBe("");
   });
 });
+
+describe.skipIf(!THREE)("moves that change a shape or a colour", async () => {
+  const { measureObject, judgeObject } = await import("../../engine-kit/anything-3d/starter-cutaway/object-check.js");
+  const soft = await import("../../engine-kit/anything-3d/starter-cutaway/soft.js");
+  const fx = await import("../../engine-kit/anything-3d/starter-cutaway/effects.js");
+  const f = { THREE, renderer: null };
+  const thing = () => {
+    const group = new THREE.Group(), body = new THREE.Group();
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4, 2, 8, 2), new THREE.MeshStandardMaterial({ color: "#888888" }));
+    m.position.y = 0.2;
+    body.add(m);
+    group.add(body);
+    return { group, body };
+  };
+  const spec = (move: string) => ({ name: "thing", size: [0.4, 0.4, 0.4], parts: [{ name: "body", on: "ground", shape: "a soft lump", build: "solid" }], moves: [{ name: move, part: "body", how: "squash" }] });
+  it("a deform move is seen as a change", () => {
+    const { group, body } = thing(), s = soft.squeeze(f, body, {});
+    const made = { group, parts: { body }, set: (_m: string, u: number) => s.set(u) };
+    expect(judgeObject(spec("squash"), measureObject(THREE, made, spec("squash"))).join()).not.toContain("changes nothing");
+  });
+  it("a colour move is seen as a change", () => {
+    const { group, body } = thing(), g = fx.gradient(f, body, { from: "#0000ff", to: "#ff0000", axis: "y" });
+    const made = { group, parts: { body }, set: (_m: string, u: number) => g.set(u) };
+    expect(judgeObject(spec("warm"), measureObject(THREE, made, spec("warm"))).join()).not.toContain("changes nothing");
+  });
+});

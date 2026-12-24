@@ -15,7 +15,8 @@ import { ANIMI_PROMPTS } from "@/server/animi/prompts";
 import { isAnimiStyle } from "@/server/animi/jobs";
 import { briefText, PROMPTS as MANGO_PROMPTS, animateTask, stillsTask, storyboardFix, objectFix, objectTask, placeFix, placeTask, storyboardTask, type FilmBrief } from "./prompts";
 import { placeFits, type SavedPlace } from "./place-library";
-import { parseStoryboard, type ObjectSpec, type PlaceChoice, type PlaceSpec, placeLayers, storyboardProblems, textLimits } from "./storyboard";
+import type { PageCheck } from "./tools";
+import { parseStoryboard, processesThrough, type ObjectSpec, type PlaceChoice, type PlaceSpec, placeLayers, storyboardProblems, textLimits } from "./storyboard";
 import type { FilmSeed } from "@/server/db/films";
 import { parseLabels, translationProblems } from "./translation-check";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
@@ -84,6 +85,8 @@ export interface FilmDeps {
   keepPlace?(name: string): Promise<void>;
   /** Free deterministic faults (`SHOT` / `MOTION`) from the last sheet; non-empty skips the paid Vision Judge. */
   measuredFaults?(gate: "stills" | "motion"): Promise<Finding[]>;
+  /** What the page's own checks (flows, word timing) said on the sheet just drawn. */
+  pageChecks?(): Promise<PageCheck[]>;
   /** The shots on the sheet just drawn (ref/review/lines.txt), so the AI can look at those the measurements passed. */
   sheetShots?(): Promise<string[]>;
   /** Active generic lessons from earlier films of this style. */
@@ -201,7 +204,7 @@ export interface FilmState {
   /** checked: an AI picture check ran and its answer is what open shows. measured: what the page's own measurements found (a
    *  check that measures). picture: what the AI picture check did, said apart: it never reads as passed when it did not run.
    *  looked: the shots the AI looked at, when measured faults kept it from the others. */
-  review?: { stage: "checking" | "redraw" | "rechecking" | "done"; checked: boolean; open: Finding[]; round?: number; unfixed?: string; measured?: "clear" | "found"; picture?: PictureStatus; looked?: string[] };
+  review?: { stage: "checking" | "redraw" | "rechecking" | "done"; checked: boolean; open: Finding[]; round?: number; unfixed?: string; measured?: "clear" | "found"; picture?: PictureStatus; looked?: string[]; checks?: PageCheck[] };
   /** The subject model check failed on this step's drawing. While `recheck`, Retry checks the same drawing again (free);
    *  after a second failure Retry draws again (paid). */
   subjectFail?: { step: "look" | "build"; recheck: boolean };
@@ -373,11 +376,15 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   };
   /** One look by a fresh AI, outside the film's session. Free deterministic SHOT/MOTION faults short-circuit before calling it. */
   /** What the last judge() did, for the review it ends. */
-  let seen: { measured?: "clear" | "found"; picture: PictureStatus; looked?: string[] } = { picture: "unseen" };
+  let seen: { measured?: "clear" | "found"; picture: PictureStatus; looked?: string[]; checks?: PageCheck[] } = { picture: "unseen" };
   const judge = async (check: PictureCheck, only?: string[]): Promise<Finding[] | null> => {
     seen = { picture: "failed" };
     const drawn = await check.sheet(only);
     if (!drawn) return null;
+    if (check.measured && deps.pageChecks) {
+      const checks = await deps.pageChecks();
+      if (checks.length) seen.checks = checks;
+    }
     if (check.measured && deps.measuredFaults) {
       const free = await deps.measuredFaults(check.measured);
       seen.measured = free.length ? "found" : "clear";
@@ -556,7 +563,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     while (p.stage !== "passed") {
       if (p.stage === "building" || p.stage === "fixing") {
         const rules = p.stage === "building" ? ((await deps.lessons?.()) ?? []) : [];
-        await ai("place", p.stage === "building" ? placeTask(spec, rules) : placeFix(spec, p.faults), { ...(p.stage === "fixing" && { fixRound: true }), saved: () => { p.stage = "checking"; } });
+        await ai("place", p.stage === "building" ? placeTask(spec, rules, processesThrough(board, spec.name)) : placeFix(spec, p.faults), { ...(p.stage === "fixing" && { fixRound: true }), saved: () => { p.stage = "checking"; } });
         continue;
       }
       const drawn = await deps.placeSheet!(spec.name);
@@ -619,7 +626,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       while (o.stage !== "passed") {
         if (o.stage === "building" || o.stage === "fixing") {
           const rules = o.stage === "building" ? ((await deps.lessons?.()) ?? []) : [];
-          await ai("object", o.stage === "building" ? objectTask(spec, rules) : objectFix(spec, o.faults), { ...(o.stage === "fixing" && { fixRound: true }), saved: () => { o.stage = "checking"; } });
+          await ai("object", o.stage === "building" ? objectTask({ ...spec, processes: processesThrough(board, spec.name) }, rules) : objectFix(spec, o.faults), { ...(o.stage === "fixing" && { fixRound: true }), saved: () => { o.stage = "checking"; } });
           continue;
         }
         const drawn = await deps.objectSheet!(spec.name);
@@ -671,15 +678,15 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     // checked is true only when the AI picture check that open comes from really answered.
     const done = async (open: Finding[], unfixed?: string, last = seen) => {
       const checked = last.picture === "clear" || last.picture === "found";
-      s.review = { stage: "done", checked, open, ...(unfixed && { unfixed }), ...(last.measured && { measured: last.measured }), picture: last.picture, ...(last.looked && { looked: last.looked }) };
+      s.review = { stage: "done", checked, open, ...(unfixed && { unfixed }), ...(last.measured && { measured: last.measured }), picture: last.picture, ...(last.looked && { looked: last.looked }), ...(last.checks && { checks: last.checks }) };
       await deps.save(s);
     };
     // A stop on the way keeps what the last look did, so a run that carries on after a restart still reports it.
     const at = async (stage: "checking" | "redraw" | "rechecking", open: Finding[], round = s.review?.round) => {
-      s.review = { stage, checked: false, open, ...(round && { round }), ...(stage !== "checking" && seen.measured && { measured: seen.measured }), ...(stage !== "checking" && { picture: seen.picture }), ...(stage !== "checking" && seen.looked && { looked: seen.looked }) };
+      s.review = { stage, checked: false, open, ...(round && { round }), ...(stage !== "checking" && seen.measured && { measured: seen.measured }), ...(stage !== "checking" && { picture: seen.picture }), ...(stage !== "checking" && seen.looked && { looked: seen.looked }), ...(stage !== "checking" && seen.checks && { checks: seen.checks }) };
       await deps.save(s);
     };
-    seen = { ...(s.review?.measured && { measured: s.review.measured }), picture: s.review?.picture ?? "unseen", ...(s.review?.looked && { looked: s.review.looked }) };
+    seen = { ...(s.review?.measured && { measured: s.review.measured }), picture: s.review?.picture ?? "unseen", ...(s.review?.looked && { looked: s.review.looked }), ...(s.review?.checks && { checks: s.review.checks }) };
     // Found still checking: that run's end was never seen, and it is not run again.
     if (s.review?.stage === "checking") return done([], undefined, { picture: "unseen" });
     if (s.review?.stage === "rechecking") return done(s.review.open, undefined, { picture: "unseen" });
@@ -896,10 +903,10 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
           if (bypass) {
             await ai("build", redrawPrompt([bypass]), { optional: true });
             const still = await deps.kitBypass();
-            const { open: was = [], checked = false, picture = "unseen", measured, looked } = s.review ?? {};
+            const { open: was = [], checked = false, picture = "unseen", measured, looked, checks } = s.review ?? {};
             const open = was.filter((f) => f.line !== "kit");
             // No new look was paid for: what the AI picture check did is still the look stage's.
-            s.review = { stage: "done", checked, open: still ? [...open, still] : open, picture, ...(measured && { measured }), ...(looked && { looked }) };
+            s.review = { stage: "done", checked, open: still ? [...open, still] : open, picture, ...(measured && { measured }), ...(looked && { looked }), ...(checks && { checks }) };
             await deps.save(s);
           }
         }

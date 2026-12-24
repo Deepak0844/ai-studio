@@ -193,7 +193,7 @@ export function openCuts(made, names) {
   return out;
 }
 
-/** Everything about the object that a move can change, as text. */
+/** Everything about the object that a move can change, as text: places, shapes (soft.js), colours (fx.gradient). */
 function state(group) {
   group.updateWorldMatrix(true, true);
   const out = [];
@@ -201,7 +201,9 @@ function state(group) {
     out.push(o.visible, ...o.matrixWorld.elements.map((v) => v.toFixed(4)));
     const at = o.geometry?.attributes.position;
     if (at) for (let i = 0; i < at.count; i += Math.max(1, Math.floor(at.count / 20))) out.push(at.getX(i).toFixed(4), at.getY(i).toFixed(4), at.getZ(i).toFixed(4));
-    if (o.geometry) out.push(o.geometry.drawRange.count);
+    const tint = o.geometry?.attributes.color;
+    if (tint) for (let i = 0; i < tint.count; i += Math.max(1, Math.floor(tint.count / 20))) out.push(tint.getX(i).toFixed(3), tint.getY(i).toFixed(3), tint.getZ(i).toFixed(3));
+    if (o.geometry) out.push(o.geometry.drawRange.count, o.userData.deform ?? "");
     for (const mat of [o.material].flat().filter(Boolean)) out.push(mat.opacity, mat.emissiveIntensity, mat.color?.getHex(), mat.emissive?.getHex());
     if (o.isInstancedMesh) out.push(o.count, ...o.instanceMatrix.array.slice(0, 320));
   });

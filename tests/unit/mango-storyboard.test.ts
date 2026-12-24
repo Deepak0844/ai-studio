@@ -855,3 +855,21 @@ describe("new place", () => {
     expect(problems([v2()])).not.toContain("too small for the camera");
   });
 });
+
+describe("the shot's word", () => {
+  const board = (word: unknown) => parseStoryboard(JSON.stringify({ topic: "machine", world: { who: "a", start: "b", end: "c", places: "d" }, objects: [], shots: [{ ...shot(), word }] }));
+  it("a shot's word is read", () => {
+    expect(board("opens")?.shots[0]?.word).toBe("opens");
+  });
+  it("a word in the wrong form is left out with a note", () => {
+    for (const bad of ["the valve opens", 3]) {
+      const b = board(bad);
+      expect(b).not.toBeNull();
+      expect(b?.shots[0]?.word).toBeUndefined();
+    }
+    expect(board("the valve opens")?.faults?.join()).toContain('s01 word is "the valve opens", not one word of its line that names its main action: left out');
+    const empty = board("");
+    expect(empty?.shots[0]?.word).toBeUndefined();
+    expect(empty?.faults?.join() ?? "").not.toContain("word is");
+  });
+});
