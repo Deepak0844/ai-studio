@@ -34,4 +34,9 @@ describe("the test tone that stands in for narration", () => {
     const [normal, slow] = [await standInVoice(lines, "en", dir), await standInVoice(lines, "en", dir, 20)];
     expect(slow.durations.n01).toBeCloseTo(normal.durations.n01! * 1.2, 1);
   });
+
+  it("speaks a ladder at the pace its length was checked at, or a full script would fail the finished film's length", async () => {
+    const [plain, ladder] = [await standInVoice(lines, "en", dir), await standInVoice(lines, "en", dir, 0, true)];
+    expect(ladder.durations.n01).toBeCloseTo((plain.durations.n01! * 2.7) / 2.9, 2);
+  });
 });

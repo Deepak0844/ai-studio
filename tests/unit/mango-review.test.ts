@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkResult, dropMotionOnly, findingsNotes, settle, kitBypass, lineTimes, LOOK_FAULTS, lookTimes, noProgress, parseFindings, redrawPrompt, reviewPrompt, scriptReviewPrompt, SEEN_FAULTS, storyboardReviewPrompt } from "@/server/mango/review";
+import { checkResult, dropMotionOnly, findingsNotes, settle, kitBypass, lineTimes, LOOK_FAULTS, lookTimes, noProgress, parseFindings, redrawPrompt, reviewPrompt, ladderReviewPrompt, scriptReviewPrompt, SEEN_FAULTS, storyboardReviewPrompt } from "@/server/mango/review";
 import { PROMPTS } from "@/server/mango/prompts";
 
 describe("director check helpers", () => {
@@ -132,8 +132,8 @@ describe("what the USB-C script got wrong", () => {
     expect(scriptReviewPrompt).toContain("lists under Gaps");
     for (const s of ["holds for only some", "a later line contradicts", "says whose", "what goes wrong for the person", "never built up to"]) expect(scriptReviewPrompt).toContain(s);
   });
-  it.each([undefined, "ladder"] as const)("the writer is told both, shape %s", (shape) => {
-    const p = PROMPTS.treatment(undefined, shape ? { shape, niche: "tech" } : undefined);
+  it("the explainer's writer is told both", () => {
+    const p = PROMPTS.treatment();
     expect(p).toContain("A bare question is not a hook");
     expect(p).toContain("A later line that only repeats the answer does not count");
   });
@@ -144,10 +144,22 @@ describe("one question, one answer", () => {
     expect(scriptReviewPrompt).toContain("asks one question only");
     expect(scriptReviewPrompt).toContain("says the answer again is cut");
   });
-  it.each([undefined, "ladder"] as const)("the writer is told both, shape %s", (shape) => {
-    const p = PROMPTS.treatment(undefined, shape ? { shape, niche: "tech" } : undefined);
+  it("the explainer's writer is told both", () => {
+    const p = PROMPTS.treatment();
     expect(p).toContain("The hook asks one question only");
     expect(p).toContain("Say the answer once");
+  });
+});
+
+// The owner's reference reels (2026-12-25): a ladder is held by a thing that visibly fails, so its editor judges the chain.
+describe("the ladder's editor", () => {
+  it("reads the turns, wants failures a viewer sees and links between them, and keeps the truth checks", () => {
+    for (const s of ["input/turns.json", "within about 8 seconds", "tank air is too slow", "what the last fix left weak", "more than 3 lines in a row", "holds for only some", "lists under Gaps"]) expect(ladderReviewPrompt).toContain(s);
+    for (const s of ["A bare question with no moment before it", "about a third of lines", "the FIRST line after which a viewer knows"]) expect(ladderReviewPrompt).not.toContain(s);
+    expect(scriptReviewPrompt).not.toContain("turns.json");
+  });
+  it("numbers its checks 1 to 11 like the explainer's", () => {
+    for (const p of [ladderReviewPrompt, scriptReviewPrompt]) expect([...p.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   });
 });
 

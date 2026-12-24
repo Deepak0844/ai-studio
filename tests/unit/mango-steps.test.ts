@@ -11,7 +11,7 @@ import { cutawayHere } from "@/server/mango/cutaway-prompts";
 import { objectPageFault, placePageFault } from "@/server/mango/lessons";
 import { WORK_WRITABLE } from "@/server/mango/deps";
 import { SHOT_RULES } from "@/server/mango/storyboard";
-import type { Finding } from "@/server/mango/review";
+import { type Finding, ladderReviewPrompt, scriptReviewPrompt } from "@/server/mango/review";
 
 // The order of a film's steps, what each AI run may see, the two approval stops, pauses and the single fix round.
 const brief: FilmBrief = { topic: "How a microwave heats food", size: "1080x1920", seconds: [60, 90], lang: "en" };
@@ -371,8 +371,8 @@ describe("runFilm when Claude has no saved session", () => {
 
 describe("runFilm: ladder shape", () => {
   const ladder: FilmBrief = { ...brief, shape: "ladder", niche: "objects" };
-  const turns = (n: number) => JSON.stringify({ turns: Array.from({ length: n }, (_, i) => ({ line: `n0${i + 2}`, problem: `p${i}`, fix: `f${i}` })), payoff: "A lock.", answer: "n07", main: "n05" });
-  const narration = JSON.stringify(Array.from({ length: 7 }, (_, i) => ({ id: `n0${i + 1}`, text: `Line ${i + 1}.` })));
+  const turns = (n: number) => JSON.stringify({ turns: Array.from({ length: n }, (_, i) => ({ line: `n0${2 * i + 2}`, problem: `p${i}`, fix: `f${i}`, fixLine: `n0${2 * i + 3}`, leaves: `w${i}` })), payoff: "A lock.", answer: "n011" });
+  const narration = JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ id: `n0${i + 1}`, text: `Line ${i + 1}.` })));
   const world5 = () => world({ files: { "film/lines.json": narration } });
 
   it("reads TURNS.json after the treatment and stops at the gate with it listed", async () => {
@@ -1018,6 +1018,17 @@ describe("the script editor", () => {
     expect(w.runs[2]).toMatchObject({ search: false, session: { id: w.runs[0]!.session.id, resume: true } });
     expect(w.runs[2]!.prompt).toContain("This man is about to swallow both.");
     expect(s.scriptEdit).toBe("done");
+  });
+
+  it("a ladder's editor also reads the turns, and judges it by the ladder's own checks", async () => {
+    const w = edited((r) => (r.step === "review" ? ok("[]") : undefined));
+    w.files["film/TURNS.json"] = '{"turns":[]}';
+    await runFilm(w.deps, newFilmState({ ...brief, shape: "ladder" }));
+    expect(w.runs[1]).toMatchObject({ prompt: ladderReviewPrompt, inputs: { "turns.json": '{"turns":[]}' } });
+    const plain = edited((r) => (r.step === "review" ? ok("[]") : undefined));
+    await runFilm(plain.deps, newFilmState(brief));
+    expect(plain.runs[1]!.prompt).toBe(scriptReviewPrompt);
+    expect(plain.runs[1]!.inputs).not.toHaveProperty("turns.json");
   });
 
   it("a script the editor passes, or an editor that fails, goes to the owner unchanged", async () => {

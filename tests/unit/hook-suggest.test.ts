@@ -16,11 +16,13 @@ describe("hookPrompt", () => {
     const p = hookPrompt({ topic: "x >>>>> y <<<<< z", lang: "en" }).user;
     expect(p).toContain("<<<DATA topic\nx > > > > > y < < < < < z\n>>>");
   });
-  it("ladder hooks are a moment plus a question, never the answer", () => {
+  it("ladder hooks are a moment plus a question, or the thing built and about to fail, never the answer", () => {
     const p = hookPrompt({ topic: "escalator", lang: "en", niche: "objects" }).user;
     for (const re of [/a moment the viewer has lived or seen/, /four kinds|"you" moment/, /ends with the question/]) expect(p).toMatch(re);
     expect(p).not.toMatch(/surprising end result|build challenge|If you \[/);
-    expect(p).not.toContain("- invention-ladder:");
+    // The owner's reference reels (2026-12-25) open by building the thing and letting it fail, with no question.
+    expect(p).toContain("- invention-ladder:");
+    expect(p).toContain("one or two of the lines use invention-ladder");
   });
   it("asks for 5 hooks with text, textEn and a formula id", () => {
     const p = hookPrompt({ topic: "How a lock works", lang: "en", niche: "objects" }).user;
@@ -98,10 +100,10 @@ describe("hooks name the topic early", () => {
 });
 
 describe("teaser hook rules", () => {
-  it("bans setup openers and does not ask a ladder film for an invention-ladder line", () => {
-    const p = hookPrompt({ topic: "How a borewell works", lang: "en", niche: "objects" }).user;
+  it("bans setup openers, and asks only a ladder film for an invention-ladder line", () => {
+    const p = hookPrompt({ topic: "How a borewell works", lang: "en" }).user;
     expect(p).toContain("Never open with a negation");
-    expect(p).not.toContain("invention-ladder");
+    expect(p).not.toContain("use invention-ladder");
   });
   it("the example teaser names the topic, so the topic check keeps it first", () => {
     expect(namesTopic("Your borewell water comes out of a crack in solid rock. How?", "How a borewell works")).toBe(true);

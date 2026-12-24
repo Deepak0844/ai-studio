@@ -41,3 +41,37 @@ describe("lineProblems", () => {
     expect(lineProblems(L(["The phone follows the signal."]), "en")).toEqual([]);
   });
 });
+
+// The owner's reference reels (2026-12-25) speak whole sentences and join most turns with But and So. A ladder may, too; what
+// reads as a template is a long run of them.
+describe("lineProblems for a ladder", () => {
+  const w = (n: number, first = "word") => [first, ...Array(n - 1).fill("word")].join(" ");
+  const short = Array(9).fill("One two three.");
+
+  it("lets a line run to 20 English or 15 Tamil words", () => {
+    expect(lineProblems(L([w(20), ...short]), "en", true)).toEqual([]);
+    expect(lineProblems(L([w(21), ...short]), "en", true)).toHaveLength(1);
+    expect(lineProblems(L([w(15), ...short]), "ta", true)).toEqual([]);
+    expect(lineProblems(L([w(16), ...short]), "ta", true)).toHaveLength(1);
+    expect(lineProblems(L([w(20), ...short]), "en")).toHaveLength(1);
+  });
+
+  it("keeps the average line short", () => {
+    expect(lineProblems(L(Array(10).fill(w(14))), "en", true)).toEqual([]);
+    expect(lineProblems(L(Array(10).fill(w(15))), "en", true).join(" ")).toContain("to 13 or fewer");
+    expect(lineProblems(L(Array(10).fill(w(11))), "ta", true)).toEqual([]);
+    expect(lineProblems(L(Array(10).fill(w(12))), "ta", true).join(" ")).toContain("to 10 or fewer");
+  });
+
+  it("allows three But or So lines in a row, never four, whatever their share", () => {
+    const turns = ["A.", "But b.", "So c.", "But d.", "E.", "So f.", "But g.", "So h.", "I.", "But j."];
+    expect(lineProblems(L(turns), "en", true)).toEqual([]);
+    expect(lineProblems(L(turns), "en")).toHaveLength(1);
+    expect(lineProblems(L(["A.", "But b.", "So c.", "But d.", "So e.", "F."]), "en", true).join(" ")).toContain("in a row");
+    expect(lineProblems(L(["அ.", "ஆனா ஆ.", "அதனால இ.", "ஆனா ஈ.", "சோ உ."]), "ta", true).join(" ")).toContain("in a row");
+  });
+
+  it("still refuses a call to action", () => {
+    expect(lineProblems(L(["Subscribe for part two."]), "en", true)).toHaveLength(1);
+  });
+});

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ladderProblems, parseTurns, type Turns } from "@/server/mango/ladder";
 
 const turn = (n: number) => ({ line: `n${n + 1}`, problem: `problem ${n}`, fix: `fix ${n}` });
+const words = (n: number, first = "word") => [first, ...Array(n - 1).fill("word")].join(" ");
 const turns = (n: number): Turns => ({ turns: Array.from({ length: n }, (_, i) => turn(i + 1)), payoff: "This is a lock." });
 // The given opening lines, padded so every turn of the longest ladder here has a line to point at.
 
@@ -15,7 +16,7 @@ describe("the ladder script's own check", () => {
     expect(LADDER_RULES).toContain("brings in no new comparison");
     expect(LADDER_RULES).toContain("A real documented event is optional");
     expect(LADDER_RULES).toContain("A line holds one idea");
-    expect(LADDER_RULES).toContain("The fan hums… but won't spin.");
+    expect(LADDER_RULES).toContain("Hang chairs on a moving steel rope, and you've got a ski lift.");
     expect(LADDER_RULES).toContain("share words that mean different things");
   });
 });
@@ -31,44 +32,60 @@ describe("the ladder's real-event line", () => {
 
 // The owner's reference channels (2026-12-17): 3 to 6 felt problems, the hook answered late, a main problem near the end.
 describe("ladder structure check", () => {
-  // 20 short lines; problems on n2, n5, n9, n13; "Now the main problem" on n13; the hook answered on n18.
+  // 20 short lines; problems on n2, n5, n9, n13, each fixed on the next line; no question in the opening.
   const L = (n = 20, set: Record<number, string> = {}) => Array.from({ length: n }, (_, i) => ({ id: `n${i + 1}`, text: set[i + 1] ?? `Line ${i + 1}.` }));
-  const ok = (over: Partial<Turns> = {}): Turns => ({ turns: [2, 5, 9, 13].map((k) => ({ line: `n${k}`, problem: `p${k}`, fix: `f${k}` })), payoff: "This is a lock.", answer: "n18", main: "n13", ...over });
+  const at = (...lines: number[]) => lines.map((k) => ({ line: `n${k}`, problem: `p${k}`, fix: `f${k}`, fixLine: `n${k + 1}`, leaves: `weak ${k}` }));
+  const ok = (over: Partial<Turns> = {}): Turns => ({ turns: at(2, 5, 9, 13), payoff: "This is a lock.", ...over });
   const run = (t: Turns, more: Partial<Parameters<typeof ladderProblems>[0]> = {}) => ladderProblems({ turns: t, lines: L(), lang: "en", ...more });
 
   it("passes a valid ladder", () => {
     expect(run(ok())).toEqual([]);
   });
-  it("asks for answer and main when a file has neither", () => {
-    const old = { ...ok() };
-    delete old.answer;
-    delete old.main;
-    expect(run(old).join(" ")).toMatch(/"answer"[\s\S]*"main"/);
+  it("passes a file that still names a main problem, and never asks for one", () => {
+    expect(run(ok({ main: "n4" }))).toEqual([]);
   });
-  it("answers the hook after half the lines", () => {
-    expect(run(ok({ answer: "n3" })).join(" ")).toContain('"answer"');
-    expect(run(ok({ answer: "n15" }))).toEqual([]);
+  it("asks for the answer line only when the opening asks a question", () => {
+    const asks = { lines: L(20, { 1: "Your fan hums, but won't spin. Why?" }) };
+    expect(run(ok(), asks).join(" ")).toContain('"answer"');
+    expect(run(ok({ answer: "n3" }), asks).join(" ")).toContain("too early");
+    expect(run(ok({ answer: "n15" }), asks)).toEqual([]);
     expect(run(ok({ answer: "n99" })).join(" ")).toContain('"answer"');
   });
-  it("puts the main problem between half and 85% of the lines", () => {
-    expect(run(ok({ main: "n4" })).join(" ")).toContain('"main"');
-    expect(run(ok({ main: "n19" })).join(" ")).toContain('"main"');
-    expect(run(ok({ main: "n11" }))).toEqual([]);
+  it("asks which line fixes each problem: after it, and before the next problem", () => {
+    const set = (fixLine?: string) => { const t = ok(); if (fixLine) t.turns[0]!.fixLine = fixLine; else delete t.turns[0]!.fixLine; return run(t).join(" "); };
+    for (const bad of [undefined, "n2", "n5", "n99"]) expect(set(bad)).toContain('"fixLine"');
+    expect(set("n4")).toBe("");
   });
-  it("a 12-18 s film needs answer only", () => {
-    const t: Turns = { turns: [{ line: "n2", problem: "p", fix: "f" }, { line: "n4", problem: "p", fix: "f" }], payoff: "A lock.", answer: "n5" };
-    expect(ladderProblems({ turns: t, lines: L(6), lang: "en", minTurns: 2 })).toEqual([]);
+  it("lets the last turn's fix be the last line, and a name line only from its fix on", () => {
+    const t = ok();
+    t.turns[3]!.fixLine = "n20";
+    expect(run(t)).toEqual([]);
+    t.turns[0]!.nameLine = "n2";
+    expect(run(t).join(" ")).toContain('"nameLine"');
+    t.turns[0]!.nameLine = "n4";
+    expect(run(t)).toEqual([]);
+  });
+  it("asks what each fix leaves weak, but not of the last one", () => {
+    const t = ok();
+    delete t.turns[3]!.leaves;
+    expect(run(t)).toEqual([]);
+    delete t.turns[1]!.leaves;
+    expect(run(t).join(" ")).toContain('"leaves"');
+  });
+  it("a 12-18 s film holds two turns", () => {
+    expect(ladderProblems({ turns: ok({ turns: at(2, 4) }), lines: L(6), lang: "en", minTurns: 2 })).toEqual([]);
   });
   it("holds 3 to 6 turns", () => {
-    const n = (k: number) => ok({ turns: Array.from({ length: k }, (_, i) => ({ line: `n${i + 2}`, problem: "p", fix: "f" })) });
+    const n = (k: number) => ok({ turns: at(...Array.from({ length: k }, (_, i) => 2 * i + 2)) });
     expect(run(n(2)).join(" ")).toContain("at least 3 turns");
     expect(run(n(7)).join(" ")).toContain("at most 6 turns");
     expect(run(n(3))).toEqual([]);
     expect(run(n(6))).toEqual([]);
   });
   it("reaches the first problem within 15 spoken seconds", () => {
+    // 48 words at the ladder's 2.9 a second is about 17 s.
     const slow = L(20, { 1: "one two three four five six seven eight nine ten eleven twelve.", 2: "one two three four five six seven eight nine ten eleven twelve.", 3: "one two three four five six seven eight nine ten eleven twelve.", 4: "one two three four five six seven eight nine ten eleven twelve." });
-    const late = ok({ turns: [5, 7, 9, 13].map((k) => ({ line: `n${k}`, problem: "p", fix: "f" })) });
+    const late = ok({ turns: at(5, 7, 9, 13) });
     expect(ladderProblems({ turns: late, lines: slow, lang: "en" }).join(" ")).toContain("first problem");
     expect(ladderProblems({ turns: late, lines: L(), lang: "en" })).toEqual([]);
   });
@@ -79,7 +96,7 @@ describe("ladder structure check", () => {
     expect(run(ok({ next: "n20" })).join(" ")).toContain('"next"');
   });
   it("runs the spoken-line checks", () => {
-    expect(ladderProblems({ turns: ok(), lines: L(20, { 3: "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen." }), lang: "en" }).join(" ")).toContain("Line n3");
+    expect(ladderProblems({ turns: ok(), lines: L(20, { 3: words(21) }), lang: "en" }).join(" ")).toContain("Line n3");
   });
   it.each(["Subscribe for more", "Follow for part two", "Like and share"])("fails a call to action: %s", (cta) => {
     expect(ladderProblems({ turns: ok(), lines: L(20, { 20: cta }), lang: "en" }).join(" ")).toContain("call to action");
@@ -90,7 +107,7 @@ describe("ladder structure check", () => {
   it("fails when the first line is not the hook, and compares Tamil NFC-normalised and trimmed", () => {
     const hook = { text: "ஒரே ஒரு கிக் போதும். ஏன்?", formula: "the-question" };
     expect(run(ok(), { hook }).join(" ")).toContain("must be the chosen hook");
-    expect(ladderProblems({ turns: ok(), lines: L(20, { 1: `  ${hook.text.normalize("NFD")} ` }), lang: "ta", hook })).toEqual([]);
+    expect(ladderProblems({ turns: ok({ answer: "n18" }), lines: L(20, { 1: `  ${hook.text.normalize("NFD")} ` }), lang: "ta", hook })).toEqual([]);
   });
   it("does not fail on case, quotes, punctuation or spacing in the first line", () => {
     const hook = { text: "Your fan hums, but won't spin. Why?", formula: "the-question" };
@@ -122,9 +139,9 @@ describe("parseTurns", () => {
 });
 
 describe("ladder prompts", () => {
-  it("asks for a hook answered late, felt problems and signposts, never the old setup, joke or quiz", () => {
+  it("asks for a builder, an early failure and linked problems, never signposts, a joke or a quiz", () => {
     const t = ladderBlock("objects");
-    for (const need of ["Now the main problem", "Last problem", "never invent or stretch one", "with no reliable source is left out", "3 to 5 problems", "in the hook's own words"]) expect(t).toContain(need);
+    for (const need of ["\"You\" are the builder", "within about 8 seconds", "never a judgement", "what the last fix left weak", "neither is needed", "never invent or stretch one", "with no reliable source is left out", "3 to 5 problems", "in the question's own words"]) expect(t).toContain(need);
     expect(t).not.toMatch(/If you \[|One dry, plain joke|5 to 8|closing question|takes the damage/);
   });
   it("the 12-18 s ladder keeps two turns and drops the joke and the one-person rule", () => {
@@ -132,8 +149,8 @@ describe("ladder prompts", () => {
     expect(t).toContain("exactly 2 turns");
     expect(t).not.toMatch(/joke|one person/);
   });
-  it("the objects area starts from the real simplest form, not a made-up one", () => {
-    expect(ladderBlock("objects")).toContain("real simplest early form");
+  it("the objects area starts from the real thing at its simplest, not a made-up one", () => {
+    expect(ladderBlock("objects")).toContain("the real thing at its simplest");
     expect(ladderBlock("objects")).not.toContain("a rope over a branch");
   });
   it("asks for word captions in a ladder film only", () => {

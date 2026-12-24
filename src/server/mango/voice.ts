@@ -1,7 +1,7 @@
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { speakingRate } from "@/server/core/lang";
+import { paceOf } from "./length-check";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import type { VideoLanguage } from "@/server/db/videos";
@@ -60,7 +60,7 @@ const FREE_TAKES = 3;
  * For testing pictures only (MANGO_SKIP_VOICE=1): no voice server is called. Each line gets a quiet tone as long as its words
  * would take, so the drawing has times and the final check hears sound. The word times are spread evenly.
  */
-export async function standInVoice(lines: FilmLine[], lang: VideoLanguage, filmDir: string, slowerPct = 0): Promise<Voiced> {
+export async function standInVoice(lines: FilmLine[], lang: VideoLanguage, filmDir: string, slowerPct = 0, ladder = false): Promise<Voiced> {
   const voiceDir = path.join(filmDir, "voice");
   await rm(voiceDir, { recursive: true, force: true });
   await mkdir(voiceDir, { recursive: true });
@@ -69,7 +69,7 @@ export async function standInVoice(lines: FilmLine[], lang: VideoLanguage, filmD
   const words: Voiced["words"] = {};
   for (const line of lines) {
     const said = (line.say ?? line.text).split(/\s+/);
-    const seconds = Math.round(Math.max(1, (said.length / speakingRate(lang)) * (1 + slowerPct / 100)) * 1000) / 1000;
+    const seconds = Math.round(Math.max(1, (said.length / paceOf(lang, ladder)) * (1 + slowerPct / 100)) * 1000) / 1000;
     const samples = Math.round(seconds * rate);
     const wav = Buffer.alloc(44 + samples * 2);
     wav.write("RIFF", 0);

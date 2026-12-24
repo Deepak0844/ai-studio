@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { checksItsLook, isCutaway3d, isOpen3d, type FilmStyle } from "@/server/core/film-form";
+import { LADDER_LINE_WORDS, LADDER_OPENER_RUN } from "./script-lines";
 import { SHOT_RULES } from "./storyboard";
 
 // The director check: a fresh AI that never saw the plan or the code looks at two pictures of every spoken line and says
@@ -214,22 +215,41 @@ Report only clear faults, never taste.${isOpen3d(style) ? `\n${isCutaway3d(style
 Answer with JSON only: [{"line":"n03","wrong":"...","show":"..."}], or [] if none.`;
 
 /** A fresh AI that reads the script before the owner does. The writer grades its own work kindly, so it is not asked. */
-export const scriptReviewPrompt = `Read input/brief.md, input/lines.json, input/treatment.md and input/facts.md. Write no file.
+/** The script check's items that differ by shape. The ones here are for an explainer: a question held open to the end. */
+const HOOK_ITEMS = {
+  1: `1. The opening: after hearing only it, is there something you need to know? If it tells you how or why, or you could swipe without missing anything, replace it. A bare question with no moment before it (something the viewer has done or seen, said as it happens) gets that moment. The opening asks one question only: of two, keep the one that takes longer to answer.`,
+  2: `2. The hook's question: find the FIRST line after which a viewer knows the answer. A later line repeating it does not make it late. If that first line is in the first half, rewrite it so it answers only part and opens the next question. Is the question answered at the end, in the hook's own words? At every line, would a viewer know which question the film is on? A stretch that answers a question nobody asked is cut.`,
+  5: `5. The ending: it answers the hook, then gives something the viewer can do or a twist. A quiz question, a recap or a call to follow is replaced, and a line that only says the answer again is cut. A closing fact or number the film never built up to is cut. If the brief asks for a Series tease, the last line is that tease; if not, there is none.`,
+  10: `10. If more than about a third of lines start with But or So, vary the links (a question, 'now', 'the same way').`,
+};
+/** A ladder is held by a thing that fails and gets fixed, not by a question (input/turns.json says which line does what). */
+const LADDER_ITEMS = {
+  1: `1. The opening: does it show the real thing working or just put together, and does it then fail in a way a viewer can see within about 8 seconds (about 23 words)? If the first failure comes later, bring it forward and cut what stands before it. An opening that already says how the real thing solves it is replaced. A question is allowed, not needed. An Opening hook given in the brief stays as it is.`,
+  2: `2. The chain, turn by turn. The problem line is an event a viewer can watch happen ("the top box tips over"): a judgement ("tank air is too slow"), a missing feature or a bare question is rewritten as what visibly goes wrong. It grows from what the last fix left weak, or from the same job one step further, and the line says that link: a problem that arrives as a new item from a list is linked, or its turn is cut. The fix line is something "you" do, said as an action the picture can show, and it is what the real thing has. The name comes after the part is seen working. If the opening asks a question, a later line answers it in the question's own words.`,
+  5: `5. The ending: it turns the first picture round (what failed at the start now holds), then may give one twist or something the viewer owns. A quiz question, a recap of the parts or a call to follow is replaced. A closing fact or number the film never built up to is cut. If the brief asks for a Series tease, the last line is that tease; if not, there is none.`,
+  10: `10. Lines run on from each other as one person would say them: a row of clipped facts is joined into whole sentences (at most ${LADDER_LINE_WORDS.en} words a line in English, ${LADDER_LINE_WORDS.ta} in Tamil). If more than ${LADDER_OPENER_RUN} lines in a row start with But or So, start one of them another way.`,
+};
+const scriptReview = (ladder: boolean): string => {
+  const items = ladder ? LADDER_ITEMS : HOOK_ITEMS;
+  return `Read input/brief.md, input/lines.json, ${ladder ? "input/turns.json, " : ""}input/treatment.md and input/facts.md. Write no file.
 You edit scripts for YouTube Shorts and Instagram Reels. Someone else wrote this one. The owner will approve it as it is, without fixing anything, so what you pass is what gets made. Read it as a person scrolling on a phone who did not ask for this video and hears each line once.
 Check all of these:
-1. The opening: after hearing only it, is there something you need to know? If it tells you how or why, or you could swipe without missing anything, replace it. A bare question with no moment before it (something the viewer has done or seen, said as it happens) gets that moment. The opening asks one question only: of two, keep the one that takes longer to answer.
-2. The hook's question: find the FIRST line after which a viewer knows the answer. A later line repeating it does not make it late. If that first line is in the first half, rewrite it so it answers only part and opens the next question. Is the question answered at the end, in the hook's own words? At every line, would a viewer know which question the film is on? A stretch that answers a question nobody asked is cut.
+${items[1]}
+${items[2]}
 3. Find the line where you would swipe away. Any line that could be deleted and the viewer would still follow everything is cut. Two weak lines become one. The line where the film's subject does its work (which part moves and what that does, the way it makes the effect the film is about) is the explanation, not an obvious detail: shorten it or merge it, never cut it. One exception, in a ladder film longer than 18 seconds: a comparison with something from home that lets the viewer work out the next fix is the explanation, so it stays even if the fix would be understood as a statement, and so does naming a part only after it has done its job. Cut or replace a comparison only when it is untrue of the part, or explains nothing.
 4. Length is a ceiling: cut what nobody would ask; never add or stretch a line to fill time.
-5. The ending: it answers the hook, then gives something the viewer can do or a twist. A quiz question, a recap or a call to follow is replaced, and a line that only says the answer again is cut. A closing fact or number the film never built up to is cut. If the brief asks for a Series tease, the last line is that tease; if not, there is none.
+${items[5]}
 6. A line that lists again what was already said (a recap) is cut.
 7. Any line a 12-year-old would not follow on first hearing is said more simply.
 8. The treatment: a number shown on screen that is not in facts.md is made up, so it goes; and an end card that ticks, lights or reveals one answer to a question meant for the comments answers it for the viewer, so both choices stay equal. Report these with the line they are shown under.
 9. Every spoken claim: is it true as said? A line that says never, always, only, nobody, "doesn't" or "isn't" about something that sometimes does (a chatbot "isn't looking anything up", when many can search the web), or says more than facts.md supports (including anything facts.md lists under Gaps as having no source), gets corrected to what is true, in a line just as short and as strong. facts.md can be too narrow itself: where you know a fix or a rule it states often does not hold in real homes and devices, say "tries to" or "usually", and what happens when it does not, adding no number, name or event. A line that answers the hook with only one of the things it depends on is made to name them. "All", "every", "highest" or "most" where it holds for only some is false too, and so is a line a later line contradicts ("all the vapours rush out", then heavy oil stays below). A step only part of the material goes through is not told as what happens to all of it. A figure true for one country or maker says whose, or is cut. Line 1 is checked too: a hook does not excuse a false claim.
-10. If more than about a third of lines start with But or So, vary the links (a question, 'now', 'the same way').
+${items[10]}
 11. A line that brings a problem says what goes wrong for the person or the thing they use, not only what happens inside ("thick oil is left" needs "no bike can burn it").
 Rules for your replacements: use only what facts.md supports and invent no fact, number or event. Keep the topic, the person, the place and the language. Where the owner's notes in the brief ask for something, the notes win. Do not rewrite a line that already works: a good script gets an empty list.
 Answer with JSON only, at most 8 items, the most important first: [{"line":"n02","wrong":"why a viewer leaves or is misled","show":"the replacement line in full, or: cut, or for the treatment what to draw instead"}], or [] if the script is ready.`;
+};
+export const scriptReviewPrompt = scriptReview(false);
+export const ladderReviewPrompt = scriptReview(true);
 
 /** After the build: the owner approved six pictures; the finished page is drawn at the same moments and checked against them. */
 export const keptLookPrompt = (topic: string): string => `Read ref/review/lines.txt and every picture ref/review/sheet-*.jpg. Write no file.

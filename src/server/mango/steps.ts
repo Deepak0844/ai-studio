@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { isCartoonWorld, checksItsLook, isCutaway3d, isOpen3d } from "@/server/core/film-form";
-import { answered, checkResult, type CheckResult, settle, storyboardRecheckPrompt, dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, objectReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw, motionReviewPrompt } from "./review";
+import { answered, checkResult, ladderReviewPrompt, type CheckResult, settle, storyboardRecheckPrompt, dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, objectReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw, motionReviewPrompt } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
@@ -460,9 +460,10 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   /** One read of the script by a fresh AI, outside the film's session. Anything that goes wrong means no edits, never a failed
    *  film: the result says so, and the owner is told. */
   const critique = async (): Promise<CheckResult> => {
+    const ladder = s.brief.shape === "ladder";
     const from = deps.now();
-    const inputs = { "brief.md": briefText(s.brief), "lines.json": await need("film/lines.json"), "treatment.md": await need("film/TREATMENT.md"), "facts.md": await need("film/FACTS.md") };
-    const r = await deps.ai({ step: "review", prompt: scriptReviewPrompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
+    const inputs = { "brief.md": briefText(s.brief), "lines.json": await need("film/lines.json"), "treatment.md": await need("film/TREATMENT.md"), "facts.md": await need("film/FACTS.md"), ...(ladder && { "turns.json": (await deps.readWork(SIDECAR.ladder)) ?? "" }) };
+    const r = await deps.ai({ step: "review", prompt: ladder ? ladderReviewPrompt : scriptReviewPrompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
     s.spentUsd += r.usd;
     const u = r.usage;
     if (r.usd || u) s.rows.push({ step: "script check", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
@@ -788,7 +789,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         if (!labels) return ["film/labels.json must be an object of label id to words, each at most 200 characters."];
         const lines = parseLines(await need("film/lines.json"));
         // A retelling runs longer than its main film; past VERSION_MAX_S the final check (at most 180 s) would refuse the film.
-        return [...translationProblems(parseLines(JSON.stringify(seed.lines)), lines, seed.texts, labels), ...lineProblems(lines, s.brief.lang), ...lengthProblems({ lines, seconds: [0, VERSION_MAX_S], lang: s.brief.lang, ...(s.brief.slowerPct && { slowerPct: s.brief.slowerPct }) })];
+        return [...translationProblems(parseLines(JSON.stringify(seed.lines)), lines, seed.texts, labels), ...lineProblems(lines, s.brief.lang, s.brief.shape === "ladder"), ...lengthProblems({ lines, seconds: [0, VERSION_MAX_S], lang: s.brief.lang, ladder: s.brief.shape === "ladder", ...(s.brief.slowerPct && { slowerPct: s.brief.slowerPct }) })];
       };
       await ai("treatment", MANGO_PROMPTS.translate(s.brief), { search: false });
       let problems = await check();
@@ -837,7 +838,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
             ...(shape
               ? shapeProblems(shape, await deps.readWork(SIDECAR[shape]), lines, { lang: s.brief.lang, ...(s.brief.hook && { hook: s.brief.hook }), minTurns: minTurnsFor(s.brief.seconds[1]), ...(s.brief.tease && { tease: true }) })
               : [...lineProblems(lines, s.brief.lang), ...(animi ? [] : answerProblems(await deps.readWork(ANSWER_FILE), lines))]),
-            ...lengthProblems({ lines, seconds: s.brief.seconds, lang: s.brief.lang, ...(s.brief.slowerPct && { slowerPct: s.brief.slowerPct }) }),
+            ...lengthProblems({ lines, seconds: s.brief.seconds, lang: s.brief.lang, ladder: shape === "ladder", ...(s.brief.slowerPct && { slowerPct: s.brief.slowerPct }) }),
           ];
         };
         // A repair cut off part way (s.open) carries on with its list; any other try checks the plan again, so a Retry never

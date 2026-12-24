@@ -16,10 +16,9 @@ export const HOOKS_SHOWN = 4;
 export const HOOKS_MIN_USABLE = 2;
 
 /**
- * A ladder film allows only these: the others assert a number, a result or advice that no research has backed yet, and
- * invention-ladder is the made-up "If you..., you have a..." setup the ladder rules now forbid.
+ * A ladder film allows only these: the others assert a number, a result or advice that no research has backed yet.
  */
-const LADDER_FORMULAS = new Set(["the-question", "the-direct-address"]);
+const LADDER_FORMULAS = new Set(["the-question", "the-direct-address", "invention-ladder"]);
 
 export interface HookOption { text: string; textEn: string; formula: string }
 export interface HookChoice extends HookOption { formulaName: string; score: number; belowFloor: boolean }
@@ -31,6 +30,7 @@ export function hookPrompt(i: { topic: string; lang: Lang; niche?: LadderNiche; 
     `Write ${HOOKS_WANTED} different opening lines (the first spoken sentence) for ONE short video, ${i.niche ? "each built on a formula from the list." : "each built on a DIFFERENT formula from the list."} The video is narrated in ${langName(i.lang)}.`,
     "The opening line names the topic within its first few words (the first 3 seconds), using the common name a viewer would type to search for it: Instagram and YouTube read the spoken words for search.",
     "The opening line is built to stop a thumb in 2 to 3 seconds: a moment the viewer has lived or seen, then a who, why or how question about it, saying the topic's common name. Use the four kinds: a \"you\" moment in the present (\"You press the switch and the fan starts at once. How?\"); a number that clashes with what the viewer expects, only if the topic or the owner's notes give it; a thing everyone has seen, then a question (\"Every escalator step folds flat at the top. Where does it go?\"); a clock, only when the topic really has one. Each line ends with the question and never says how or why, so the viewer stays for the answer. Never open with a negation (\"No X?\"), a setup, or a definition.",
+    i.niche ? "This film has the viewer build the thing, so one or two of the lines use invention-ladder: the real, whole thing working or just put together, then the moment it is about to fail (\"Hang chairs on a moving steel rope, and you've got a ski lift, until the first chair comes round.\"). Such a line may open with that setup and needs no question; it is a real version of the thing, never a toy one." : "",
     "The surprise itself lands in the first 8 words, and no word in it sounds like it contradicts another to someone who does not know the answer yet.",
     "It holds one idea, is specific rather than big, never starts with who the speaker is, and never says \"in this video\".",
     "Nothing has been researched yet: state no number, date, statistic, named person or result unless the topic or the owner's notes give it.",
