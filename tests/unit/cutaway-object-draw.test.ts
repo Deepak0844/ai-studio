@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { layObjectPage } from "@/server/mango/anything-renderer";
 import { drawObject, objectTimes, objectViews } from "@/server/mango/object-draw";
-import { mangoJobSchema } from "@/server/mango/jobs";
+import { mangoJobSchema, mangoRequestSchema } from "@/server/mango/jobs";
 import type { ObjectSpec } from "@/server/mango/storyboard";
 import { MAX_ASSET_BYTES } from "@/server/mango/sync";
 
@@ -20,22 +20,13 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe("drawing one object alone", () => {
-  it("draws an object with more pictures than one job takes in jobs of 24, keeping every picture", async () => {
+  it("asks for every picture of an object with many moves in one go, so its page is opened once", async () => {
     const many: ObjectSpec = { ...spec, moves: Array.from({ length: 8 }, (_, i) => ({ name: `m${i}`, part: "rim", how: "turn", what: "" })) };
     const jobs: number[][] = [];
-    // As the real drawer does: each job starts from an empty stills folder.
-    const got = await drawObject({ filmDir: film, dir, spec: many, draw: async (at, times) => {
-      jobs.push(times);
-      const stills = path.join(at, "stills");
-      rmSync(stills, { recursive: true, force: true });
-      mkdirSync(stills, { recursive: true });
-      for (const t of times) writeFileSync(path.join(stills, `t_${t}.jpg`), `picture ${t}`);
-      return { files: times.map((t) => path.join(stills, `t_${t}.jpg`)), lines: [`OBJECT wheel: job of ${times.length}`] };
-    } });
-    expect(jobs.map((j) => j.length)).toEqual([24, 3]);
+    const got = await drawObject({ filmDir: film, dir, spec: many, draw: async (_at, times) => { jobs.push(times); return { files: times.map((t) => `t_${t}.jpg`), lines: [] }; } });
+    expect(jobs.map((j) => j.length)).toEqual([27]);
     expect(got.files).toHaveLength(27);
-    expect(got.files.map((f) => readFileSync(f, "utf8"))).toEqual(Array.from({ length: 27 }, (_, t) => `picture ${t}`));
-    expect(got.faults).toEqual(["OBJECT wheel: job of 24", "OBJECT wheel: job of 3"]);
+    expect(mangoRequestSchema.safeParse({ videoId: "01890f3e-1111-7222-8333-123456789abc", size: "720x1280", page: "object", job: { kind: "stills", times: jobs[0] } }).success).toBe(true);
   });
   it("lays the app's page, the one object file and its spec, draws three views and three frames a move, and keeps its OBJECT lines", async () => {
     let asked: number[] = [];
@@ -118,7 +109,7 @@ describe("the views of an object from the shots that show its parts", () => {
     expect(objectTimes(spec, views)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
     expect(objectTimes(spec)).toEqual([0, 1, 2, 3, 4, 5]);
   });
-  it("never asks for more than the 24 pictures a drawing job takes: views fill only the room the moves leave", () => {
+  it("fills up to 24 pictures with views: only the room the moves leave", () => {
     const seven = { ...spec, moves: Array.from({ length: 7 }, (_, i) => ({ name: `m${i}`, part: "rim", how: "turn" as const, what: "" })) };
     const views = [{ id: "s02", place: "car-wheel", parts: ["rim"], from: [[0, 0, 1]], state: {} }, { id: "s05", place: "x", parts: ["rim"], from: [[0, 0, 1], [1, 0, 0]], state: {} }];
     expect(objectTimes(seven, views)).toHaveLength(24); // 3 views + 3 frames of 7 moves: no room left

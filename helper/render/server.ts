@@ -9,8 +9,8 @@ import { authorized, readBody } from "../../infra/render-runner/checks";
 import { mangoRequestSchema, progressOf, toolRun, type MangoRequest } from "../../src/server/mango/jobs";
 
 // SECURITY CONTROL: the render helper, the one part that runs on the computer itself. It takes a film id and one of a few
-// fixed jobs (never a path or a command), needs the token on every request, runs one job at a time, and refuses a film
-// folder that holds a symlink (the tools write into it). The drawing page is locked by the kit (page lock patch).
+// fixed jobs, in the film folder or one of its two check pages (never a path or a command), needs the token on every
+// request, runs one job at a time, and refuses a folder that holds a symlink (the tools write into it). The drawing page is locked by the kit (page lock patch).
 
 export interface Health {
   gpu: "gpu" | "cpu";
@@ -47,9 +47,9 @@ async function noLinks(dir: string, left = { files: 20_000 }): Promise<void> {
   }
 }
 
-/** The film folder of a video: a real folder exactly where it should be, holding no symlink anywhere. */
-async function filmFolder(root: string, videoId: string): Promise<string> {
-  const dir = path.join(await realpath(root), "videos", videoId, "mango");
+/** The film folder of a video, or one of its check pages: a real folder exactly where it should be, holding no symlink anywhere. */
+async function filmFolder(root: string, { videoId, ...r }: MangoRequest | BlenderRequest): Promise<string> {
+  const dir = path.join(await realpath(root), "videos", videoId, "page" in r && r.page ? `${r.page}-page` : "mango");
   if ((await realpath(dir)) !== dir || !(await lstat(dir)).isDirectory()) throw new Error(NOT_ALLOWED);
   await noLinks(dir);
   return dir;
@@ -57,6 +57,7 @@ async function filmFolder(root: string, videoId: string): Promise<string> {
 
 export function createHelper(deps: HelperDeps): http.Server {
   let tail: Promise<unknown> = Promise.resolve(); // one job at a time: Chrome takes the whole graphics chip
+  let films = 0; // whole films being drawn or waiting: a check page would wait minutes for them, so the app draws it itself
 
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
     res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", ...(status >= 300 && { connection: "close" }) });
@@ -67,12 +68,14 @@ export function createHelper(deps: HelperDeps): http.Server {
     let request: MangoRequest | BlenderRequest;
     try {
       request = requestSchema.parse(JSON.parse((await readBody(req)).toString("utf8")));
-      await filmFolder(deps.root, request.videoId);
+      await filmFolder(deps.root, request);
     } catch {
       return send(res, 400, { error: "invalid job" });
     }
     const ac = new AbortController();
     let finished = false;
+    const long = request.job.kind === "video" || isBlender(request);
+    if (long) films++;
     res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
     res.flushHeaders();
     const beat = setInterval(() => { if (!res.writableEnded) res.write("\n"); }, deps.heartbeatMs ?? 30_000);
@@ -82,7 +85,7 @@ export function createHelper(deps: HelperDeps): http.Server {
       if (ac.signal.aborted) return;
       let end: { code: number | null; timedOut: boolean; error?: string };
       try {
-        const dir = await filmFolder(deps.root, request.videoId); // again: the folder may have changed while the job waited
+        const dir = await filmFolder(deps.root, request); // again: the folder may have changed while the job waited
         const seen = new Map<string, [number, number]>();
         let lines = 0;
         const onLine = (line: string) => {
@@ -110,14 +113,14 @@ export function createHelper(deps: HelperDeps): http.Server {
       if (!res.writableEnded) res.end();
     });
     tail = turn.catch(() => undefined);
-    await turn;
+    try { await turn; } finally { if (long) films--; }
   }
 
   const server = http.createServer((req, res) => {
     void (async () => {
       try {
         if (!authorized(req.headers.authorization, deps.token)) return send(res, 401, { error: "unauthorized" }); // before anything is read
-        if (req.method === "GET" && req.url === "/v1/health") return send(res, 200, { ...(await deps.health()), blender: deps.blender?.status() ?? NO_BLENDER });
+        if (req.method === "GET" && req.url === "/v1/health") return send(res, 200, { ...(await deps.health()), pages: films === 0, blender: deps.blender?.status() ?? NO_BLENDER });
         if (req.method === "POST" && req.url === "/v1/jobs") return await job(req, res);
         return send(res, 404, { error: "not found" });
       } catch {

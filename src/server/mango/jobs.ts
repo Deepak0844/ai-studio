@@ -9,14 +9,19 @@ export type MangoSize = (typeof MANGO_SIZES)[number];
 
 export const mangoJobSchema = z.discriminatedUnion("kind", [
   // clean: drawn without the captions and labels (the Reel cover's pictures)
-  z.object({ kind: z.literal("stills"), times: z.array(z.number().finite().min(0).max(600)).min(1).max(24), clean: z.literal(true).optional() }).strict(),
+  z.object({ kind: z.literal("stills"), times: z.array(z.number().finite().min(0).max(600)).min(1).max(32), clean: z.literal(true).optional() }).strict(),
   z.object({ kind: z.literal("video"), fps: z.union([z.literal(24), z.literal(30)]), workers: z.union([z.literal(1), z.literal(2), z.literal(3)]) }).strict(),
   z.object({ kind: z.literal("events") }).strict(),
   z.object({ kind: z.literal("readcheck") }).strict(),
 ]);
 export type MangoJob = z.infer<typeof mangoJobSchema>;
 
-export const mangoRequestSchema = z.object({ videoId: z.uuid(), size: z.enum(MANGO_SIZES), job: mangoJobSchema }).strict();
+/** The app's own check pages, beside the film folder: one object, or one new place, drawn alone. */
+export const MANGO_PAGES = ["object", "place"] as const;
+export type MangoPage = (typeof MANGO_PAGES)[number];
+
+export const mangoRequestSchema = z.object({ videoId: z.uuid(), size: z.enum(MANGO_SIZES), page: z.enum(MANGO_PAGES).optional(), job: mangoJobSchema }).strict()
+  .refine((r) => r.page === undefined || r.job.kind === "stills");
 export type MangoRequest = z.infer<typeof mangoRequestSchema>;
 
 const MINUTE = 60_000;

@@ -118,6 +118,44 @@ describe("where films are drawn", () => {
     await expect(make(null, c.runner).run(ctx(), req)).resolves.toMatchObject({ files: ["stills/t_1.jpg"] });
     expect(readdirSync(path.join(film(), "stills"))).toEqual(["t_1.jpg"]);
   });
+  describe("the check page of an object or a place", () => {
+    const page = () => path.join(root, "videos", ID, "object-page");
+    const at = { videoId: ID, page: "object" } as const;
+    const times = Array.from({ length: 27 }, (_, i) => i);
+    const still = (dir: string, t: number) => { mkdirSync(path.join(dir, "stills"), { recursive: true }); writeFileSync(path.join(dir, "stills", `t_${t}.jpg`), "j"); };
+    const boxed = () => containers((r) => { for (const t of (r.film!.job as { times: number[] }).times) still(r.outDir, t); return 0; });
+    const chip = (over: Partial<Helper> = {}) => helper({ health: async () => ({ gpu: "gpu", renderer: "Apple M4", missing: [], pages: true }), ...over });
+    beforeEach(() => mkdirSync(page()));
+    it("is drawn by the helper in one job, with every fault it printed", async () => {
+      const c = boxed(), asked: unknown[] = [];
+      const h = chip({ run: async (req, on) => {
+        asked.push(req);
+        on({ t: "line", s: "[page] OBJECT wheel: rim does not touch ground" });
+        on({ t: "line", s: "[page] PLACE yard (view camera): too dark" });
+        for (const t of times) { still(page(), t); on({ t: "line", s: `t_${t}.jpg 9ms` }); on({ t: "line", s: "noise" }); }
+        return { code: 0, timedOut: false };
+      } });
+      const got = await make(h, c.runner).drawPage(ctx(), page(), times, "720x1280", at);
+      expect(asked).toEqual([{ videoId: ID, size: "720x1280", page: "object", job: { kind: "stills", times } }]);
+      expect(got.files).toEqual(times.map((t) => path.join(page(), "stills", `t_${t}.jpg`)));
+      expect(got.lines).toEqual(expect.arrayContaining(["[page] OBJECT wheel: rim does not touch ground", "[page] PLACE yard (view camera): too dark"]));
+      expect(c.seen).toHaveLength(0);
+    });
+    it("is drawn on the processor, 24 pictures a job, when the helper is older, busy with a film, or stops", async () => {
+      const no = { gpu: "gpu", renderer: "A", missing: [] } as const;
+      for (const h of [null, chip({ health: async () => ({ ...no, missing: [] }) }), chip({ health: async () => ({ ...no, missing: [], pages: false }) }), chip({ run: async () => { still(page(), 99); throw new Error("socket hang up"); } })]) {
+        const c = boxed();
+        const got = await make(h, c.runner).drawPage(ctx(), page(), times, "720x1280", at);
+        expect(c.seen.map((r) => (r.film!.job as { times: number[] }).times.length)).toEqual([24, 3]);
+        expect(got.files).toEqual(times.map((t) => path.join(page(), "stills", `t_${t}.jpg`)));
+      }
+    });
+    it("a page that fails on the helper is the answer: not drawn a second time", async () => {
+      const c = boxed();
+      await expect(make(chip({ run: async (_q, on) => { on({ t: "line", s: "ReferenceError: x" }); return { code: 1, timedOut: false }; } }), c.runner).drawPage(ctx(), page(), [0], "720x1280", at)).rejects.toThrow(/could not be drawn.*ReferenceError/);
+      expect(c.seen).toHaveLength(0);
+    });
+  });
   it("helper settings: both or none", () => {
     expect(helperFromEnv({})).toBeNull();
     expect(helperFromEnv({ RENDER_HELPER_URL: "http://127.0.0.1:4300" })).toBeNull();

@@ -68,13 +68,16 @@ export async function realDir(p: string, what: string): Promise<void> {
   }
 }
 
-/** The last 8 output lines, after up to 40 in which a page reports what is wrong with its pictures (SHOT, OBJECT): picture
+/** A line in which a page reports what is wrong with its pictures. */
+export const FAULT_LINE = /\b(SHOT s\d{2}|OBJECT [a-z0-9-]+|PLACE [a-z0-9-]+(?: \(view [^)]+\))?): /;
+
+/** The last 8 output lines, after up to 40 in which a page reports what is wrong with its pictures (FAULT_LINE): picture
  *  names printed later must not push those out. Both runners (docker here, the render service in container-runner.ts) keep lines so. */
 export function lineKeeper() {
   const tail: string[] = [], faults = new Set<string>();
   return {
     add(clean: string) {
-      if (/\b(SHOT s\d{2}|OBJECT [a-z0-9-]+): /.test(clean) && faults.size < 40) faults.add(clean);
+      if (FAULT_LINE.test(clean) && faults.size < 40) faults.add(clean);
       tail.push(clean);
       if (tail.length > 8) tail.shift();
     },
