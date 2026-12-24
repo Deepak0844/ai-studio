@@ -10,7 +10,7 @@ export const SCRIPT_SLACK_S = 3;
 
 /**
  * An English ladder's words a second over the whole film, pauses included: the slowest of our real-voice ladder films
- * (2.88 to 3.2, measured 2026-12-25). The general pace is slower and would cut a turn that fits.
+ * (2.88 to 3.65, measured 2026-12-25). The general pace is slower and would cut a turn that fits.
  */
 export const LADDER_PACE_EN = 2.9;
 export const paceOf = (lang: Lang, ladder = false): number => (ladder && lang === "en" ? LADDER_PACE_EN : speakingRate(lang));
