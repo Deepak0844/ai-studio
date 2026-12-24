@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { filmWarnings } from "@/server/core/film-view";
 import { FilmWarnings } from "@/app/(app)/videos/[id]/film-warnings";
 import { cutawayHere } from "@/server/mango/cutaway-prompts";
-import { placePageFault } from "@/server/mango/lessons";
+import { objectPageFault, placePageFault } from "@/server/mango/lessons";
 import { WORK_WRITABLE } from "@/server/mango/deps";
 import { SHOT_RULES } from "@/server/mango/storyboard";
 import type { Finding } from "@/server/mango/review";
@@ -1505,6 +1505,20 @@ describe("storyboard films: every object is built and passed before any picture"
     expect(s.objects?.wheel).toMatchObject({ stage: "passed", kept: true, faults: [{ wrong: "OBJECT wheel: piston 0% behind disc" }] });
     expect(s.objects?.wheel?.hash).toBe(createHash("sha256").update("first").digest("hex"));
     expect(JSON.stringify(s.objects?.wheel)).not.toContain('"first"'); // the copy is not left in the film's state
+  });
+  it("never puts back a first object drawing whose page could not load, however few its faults", async () => {
+    let n = 0;
+    const broken = objectPageFault("wheel", "The pictures could not be drawn (exit 1). Last lines: [pageerror] SyntaxError: Unexpected token");
+    const w = make({ measured: [[broken!], ["OBJECT wheel: a", "OBJECT wheel: b"]] });
+    w.files["film/objects/wheel.js"] = "first";
+    const written: string[] = [];
+    Object.assign(w.deps, { writeWork: async (rel: string) => { written.push(rel); } });
+    const ai = w.deps.ai;
+    w.deps.ai = async (r) => { if (r.step === "object" && r.prompt.includes("objects/wheel.js") && n++ === 1) w.files["film/objects/wheel.js"] = "fixed"; return ai(r); };
+    const s = newFilmState(cutaway);
+    await w.toStills(s);
+    expect(written).toEqual([]);
+    expect(s.objects?.wheel).toMatchObject({ kept: true, faults: [{ wrong: "OBJECT wheel: a" }, { wrong: "OBJECT wheel: b" }] });
   });
   it("keeps the fixed drawing when its fix made it better or no worse", async () => {
     let n = 0;

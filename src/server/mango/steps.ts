@@ -655,8 +655,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         if (!found.length) { o.stage = "passed"; delete o.kept; delete o.before; const h = await code(); if (h !== null) o.hash = h; }
         else if (o.round >= OBJECT_FIXES) {
           // The fixes are used up: the better of the drawing before the fix and after it is kept, with what is left wrong in
-          // o.faults; the pictures check and the owner still see the result.
-          if (o.before && badness > o.before.badness && deps.writeWork) { await deps.writeWork(`film/objects/${spec.name}.js`, o.before.code); o.faults = o.before.faults; }
+          // o.faults; the pictures check and the owner still see the result. A first drawing whose page could not load is
+          // never the better one.
+          if (o.before && !o.before.faults.some((f) => f.wrong.startsWith(PAGE_FAULT)) && badness > o.before.badness && deps.writeWork) { await deps.writeWork(`film/objects/${spec.name}.js`, o.before.code); o.faults = o.before.faults; }
           delete o.before;
           o.stage = "passed"; o.kept = true; const h = await code(); if (h !== null) o.hash = h;
         } else {

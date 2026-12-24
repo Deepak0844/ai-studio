@@ -59,7 +59,7 @@ import type { FilmDeps, FilmState } from "./steps";
 import { syncFilm } from "./sync";
 import { cutawayOffer } from "./cutaway-prompts";
 import { drawObject, objectViews } from "./object-draw";
-import { activeLessonRules, addLesson, parseMeasuredFaults, parseSheetShots, placePageFault } from "./lessons";
+import { activeLessonRules, addLesson, parseMeasuredFaults, objectPageFault, parseSheetShots, placePageFault } from "./lessons";
 import { copySaved, saveObjects, savedObjects } from "./object-library";
 import { drawPlace } from "./place-draw";
 import { copySavedPlace, savePlace, savedPlaces } from "./place-library";
@@ -455,8 +455,11 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           return { faults: got.faults };
         } catch (e) {
           ctx.signal.throwIfAborted();
-          ctx.log(`${name} was not drawn: ${e instanceof Error ? e.message.slice(0, 300) : "unknown error"}`);
-          return null;
+          const message = e instanceof Error ? e.message : "unknown error";
+          ctx.log(`${name} was not drawn: ${message.slice(0, 300)}`);
+          // a page that fails on the object's own code goes to the object fix; anything else stops for a free run again
+          const fault = objectPageFault(name, message);
+          return fault ? { faults: [fault] } : null;
         }
       },
       async shotStills() {
