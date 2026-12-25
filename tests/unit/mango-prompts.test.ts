@@ -599,7 +599,7 @@ describe("storyboard film prompts", () => {
     expect(stills).toContain("Never make a part, yours or the place's, see-through to show what is behind it");
     expect(stills).toContain('A place with "sides" in the index (a wall seen from both faces) has a camera for each: place.side(name); take the side your subject is on');
     const guide = readFileSync("engine-kit/anything-3d/GUIDE-cutaway.md", "utf8");
-    expect(guide).toContain("- To cut something open, leave the front off, with clean cut faces. `mats.ghost` is only for what is glass or clear in life");
+    expect(guide).toContain("- To cut something open, build it whole and cut it with `machine.section`, never with its front left out. `mats.ghost` is only for what is glass or clear in life");
     expect(guide).not.toContain("or give the shell `mats.ghost` and `outline()`");
   });
   it("fixes a storyboard in place and keeps only real pictures (cost)", () => {

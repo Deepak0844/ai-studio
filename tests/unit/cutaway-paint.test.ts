@@ -42,6 +42,12 @@ describe.skipIf(!THREE)("surface paint presets", async () => {
     expect(s.fragmentShader).not.toMatch(/normal = bumpN/);
   });
 
+  it("keeps its relief when a part is shown larger or smaller than life", () => {
+    const m = pattern({ THREE }, PRESETS[0]!), s = { uniforms: {}, vertexShader: "#include <common>\n#include <begin_vertex>", fragmentShader: "#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>" };
+    m.onBeforeCompile(s);
+    expect(s.vertexShader).toContain("vScale = length(modelMatrix[0].xyz);");
+    expect(s.fragmentShader).toContain("uFeature * 0.15 * vScale");
+  });
   it("presets compile to different programs", () => {
     expect(pattern(f, "fibre").customProgramCacheKey()).not.toBe(pattern(f, "pores").customProgramCacheKey());
     expect(pattern(f, "fibre").customProgramCacheKey()).not.toBe(pattern(f, "fibre", { bump: false }).customProgramCacheKey());

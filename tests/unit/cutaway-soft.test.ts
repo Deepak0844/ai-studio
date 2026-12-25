@@ -38,9 +38,9 @@ describe.skipIf(!THREE)("soft moves", async () => {
     const mesh = p.children[0] as Obj & { geometry: { attributes: { position: { count: number; getY(i: number): number; getX(i: number): number } } } };
     const s = soft.bend(f, p, { axis: "y", angle: 60 });
     const pos = mesh.geometry.attributes.position; // read after: a soft move gives the part its own copy of its shape
-    const baseBefore = Array.from({ length: pos.count }, (_, i) => i).filter((i) => pos.getY(i) < -0.49).map((i) => [pos.getX(i), pos.getY(i)]);
+    const baseBefore = Array.from({ length: pos.count }, (_, i) => i).filter((i) => pos.getY(i) < -0.49).map((i) => [pos.getX(i) + 0, pos.getY(i)]);
     s.set(1);
-    const baseAfter = Array.from({ length: pos.count }, (_, i) => i).filter((i) => pos.getY(i) < -0.49).map((i) => [pos.getX(i), pos.getY(i)]);
+    const baseAfter = Array.from({ length: pos.count }, (_, i) => i).filter((i) => pos.getY(i) < -0.49).map((i) => [pos.getX(i) + 0, pos.getY(i)]);
     expect(baseAfter).toEqual(baseBefore);
     // The top face turned: its two x edges (as they were at rest) now differ in height by sin(60°) of its width.
     const was = (mesh as unknown as { userData: { rest: Float32Array } }).userData.rest;
@@ -48,6 +48,19 @@ describe.skipIf(!THREE)("soft moves", async () => {
     const lo = top.reduce((a, b) => (was[b * 3]! < was[a * 3]! ? b : a)), hi = top.reduce((a, b) => (was[b * 3]! > was[a * 3]! ? b : a));
     const turn = Math.atan2(Math.abs(pos.getY(hi) - pos.getY(lo)), Math.abs(pos.getX(hi) - pos.getX(lo))) * 180 / Math.PI;
     expect(Math.abs(turn - 60)).toBeLessThan(3);
+  });
+  it("two moves on one part add up, in any order of setting, and each lets go on its own", () => {
+    const p = part(0.2, 1, 0.2), across = soft.swell(f, p, { to: 1.5 }), down = soft.squeeze(f, p, { axis: "y", to: 0.5 });
+    const start = verts(p);
+    across.set(1); down.set(1);
+    const both = verts(p), tall = size(p).y;
+    expect(tall).toBeCloseTo(1 * 1.5 * 0.5, 1); // grown, then squeezed: not only the last one
+    down.set(0); across.set(0);
+    expect(verts(p)).toEqual(start);
+    down.set(1); across.set(1);
+    expect(verts(p)).toEqual(both);
+    down.set(0);
+    expect(size(p).y).toBeCloseTo(1.5, 3);
   });
   it("swell grows the part about its middle", () => {
     const p = part(0.2, 0.2, 0.2);

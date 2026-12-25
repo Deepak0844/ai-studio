@@ -63,7 +63,7 @@ A tiny colour nudge or thin line alone is not seen.
 - Put the place into `far` (it is drawn soft behind, controlled by `look.js` `blur`, default `3`). Give it three depths: near the subject, the middle, far away.
 - The subject goes into `scene`, sharp. Build it with the kit's shapes and plain Three.js.
 - A closed housing is cut with `machine.section(f, housing)`: the stage turns the cut to each shot's camera, with solid cut faces, and what is inside stays whole.
-- To cut something open, leave the front off, with clean cut faces. `mats.ghost` is only for what is glass or clear in life; never make a solid part see-through to show what is behind it (the frame check counts it as covering).
+- To cut something open, build it whole and cut it with `machine.section`, never with its front left out. `mats.ghost` is only for what is glass or clear in life; never make a solid part see-through to show what is behind it (the frame check counts it as covering).
 - What cannot be seen (current, air, heat) is a glowing line, moving dots or `arrow()`.
 - Prefer textured kit materials (`mats.brushed(hex)`, `mats.rubber(hex)`, `mats.texturedPaint(hex)`) over flat plastic paint on hero parts, and use `f.coil(...)`, `f.hexBolt(...)` and `f.liquid(...)` (meniscus + ripples) instead of flat boxes or stacked rings.
 - A short headline (up to 5 words, in the film's language) at the top of each main shot, with `headline()`, as the starter does.
@@ -73,6 +73,8 @@ A tiny colour nudge or thin line alone is not seen.
 ## One file per shot
 `film/look.js` is the look; `film/shots/<id>.js` is one shot each; `film/index.html` only joins them with `./app/stage.js`, as the demo does. A shot file has `place(s)` returning `{ camera, headline, focus, animate? }` (`focus`: the objects the shot is about): build into `s.group` (the place behind into `s.far`), take colours from `s.look`, and never call `f.headline` yourself. `./app/parts/` holds ready parts (`parts/index.json` lists them); `./app/moves.js` holds the named moves.
 
+When the app has written the shots, each is `shot(s, { ... })` of `./app/shot.js`: the storyboard's place, objects with their states, flows, labels, framing and camera as options, all listed at the top of that file. Change the options; `extra(made, s)` adds what they cannot say, and only a shot they do not fit gets a `place(s)` of its own.
+
 ## Objects
 Every real thing of a storyboard film is its own file, `film/objects/<name>.js`, built and checked alone before any picture: `make(f, parent)` returns `{ group, parts, set(move, u) }`, parts by their storyboard names, metres, standing on y = 0. Shots import it, place `group` and drive its moves with `set`; they never model it again. `place()` also returns `objects`: the groups that stand on or are fixed to something.
 
@@ -80,7 +82,14 @@ Every real thing of a storyboard film is its own file, `film/objects/<name>.js`,
 Living, soft and curved things are never stacked balls and tubes. Build each part as one smooth closed skin, paint it with a pattern, and light it for what it is. Metres throughout; all of these return a geometry: `new THREE.Mesh(geometry, material)`.
 - `shape.loft(f, rows, { round, wall, n })` (`../app/shape.js`): a skin through rows `[x, y, z, rx, ry?, outline?]`, smooth along a bent path, never twisted. `round: [start, end]` gives round ends; `wall: 0.004` makes it a hollow shell that thick (a cup, a pipe, a hull); `n: 4` makes a rounded square; a row's `outline` (`[[u, v], ...]` within -1..1) gives that row any shape and blends into the next.
 - `shape.layer(f, profile, { zs })`: an outline `[[radius, height], ...]` spun round the y axis, both ends at radius 0 (a fruit, a bottle, a dome). Nest layers outer first for things made of layers.
-- `blob(f, parts, { res })` (`../app/blob.js`): parts that melt into one skin with no seam: `{ chain: [[x, y, z, r], ...] }`, `{ ellipsoid: [c, [rx, ry, rz]] }`, `{ box: [c, [hx, hy, hz], round] }`, `{ cone: [a, b, ra, rb] }`; `k` on a part is how wide it melts into those before it.
+- `blob(f, parts, { res })` (`../app/blob.js`): parts that melt into one skin with no seam: `{ chain: [[x, y, z, r], ...] }`, `{ ellipsoid: [c, [rx, ry, rz]] }`, `{ box: [c, [hx, hy, hz], round] }`, `{ cone: [a, b, ra, rb] }`; `k` on a part is how wide it melts into those before it. A chain bends smoothly through its points.
+- `fitted(f, { name: { parts, skin, lining } }, rooms, { res })` (`../app/blob.js`): a thing with rooms inside (chambers, sacs, tunnels). It gives one closed skin for each named part, so each can move and be named alone; the same `rooms` run through them all, and a later part sits in a socket in the earlier ones. Never build walls strip by strip, never a flat lid, never a cone for a bag.
+  - A room is any `blob` part, smaller than the solid round it: what is left between them is the wall, so its thickness is real. A doorway is a narrow `cone` or `chain` that reaches into both rooms.
+  - `pipe([[x, y, z, r], ...], wall)` gives `[tube, bore]`: put `tube` in a part and `bore` in the rooms, its first point inside the room it opens into.
+  - What fills a room is its own `blob` of that room's numbers with every radius a little smaller (0.6 mm on a hand-sized thing).
+  - Lay the middles of all the rooms and tubes that must show open on one flat plane facing the shots, then cut the group of skins and fillings there: `machine.section(f, whole, { at: [x, y, z] })`, `at` a point on that plane. All that is in front of it is taken away, so a tube built in front of the plane is gone, and one behind it stays closed.
+  - Every part that is `grown` from another is a skin of the same `fitted` call, also one that stays closed (leave that one out of the group that is cut), or it looks stuck on. A strip or a patch on a skin is a thin `chain` part in it with its own `color` and `k`. Paint with `pattern(..., { color: skin, vertexColors: true, cut })`, `color` the same as the part's `skin`. A flap or a valve is a thin `shape.loft` across its doorway.
+  - A beat, a breath or a gulp is `soft.squeeze` or `soft.swell` on that one skin (`to` 0.88 to 0.94 reads as living); the parts joined to it and what fills it move with it.
 - `pattern(f, preset, { color, feature, cut })` (`../app/paint.js`): fine painted detail, never plain plastic. Presets: pores, fibre, wet, spongy, rods, rings, veins, weave, grain. `feature` is one detail's size, about 1/50 of the part's largest side. `cut:` is the preset its cut face shows.
 - A cut of a closed part has a true flat face in its cut colour with a thin dark line round it; inner parts show their own faces over outer ones. A closed housing with a whole part inside it (a piston, a gear) shows its inside instead; `fill: true` on the cut forces the flat face, `fill: false` never draws one.
 - `f.light("body")` for skin, flesh and soft insides; `f.light("product")` for metal, glass and screens. `mats.xray(hex)` is an outer body you look through to its insides, glowing at its edges (only where a see-through body is the point).
@@ -111,6 +120,22 @@ A peach, cut in half: three `shape.layer` outlines, outer first, each its own me
 | skin | [0, 0] [0.03, 0.004] [0.05, 0.02] [0.058, 0.045] [0.052, 0.075] [0.03, 0.095] [0, 0.1] | `pattern(f, "pores", { color: "#e8845a", feature: 0.0015 })` |
 | flesh | the skin's numbers x 0.97 | `pattern(f, "wet", { color: "#f6b26b", feature: 0.003, cut: "fibre" })` |
 | stone | [0, 0.03] [0.012, 0.034] [0.02, 0.05] [0.018, 0.068] [0.008, 0.078] [0, 0.08] | `pattern(f, "grain", { color: "#8a4b32", feature: 0.002, cut: "rings" })` |
+
+A clay ocarina with two rooms, a doorway and a mouthpiece, one room full of water, cut in half:
+```js
+const big = [[-0.022, 0.044, 0], [0.022, 0.024, 0.022]], small = [[0.03, 0.043, 0], [0.02, 0.019, 0.018]];
+const [tube, bore] = pipe([[0.035, 0.05, 0, 0.01], [0.055, 0.075, 0, 0.01], [0.078, 0.088, 0, 0.011]], 0.003);
+const rooms = [{ ellipsoid: big }, { ellipsoid: small }, { cone: [[-0.01, 0.044, 0], [0.02, 0.043, 0], 0.006, 0.006], k: 0.004 }, bore];
+const skins = {
+  body: { parts: [{ chain: [[-0.045, 0.04, 0, 0.022], [-0.01, 0.045, 0, 0.034], [0.04, 0.042, 0, 0.026]] }], skin: "#b8693f", lining: "#e6b48c" },
+  mouthpiece: { parts: [tube], skin: "#3f7f8c", lining: "#8fc0c6" },
+};
+const whole = new THREE.Group(), parts = {};
+for (const [name, g] of Object.entries(fitted(f, skins, rooms, { res: 160 })))
+  whole.add(parts[name] = new THREE.Mesh(g, pattern(f, "grain", { color: skins[name].skin, feature: 0.002, vertexColors: true, cut: "grain" })));
+whole.add(parts.water = new THREE.Mesh(blob(f, [{ ellipsoid: [big[0], big[1].map((r) => r - 0.0006)] }]), pattern(f, "wet", { color: "#4f9fd0", feature: 0.003 })));
+machine.section(f, whole);
+```
 
 A hand, as one `blob(f, parts, { res: 160 })` with `pattern(f, "pores", { color: "#e0a988", feature: 0.002 })` and `f.light("body")`:
 | part | numbers |

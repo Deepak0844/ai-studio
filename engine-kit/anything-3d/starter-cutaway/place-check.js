@@ -2,7 +2,7 @@
 // the subject at the stand point. Measured by numbers, never by eye: the place-page draws it, measurePlace measures it and
 // judgePlace says what is wrong, one line per fault, each starting "PLACE <name>".
 import { flatBackdrop, measure } from "./framing.js";
-import { firstSolid, openCovers } from "./place-view.js";
+import { cast, firstSolid, openCovers } from "./place-view.js";
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 const ROLE_WORD = { mount: "a mount", context: "a context part", cover: "a cover" };
@@ -45,7 +45,7 @@ function bareShare(THREE, camera, roots, ground, cols = 12, rows = 20) {
   let bare = 0;
   for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
     ray.setFromCamera(new THREE.Vector2(((i + 0.5) / cols) * 2 - 1, 1 - ((j + 0.5) / rows) * 2), camera);
-    const hit = firstSolid(ray.intersectObjects(list, false));
+    const hit = firstSolid(cast(ray, list));
     if (!hit) { bare++; continue; }
     if (!hit.face) continue;
     normal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
@@ -86,7 +86,7 @@ export function measurePlace(THREE, { front, far, box, camera, stand, anchors = 
   const meshes = [];
   front.traverse((o) => { if (o.isMesh && shown(o)) meshes.push(o); });
   const down = new THREE.Raycaster(new THREE.Vector3(stand[0], stand[1] + 0.01, stand[2]), new THREE.Vector3(0, -1, 0), 0, 0.06);
-  const under = firstSolid(down.intersectObjects(meshes, false));
+  const under = firstSolid(cast(down, meshes));
   const holder = under ? roleOf(under.object, front) : null;
   const mount = mountAt(stand);
   const standOn = under ? { on: holder?.name ?? (under.object.name || "a surface"), role: holder ? roles[holder.name] : null } : mount ? { on: mount, role: "mount" } : { on: null, role: null };

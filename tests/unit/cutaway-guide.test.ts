@@ -7,6 +7,12 @@ import { describe, expect, it } from "vitest";
 const guide = readFileSync(path.resolve("engine-kit/anything-3d/GUIDE-cutaway.md"), "utf8");
 
 describe("the Cutaway guide", () => {
+  it("says where the cut of a thing with rooms runs, and that what grows from it is made with it", () => {
+    expect(guide).toContain("machine.section(f, whole, { at: [x, y, z] })");
+    expect(guide).toContain("Lay the middles of all the rooms and tubes that must show open on one flat plane");
+    expect(guide).toContain("Every part that is `grown` from another is a skin of the same `fitted` call");
+  });
+
   it("leaves the shots to the storyboard", () => {
     expect(guide).not.toContain("You have a free hand");
     expect(guide).toContain("The storyboard fixes the shots");
@@ -29,5 +35,11 @@ describe("the Cutaway guide", () => {
     expect(at).toBeGreaterThan(0);
     const section = guide.slice(at, guide.indexOf("\n## ", at + 1) < 0 ? undefined : guide.indexOf("\n## ", at + 1));
     for (const said of ["fish", "jug", "peach", "hand", "ticket machine", "shape.loft", "wall:", "shape.layer", "pattern(", "cut:", "blob(", "device(", 'f.light("body")', "mats.xray"]) expect(section, said).toContain(said);
+  });
+
+  it("shows how to draw a thing with rooms inside, and never by hand-made walls or a lid", () => {
+    const at = guide.indexOf("## Drawing curved and living things"), section = guide.slice(at, guide.indexOf("\n## ", at + 1));
+    for (const said of ["ocarina", "fitted(f,", "rooms", "pipe(", "lining", "doorway", "never a flat lid", "soft.swell"]) expect(section, said).toContain(said);
+    expect(guide).not.toContain("leave the front off"); // it led to hand-made walls with a missing front
   });
 });

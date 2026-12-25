@@ -193,6 +193,7 @@ describe.skipIf(!THREE)("an object seen from the cameras of the shots that show 
   const T = THREE;
   const { viewFaults } = await import("../../engine-kit/anything-3d/starter-cutaway/object-check.js");
   const { section } = await import("../../engine-kit/anything-3d/starter-cutaway/machine.js");
+  const { peel, slice } = await import("../../engine-kit/anything-3d/starter-cutaway/reveal.js");
   const spec = { name: "caliper", size: [0.2, 0.12, 0.12], parts: [{ name: "housing", on: "ground" }, { name: "piston", on: "housing" }], moves: [{ name: "squeeze", part: "piston" }] };
   /** A closed housing with a round piston inside; squeeze moves the piston out along +z. */
   const caliper = (cut: boolean) => {
@@ -220,6 +221,35 @@ describe.skipIf(!THREE)("an object seen from the cameras of the shots that show 
   });
   it("sees it through a housing cut with machine.section, which turns to that camera", () => {
     expect(viewFaults(T, caliper(true), spec, [view])).toEqual([]);
+  });
+  // A tube that lies in front of the cut is taken away with the front half: nothing stands before it, yet nothing of it is left.
+  it("finds a named part that the cut itself takes away, and says how to keep it", () => {
+    const tubeAt = (z: number) => {
+      const whole = new T.Group(), body = new T.Mesh(new T.BoxGeometry(0.2, 0.12, 0.12), new T.MeshStandardMaterial());
+      const tube = new T.Mesh(new T.CylinderGeometry(0.01, 0.01, 0.2, 24, 8), new T.MeshStandardMaterial());
+      tube.position.z = z;
+      whole.add(body, tube);
+      const group = new T.Group(); group.add(whole);
+      section({ THREE: T, renderer: null }, whole, { toward: [0, 0, 5] });
+      return { group, parts: { body, tube }, set: () => {} };
+    };
+    const named = { ...view, parts: ["body", "tube"], state: {} }, board = { name: "pump", parts: [{ name: "body", on: "ground" }, { name: "tube", on: "body" }] };
+    expect(viewFaults(T, tubeAt(0.04), board, [named]).join(" | ")).toBe("pump: from s03's camera (the car-wheel view) the cut takes these parts it names away (share gone): tube 100%. The cut runs through the middle of what it is given, facing the camera, and removes all that is in front of it: build these parts with their middle on that plane so they are cut in half, or leave them out of the group that is cut");
+    expect(viewFaults(T, tubeAt(0), board, [named])).toEqual([]); // through its middle: half of it is left, and open
+  });
+  it("lets a thin slice and a deep peel be, as they take most of a part away on purpose", () => {
+    const layers = (tool: (f: object, g: unknown, meshes: unknown[]) => void) => {
+      const g = new T.Group(), meshes = [0.1, 0.09, 0.08, 0.07].map((r) => new T.Mesh(new T.SphereGeometry(r, 24, 16), new T.MeshStandardMaterial()));
+      g.add(...meshes);
+      const group = new T.Group(); group.add(g);
+      tool({ THREE: T, renderer: null }, g, meshes);
+      return { group, parts: { skin: meshes[0] }, set: () => {} };
+    };
+    const board = { name: "ball", parts: [{ name: "skin", on: "ground" }] }, named = { ...view, parts: ["skin"], state: {} };
+    const said = (made: object) => viewFaults(T, made, board, [named]).join();
+    expect(said(layers((f, g) => slice(f, g, { thickness: 0.004, fill: false, toward: [0, 0, 5] })))).not.toContain("the cut takes");
+    expect(said(layers((f, _g, meshes) => peel(f, meshes, { fill: false, toward: [0, 0, 5] })))).not.toContain("the cut takes");
+    expect(said(layers((f, g) => section(f, g, { depth: -0.9, fill: false, toward: [0, 0, 5] })))).toContain("the cut takes");
   });
   it("puts the object in the shot's end state to look, and back at rest after", () => {
     const made = caliper(true);
@@ -333,6 +363,23 @@ describe.skipIf(!THREE)("open cut meshes", async () => {
     group.add(drum, crate, can, pipe);
     for (const p of [drum, crate, can]) section(f, p, { toward: [0, 0, 1] });
     expect(openCuts({ group, parts: { drum, crate, can, pipe } }, ["drum", "crate", "can", "pipe"])).toEqual(["drum"]);
+  });
+});
+
+describe("a part grown from another", () => {
+  const spec = { name: "plant", size: [0.4, 1, 0.1], parts: [{ name: "stem", on: "ground" }, { name: "lobe", on: "stem", held: "grown" }], moves: [] };
+  const boxes = { rest: { stem: box(0, 0, 0.4, 0.5), lobe: box(0, 0.5, 0.4, 1) }, moves: {} };
+  it("is named when it was made as a skin of its own, as it looks stuck on", () => {
+    expect(faults({ ...boxes, apart: ["lobe"] }, spec)).toBe("plant: lobe is grown from stem (one thing in life) but its skin was made on its own, so it looks stuck on: make both in one fitted() call from app/blob.js, or one blob");
+  });
+  it.skipIf(!THREE)("is measured by the call that made the skins; drawn details on a skin are let through", async () => {
+    const { apartSkins } = await import("../../engine-kit/anything-3d/starter-cutaway/object-check.js");
+    const mesh = (skin?: number) => { const g = new THREE.BoxGeometry(1, 1, 1); if (skin) g.userData.skin = skin; return new THREE.Mesh(g, new THREE.MeshStandardMaterial()); };
+    const made = (stem: unknown, lobe: unknown) => { const group = new THREE.Group(); group.add(stem, lobe); return { group, parts: { stem, lobe } }; };
+    expect(apartSkins(made(mesh(1), mesh(2)), spec)).toEqual(["lobe"]);
+    expect(apartSkins(made(mesh(1), mesh(1)), spec)).toEqual([]);
+    expect(apartSkins(made(mesh(1), mesh()), spec)).toEqual([]);
+    expect(apartSkins(made(mesh(1), mesh(2)), { ...spec, parts: [spec.parts[0], { ...spec.parts[1], held: "fixed" }] })).toEqual([]);
   });
 });
 

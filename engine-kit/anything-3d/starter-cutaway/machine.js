@@ -15,7 +15,8 @@
 //   piston({ r, length, travel, fluid })          a round chrome piston with its seal in a cut-open bore, axis y, pushing
 //                                                 towards +y; g.slide(u) moves it out by travel * u (0 in, 1 out) along
 //                                                 y only, and the fluid behind it fills the space it leaves
-//   section(housing, { depth, color, fill })    cuts a closed housing open on the side the shot's camera looks from,
+//   section(housing, { at, depth, color, fill }) cuts a closed housing open on the side the shot's camera looks from,
+//                                                 through the middle of its box or through at [x, y, z] (its own metres),
 //                                                 with solid cut faces, each in its part's own cut colour;
 //                                                 the stage aims it at each shot's camera, so one
 //                                                 object shows its inside from any shot. Only the housing: what is
@@ -221,19 +222,19 @@ export function piston(f, parent, { r = 0.025, length = 0.04, travel = 0.012, fl
   return g;
 }
 
-/** Cut a housing open towards a camera: a clipping plane through its middle (depth -1 to 1 moves it towards the camera or
- *  away), facing away from the camera, and a solid face where its walls are cut, in each part's own cut colour (color
+/** Cut a housing open towards a camera: a clipping plane through its middle, or through at, a point in the housing's own
+ *  metres (depth -1 to 1 moves it towards the camera or away), facing away from the camera, and a solid face where its walls are cut, in each part's own cut colour (color
  *  paints them all one colour). Raycasts in the kit skip what it cut away (place-view.js firstSolid), so the frame check
  *  sees what is inside.
  *  @param {any} f the film (createFilm)
  *  @param {any} target the housing to cut
- *  @param {{ depth?: number, color?: string | null, toward?: any, fill?: boolean | null }} [options] */
-export function section(f, target, { depth = 0, color = null, toward = null, fill = null } = {}) {
+ *  @param {{ at?: number[] | null, depth?: number, color?: string | null, toward?: any, fill?: boolean | null }} [options] */
+export function section(f, target, { at = null, depth = 0, color = null, toward = null, fill = null } = {}) {
   const { THREE } = f;
   const plane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
   const handle = clipWith(f, target, [plane], {
     color, fill,
-    aim([p], mid, size, n) { p.setFromNormalAndCoplanarPoint(n.clone().negate(), mid.clone().addScaledVector(n, (depth * size.length()) / 2)); },
+    aim([p], mid, size, n) { p.setFromNormalAndCoplanarPoint(n.clone().negate(), (at ? target.localToWorld(new THREE.Vector3(...at)) : mid.clone()).addScaledVector(n, (depth * size.length()) / 2)); },
   });
   const cut = Object.assign(handle, { plane });
   if (toward) cut.aim(toward);
