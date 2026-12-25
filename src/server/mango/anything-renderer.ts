@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { copyFile, cp, lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -43,6 +44,8 @@ const LABEL_ID = /^[a-z0-9_-]{1,40}$/;
 
 type Drawer = Pick<ReturnType<typeof mangoRenderer>, "run" | "finish">;
 
+const renderConfig = (ao: boolean, checks = true): string => `export default { ao: ${ao}${checks ? "" : ", checks: false"} };\n`;
+
 /** Writes app/ anew beside the page. The AI's reading copy is made by the same code (seedsFor), so the two never differ. */
 export async function lay(filmDir: string, version: KitVersion, real = false, cutaway = false, codeOnly = false, hideCaptions = false, cutawayAo = false): Promise<void> {
   const KIT = kitDirs(version).kit;
@@ -66,7 +69,7 @@ export async function lay(filmDir: string, version: KitVersion, real = false, cu
       await cp(path.join(REAL, "captions.js"), path.join(app, "captions.js")); // captions low: its labels stay above them
       for (const f of CUTAWAY_KIT) await cp(path.join(OPEN, "starter-cutaway", f), path.join(app, f));
       await cp(path.join(REAL, "card.js"), path.join(app, "card.js"));
-      await writeFile(path.join(app, "render-config.js"), `export default { ao: ${Boolean(cutawayAo)} };\n`);
+      await writeFile(path.join(app, "render-config.js"), renderConfig(cutawayAo));
       const parts = path.join(OPEN, "parts");
       await cp(parts, path.join(app, "parts"), { recursive: true, filter: (from) => from === parts || from.endsWith(".js") || path.basename(from) === "index.json" });
       await layPlaces(filmDir, app, codeOnly);
@@ -256,18 +259,18 @@ async function write(filmDir: string, name: string, body: unknown): Promise<void
   await writeFile(path.join(filmDir, name), JSON.stringify(body), { flag: "wx" });
 }
 
-/** What the page said, checked; then events.json, words.json and cues.json written from it. */
-async function describe(filmDir: string): Promise<void> {
+/** What the page said, checked; then events.json, words.json and cues.json written from it. Returns the page's own answer. */
+async function describe(filmDir: string): Promise<string> {
   const wrong = (why: string) => new KnownFailure(`The page's DUR, EV or LINES are not right: ${why}`.slice(0, 500));
   const fh = await openRegular(path.join(filmDir, "events.json"));
-  let raw: unknown;
+  let text: string;
   try {
     if ((await fh.stat()).size > MAX_FILE) throw wrong("window.EV is too big");
-    raw = JSON.parse(await fh.readFile("utf8"));
+    text = await fh.readFile("utf8");
   } finally {
     await fh.close();
   }
-  const said = pageSchema.safeParse(raw);
+  const said = pageSchema.safeParse(JSON.parse(text));
   if (!said.success) throw wrong("window.DUR must be the film's length in seconds (at most 600) and window.EV a list");
   const { dur } = said.data;
   const lines: Record<string, number> = {};
@@ -288,19 +291,41 @@ async function describe(filmDir: string): Promise<void> {
   await write(filmDir, "events.json", { dur, ev: sounds, lines, texts });
   await write(filmDir, "words.json", spoken.words);
   await write(filmDir, "cues.json", spoken.cues);
+  return text;
+}
+
+/** The files the captions are made from and the ones made: the same while none of them changed. */
+async function captionFiles(filmDir: string): Promise<string> {
+  const files = ["lines.json", "voice/dur.json", "voice/words.json", "events.json", "words.json", "cues.json"];
+  return JSON.stringify([filmDir, ...(await Promise.all(files.map((f) => readText(path.join(filmDir, f)).catch(() => null))))]);
 }
 
 export function anythingRenderer(deps: { root: string; helper: Helper | null; runner: ContainerRunner; workerId?: string; inner?: Drawer; kitVersion?: KitVersion; real?: boolean; cutaway?: boolean; hideCaptions?: boolean; cutawayAo?: boolean }) {
   const inner: Drawer = deps.inner ?? mangoRenderer({ root: deps.root, helper: deps.helper, runner: deps.runner, ...(deps.workerId !== undefined && { workerId: deps.workerId }) });
+  /** The captions as last made, and the page's times they were made for. */
+  let made: { files: string; timing: string } | null = null;
   return {
     async run(ctx: StageContext, req: MangoRequest): Promise<Drawn> {
       const filmDir = await filmDirOf(deps.root, req.videoId);
       await lay(filmDir, deps.kitVersion ?? 1, deps.real, deps.cutaway, false, deps.hideCaptions, deps.cutawayAo);
+      // Opening the page builds the whole film. Pictures are drawn in one opening while the captions still fit: the still tool says the
+      // page's times in the same opening (still.mjs TIMING), and pictures of any other time are drawn again below.
+      if (req.job.kind === "stills" && made && made.files === (await captionFiles(filmDir))) {
+        const drawn = await inner.run(ctx, req);
+        if (drawn.lines.includes(`TIMING ${made.timing}`)) return drawn;
+      }
+      made = null;
+      // The movement checks speak only beside pictures: what they say in the openings for times and texts is read by no one.
+      const checks = async (on: boolean) => { if (deps.cutaway) await writeFile(path.join(filmDir, "app", "render-config.js"), renderConfig(!!deps.cutawayAo, on)); };
+      await checks(false);
       // the page reads it as it opens: an earlier version's words must not be in it
       await rm(path.join(filmDir, "words.json"), { recursive: true, force: true });
       const events = await inner.run(ctx, { ...req, job: { kind: "events" } });
-      await describe(filmDir);
-      return req.job.kind === "events" ? events : inner.run(ctx, req);
+      const timing = createHash("sha256").update(await describe(filmDir)).digest("hex").slice(0, 16); // as still.mjs names it (page.mjs timingOf)
+      made = { files: await captionFiles(filmDir), timing };
+      if (req.job.kind === "events") return events;
+      if (req.job.kind !== "readcheck") await checks(true);
+      return inner.run(ctx, req);
     },
     async finish(ctx: StageContext, videoId: string, o: { fps: 24 | 30; grain: number }) {
       const filmDir = await filmDirOf(deps.root, videoId);

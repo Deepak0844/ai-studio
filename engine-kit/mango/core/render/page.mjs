@@ -6,7 +6,7 @@ import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url
 import { serve, pageURL } from './serve.mjs';
 import { warpWindow } from './page-warp.mjs';
 import { missingFile } from './missing-file.mjs';
-import { createRequire } from 'module';
+import { createRequire } from 'module'; import { createHash } from 'crypto';
 import { EXE, ARGS, SANDBOX, lockArgs, warnIfSoftwareGL, WATCH_GL_LOST, GL_LOST_HELP, glLost } from './browser.mjs';
 export { GL_LOST_HELP, glLost };
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -37,6 +37,19 @@ async function quit() {
   await Promise.race([Promise.all([...browsers].map(b => b.close().catch(() => {}))), new Promise(r => setTimeout(r, 5000))]);
   closeServer(); process.exit(1);
 }
+// An error nobody caught (render(t) threw inside page.evaluate) is said in one line, the film's own files first: Node's own print ends
+// in "}" and its version, and callers read only the last lines.
+process.on('uncaughtException', e => {
+  if (quitting) return;
+  const text = String(e?.stack || e), at = [...new Set([...text.matchAll(/\/@film\/([\w./-]+\.(?:m?js|html):\d+)/g)].map(m => m[1]))];
+  const said = String(e?.message || e).split('\n')[0];
+  if (at.length) console.error(`[pageerror] ${said.replace(/^page\.evaluate: /, '')} (${at.sort((a, b) => a.startsWith('app/') - b.startsWith('app/')).slice(0, 3).join(', ')})`);
+  else console.error(said);
+  quit();
+});
+// What the page says of its own time (APP_LABELS: Anything in 3D part names, kit labels.js), and that answer's short name.
+export const readEvents = page => page.evaluate(() => ({ dur: window.DUR, ev: window.EV || [], ...(window.APP_LABELS && { labels: window.APP_LABELS }) }));
+export const timingOf = events => createHash('sha256').update(JSON.stringify(events)).digest('hex').slice(0, 16);
 // gl: check for a lost WebGL context before handing the page over (the tools that only read the page, readcheck and events, pass false)
 export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = false, gl = true } = {}) {
   requireDemo(dir);

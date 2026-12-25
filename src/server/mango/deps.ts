@@ -50,6 +50,7 @@ import { blenderRenderer } from "./blender-renderer";
 import { cartoonRenderer } from "./cartoon-renderer";
 import { createMeter, noRoomToFix, noRoomToReload, overLimit } from "./budget";
 import { kitBypass, lineTimes, lookTimes } from "./review";
+import { notSpoken, textFaults } from "./read-time";
 import { motionMeasured, parseStoryboard, placeChoices, shotTimes, type ObjectSpec } from "./storyboard";
 import { renderAndCheck } from "./check";
 import { fontTool } from "./fonts";
@@ -352,6 +353,18 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   };
   /** Each object's picture on its own, kept from its free check for the one AI look at the stills. */
   const objectSheets = path.join(outDir, "object-sheets");
+  /** The texts that leave before they can be read. Found with the movement, they join its one fix; found after the full render,
+   *  they cost a fix of their own and a second render. Not checked is no fault: the finished film is checked again. */
+  const shortTexts = async (shots: Awaited<ReturnType<typeof shotsAndTimes>>["shots"], starts: Record<string, number>, dur: number): Promise<string[]> => {
+    try {
+      const read = await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "readcheck" } });
+      return textFaults(notSpoken(read.lines.filter((l) => l.startsWith("BAD")), a.approvedLines), shots, shotTimes(shots, starts, dur, 0));
+    } catch (e) {
+      ctx.signal.throwIfAborted();
+      ctx.log(`The texts' reading time was not checked: ${e instanceof Error ? e.message.slice(0, 300) : "unknown error"}`);
+      return [];
+    }
+  };
   /** One row a shot (movement: early, middle, late) or one picture a shot (stills). False: not checked. */
   const shotSheet = async (at: number[], only?: string[]): Promise<boolean> => {
     try {
@@ -376,7 +389,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       // Only the stills are held to the measured framing of a shot's end: movement starts away from the approved pose. Movement is
       // held to the jumps at its cuts and to what is wrong at a shot's start or middle (storyboard.ts motionMeasured).
       const moving = motionMeasured(faults, shots, objects);
-      await writeFile(path.join(reviewDir, "lines.txt"), [...picked.map((x, i) => `${i + 1} ${x.shot.id}`), ...(at.length === 1 ? faults : [...staticLines, ...moving])].join("\n"));
+      const texts = at.length === 1 ? [] : (await shortTexts(shots, starts, dur)).filter((l) => picked.some((x) => l.startsWith(`SHOT ${x.shot.id}:`)));
+      await writeFile(path.join(reviewDir, "lines.txt"), [...picked.map((x, i) => `${i + 1} ${x.shot.id}`), ...(at.length === 1 ? faults : [...staticLines, ...moving, ...texts])].join("\n"));
       return true;
     } catch (e) {
       ctx.signal.throwIfAborted();

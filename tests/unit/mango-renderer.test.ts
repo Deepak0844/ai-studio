@@ -112,6 +112,16 @@ describe("where films are drawn", () => {
     const r = await make(h).run(ctx(), { videoId: ID, size: "1080x1920", job: { kind: "readcheck" } });
     expect(r.lines).toEqual(["BAD MAGNETRON          at 14.44s  got 0.12s", "BAD ghz                at 26.48s  got 0.04s", "BAD HOT CENTRE ROD     at 16.92s  got 2.00s"]);
   });
+  // Lift film 786e9c19: every headline is word-0, so its second failing headline was never told.
+  it("keeps two failing texts that share an id, and a running counter once", async () => {
+    const bad = (id: string, t: string, text: string) => `BAD ${id}             at ${t}s   13 chars  need 2.37s  got 2.08s  "${text}"`;
+    const h = helper({ run: async (_q, on) => {
+      for (const s of [bad("word-0", "8.56", "All cables gone"), bad("word-0", "20.08", "Spin makes things fly"), bad("ghz", "1.00", "10 GHz"), bad("ghz", "1.04", "11 GHz")]) on({ t: "line", s });
+      return { code: 1, timedOut: false };
+    } });
+    const r = await make(h).run(ctx(), { videoId: ID, size: "1080x1920", job: { kind: "readcheck" } });
+    expect(r.lines.map((l) => /"(.*)"$/.exec(l)![1])).toEqual(["All cables gone", "Spin makes things fly", "10 GHz"]);
+  });
   it("takes stills from the container one by one and no links", async () => {
     const req: MangoRequest = { videoId: ID, size: "1080x1920", job: { kind: "stills", times: [1] } };
     const c = containers((r) => { mkdirSync(path.join(r.outDir, "stills")); writeFileSync(path.join(r.outDir, "stills", "t_1.jpg"), "j"); symlinkSync("/etc/hosts", path.join(r.outDir, "stills", "t_2.jpg")); return 0; });

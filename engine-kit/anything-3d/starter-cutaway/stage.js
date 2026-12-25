@@ -12,6 +12,7 @@ import { addedBy, cutJumps, handDrawn, judge, judgeHand, judgeMoving, measure, r
 import { createCards } from "./cards.js";
 import { openCovers } from "./place-view.js";
 import board from "./board.js";
+import config from "./render-config.js";
 import { cueFaults, measureScale, shownFaults, sizeStatus } from "./scale-check.js";
 import { actionTime, cutFlows, flowDirection, flowEnds, flowInFrame, flowStatus, flowsIn, measureFlow, meshesNamed, wordChecks, wordTime } from "./flow-check.js";
 
@@ -244,8 +245,8 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     console.error(`CHECKED word timing: ${status}`);
   };
   return (t) => {
-    checkCuts();
-    checkWords();
+    // Off where nobody reads what they say (anything-renderer.ts): they pose every shot of the film, seconds each time.
+    if (config.checks !== false) { checkCuts(); checkWords(); }
     const { index, u, since = 1, each = 1 } = shotAt(shots, starts, dur, t);
     // A short dissolve at each cut between 3D shots: the shot before, as it ended, fades out over this one.
     const fade = Math.min(FADE, each * 0.1);

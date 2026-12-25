@@ -30,3 +30,14 @@ export function notSpoken(bad: readonly string[], lines: readonly FilmLine[] | u
   const ids = new Set(lines?.map((l) => l.id));
   return bad.filter((b) => !(ids.has(b.split(/\s+/)[1] ?? "") && Number(/ got ([\d.]+)s/.exec(b)?.[1]) >= 1.8));
 }
+
+/** The reading check's BAD lines as measured faults of the shots they are in (`begins`: when each shot starts). */
+export function textFaults(bad: readonly string[], shots: ReadonlyArray<{ id: string }>, begins: readonly number[]): string[] {
+  return bad.flatMap((b) => {
+    const m = /^BAD \S+\s+at ([\d.]+)s\s+(.*?)\s*(".*")$/.exec(b);
+    if (!m) return [];
+    const i = begins.findLastIndex((t) => t <= Number(m[1]) + 0.05);
+    const time = /need ([\d.]+)s\s+got ([\d.]+)s/.exec(m[2]!);
+    return shots[i] ? [`SHOT ${shots[i].id}: the text ${m[3]} ${time ? `shows for ${time[2]} s and needs ${time[1]} s to be read: shorten it or take it out` : "is never fully inside the frame: move it in or take it out"}`] : [];
+  });
+}
