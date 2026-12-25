@@ -8,10 +8,10 @@ describe("backup rules", () => {
     expect(isBackupName("../etc")).toBe(false);
   });
 
-  it("keeps_the_newest_seven_and_never_touches_other_names", () => {
-    const names = Array.from({ length: 9 }, (_, i) => `backup-2026110${i + 1}T000000Z`);
+  it("keeps_the_newest_three_and_never_touches_other_names", () => {
+    const names = Array.from({ length: 5 }, (_, i) => `backup-2026110${i + 1}T000000Z`);
     expect(backupsToDelete([...names, "notes.txt", "keep-me"]).sort()).toEqual([names[0], names[1]]);
-    expect(backupsToDelete(names.slice(0, 7))).toEqual([]);
+    expect(backupsToDelete(names.slice(0, 3))).toEqual([]);
   });
 
   it("formats_sizes", () => {
@@ -135,7 +135,32 @@ describe("extraDirProblem (the optional second copy)", () => {
   });
 });
 
-import { backupDatabaseUrl } from "@/server/db/backup";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { backupDatabaseUrl, backupNow } from "@/server/db/backup";
+
+// 2026-12-25: the disk filled up and stopped the database; seven full copies of the storage folder held 39 GB of it.
+describe("a backup on a nearly full disk", () => {
+  const GB = 1024 ** 3;
+  const make = async (freeGb: number, root: string, hour: number) => backupNow(root, new Date(Date.UTC(2026, 10, 7, hour)), {
+    dump: (f) => writeFile(f, "dump"),
+    exec: async (_c, args) => writeFile(args[args.indexOf("-czf") + 1]!, "archive"),
+    freeBytes: async () => freeGb * GB,
+  });
+  it("is not made, says why, and leaves the older backups alone", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "bk-low-"));
+    try {
+      await writeFile(path.join(root, "a.txt"), "x");
+      for (const h of [1, 2, 3]) await make(20, root, h);
+      const kept = await readdir(path.join(root, "backups"));
+      expect(kept).toHaveLength(3);
+      await expect(make(4, root, 4)).rejects.toThrow(/nearly full \(4\.0 GB free, 5\.0 GB needed\), so no backup was made/);
+      expect(await readdir(path.join(root, "backups"))).toEqual(kept);
+      expect((await make(6, root, 5)).pruned).toBe(1);
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+});
 describe("backupDatabaseUrl", () => {
   const env = { BACKUP_DATABASE_URL: "postgres://b", MIGRATE_DATABASE_URL: "postgres://m", DATABASE_URL: "postgres://a" };
   it("prefers an explicit URL, then the read-only backup URL, then the owner URL, then the app URL", () => {

@@ -31,7 +31,7 @@ describe("hookPrompt", () => {
     expect(hookPrompt({ topic: "t", lang: "en" }).user).toContain("at most 22 spoken words");
   });
   it("does not warn on a ladder's builder opening, which the scorer cannot judge", () => {
-    const raw = JSON.stringify({ hooks: [h("Hang chairs on a moving steel rope, and you've got a ski lift, until the first chair comes round.")] });
+    const raw = JSON.stringify({ hooks: [h("Step up to a ski lift, and the chair sweeps you off your feet.")] });
     expect(chooseHooks(raw, "ski lift")[0]!.belowFloor).toBe(true);
     expect(chooseHooks(raw, "ski lift", true)[0]!.belowFloor).toBe(false);
   });

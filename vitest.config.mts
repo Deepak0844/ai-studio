@@ -11,6 +11,7 @@ export default defineConfig({
         test: {
           name: "unit",
           environment: "node",
+          globalSetup: ["tests/support/temp-dir.ts"],
           include: ["tests/unit/**/*.test.{ts,tsx}"],
         },
       },
@@ -19,6 +20,7 @@ export default defineConfig({
         test: {
           name: "integration",
           environment: "node",
+          globalSetup: ["tests/support/temp-dir.ts"],
           include: ["tests/integration/**/*.test.ts"],
           testTimeout: 120_000,
           hookTimeout: 120_000,

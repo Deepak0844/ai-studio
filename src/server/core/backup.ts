@@ -4,7 +4,9 @@ import { formatIst } from "@/server/core/display-format";
 // Backup rules and result shape. Pure: no IO. The runner is src/server/db/backup.ts.
 // One backup = one folder <storage>/backups/backup-YYYYMMDDTHHMMSSZ holding db.dump and storage.tar.gz.
 
-export const KEEP_BACKUPS = 7;
+export const KEEP_BACKUPS = 3;
+/** Left free after a backup, for the database and the films: a full disk stops them all. */
+export const BACKUP_SPARE_BYTES = 5 * 1024 ** 3;
 /** A backup is made every 6 hours (the old app did the same). After a failed one the next try comes sooner. */
 export const BACKUP_EVERY_MS = 6 * 3_600_000;
 export const BACKUP_RETRY_AFTER_FAIL_MS = 3_600_000;

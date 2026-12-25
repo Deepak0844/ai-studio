@@ -1,5 +1,5 @@
 import { animateTask, objectTask, placeFix, placeTask, stillsTask, storyboardFix, storyboardTask } from "@/server/mango/prompts";
-import { LOOK_FAULTS, motionRedraw, objectReviewPrompt, motionReviewPrompt, scriptReviewPrompt, stillsRedraw, stillsReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
+import { LADDER_CHECK, LOOK_FAULTS, motionRedraw, objectReviewPrompt, motionReviewPrompt, scriptReviewPrompt, stillsRedraw, stillsReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { reviewPrompt } from "@/server/mango/review";
 import { tmpdir } from "node:os";
@@ -514,6 +514,12 @@ describe("storyboard film prompts", () => {
   });
   it("draws stills with no movement, and a note on one shot changes that file only", () => {
     for (const said of ["no animate", "only that shot's file", "no new search", "film/look.js", "s01: at most 22 characters", "s02: no headline and no label"]) expect(stills).toContain(said);
+  });
+  it("opens a ladder on the failure, with the person it happens to, and checks it", () => {
+    const board = storyboardTask([], [], [], true);
+    for (const said of ["within the first second and a half", "people: true", "the first shot is the hook"]) expect(board).toContain(said);
+    expect(storyboardTask()).not.toContain("second and a half");
+    expect(LADDER_CHECK).toContain("a first shot that stays calm");
   });
   it("makes the drawer keep looking until no shot has a measured fault, one moment to a picture", () => {
     for (const said of ["focus:", "SHOT", "until no shot has one"]) expect(stills).toContain(said);

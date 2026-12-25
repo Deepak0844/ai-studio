@@ -30,7 +30,7 @@ export const SHORT_MAX_S = 18;
 export const SHORT_TURNS = 2;
 export const minTurnsFor = (maxSeconds: number): number => (maxSeconds <= SHORT_MAX_S ? SHORT_TURNS : MIN_TURNS);
 /**
- * Spoken seconds allowed before the first problem. Retention fell hardest during a slow start (the tunnel Short lost a quarter
+ * Spoken seconds allowed before the first problem when the owner chose the hook (without one, the first line is the problem). Retention fell hardest during a slow start (the tunnel Short lost a quarter
  * of its viewers in a 16-word setup line); the owner's reference films reach their first problem in 6 to 15 seconds.
  */
 export const FIRST_PROBLEM_MAX_S = 15;
@@ -56,7 +56,7 @@ export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; la
   if (n > max) out.push(`The ladder has ${n} turns: keep it to at most ${max} turns, and give each problem room.`);
   // Each turn must point at its own later narration line, in order: a turns file cannot claim turns nobody hears.
   const at = i.turns.turns.map((t) => i.lines.findIndex((l) => l.id === t.line));
-  if (at.some((k, j) => k <= (j ? at[j - 1]! : 0))) out.push(`In film/TURNS.json each turn's "line" must be the id of its own line in lines.json, after the first line and in narration order.`);
+  if (at.some((k, j) => k <= (j ? at[j - 1]! : -1))) out.push(`In film/TURNS.json each turn's "line" must be the id of its own line in lines.json, in narration order.`);
   i.turns.turns.forEach((t, j) => {
     const from = at[j]!;
     if (from < 0) return;
@@ -72,7 +72,9 @@ export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; la
   // Joined, because a two-sentence hook may be split over two short lines.
   const opening = i.lines.map((l) => l.text).join(" ");
   if (i.hook && !fold(opening).startsWith(fold(i.hook.text))) out.push(`The first narration line must be the chosen hook: "${i.hook.text}".`);
-  if (at[0] !== undefined && at[0] > 0) {
+  // Only a hook the owner chose may stand before the first failure (lift film 786e9c19 opened on three calm seconds).
+  if (!i.hook && at[0] !== undefined && at[0] > 0) out.push(`The first line (${i.lines[0]!.id}) must already say the first failure, as it happens: the first turn's "line" in film/TURNS.json is "${i.lines[0]!.id}", and what the thing is made of comes after it, in one short line.`);
+  if (i.hook && at[0] !== undefined && at[0] > 0) {
     const seconds = spokenSeconds(i.lines.slice(0, at[0]), i.lang, 0, true);
     if (seconds > FIRST_PROBLEM_MAX_S) out.push(`The first problem (line "${i.turns.turns[0]!.line}") comes after about ${Math.round(seconds)} spoken seconds: viewers leave during a slow start, so reach it within ${FIRST_PROBLEM_MAX_S} seconds.`);
   }
