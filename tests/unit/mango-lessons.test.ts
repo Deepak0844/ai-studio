@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { activeLessonRules, addLesson, deleteLesson, formatLessons, MAX_LESSONS, parseLessonRules, parseMeasuredFaults, objectPageFault, parseSheetShots, placePageFault, setLessonActive } from "@/server/mango/lessons";
+import { activeLessonRules, addLesson, deleteLesson, formatLessons, MAX_LESSONS, parseLessonRules, parseMeasuredFaults, objectPageFault, placePageFault, setLessonActive } from "@/server/mango/lessons";
 
 let root: string;
 beforeEach(() => { root = mkdtempSync(path.join(tmpdir(), "lessons-")); });
@@ -62,10 +62,6 @@ describe("lesson formatting and parsing", () => {
     ]);
   });
 
-  it("reads which shots a sheet holds, so the AI can look at those the measurements passed", () => {
-    expect(parseSheetShots('1 s02\n2 s05\nSHOT s05: looks the same as s04\n3 t2.5\n4 n01: a line')).toEqual(["s02", "s05"]);
-    expect(parseSheetShots(null)).toEqual([]);
-  });
 });
 
 describe("a place page that cannot load", () => {

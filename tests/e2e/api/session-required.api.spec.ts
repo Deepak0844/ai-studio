@@ -264,6 +264,7 @@ test.describe("server actions", () => {
   });
 
   test("every PROTECTED action (real id) refuses no cookie, garbage, forged, expired, absolute-expired and revoked sessions", async ({ request }) => {
+    test.setTimeout(90_000); // six requests for every action in the app: 19 to 28 s when it passes in CI, and longer with each new action
     const protectedActions = Object.entries(readManifest()).filter(([, m]) => !ACTION_ALLOW.includes(m.exportedName));
     for (const [id, m] of protectedActions) {
       for (const worker of Object.keys(m.workers)) {

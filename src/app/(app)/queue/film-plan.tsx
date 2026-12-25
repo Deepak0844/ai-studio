@@ -88,8 +88,8 @@ function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "f
         </section>
       ) : null}
       {c.boardOpen?.length ? (
-        <section aria-label="Still wrong after the fix" data-testid="film-board-open" className="flex min-w-0 flex-col gap-2 rounded-card bg-pill-warning-bg p-4 text-pill-warning-ink">
-          <h4 className="m-0 text-small font-medium">Still wrong after the fix ({c.boardOpen.length})</h4>
+        <section aria-label="Changed after the storyboard check" data-testid="film-board-open" className="flex min-w-0 flex-col gap-2 rounded-card bg-pill-warning-bg p-4 text-pill-warning-ink">
+          <h4 className="m-0 text-small font-medium">Found by the storyboard check and changed: please look at these ({c.boardOpen.length})</h4>
           <ul className="m-0 pl-5 text-small [overflow-wrap:anywhere]">
             {c.boardOpen.map((f, i) => <li key={i}>{f.line}: {f.wrong}{f.show ? ` → ${f.show}` : ""}</li>)}
           </ul>

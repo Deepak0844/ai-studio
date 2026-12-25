@@ -1,9 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { animateTask, objectFix, objectTask, stillsTask, storyboardFix, storyboardTask } from "@/server/mango/prompts";
+import { animateDrafts, animateTask, draftedTask, objectFix, objectTask, stillsNote, stillsTask, storyboardFix, storyboardTask } from "@/server/mango/prompts";
 import { placeChoices, SHOT_RULES, type PlaceChoice } from "@/server/mango/storyboard";
-import { keptLookPrompt, LADDER_CHECK, LOOK_FAULTS, motionRedraw, motionReviewPrompt, objectReviewPrompt, reviewPrompt, SEEN_FAULTS, stillsRedraw, stillsReviewPrompt, storyboardRecheckPrompt, storyboardReviewPrompt } from "@/server/mango/review";
+import { keptLookPrompt, LADDER_CHECK, LOOK_FAULTS, motionRedraw, reviewPrompt, SEEN_FAULTS, stillsRedraw, stillsReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 import { cutawayHere, type CutawayStep } from "@/server/mango/cutaway-prompts";
 
 // The universal Cutaway work: a film on any how-it-works topic comes out right without the topic written into the AI's
@@ -34,17 +34,17 @@ function aiTexts(places: PlaceChoice[]): Record<string, string> {
     objectFix: objectFix(spec, []),
     stillsTask: stillsTask([{ id: "s01", seconds: 3, maxChars: 20 }]),
     "stillsTask at scale": stillsTask([{ id: "s01", seconds: 3, maxChars: 20 }], [], { objects: { thing: 1e5 }, places: { home: 1 }, shots: { s01: 1e5 }, real: { thing: 1e-5 } }),
+    stillsNote: stillsNote([{ id: "s01", maxChars: 20 }]),
     animateTask: animateTask(),
+    animateDrafts: animateDrafts(),
+    draftedTask: draftedTask([{ id: "s01", maxChars: 20 }], { faults: ["SHOT s01: x"], todo: ["s01: y"] }),
     SHOT_RULES,
     SEEN_FAULTS,
     LOOK_FAULTS,
     storyboardReviewPrompt,
-    storyboardRecheckPrompt,
     LADDER_CHECK,
-    objectReviewPrompt,
     stillsReviewPrompt,
     stillsRedraw: stillsRedraw([]),
-    motionReviewPrompt,
     motionRedraw: motionRedraw([]),
     keptLookPrompt: keptLookPrompt("a thing"),
     reviewPrompt: reviewPrompt("a thing", "cutaway-3d"),

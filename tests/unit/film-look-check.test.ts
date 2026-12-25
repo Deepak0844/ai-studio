@@ -10,15 +10,21 @@ type Look = Extract<GateContent, { kind: "film_look" }>;
 const card = (check: Look["check"]) => renderToStaticMarkup(createElement(FilmLook, { c: { kind: "film_look", pictures: [], captions: [], check, objects: [], memory: null, limitInr: 500, usedInr: 100 } as Look }));
 
 describe("the look card's check status", () => {
-  it("says the AI picture check was skipped when every shot still had a measured fault", () => {
+  it("says when the AI picture check was skipped", () => {
     const html = card({ checked: false, open: ["s02: only 16% of the focus can be seen"], measured: "found", picture: "skipped" });
     expect(html).toContain("Measured check: found faults.");
-    expect(html).toContain("The AI picture check did not run: every shot still had a measured fault.");
+    expect(html).toContain("The AI picture check did not run.");
     expect(html).not.toContain("found nothing wrong");
   });
   it("names the shots the AI looked at when it looked at some only", () => {
     const html = card({ checked: true, open: [], measured: "found", picture: "clear", looked: ["s01", "s06"] });
     expect(html).toContain("It looked only at s01, s06: the other shots still had measured faults.");
+  });
+  it("asks the owner to look at what the AI found and had drawn again, apart from what still measures wrong", () => {
+    const html = card({ checked: true, open: ["s02: the label covers the rim"], measured: "found", picture: "found", redrawn: ["s01: the wheel is a plate"] });
+    expect(html).toContain("Found by the AI picture check and drawn again: please look at these");
+    expect(html).toContain("s01: the wheel is a plate");
+    expect(html).toContain("Still wrong after one redraw");
   });
   it("says a check that gave no answer or never finished was not done by AI", () => {
     expect(card({ checked: false, open: [], measured: "clear", picture: "failed" })).toContain("The AI picture check gave no answer");
@@ -37,6 +43,7 @@ describe("the look card's check status", () => {
 describe("reading the statuses a look kept", () => {
   it("keeps well-formed statuses and drops anything else, so nothing unknown reads as checked", () => {
     expect(lookCheckStatus({ measured: "found", picture: "skipped", looked: ["s02"] })).toEqual({ measured: "found", picture: "skipped", looked: ["s02"] });
+    expect(lookCheckStatus({ redrawn: [{ line: "s01", wrong: "w", show: "s" }] })).toEqual({ redrawn: ["s01: w"] });
     expect(lookCheckStatus({ measured: "maybe", picture: "passed" })).toEqual({});
     expect(lookCheckStatus({ checks: [{ name: "flows", status: "clear" }, { name: "word timing", status: "skipped", why: "test voice" }, { name: "x", status: "maybe" }] })).toEqual({ checks: [{ name: "flows", status: "clear" }, { name: "word timing", status: "skipped", why: "test voice" }] });
     expect(lookCheckStatus({})).toEqual({});

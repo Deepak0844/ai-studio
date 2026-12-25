@@ -50,17 +50,18 @@ import { blenderRenderer } from "./blender-renderer";
 import { cartoonRenderer } from "./cartoon-renderer";
 import { createMeter, noRoomToFix, noRoomToReload, overLimit } from "./budget";
 import { kitBypass, lineTimes, lookTimes } from "./review";
-import { motionMeasured, parseStoryboard, placeChoices, shotTimes } from "./storyboard";
+import { motionMeasured, parseStoryboard, placeChoices, shotTimes, type ObjectSpec } from "./storyboard";
 import { renderAndCheck } from "./check";
 import { fontTool } from "./fonts";
 import { helperFromEnv, mangoRenderer, stillTime, SUBJECT_REPORT } from "./renderer";
 import { seedsFor } from "./seeds";
+import { draftShots, moving, placeDrafts, retimed, usesShot } from "./shot-drafts";
 import type { FilmDeps, FilmState } from "./steps";
 import { dropUnused, syncFilm } from "./sync";
 import { cutawayOffer } from "./cutaway-prompts";
-import { drawObject, objectViews } from "./object-draw";
-import { activeLessonRules, addLesson, parseMeasuredFaults, objectPageFault, parseSheetShots, placePageFault } from "./lessons";
-import { copySaved, saveObjects, savedObjects } from "./object-library";
+import { drawObject, filmPlaces, objectViews } from "./object-draw";
+import { activeLessonRules, addLesson, parseMeasuredFaults, objectPageFault, placePageFault } from "./lessons";
+import { closestObject, copySaved, savedCode, saveObjects, savedObjects } from "./object-library";
 import { drawPlace } from "./place-draw";
 import { copySavedPlace, savePlace, savedPlaces } from "./place-library";
 import { measureMotion, motionFaults } from "./motion-delta";
@@ -281,6 +282,15 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     await writeFile(full, text);
   };
 
+  /** Writes one of the app's own shot files (shot-drafts.ts) into the work folder. */
+  const writeDraft = async (rel: string, text: string): Promise<void> => {
+    const full = safeWorkPath(workDir, rel);
+    if (!full) throw new KnownFailure(`${rel} is outside the work folder.`);
+    await noLinks(workDir, full);
+    await mkdir(path.dirname(full), { recursive: true });
+    await writeFile(full, text);
+  };
+
   /** When each line starts, as the film itself says now; empty when it cannot say. */
   const lineStarts = async (): Promise<Record<string, number>> => {
     try {
@@ -340,6 +350,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     if (!board || !Object.keys(starts).length || !(dur > 0)) throw new KnownFailure("The shots' times cannot be read from the film's page.");
     return { shots: board.shots, starts, dur, objects: board.objects };
   };
+  /** Each object's picture on its own, kept from its free check for the one AI look at the stills. */
+  const objectSheets = path.join(outDir, "object-sheets");
   /** One row a shot (movement: early, middle, late) or one picture a shot (stills). False: not checked. */
   const shotSheet = async (at: number[], only?: string[]): Promise<boolean> => {
     try {
@@ -355,7 +367,12 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       // Stills are judged one shot to a picture, large; movement rows stay small, three to a row.
       const { faults, staticLines, checks } = await pictureSheets(picked.flatMap((x) => x.times), at.length === 1 ? 1 : at.length, measureRows, at.length === 1);
       await writeFile(path.join(reviewDir, "checks.json"), JSON.stringify(checks));
-      if (at.length === 1) await copyFile(TARGET, path.join(reviewDir, "target.jpg"));
+      if (at.length === 1) {
+        // The one AI look judges the objects too: each drawn on its own, beside the real photos.
+        await copyFile(TARGET, path.join(reviewDir, "target.jpg"));
+        for (const { name } of objects) await copyFile(path.join(objectSheets, `${name}.jpg`), path.join(reviewDir, `object-${name}.jpg`)).catch(() => undefined);
+        await copyRefPhotos(path.join(workDir, "film"), reviewDir, objects[0]?.name ?? "");
+      }
       // Only the stills are held to the measured framing of a shot's end: movement starts away from the approved pose. Movement is
       // held to the jumps at its cuts and to what is wrong at a shot's start or middle (storyboard.ts motionMeasured).
       const moving = motionMeasured(faults, shots, objects);
@@ -375,7 +392,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     const spec = board?.objects.find((o) => o.name === name);
     if (!board || !spec) throw new KnownFailure(`"${name}" is not in the storyboard's objects.`);
     // Also seen from the camera of each shot that names its parts, so a cut on the wrong side is found before the stills.
-    const views = objectViews(board, name, await placesIndex());
+    const views = objectViews(board, name, await filmPlaces(filmDir, board.place?.name, await placesIndex()));
     return drawObject({ filmDir, dir: path.join(root, "videos", videoId, "object-page"), spec, views, cutawayAo, draw: (dir, times) => mangoRenderer(pieces()).drawPage(ctx, dir, times, "720x1280", { videoId, page: "object" }) });
   };
   /** The film's new place drawn alone on the app's page, with a box the size of the subject: what the page measured. */
@@ -389,13 +406,18 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   return {
     ...(isCutaway3d(style) && {
       savedObjects: () => savedObjects(root),
-      async useSaved(name: string) {
+      async exampleFor(spec: ObjectSpec) {
+        const like = closestObject(spec, await savedObjects(root)), code = like && (await savedCode(root, like.name));
+        return like && code ? { what: like.what, code } : null;
+      },
+      async useSaved(name: string, fuller?: ObjectSpec) {
         await restoreWork();
         const text = await readWork("film/STORYBOARD.json");
         const board = text ? parseStoryboard(text) : null;
         if (!board) return null;
-        const spec = await copySaved(root, name, path.join(workDir, "film"));
-        if (!spec) return null;
+        const kept = await copySaved(root, name, path.join(workDir, "film"));
+        if (!kept) return null;
+        const spec = fuller ?? kept; // fuller: with the parts this film adds to it
         const file = path.join(workDir, "film", "STORYBOARD.json");
         await rm(file, { force: true });
         await writeFile(file, JSON.stringify({ ...board, faults: undefined, objects: board.objects.map((o) => (o.name === name ? spec : o)) }), { flag: "wx" });
@@ -447,9 +469,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           await mkdir(reviewDir, { recursive: true });
           if (!(await lstat(path.join(workDir, "film", "objects", `${name}.js`)).catch(() => null))) return { faults: [`film/objects/${name}.js was not written`] };
           const got = await lookAtObject(workDir, name);
-          await objectPicture(ffmpeg, got.files, path.join(reviewDir, "sheet-1.jpg"));
-          await copyFile(TARGET, path.join(reviewDir, "target.jpg"));
-          await copyRefPhotos(path.join(workDir, "film"), reviewDir, name);
+          await mkdir(objectSheets, { recursive: true });
+          await objectPicture(ffmpeg, got.files, path.join(objectSheets, `${name}.jpg`));
           return { faults: got.faults };
         } catch (e) {
           ctx.signal.throwIfAborted();
@@ -466,6 +487,41 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const { shots, starts, dur } = await shotsAndTimes();
         return shotTimes(shots, starts, dur);
       },
+      async voiceOwed() {
+        if (process.env.MANGO_SKIP_VOICE === "1" || !(await lstat(path.join(filmDir, "voice", "placeholder")).catch(() => null))) return false;
+        const page = await readWork("film/index.html");
+        return page === null || retimed(page, state.voice?.durations ?? {}) !== null;
+      },
+      async retimePage(durations: Record<string, number>) {
+        const page = await readWork("film/index.html"), now = page && retimed(page, durations);
+        if (now) await writeDraft("film/index.html", now);
+      },
+      async draftShots() {
+        await restoreWork();
+        const board = parseStoryboard(await readWork("film/STORYBOARD.json"));
+        if (!board || !state.voice) return null;
+        const choices = placeChoices(await placesIndex());
+        const parts = (JSON.parse(await readFile(path.resolve("engine-kit/anything-3d/parts/index.json"), "utf8")) as { name: string }[]).map((p) => p.name);
+        const { files, todo } = draftShots(board, state.voice.durations, { sides: Object.fromEntries(choices.map((p) => [p.name, p.sides])), readyParts: parts });
+        const got = await placeDrafts({ files, todo }, {
+          write: writeDraft,
+          remove: (rel) => rm(path.join(workDir, rel), { force: true }),
+          look: async () => ((await shotSheet([0.9])) ? shotFaults((await readFile(path.join(reviewDir, "lines.txt"), "utf8")).split("\n")) : null),
+        });
+        await syncFilm(workDir, filmDir, sync);
+        return got;
+      },
+      async startMoving() {
+        await restoreWork();
+        const board = parseStoryboard(await readWork("film/STORYBOARD.json"));
+        let n = 0;
+        for (const { id } of board?.shots ?? []) {
+          const text = (await readWork(`film/shots/${id}.js`)) ?? "", moved = moving(text);
+          if (moved !== null) await writeDraft(`film/shots/${id}.js`, moved);
+          if (usesShot(text)) n++; // also on a run that goes on after a stop, when they move already
+        }
+        return n;
+      },
       stillsSheet: (only?: string[]) => shotSheet([0.9], only),
       motionSheet: (only?: string[]) => shotSheet([0.15, 0.5, 0.9], only),
       async measuredFaults() {
@@ -475,9 +531,6 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       async pageChecks() {
         const text = await readFile(path.join(reviewDir, "checks.json"), "utf8").catch(() => "[]");
         try { return pageChecks((JSON.parse(text) as PageCheck[]).map((c) => `CHECKED ${c.name}: ${c.status}${c.why ? ` (${c.why})` : ""}`)); } catch { return []; }
-      },
-      async sheetShots() {
-        return parseSheetShots(await readFile(path.join(reviewDir, "lines.txt"), "utf8").catch(() => null));
       },
       lessons: () => activeLessonRules(root, style ?? "cutaway-3d"),
       async recordLesson(rule, source) {
@@ -740,9 +793,9 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         ctx.signal.throwIfAborted();
         drawerLost.signal.throwIfAborted(); // the same way: not the film's fault, and Retry carries the session on
         const spent = meter.usd() - state.spentUsd;
-        const reloadUsd = meter.reloadUsd() ?? undefined;
-        if (res.ok) return { ok: true, usd: res.usage.costUsdEquiv || spent, usage: res.usage, turns: res.turns, text: res.text, reloadUsd };
-        const used = { usd: spent, usage: res.usage, turns: res.turns, reloadUsd };
+        const reloadUsd = meter.reloadUsd() ?? undefined, chatTokens = meter.chatTokens() ?? undefined;
+        if (res.ok) return { ok: true, usd: res.usage.costUsdEquiv || spent, usage: res.usage, turns: res.turns, text: res.text, reloadUsd, chatTokens };
+        const used = { usd: spent, usage: res.usage, turns: res.turns, reloadUsd, chatTokens };
         return res.limit ? { ok: false, limit: true, resumeAt: res.resumeAt, ...used } : { ok: false, limit: false, message: res.message, noSession: res.noSession ?? false, ...used };
       } finally {
         if (held) note();

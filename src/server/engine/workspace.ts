@@ -93,7 +93,8 @@ export function defaultEngineRoot(): string {
   return path.join(realpathSync(tmpdir()), "aistudio-engine");
 }
 
-const INPUT_NAME = /^[a-z0-9][a-z0-9_.-]{0,60}\.(json|md|txt)$/;
+/** The names an AI run's own files may have: never code, whatever the step. */
+export const INPUT_NAME = /^[a-z0-9][a-z0-9_.-]{0,60}\.(json|md|txt)$/;
 const MAX_INPUT_BYTES = 512 * 1024;
 
 /**
