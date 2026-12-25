@@ -329,7 +329,9 @@ describe("a film that also asks for another language", () => {
 // SAFETY: a films row is what lets the worker spend on a film, so only the New video form's code may make one.
 describe("who can make a film row", () => {
   const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(path.join(d, n)).isDirectory() ? walk(path.join(d, n)) : [path.join(d, n)]));
-  const sources = (dir: string, what: RegExp) => walk(dir).filter((f) => /\.(ts|tsx)$/.test(f) && what.test(readFileSync(f, "utf8"))).sort();
+  // The drawing kit has its own createFilm, which sets up a page's scene: only the two page lines the app writes with it are passed over.
+  const PAGE_LINES = /^(import \{ createFilm \} from "\.\/app\/kit\.js";|const f = createFilm\(\{ fov: look\.fov, sky: look\.sky, blur: look\.blur \}\);)$/gm;
+  const sources = (dir: string, what: RegExp) => walk(dir).filter((f) => /\.(ts|tsx)$/.test(f) && what.test(readFileSync(f, "utf8").replace(PAGE_LINES, ""))).sort();
   it("is only the film form's database code", () => {
     expect(sources("src", /\bcreateFilm\b|insert into films\b/i)).toEqual(["src/server/db/film-create.ts", "src/server/db/films.ts"]);
     expect(sources("src", /\bstartFilm\b/)).toEqual(["src/app/(app)/videos/new/actions.ts", "src/server/db/film-create.ts"]);
