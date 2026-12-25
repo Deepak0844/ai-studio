@@ -1,4 +1,4 @@
-import { describeBackup } from "@/server/core/backup";
+import { describeBackup, KEEP_BACKUPS } from "@/server/core/backup";
 import { extraBackupDir, lastBackup } from "@/server/db/backup";
 import { getPool } from "@/server/db/pool";
 import { SubmitButton } from "@/ui/primitives/submit-button";
@@ -13,7 +13,7 @@ export async function BackupSection() {
     <section aria-labelledby="backup-h" className="rounded-card border border-border bg-surface p-pad">
       <h2 id="backup-h" className="text-title font-semibold">Backups</h2>
       <p className="mt-1 mb-4 max-w-[60ch] text-body text-muted">
-        A copy of the database and the storage folder, made automatically every 6 hours (an hour after a failed one) and kept in the backups folder inside storage. The newest 7 are kept.
+        A copy of the database and the storage folder, made automatically every 6 hours (an hour after a failed one) and kept in the backups folder inside storage. The newest {KEEP_BACKUPS} are kept, and none is made while the disk is nearly full.
       </p>
       {view.tone === "failed" ? (
         <p role="note" data-testid="backup-failed" className="mb-4 max-w-[60ch] rounded-card bg-pill-negative-bg p-4 text-body text-pill-negative-ink">

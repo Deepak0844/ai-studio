@@ -4,13 +4,14 @@ import { access, constants, cp, mkdir, readdir, realpath, rm, stat, writeFile } 
 import path from "node:path";
 import { promisify } from "node:util";
 import type pg from "pg";
-import { DEFAULT_DB_CONTAINER, backupDue, backupName, backupResultSchema, backupsToDelete, dumpPlan, extraDirProblem, type BackupResult } from "@/server/core/backup";
+import { BACKUP_SPARE_BYTES, DEFAULT_DB_CONTAINER, backupDue, backupName, backupResultSchema, backupsToDelete, dumpPlan, extraDirProblem, formatBytes, isBackupName, type BackupResult } from "@/server/core/backup";
 import { recordAudit } from "@/server/db/audit";
 import { notifyTransition } from "@/server/db/notify";
 import { getSetting, setSessionSettings } from "@/server/db/settings";
+import { diskSpace } from "@/server/storage/disk";
 import { storageRoot } from "@/server/storage/paths";
 
-// Back up now: a Postgres dump plus an archive of the storage folder, kept under <storage>/backups (newest 7 stay).
+// Back up now: a Postgres dump plus an archive of the storage folder, kept under <storage>/backups (the newest KEEP_BACKUPS stay).
 // Tools run through execFile with an argument array (no shell). The database password goes only in the child's environment,
 // never on a command line. Stored and audited errors are fixed sentences: tool output can carry a connection string.
 const run = promisify(execFile);
@@ -26,6 +27,8 @@ export interface BackupDeps {
   dump?: (file: string) => Promise<void>;
   /** Test seam: use these tools (for example a given container) instead of looking for pg_dump or the dev container. */
   pgMode?: PgMode;
+  /** Test seam: the free space on the storage disk. */
+  freeBytes?: (dir: string) => Promise<number>;
   root?: string;
   now?: () => Date;
   databaseUrl?: string;
@@ -151,6 +154,11 @@ export async function backupNow(root: string, now: Date, deps: BackupDeps, opts:
   const dir = path.join(root, BACKUPS_DIR);
   const name = backupName(now);
   const target = path.join(dir, name);
+  // The new backup is written before the oldest goes, so it needs room of its own: about what the last one took.
+  const last = (await readdir(dir).catch(() => [])).filter(isBackupName).sort().at(-1);
+  const need = BACKUP_SPARE_BYTES + (last ? (await sizeOf(path.join(dir, last, "db.dump"))) + (await sizeOf(path.join(dir, last, "storage.tar.gz"))) : 0);
+  const free = await (deps.freeBytes ?? (async (d: string) => (await diskSpace(d)).freeBytes))(root).catch(() => Infinity);
+  if (free < need) throw new BackupError(`The disk is nearly full (${formatBytes(free)} free, ${formatBytes(need)} needed), so no backup was made. Free some space; the app tries again in an hour.`);
   await mkdir(target, { recursive: true, mode: 0o700 });
   try {
     const dump = path.join(target, "db.dump");
@@ -210,7 +218,7 @@ async function extraDirDiskProblem(dir: string): Promise<string | null> {
   }
 }
 
-/** Copies the finished backup folder into the extra folder and keeps only the newest 7 there too. Throws a plain reason on failure. */
+/** Copies the finished backup folder into the extra folder and keeps only the newest KEEP_BACKUPS there too. Throws a plain reason on failure. */
 async function copyToExtra(extra: string, root: string, from: string, name: string): Promise<void> {
   const problem = extraDirProblem(extra, root) ?? (await extraDirDiskProblem(extra));
   if (problem) throw new BackupError(problem);

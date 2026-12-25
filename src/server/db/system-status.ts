@@ -1,4 +1,4 @@
-import { readdir, readFile, stat, statfs } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Queue } from "bullmq";
@@ -12,6 +12,7 @@ import { vaultStatus, type VaultStatus } from "@/server/db/vault";
 import { mergeWorkerToolChecks } from "@/server/core/tool-check";
 import { cachedToolChecks } from "@/server/render/tool-check";
 import { readWorkerToolChecks } from "@/server/db/worker-tool-checks";
+import { diskSpace } from "@/server/storage/disk";
 import { storageRoot } from "@/server/storage/paths";
 
 // Read-only facts for /settings/system. Nothing returned here is a secret: no connection strings, no key material, no
@@ -85,8 +86,7 @@ export function displayPath(abs: string, cwd: string = process.cwd()): string {
 async function diskFor(root: string): Promise<SystemStatus["disk"]> {
   for (const dir of [root, path.dirname(root), process.cwd()]) {
     try {
-      const s = await statfs(dir);
-      return { root: displayPath(root), freeBytes: Number(s.bavail) * Number(s.bsize), totalBytes: Number(s.blocks) * Number(s.bsize) };
+      return { root: displayPath(root), ...(await diskSpace(dir)) };
     } catch {
       /* try the next parent */
     }
