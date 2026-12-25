@@ -154,7 +154,7 @@ describe("one question, one answer", () => {
 // The owner's reference reels (2026-12-25): a ladder is held by a thing that visibly fails, so its editor judges the chain.
 describe("the ladder's editor", () => {
   it("reads the turns, wants failures a viewer sees and links between them, and keeps the truth checks", () => {
-    for (const s of ["input/turns.json", "within about 8 seconds", "tank air is too slow", "what the last fix left weak", "more than 3 lines in a row", "holds for only some", "lists under Gaps"]) expect(ladderReviewPrompt).toContain(s);
+    for (const s of ["input/turns.json", "Does line 1 already say the first failure", "tank air is too slow", "what the last fix left weak", "more than 3 lines in a row", "holds for only some", "lists under Gaps"]) expect(ladderReviewPrompt).toContain(s);
     for (const s of ["A bare question with no moment before it", "about a third of lines", "the FIRST line after which a viewer knows"]) expect(ladderReviewPrompt).not.toContain(s);
     expect(scriptReviewPrompt).not.toContain("turns.json");
   });

@@ -371,7 +371,7 @@ describe("runFilm when Claude has no saved session", () => {
 
 describe("runFilm: ladder shape", () => {
   const ladder: FilmBrief = { ...brief, shape: "ladder", niche: "objects" };
-  const turns = (n: number) => JSON.stringify({ turns: Array.from({ length: n }, (_, i) => ({ line: `n0${2 * i + 2}`, problem: `p${i}`, fix: `f${i}`, fixLine: `n0${2 * i + 3}`, leaves: `w${i}` })), payoff: "A lock.", answer: "n011" });
+  const turns = (n: number) => JSON.stringify({ turns: Array.from({ length: n }, (_, i) => ({ line: `n0${2 * i + 1}`, problem: `p${i}`, fix: `f${i}`, fixLine: `n0${2 * i + 2}`, leaves: `w${i}` })), payoff: "A lock.", answer: "n011" });
   const narration = JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ id: `n0${i + 1}`, text: `Line ${i + 1}.` })));
   const world5 = () => world({ files: { "film/lines.json": narration } });
 
@@ -1382,10 +1382,10 @@ describe("storyboard films (new Cutaway 3D)", () => {
   describe("a ladder", () => {
     const ladder: FilmBrief = { ...cutaway, shape: "ladder", niche: "objects", seconds: [60, 90] };
     const ids = ["n01", "n02", "n03", "n04", "n05", "n06", "n07"];
-    const TURNS = JSON.stringify({ turns: [2, 4, 6].map((n) => ({ line: `n0${n}`, problem: `p${n}`, fix: `f${n}`, fixLine: `n0${n + 1}`, leaves: `w${n}` })), payoff: "A cable." });
+    const TURNS = JSON.stringify({ turns: [1, 4, 6].map((n) => ({ line: `n0${n}`, problem: `p${n}`, fix: `f${n}`, fixLine: `n0${n + 1}`, leaves: `w${n}` })), payoff: "A cable." });
     const good = board(ids.map((line, i) => ({ ...shot, id: `s0${i + 1}`, line })));
-    // The fix of line n03 jumps away from the break.
-    const reset = board(ids.map((line, i) => ({ ...shot, id: `s0${i + 1}`, line, ...(line === "n03" && { jump: "a new cable" }) })));
+    // The fix on line n02 jumps away from the break.
+    const reset = board(ids.map((line, i) => ({ ...shot, id: `s0${i + 1}`, line, ...(line === "n02" && { jump: "a new cable" }) })));
     const makeLadder = (text: string, said?: string, ai?: Parameters<typeof make>[1]) => {
       const w = make(said, ai);
       Object.assign(w.files, { "film/lines.json": JSON.stringify(ids.map((id, i) => ({ id, text: `Line ${i + 1}.` }))), "film/TURNS.json": TURNS, "film/STORYBOARD.json": text });
@@ -1410,7 +1410,7 @@ describe("storyboard films (new Cutaway 3D)", () => {
       const s = newFilmState(ladder);
       expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
       expect(names(w.runs)).toEqual(["treatment", "board", "board-check", "board"]);
-      expect(w.runs[3]!.prompt).toContain("- storyboard: film/STORYBOARD.json: s03 jumps between the break (s02) and its fix (s03)");
+      expect(w.runs[3]!.prompt).toContain("- storyboard: film/STORYBOARD.json: s02 jumps between the break (s01) and its fix (s02)");
       expect(s.board).toBe("done");
     });
 
