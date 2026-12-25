@@ -6,7 +6,7 @@
 import { tools } from "./ready-kit.js";
 
 export default function kitchen() {
-  const { THREE, scene, far, M, mesh, box, canvasTex, speckle, tileTex, tiled, rnd } = tools(23);
+  const { THREE, scene, far, M, mesh, box, canvasTex, speckle, tileTex, tiled, rnd, sideWalls } = tools(23);
   const wallZ = -0.35, top = 0.9;
   const granite = canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = "#3a3d40"; g.fillRect(0, 0, w, h);
@@ -26,6 +26,8 @@ export default function kitchen() {
   wall(wx[0], hole.x0, wy[0], wy[1]); wall(hole.x1, wx[1], wy[0], wy[1]);
   wall(hole.x0, hole.x1, wy[0], hole.y0); wall(hole.x0, hole.x1, hole.y1, wy[1]);
   mesh(new THREE.BoxGeometry(8, 0.9, 0.1), M("#e7dcc4", 0.9), 0, 0.45, wallZ - 0.05, scene, false); // plain wall under the counter
+  sideWalls(4, [wallZ, 3.5], [top, 2.6], M("#fff", 0.6, 0, { map: tiled(wallTile, 3.85, 1.7) }));
+  sideWalls(4, [wallZ, 3.5], [0, top], M("#e7dcc4", 0.9));
   // window frame, bars and the light outside
   const frame = M("#7a4b2c", 0.7);
   for (const [w, h, x, y] of [[0.53, 0.04, -0.395, hole.y1], [0.53, 0.04, -0.395, hole.y0], [0.04, 0.7, hole.x0, 1.65], [0.04, 0.7, hole.x1, 1.65], [0.03, 0.7, -0.395, 1.65]]) box(w, h, 0.08, frame, x, y, wallZ + 0.01, 0.004);

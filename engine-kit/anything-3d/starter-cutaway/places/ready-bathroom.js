@@ -5,12 +5,15 @@
 import { tools } from "./ready-kit.js";
 
 export default function bathroom() {
-  const { THREE, scene, M, mesh, box, tileTex, tiled, rod } = tools(31);
+  const { THREE, scene, M, mesh, box, tileTex, tiled, rod, sideWalls } = tools(31);
   const wallZ = -0.6;
   const floorTile = tiled(tileTex("#8d99a0", "#5f6a70", 1, 1), 5, 5);
   const wallTile = tiled(tileTex("#cfe6e8", "#9fb7ba", 1, 1), 5, 3);
   mesh(new THREE.BoxGeometry(5, 0.1, 5), M("#fff", 0.5, 0, { map: floorTile }), 0, -0.05, 0.9, scene, false);
   mesh(new THREE.BoxGeometry(5, 3, 0.1), M("#fff", 0.35, 0, { map: wallTile }), 0, 1.5, wallZ - 0.05, scene, false);
+  sideWalls(2.5, [wallZ, 3.4], [0, 3], M("#fff", 0.35, 0, { map: tiled(tileTex("#cfe6e8", "#9fb7ba", 1, 1), 4, 3) }));
+  sideWalls(2.49, [wallZ, 3.4], [1.29, 1.41], M("#2d6f7a", 0.35));
+  sideWalls(2.49, [wallZ, 3.4], [0.105, 0.135], M("#2d6f7a", 0.35));
   box(5, 0.12, 0.02, M("#2d6f7a", 0.35), 0, 1.35, wallZ + 0.01, 0.004);    // a coloured border strip
   box(5, 0.03, 0.02, M("#2d6f7a", 0.35), 0, 0.12, wallZ + 0.01, 0.004);    // skirting
   // a window with frosted glass, high at the right
