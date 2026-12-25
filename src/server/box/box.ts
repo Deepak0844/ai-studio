@@ -1,5 +1,6 @@
-import { lstat, statfs } from "node:fs/promises";
+import { lstat } from "node:fs/promises";
 import path from "node:path";
+import { diskSpace } from "../storage/disk";
 import { BOX_LABEL, BOX_LIMITS, boxName, boxRunArgs, gateArgs, networkArgs, type Box, type BoxExec } from "./plan";
 
 export const boxDir = (root: string, videoId: string): string => path.join(root, "videos", videoId, "box");
@@ -8,7 +9,7 @@ const DISK_CHECK_MS = 3_000;
 const MAX_OUTPUT = 32 * 1024 * 1024;
 
 export function createBox(deps: { exec: BoxExec; root: string; mountRoot: string; cpus?: () => Promise<number>; freeBytes?: (dir: string) => Promise<number>; checkMs?: number }): Box {
-  const freeBytes = deps.freeBytes ?? (async (dir: string) => { const s = await statfs(dir); return s.bavail * s.bsize; });
+  const freeBytes = deps.freeBytes ?? (async (dir: string) => (await diskSpace(dir)).freeBytes);
   /** Asked of this computer, not of the box: nothing in the box can hide from it. */
   const nearlyFull = async (videoId: string) => (await freeBytes(boxDir(deps.root, videoId)).catch(() => Infinity)) < BOX_LIMITS.freeBytes;
   /** `docker <args>`, keeping only the end of what it prints. */

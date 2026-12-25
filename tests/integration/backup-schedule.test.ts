@@ -34,6 +34,7 @@ const at = (ms: number) => () => new Date(T0.getTime() + ms);
 const fakes = (over: Partial<BackupDeps> = {}): BackupDeps => ({
   root,
   now: at(0),
+  freeBytes: async () => Infinity,
   dump: async (file) => writeFileSync(file, "dump-bytes"),
   exec: async (_cmd, args) => writeFileSync(args[args.indexOf("-czf") + 1]!, "archive-bytes"),
   ...over,
@@ -57,10 +58,10 @@ describe("runBackup", () => {
     expect(a.sessionId ?? null).toBeNull();
     expect(JSON.stringify(a)).not.toContain(root);
   });
-  it("keeps the newest 7 and removes older ones", async () => {
+  it("keeps the newest 3 and removes older ones", async () => {
     for (let i = 0; i < 9; i++) await runBackup(db.pool, SESSION, fakes({ now: at(i * 3_600_000) }));
-    expect(folders(path.join(root, "backups"))).toHaveLength(7);
-    expect(folders(path.join(root, "backups"))[0]).toBe("backup-20261111T020000Z"); // the two oldest are gone
+    expect(folders(path.join(root, "backups"))).toHaveLength(3);
+    expect(folders(path.join(root, "backups"))[0]).toBe("backup-20261111T060000Z"); // the six oldest are gone
   });
   it("a failed dump stores a plain failure, removes the half-made folder, audits it and raises the in-app notice", async () => {
     const r = await runBackup(db.pool, SESSION, fakes({ dump: async () => { throw new Error("pg_dump: connection to postgres://user:SECRET@host failed"); } }));
@@ -113,7 +114,7 @@ describe("scheduledBackupTick (every 6 hours, an hour after a failure)", () => {
 });
 
 describe("the extra copy", () => {
-  it("copies every backup into the folder, keeps the newest 7 there too, and says so in the result", async () => {
+  it("copies every backup into the folder, keeps the newest 3 there too, and says so in the result", async () => {
     const extra = extraDir();
     expect(await saveBackupExtraDir(db.pool, SESSION, extra, { root })).toEqual({ ok: true, on: true });
     expect(await extraBackupDir(db.pool)).toBe(extra);
@@ -121,7 +122,7 @@ describe("the extra copy", () => {
       const r = await runBackup(db.pool, null, fakes({ now: at(i * 3_600_000) }));
       expect(r).toMatchObject({ ok: true, extra: "copied" });
     }
-    expect(folders(extra)).toHaveLength(7);
+    expect(folders(extra)).toHaveLength(3);
     expect(readdirSync(path.join(extra, folders(extra)[0]!)).sort()).toEqual(["db.dump", "storage.tar.gz"]);
     expect(folders(extra)).toEqual(folders(path.join(root, "backups")));
   });
