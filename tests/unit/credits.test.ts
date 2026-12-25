@@ -50,6 +50,28 @@ describe("checkAssets", () => {
     expect((await check()).warnings).toHaveLength(1);
   });
 
+  // Airbag film 5d4802d6: its three photos were listed as "ref-airbag.jpg", and the owner was told they had no source.
+  it("finds a file listed without its folder", async () => {
+    asset("car.glb");
+    list([entry({ file: "car.glb" })]);
+    expect(await check()).toEqual({ credits: ["assets/car.glb by Ann (CC-BY) https://polyhaven.com/a/car"], warnings: [] });
+  });
+
+  it("does not warn about a photo the AI only looked at, whatever its list says", async () => {
+    asset("ref-car.jpg");
+    asset("ref-road.jpg");
+    writeFileSync(path.join(film, "index.html"), '<a href="x">car</a>');
+    list([entry({ file: "ref-car.jpg", url: "https://www.flickr.com/photos/ann/1", license: "CC-BY-NC" })]);
+    expect((await check()).warnings).toEqual([]);
+  });
+
+  it("still warns about such a photo when the film's own code names one", async () => {
+    asset("ref-car.jpg");
+    mkdirSync(path.join(film, "shots"));
+    writeFileSync(path.join(film, "shots", "s01.js"), 'load("assets/ref-" + name + ".jpg")');
+    expect((await check()).warnings).toEqual([expect.stringMatching(/ref-car\.jpg: no source given/)]);
+  });
+
   it("says nothing for a film with no assets", async () => {
     rmSync(path.join(film, "assets"), { recursive: true });
     expect(await check()).toEqual({ credits: [], warnings: [] });
