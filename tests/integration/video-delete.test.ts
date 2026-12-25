@@ -46,4 +46,23 @@ describe("deleteVideo", () => {
     expect((await deleteVideo(db.pool, SESSION, v.id)).ok).toBe(false);
     expect(await rows()).toHaveLength(1);
   });
+
+  const openCall = (reserved: number) =>
+    db.pool.query("insert into spend_intents (id, stage_run_id, step_index, tool_call_index, call_key, status, reserved_micro_usd) values (gen_random_uuid(),$1,0,0,'k','pending',$2)", ["0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e01", reserved]);
+
+  it("deletes a video whose only open call was free", async () => {
+    const v = await mk();
+    await stage(v.id, "succeeded");
+    await openCall(0);
+    expect((await deleteVideo(db.pool, SESSION, v.id)).ok).toBe(true);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("refuses a video with an open call that may have cost money", async () => {
+    const v = await mk();
+    await stage(v.id, "succeeded");
+    await openCall(100);
+    expect((await deleteVideo(db.pool, SESSION, v.id)).ok).toBe(false);
+    expect(await rows()).toHaveLength(1);
+  });
 });
