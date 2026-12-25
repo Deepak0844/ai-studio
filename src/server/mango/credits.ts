@@ -1,4 +1,4 @@
-import { readdir, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { openRegular } from "@/server/storage/regular-file";
@@ -37,7 +37,7 @@ async function readSmall(file: string): Promise<unknown> {
 async function filesUnder(dir: string, rel: string): Promise<string[]> {
   const out: string[] = [];
   for (const e of await readdir(path.join(dir, rel), { withFileTypes: true }).catch(() => [])) {
-    const r = `${rel}/${e.name}`;
+    const r = rel ? `${rel}/${e.name}` : e.name;
     if (e.isDirectory()) out.push(...(await filesUnder(dir, r)));
     else out.push(r);
   }
@@ -84,11 +84,22 @@ export async function rememberModel(filmDir: string, m: ModelUsed): Promise<void
   await writeFile(usedFile(filmDir), JSON.stringify(all, null, 1));
 }
 
+const REF_PHOTO = /^assets\/ref-[^/]+$/;
+/** True when the film's own code names a ref- photo. Those are only looked at before drawing, so one no code names is not in
+ *  the film, and where it came from cannot stop the owner from publishing. */
+async function showsRefPhotos(filmDir: string): Promise<boolean> {
+  const code = (await filesUnder(filmDir, "")).filter((f) => /\.(html|js|css|py)$/i.test(f));
+  for (const f of code) if (/\bref-/.test(await readFile(path.join(filmDir, f), "utf8"))) return true;
+  return false;
+}
+
 export async function checkAssets(filmDir: string, hosts: readonly string[]): Promise<{ credits: string[]; warnings: string[] }> {
   const files = await filesUnder(filmDir, "assets");
   const fetched = new Map((await modelsUsed(filmDir)).map((m) => [m.file, m]));
   const parsed = listSchema.safeParse(await readSmall(path.join(filmDir, "assets.json")));
-  const listed = new Map((parsed.success ? parsed.data : []).map((e) => [e.file, e]));
+  // The AI often lists a file by its bare name.
+  const listed = new Map((parsed.success ? parsed.data : []).map((e) => [e.file.includes("/") ? e.file : `assets/${e.file}`, e]));
+  const unseen = files.some((f) => REF_PHOTO.test(f)) && !(await showsRefPhotos(filmDir));
   const credits: string[] = [];
   const warnings: string[] = [];
   for (const file of files) {
@@ -100,6 +111,10 @@ export async function checkAssets(filmDir: string, hosts: readonly string[]): Pr
     if (await builtHere(path.join(filmDir, file))) continue;
     const e = listed.get(file);
     const name = plain(file);
+    if (unseen && REF_PHOTO.test(file)) {
+      if (e) credits.push(`${name} (looked at, not shown) by ${plain(e.author)} (${plain(e.license)}) ${plain(e.url)}`);
+      continue;
+    }
     if (!e) {
       warnings.push(`${name}: no source given. Check it before publishing.`);
       continue;
