@@ -145,7 +145,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
   const frames = async (asked: number[]): Promise<string[]> => {
     const times = asked.map(stillTime);
     const r = await draw({ kind: "stills", times });
-    measured = shotFaults(r.lines).filter((f) => !(d.approvedCameras && /: the focus is too small to read|: the backdrop is one flat surface/.test(f)));
+    measured = shotFaults(r.lines).filter((f) => !(d.approvedCameras && /: the focus is too small to read|: the backdrop is one flat surface|% of the picture is empty sky/.test(f)));
     return times.map((t) => {
       const f = r.files.find((x) => x === `stills/t_${t}.jpg`);
       if (!f) throw new KnownFailure(`No frame was made for t=${t}s.`);

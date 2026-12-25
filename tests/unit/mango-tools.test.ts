@@ -87,11 +87,12 @@ describe("film tools", () => {
     expect(out).not.toContain("optional file");
   });
   it("still: after the owner approved the cameras, hides only the faults a new camera would fix", async () => {
-    stillLines = ["[page] SHOT s06: the focus is too small to read on a phone (26% of the width, 10% of the height): move the camera closer", "[page] SHOT s06: wheel is cut off by the frame"];
+    stillLines = ["[page] SHOT s06: the focus is too small to read on a phone (26% of the width, 10% of the height): move the camera closer", "[page] SHOT s06: 41% of the picture is empty sky: turn the camera", "[page] SHOT s06: wheel is cut off by the frame"];
     const out = text(await tools({ approvedCameras: true })("still", { times: [1] }));
     const before = text(await tools()("still", { times: [1] }));
     stillLines = [];
     expect(out).not.toContain("too small to read");
+    expect(out).not.toContain("empty sky");
     expect(out).toContain("wheel is cut off by the frame");
     expect(before).toContain("too small to read");
   });

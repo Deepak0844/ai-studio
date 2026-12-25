@@ -22,7 +22,7 @@ export type LoginState =
   | { phase: "waiting_code"; url: string; startedAt: number }
   | { phase: "finished"; ok: boolean; message: string; at: number };
 
-// shortcut: the sign-in host is pinned to Claude's two (2.1.207 prints claude.com, 2.1.332 prints claude.ai); if the program
+// shortcut: the sign-in host is pinned to Claude's two (2.1.207 prints claude.com, 2.1.358 prints claude.ai); if the program
 // changes host again, start() reports "did not print a login link".
 export const loginUrlFrom = (stdout: string): string | null => /https:\/\/claude\.(?:com|ai)\/\S+/.exec(stdout)?.[0] ?? null;
 
