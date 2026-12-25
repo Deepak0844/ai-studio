@@ -1,5 +1,5 @@
 // The Claude Code command line for the engine run kinds (ADR 0015). Probed against claude 2.1.207, and the film kind and
-// session resume against 2.1.332 (2026-11-30: reads, greps and writes outside the folder denied, no shell). Claude starts INSIDE
+// session resume against 2.1.358 (2026-12-25: reads, greps and writes outside the folder denied, no shell). Claude starts INSIDE
 // work/: its starting folder is trusted for reading (Read, Glob AND Grep), everything above it is denied in dontAsk mode (probed:
 // a Grep of the starting folder read a file a Read(...) rule did not allow, so nothing secret may sit in the starting folder).
 // Writes follow Edit(...) rules: allowed in ./** (build) or ./draft/** (research), denied for the read-only ./.claude (skills)

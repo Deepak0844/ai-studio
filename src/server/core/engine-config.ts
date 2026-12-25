@@ -29,7 +29,7 @@ export interface EngineConfig {
     tokenLimit: number };
 }
 
-const CLAUDE_MODELS = { sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5" } as const;
+const CLAUDE_MODELS = { sonnet: "claude-sonnet-5-6", opus: "claude-opus-5-6" } as const;
 
 /** The Claude model film runs use. */
 export const engineModel = (e: EngineConfig["engine"]): string => CLAUDE_MODELS[e.model];
