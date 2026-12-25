@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { piston } from "../../engine-kit/anything-3d/starter-cutaway/machine.js";
 import { flow } from "../../engine-kit/anything-3d/starter-cutaway/effects.js";
+import { measure } from "../../engine-kit/anything-3d/starter-cutaway/framing.js";
 import { openCovers, ROLES } from "../../engine-kit/anything-3d/starter-cutaway/place-view.js";
 
 // Real three.js, as the video engine's own tests use it (installed by `npm run mango:setup`).
@@ -24,6 +25,7 @@ async function place(name: string) {
   const mod = await import(/* @vite-ignore */ pathToFileURL(path.join(dir, `ready-${name}.js`)).href);
   const built = mod.default() as { near: O; far: O };
   built.near.updateMatrixWorld(true);
+  built.far.updateMatrixWorld(true);
   return { mod, ...built };
 }
 const box = (o: O) => new THREE.Box3().setFromObject(o);
@@ -244,7 +246,9 @@ describe.skipIf(!THREE)("the car-footwell place is seen from both sides of the f
     const { near, far, cam, subject } = await view("engine", -0.1);
     for (const part of ["cowl", "inner-fender", "strut-tower", "engine"]) expect(index.layers[part], part).toBeTruthy();
     const inside: string[] = [];
-    for (const g of [near, far]) g.traverse((o: O) => { if ((o as unknown as { isMesh: boolean }).isMesh && new THREE.Box3().setFromObject(o, true).containsPoint(cam.position)) inside.push(o.name || "a far part"); });
+    near.traverse((o: O) => { if ((o as unknown as { isMesh: boolean }).isMesh && new THREE.Box3().setFromObject(o, true).containsPoint(cam.position)) inside.push(o.name); });
+    // the far part is one mesh a colour, so it is felt for with rays: nothing of it within 15 cm of the camera
+    for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) inside.push(...new THREE.Raycaster(cam.position, new THREE.Vector3(x, y, z).normalize(), 0, 0.15).intersectObject(far as never, true).map(() => "a far part"));
     expect(inside).toEqual([]);
     const to = subject.position.clone().sub(cam.position), ray = new THREE.Raycaster(cam.position, to.clone().normalize(), 0, to.length());
     (far as unknown as { updateMatrixWorld(f: boolean): void }).updateMatrixWorld(true);
@@ -255,6 +259,41 @@ describe.skipIf(!THREE)("the car-footwell place is seen from both sides of the f
       const { near, subject, cam } = await view(side, dz);
       expect(openCovers(THREE, cam, [near], [subject]).blocked, side).toEqual([]);
     }
+  });
+});
+
+describe.skipIf(!THREE)("the car-footwell place is a whole car in a street, whichever way a shot looks", () => {
+  const index = JSON.parse(readFileSync(path.join(PLACES, "index.json"), "utf8"))["car-footwell"];
+  /** The share of empty sky and the parts seen, from a camera at `from` looking at a subject at `at`, with covers opened. */
+  async function look(at: number[], dirs: number[][], size: number) {
+    const { near, far } = await place("car-footwell");
+    (near as unknown as { userData: object }).userData = { near: true, roles: index.layers };
+    const subject = new THREE.Mesh(new THREE.BoxGeometry(size, size, size)); subject.position.set(...(at as [number, number, number])); subject.updateMatrixWorld(true);
+    return dirs.map((d) => {
+      const cam = new THREE.PerspectiveCamera(34, 9 / 16, 0.01, 200);
+      cam.position.set(at[0]! + d[0]!, at[1]! + d[1]!, at[2]! + d[2]!); cam.lookAt(...(at as [number, number, number])); cam.updateMatrixWorld(true);
+      const { blocked } = openCovers(THREE, cam, [near], [subject]);
+      const m = measure(THREE, cam, [near, subject], [subject], [], [], far as never, [])!;
+      return { from: d.map((v) => v.toFixed(1)).join(" "), sky: m.sky as number, blocked };
+    });
+  }
+  const ring = (r: number, up: number, turns = 8) => Array.from({ length: turns }, (_, i) => [r * Math.sin((i * 2 * Math.PI) / turns), up, r * Math.cos((i * 2 * Math.PI) / turns)]);
+  it("fills the picture behind what sits on the steering column, from all round and above", async () => {
+    for (const v of await look([-0.11, 0.93, 0.28], [...ring(1.5, 0.2, 3), ...ring(1.5, 0.7, 4), ...ring(1.2, 1.6, 2)], 0.36)) expect(v.sky, v.from).toBeLessThanOrEqual(0.25);
+  }, 20_000);
+  it("fills the picture behind what sits in the engine bay", async () => {
+    for (const v of await look([-0.58, 0.3, -1], [[0.4, 0.3, 0.1], [0.9, 0.5, 0.5], [0.9, 0.5, -0.5], [1.5, 1.2, -0.3]], 0.1)) expect(v.sky, v.from).toBeLessThanOrEqual(0.25);
+  }, 20_000);
+  it("shows a car: a screen frame, roof rails, doors, a second and a back seat, each opening for a camera they stand before", async () => {
+    const { near } = await place("car-footwell");
+    for (const part of ["screen-frame", "roof-rails", "driver-door", "passenger-door", "passenger-seat", "back-seat", "dash-right", "engine-bay"]) {
+      expect(near.getObjectByName(part), part).toBeTruthy();
+      expect(index.layers[part], part).toBe("cover");
+    }
+  });
+  it("keeps the engine side from being one flat panel: the inner wing has things on it", async () => {
+    const { near } = await place("car-footwell");
+    expect(near.getObjectByName("inner-fender")!.children.length).toBeGreaterThan(8);
   });
 });
 

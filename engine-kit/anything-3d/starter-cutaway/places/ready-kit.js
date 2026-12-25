@@ -54,5 +54,10 @@ export function tools(seed = 11) {
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
     return m;
   };
-  return { THREE, scene, far, M, mesh, box, canvasTex, speckle, tileTex, tiled, rod, rnd };
+  /** The two side walls of a room, x metres each side of its middle, from z0 to z1 and y0 to y1. Each is seen from inside
+   *  only, so a camera outside the room still sees in. */
+  const sideWalls = (x, [z0, z1], [y0, y1], mat) => {
+    for (const side of [-1, 1]) mesh(new THREE.PlaneGeometry(z1 - z0, y1 - y0), mat, side * x, (y0 + y1) / 2, (z0 + z1) / 2, scene, false).rotation.y = -side * Math.PI / 2;
+  };
+  return { THREE, scene, far, sideWalls, M, mesh, box, canvasTex, speckle, tileTex, tiled, rod, rnd };
 }
