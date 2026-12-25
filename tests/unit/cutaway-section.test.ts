@@ -28,6 +28,16 @@ describe.skipIf(!THREE)("machine.section cuts a housing open on the side the cam
     return c;
   };
 
+  it("runs through the point it is given, in the housing's own metres, wherever the middle of its box is", () => {
+    const { root, housing } = caliper();
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.4), new THREE.MeshStandardMaterial());
+    tail.position.z = -0.2; // a pipe out of the back: it pulls the middle of the box behind the body
+    housing.add(tail);
+    root.position.set(1, 2, 3); root.updateMatrixWorld(true);
+    const where = (options: object) => section(fake(), housing, { ...options, toward: [1, 2, 20] }).plane.distanceToPoint(new THREE.Vector3(1, 2, 3)); // the body's middle, in the world
+    expect(Math.abs(where({}))).toBeGreaterThan(0.1);
+    expect(where({ at: [0, 0, 0] })).toBeCloseTo(0);
+  });
   it("clips only the housing, keeping the half away from the camera, and fills the cut walls with a solid face", () => {
     const f = fake(), { housing, piston } = caliper();
     const cut = section(f, housing, { toward: [0, 0, 1] });

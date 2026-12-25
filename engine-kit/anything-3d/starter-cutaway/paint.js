@@ -13,7 +13,8 @@ export const PRESETS = Object.freeze(["pores", "fibre", "wet", "spongy", "rods",
 // Each reads p (object position in features: 1 = one feature) and c (the colour), and sets c and h (relief, 0 to 1).
 const GLSL = {
   pores: "float pore = fbm(p); float n = fbm(p * 0.1); c *= 0.93 + 0.08 * n + 0.05 * pore; h = pore * 0.6;",
-  fibre: "float fib = sin(dot(p, vec3(0.55, 0.8, 0.25)) * 6.2832 + fbm(p * 0.05) * 7.0); float n = fbm(p * 0.06); c *= 0.9 + 0.03 * fib + 0.14 * n; h = 0.3 * fib + n;",
+  // strands that run a short way and fade into the next, never one even set of lines round the whole part
+  fibre: "float n = fbm(p * 0.06); float run = smoothstep(0.35, 0.7, fbm(p * 0.22 + 7.0)); float fib = sin(dot(p, vec3(0.55, 0.8, 0.25)) * 6.2832 + fbm(p * 0.05) * 7.0 + fbm(p * 0.3) * 9.0) * run; c *= 0.9 + 0.05 * fib + 0.16 * n; h = 0.13 * fib + n;",
   wet: "float n = fbm(p * 0.4); c *= 0.92 + 0.1 * n; h = n * 0.5;",
   spongy: "float s = fbm(p); float hole = smoothstep(0.55, 0.68, s); c = mix(c * (0.92 + 0.12 * fbm(p * 0.3)), c * 0.5, hole); h = 1.0 - hole;",
   rods: "float r = sin(p.x * 6.2832 + fbm(p * 0.15) * 4.0); c *= 0.94 + 0.05 * r + 0.05 * fbm(p * 1.5); h = 0.3 * r;",
@@ -26,6 +27,7 @@ const EXTRA = { wet: { clearcoat: 0.5, clearcoatRoughness: 0.2, roughness: 0.3 }
 
 const COMMON = /* glsl */ `
 varying vec3 vP;
+varying float vScale;
 uniform float uFeature;
 float H;
 float hashP(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -62,12 +64,12 @@ export function pattern(f, preset, { color = "#cccccc", feature = 0.02, bump = t
     Object.assign(s.uniforms, uniforms);
     const at = frame ? "vP = (uFrame * modelMatrix * vec4(transformed, 1.0)).xyz;" : "vP = transformed;";
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vP;${frame ? "\nuniform mat4 uFrame;" : ""}`)
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\n${at}`);
+      .replace("#include <common>", `#include <common>\nvarying vec3 vP;\nvarying float vScale;${frame ? "\nuniform mat4 uFrame;" : ""}`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\n${at}\nvScale = length(modelMatrix[0].xyz);`);
     let frag = s.fragmentShader
       .replace("#include <common>", `#include <common>\n${COMMON}\nvoid paintPattern(inout vec3 c) { vec3 p = vP / uFeature; float h = 0.0; ${GLSL[preset]} H = h; }`)
       .replace("#include <color_fragment>", "#include <color_fragment>\npaintPattern(diffuseColor.rgb);");
-    if (bump) frag = frag.replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = bumpN(-vViewPosition, normal, H, uFeature * 0.15);");
+    if (bump) frag = frag.replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = bumpN(-vViewPosition, normal, H, uFeature * 0.15 * vScale);");
     s.fragmentShader = frag;
   };
   m.customProgramCacheKey = () => `pattern:${preset}:${bump ? 1 : 0}:${frame ? 1 : 0}`;

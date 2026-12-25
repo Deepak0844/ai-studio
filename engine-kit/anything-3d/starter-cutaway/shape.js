@@ -30,17 +30,17 @@ function triangles(geometry) {
  *  @param {any} geometry */
 export function isClosed(geometry) {
   if (!geometry?.attributes?.position) return false;
-  const ids = merged(geometry), edges = new Map();
+  const ids = merged(geometry), edges = new Map(), n = ids.length;
   for (const t of triangles(geometry)) {
     const [a, b, c] = t.map((i) => ids[i]);
     if (a === b || b === c || a === c) continue;
     for (const [u, v] of [[a, b], [b, c], [c, a]]) {
-      const key = u < v ? `${u},${v}` : `${v},${u}`;
+      const key = u < v ? u * n + v : v * n + u; // a number: a fine skin has hundreds of thousands of edges
       edges.set(key, (edges.get(key) ?? 0) + 1);
     }
   }
   if (!edges.size) return false;
-  for (const n of edges.values()) if (n !== 2) return false;
+  for (const count of edges.values()) if (count !== 2) return false;
   return true;
 }
 
@@ -48,24 +48,36 @@ export function isClosed(geometry) {
  *  closed skin stays closed.
  *  @param {any} geometry
  *  @param {number} w */
-export function grow(geometry, w) {
-  const g = geometry.clone(), p = g.attributes.position, ids = merged(g);
-  const sum = new Float64Array((Math.max(...ids) + 1) * 3);
-  const v = [0, 1, 2].map(() => ({ x: 0, y: 0, z: 0 }));
-  for (const t of triangles(g)) {
-    t.forEach((i, k) => { v[k].x = p.getX(i); v[k].y = p.getY(i); v[k].z = p.getZ(i); });
-    const ux = v[1].x - v[0].x, uy = v[1].y - v[0].y, uz = v[1].z - v[0].z, wx = v[2].x - v[0].x, wy = v[2].y - v[0].y, wz = v[2].z - v[0].z;
-    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; // area-weighted
-    for (const i of t) { const j = ids[i] * 3; sum[j] += nx; sum[j + 1] += ny; sum[j + 2] += nz; }
-  }
-  for (let i = 0; i < p.count; i++) {
-    const j = ids[i] * 3, len = Math.hypot(sum[j], sum[j + 1], sum[j + 2]) || 1;
-    p.setXYZ(i, p.getX(i) + (sum[j] / len) * w, p.getY(i) + (sum[j + 1] / len) * w, p.getZ(i) + (sum[j + 2] / len) * w);
-  }
-  p.needsUpdate = true;
-  g.computeBoundingSphere();
-  g.computeBoundingBox();
-  return g;
+export const grow = (geometry, w) => grower(geometry, w).geometry;
+
+/** grow() for a part that changes shape: { geometry, follow(g) }. follow makes the copy again from the part as it is now,
+ *  quickly enough for every frame, and says false when g is another mesh (other points), which it cannot follow.
+ *  @param {any} geometry
+ *  @param {number} w */
+export function grower(geometry, w) {
+  const out = geometry.clone(), ids = merged(geometry), tris = Int32Array.from(triangles(geometry).flat()), n = ids.length;
+  const sum = new Float64Array(n * 3);
+  const follow = (g) => {
+    const from = g.attributes.position, p = out.attributes.position;
+    if (from.count !== n || (g.index ? g.index.count : n) !== (geometry.index ? geometry.index.count : n)) return false;
+    sum.fill(0);
+    for (let t = 0; t + 2 < tris.length; t += 3) {
+      const a = tris[t], b = tris[t + 1], c = tris[t + 2], x = from.getX(a), y = from.getY(a), z = from.getZ(a);
+      const ux = from.getX(b) - x, uy = from.getY(b) - y, uz = from.getZ(b) - z, vx = from.getX(c) - x, vy = from.getY(c) - y, vz = from.getZ(c) - z;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; // area-weighted
+      for (let k = 0; k < 3; k++) { const j = ids[tris[t + k]] * 3; sum[j] += nx; sum[j + 1] += ny; sum[j + 2] += nz; }
+    }
+    for (let i = 0; i < n; i++) {
+      const j = ids[i] * 3, len = Math.sqrt(sum[j] ** 2 + sum[j + 1] ** 2 + sum[j + 2] ** 2) || 1;
+      p.setXYZ(i, from.getX(i) + (sum[j] / len) * w, from.getY(i) + (sum[j + 1] / len) * w, from.getZ(i) + (sum[j + 2] / len) * w);
+    }
+    p.needsUpdate = true;
+    out.computeBoundingSphere();
+    out.computeBoundingBox();
+    return true;
+  };
+  follow(geometry);
+  return { geometry: out, follow };
 }
 
 const TAU = Math.PI * 2;

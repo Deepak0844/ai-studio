@@ -1,6 +1,6 @@
 // Measures a shot's approved picture, so a small, cut off or covered subject is found by numbers and not by eye.
 // A shot's place() returns focus: [the things a viewer has to read] (not the whole scene).
-import { firstSolid } from "./place-view.js";
+import { cast, firstSolid } from "./place-view.js";
 const pct = (x) => `${Math.round(x * 100)}%`;
 
 /** m: the focus's box and the labels' state in shares of the frame (0,0 top left), or null when the shot names no focus. */
@@ -13,6 +13,7 @@ export function judge(id, m) {
   if (m.seen < 0.6) out.push(`${id}: only ${pct(m.seen)} of the focus can be seen, the rest is behind other things: turn the camera, or cut away or remove what covers it, never what holds the subject`);
   for (const name of m.floating ?? []) out.push(`${id}: ${name} floats: it touches nothing; stand it on the ground or fix it to what holds it`);
   out.push(...flatBackdrop(id, m.backdrop));
+  if (m.sky > 0.25) out.push(`${id}: ${pct(m.sky)} of the picture is empty sky: the shot must stand in its place, not in front of nothing: turn or lower the camera so the place fills the picture behind the subject, or bring the camera in; at most a quarter may be sky`);
   for (const o of m.hiddenObjects ?? []) out.push(`${id}: ${o.name} is only ${pct(o.seen)} in view, the rest is behind other things: turn the camera, or move what covers it`);
   for (const name of m.cutObjects ?? []) out.push(`${id}: ${name} is cut off by the frame: move the camera back, or move it inside the picture`);
   for (const text of m.hidden) out.push(`${id}: the label "${text}" points at something hidden behind another part`);
@@ -52,7 +53,7 @@ export function handDrawn(THREE, camera, things, hand, cols = 12, rows = 20) {
   if (!own.size) return null;
   camera.updateMatrixWorld();
   const ray = new THREE.Raycaster(), seen = new Set();
-  const first = () => firstSolid(ray.intersectObjects(solid, false))?.object;
+  const first = () => firstSolid(cast(ray, solid))?.object;
   let hits = 0;
   for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
     ray.setFromCamera(new THREE.Vector2(((i + 0.5) / cols) * 2 - 1, 1 - ((j + 0.5) / rows) * 2), camera);
@@ -197,8 +198,8 @@ function surfacePoints(THREE, list) {
   const out = [];
   for (const mesh of list) {
     if (mesh.isInstancedMesh) {
-      mesh.computeBoundingBox();
-      const bb = mesh.boundingBox;
+      mesh.geometry.computeBoundingBox(); // of one copy: the mesh's own box is round them all
+      const bb = mesh.geometry.boundingBox;
       if (!bb) continue;
       const mat = new THREE.Matrix4();
       const step = Math.max(1, Math.floor(mesh.count / 25));
@@ -231,12 +232,26 @@ function backdropOf(THREE, camera, far, cols = 12, rows = 20) {
   let hits = 0;
   for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
     ray.setFromCamera(new THREE.Vector2(((i + 0.5) / cols) * 2 - 1, 1 - ((j + 0.5) / rows) * 2), camera);
-    const first = ray.intersectObjects(pieces, false)[0]?.object;
+    const first = cast(ray, pieces)[0]?.object;
     if (!first || !upright.includes(first)) continue;
     hits++;
     count.set(first, (count.get(first) ?? 0) + 1);
   }
   return { share: hits / (cols * rows), dominant: hits ? Math.max(...count.values()) / hits : 0 };
+}
+
+/** The share of a grid of the frame where nothing solid is drawn: the film's plain sky. 0 when a thing of the shot hangs in the
+ *  air on purpose (userData.free): the sky is where it is. */
+function skyShare(THREE, camera, things, far, objects, cols = 12, rows = 20) {
+  if (objects.some((o) => o?.userData?.free)) return 0;
+  const solid = meshes(THREE, far ? [...things, far] : things).filter((o) => !seeThrough(o));
+  const ray = new THREE.Raycaster();
+  let sky = 0;
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+    ray.setFromCamera(new THREE.Vector2(((i + 0.5) / cols) * 2 - 1, 1 - ((j + 0.5) / rows) * 2), camera);
+    if (!firstSolid(cast(ray, solid))) sky++;
+  }
+  return sky / (cols * rows);
 }
 
 export function measure(THREE, camera, things, focus, labels, objects = [], far = null, words = []) {
@@ -256,7 +271,7 @@ export function measure(THREE, camera, things, focus, labels, objects = [], far 
     if (dist === 0) return undefined;
     ray.set(eye, to.normalize());
     ray.far = dist * 0.98;
-    return firstSolid(ray.intersectObjects(solid, false))?.object;
+    return firstSolid(cast(ray, solid))?.object;
   };
   const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   const points = [];
@@ -292,7 +307,7 @@ export function measure(THREE, camera, things, focus, labels, objects = [], far 
     const inside = pts.filter((p) => { const n = p.clone().project(camera); return Math.abs(n.x) <= 1.04 && Math.abs(n.y) <= 1.04; }).length;
     return inside < pts.length * 0.4 ? [object.name || `object ${i + 1}`] : [];
   });
-  return { box, seen, inFrame, offFrame, hidden, hiddenObjects, cutObjects, backdrop: backdropOf(THREE, camera, far), floating: floating(THREE, things, objects, far), overlaps: textOverlaps(words), labelCount: shownLabels.length };
+  return { box, seen, inFrame, offFrame, hidden, hiddenObjects, cutObjects, backdrop: backdropOf(THREE, camera, far), sky: skyShare(THREE, camera, things, far, objects), floating: floating(THREE, things, objects, far), overlaps: textOverlaps(words), labelCount: shownLabels.length };
 }
 
 /** Where each part of an object is at a cut, as stage.js measures it: { size, parts: { key: { c, s, on, label } } } with each

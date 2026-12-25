@@ -1,6 +1,7 @@
 // Soft moves: a part that changes shape, not only place. Each returns { set(u) }: u 0 at rest to 1 done, and the same u
 // always gives the same shape. Call set from the object's set(move, u). Give a part that bends enough segments along it.
 //   import * as soft from "../app/soft.js";
+// Two moves on one part add up, in the order they were made.
 //   soft.squeeze(f, part, { axis: "y", to: 0.6 })   shorter along axis and wider across, keeping its volume, on its base
 //   soft.bend(f, part, { axis: "y", angle: 60 })    bends along axis from its base toward +x (+y if axis is x), the tip turned by angle°
 //   soft.swell(f, part, { to: 1.4 })                grows (or shrinks, to < 1) evenly about its middle
@@ -22,24 +23,36 @@ function rest(f, part) {
       o.userData.rest = Float32Array.from(o.geometry.attributes.position.array);
     }
     const toPart = inv.clone().multiply(o.matrixWorld), back = toPart.clone().invert();
-    const at = o.userData.rest, pts = [];
-    for (let i = 0; i < at.length; i += 3) { v.set(at[i], at[i + 1], at[i + 2]).applyMatrix4(toPart); pts.push(v.toArray()); box.expandByPoint(v); }
-    meshes.push({ o, pts, back });
+    const at = o.userData.rest;
+    for (let i = 0; i < at.length; i += 3) box.expandByPoint(v.set(at[i], at[i + 1], at[i + 2]).applyMatrix4(toPart));
+    meshes.push({ o, toPart, back });
   });
   return { meshes, box };
 }
 
-/** Moves every vertex to where `to(p)` (in the part's frame) puts it; u is kept on the meshes for the object check. */
+const moves = new WeakMap(); // mesh -> its soft moves in the order they were made: { toPart, back, u, to }
+
+/** Moves every vertex from rest through each of its mesh's moves, `to(p)` (in the part's frame) being this one's; how far
+ *  each has gone is kept on the meshes for the object check. */
 function deform(f, r, u, to) {
   const v = new f.THREE.Vector3();
-  for (const { o, pts, back } of r.meshes) {
-    const pos = o.geometry.attributes.position;
-    pts.forEach((p, i) => { v.set(...(u === 0 ? p : to(p))).applyMatrix4(back); pos.setXYZ(i, v.x, v.y, v.z); });
+  for (const m of r.meshes) {
+    const { o } = m, pos = o.geometry.attributes.position, at = o.userData.rest;
+    if (!moves.has(o)) moves.set(o, []);
+    const all = moves.get(o);
+    if (!all.includes(m)) all.push(m);
+    Object.assign(m, { u, to });
+    const going = all.filter((x) => x.u !== 0);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromArray(at, 3 * i);
+      for (const x of going) v.set(...x.to(v.applyMatrix4(x.toPart).toArray())).applyMatrix4(x.back);
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
     pos.needsUpdate = true;
     o.geometry.computeVertexNormals();
     o.geometry.computeBoundingBox();
     o.geometry.computeBoundingSphere();
-    o.userData.deform = u;
+    o.userData.deform = all.length > 1 ? all.map((x) => x.u).join(" ") : u;
   }
 }
 

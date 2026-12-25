@@ -1,6 +1,6 @@
 // Measures one object on its own (the app's check page), so a loose, missing or wrongly sized part is found by numbers.
 // The object module: make(f, parent) -> { group, parts: { name: Object3D }, set(move, u) }; u runs 0 to 1, 0 is rest.
-import { firstSolid } from "./place-view.js";
+import { cast, firstSolid } from "./place-view.js";
 import { realLabel } from "./scale.js";
 
 /** Words that say a part really is a sphere or a cylinder; a box is never let off. */
@@ -67,6 +67,10 @@ export function judgeObject(spec, m) {
     if (spec.parts.find((p) => p.name === name)?.color?.toLowerCase() !== "#128577") out.push(say(`${name} is the starter's teal (#128577): use the real thing's colour`));
   }
   for (const name of m.open ?? []) out.push(say(`${name} is cut open but its mesh is not closed, so the cut shows a hole instead of a solid face: close it or cap it`));
+  for (const name of m.apart ?? []) {
+    const { on } = spec.parts.find((p) => p.name === name);
+    out.push(say(`${name} is grown from ${on} (one thing in life) but its skin was made on its own, so it looks stuck on: make both in one fitted() call from app/blob.js, or one blob`));
+  }
   for (const [a, b] of m.overlaps ?? []) out.push(say(`${a === b ? `${a} has two faces` : `${a} and ${b} have faces`} in the same place, so they flicker: move one off the other by a millimetre, or light the part itself with fx.heat`));
   // The shots skip a marked object when they look for things that float, so the mark must match the storyboard's free.
   if (m.free === false && spec.free) out.push(say("it hangs in the air on purpose (free): set group.userData.free = true, so the shots do not report it floating"));
@@ -239,7 +243,7 @@ export function measureObject(THREE, made, spec) {
   for (const move of spec.moves ?? []) made.set?.(move.name, 1);
   const full = boxes(THREE, made, names);
   zero();
-  return { rest, full, moves, contact, plain: plainParts(made, names), teal: tealParts(made, names), open: openCuts(made, names), overlaps: sameFaces(THREE, made), free: !!made.group?.userData?.free };
+  return { rest, full, moves, contact, plain: plainParts(made, names), teal: tealParts(made, names), open: openCuts(made, names), apart: apartSkins(made, spec), overlaps: sameFaces(THREE, made), free: !!made.group?.userData?.free };
 }
 
 /** The visible meshes of a listed part, without the other listed parts inside it. */
@@ -252,6 +256,17 @@ function ownMeshes(made, names, name) {
   };
   if (part) walk(part);
   return out;
+}
+
+/** The parts grown from another part whose skins (blob.js) all came from other calls than their holder's. A part or a holder
+ *  that is not a blob.js skin says nothing. */
+export function apartSkins(made, spec) {
+  const names = spec.parts.map((p) => p.name);
+  const skins = (name) => new Set(ownMeshes(made, names, name).map((o) => o.geometry.userData?.skin).filter(Boolean));
+  return spec.parts.filter((p) => p.held === "grown").filter((p) => {
+    const mine = skins(p.name), theirs = skins(p.on);
+    return mine.size && theirs.size && ![...mine].some((id) => theirs.has(id));
+  }).map((p) => p.name);
 }
 
 /** Points over a part's meshes, in the world: up to 160 of its vertices; an instanced mesh gives each instance's box corners. */
@@ -310,14 +325,27 @@ export function gap(THREE, partMeshes, holderMeshes, reach) {
   if (!points.length) return { d: Infinity, above: true, ends: [Infinity, Infinity] };
   const near = new THREE.Box3().setFromPoints(points).expandByScalar(reach);
   const tris = nearTriangles(THREE, holderMeshes, near);
+  // a fine skin has a hundred thousand triangles: each run of 32 has a box, and a run farther than what is found is left out
+  const runs = [];
+  for (let i = 0; i < tris.length; i += 32) {
+    const some = tris.slice(i, i + 32);
+    runs.push({ tris: some, box: new THREE.Box3().setFromPoints(some.flatMap((t) => [t.a, t.b, t.c])) });
+  }
   const q = new THREE.Vector3();
   const closest = (p) => {
-    let best = Infinity, at = null;
-    for (const t of tris) {
-      t.closestPointToPoint(p, q);
-      const d = q.distanceToSquared(p);
-      if (d < best) { best = d; at = q.clone(); }
-    }
+    let best = Infinity, at = null, from = 0;
+    const look = (i) => {
+      for (const t of runs[i].tris) {
+        t.closestPointToPoint(p, q);
+        const d = q.distanceToSquared(p);
+        if (d < best || (d === best && i < from)) { best = d; at = q.clone(); from = i; } // of equals, the first one listed
+      }
+    };
+    // the nearest box first: its answer rules out nearly all the others
+    const away = runs.map((run) => run.box.distanceToPoint(p) ** 2);
+    const first = away.indexOf(Math.min(...away));
+    if (first >= 0) look(first);
+    runs.forEach((_, i) => { if (i !== first && away[i] <= best) look(i); });
     return { d: Math.sqrt(best), at };
   };
   // above: the part's middle is higher than where it touches the holder (at touching faces both points are level)
@@ -356,28 +384,41 @@ function shown(o, out = []) {
   return out;
 }
 
+/** Whether a mesh is cut by machine.section (its handle has the one plane). */
+function flatCut(m) {
+  for (let o = m; o; o = o.parent) if (o.userData?.section) return !!o.userData.section.plane;
+  return false;
+}
+
 /** How much of the given meshes a camera at eye sees: a sample of their points, each one seen when the first solid thing on
- *  the way to it is one of them (a cut made by machine.section is skipped). front: the mesh that most often stands in the way. */
+ *  the way to it is one of them (a cut made by machine.section is skipped). front: the mesh that most often stands in the way.
+ *  gone: the share of their points that a flat cut (machine.section) has taken away; a slice or a peel does so on purpose. */
 function seenFrom(THREE, eye, own, all) {
   const set = new Set(own), ray = new THREE.Raycaster(), p = new THREE.Vector3(), points = [];
+  let real = 0, cut = 0; // real: the points that are not on a cut's own face
   for (const m of own) {
-    const n = m.geometry.attributes.position.count;
-    for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 60))) points.push(m.getVertexPosition(i, p).applyMatrix4(m.matrixWorld).clone());
+    const n = m.geometry.attributes.position.count, face = m.name === "cut-face", flat = !face && flatCut(m);
+    for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 60))) {
+      const q = m.getVertexPosition(i, p).applyMatrix4(m.matrixWorld).clone();
+      points.push(q);
+      if (!face) real++;
+      if (flat && !firstSolid([{ object: m, point: q }])) cut++;
+    }
   }
-  if (!points.length) return { share: 1, front: null };
+  if (!points.length) return { share: 1, front: null, gone: 0 };
   const before = new Map();
   const seen = points.filter((q) => {
     const to = q.clone().sub(eye), dist = to.length();
     if (!dist) return true;
     ray.set(eye, to.normalize());
     ray.far = dist * 1.001;
-    const hit = firstSolid(ray.intersectObjects(all, false));
+    const hit = firstSolid(cast(ray, all));
     if (!hit || set.has(hit.object)) return true;
     before.set(hit.object, (before.get(hit.object) ?? 0) + 1);
     return false;
   });
   const front = [...before].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-  return { share: seen.length / points.length, front };
+  return { share: seen.length / points.length, front, gone: cut / Math.max(1, real) };
 }
 
 /** The name of the listed part a mesh belongs to (the nearest one, when parts sit inside parts). */
@@ -395,22 +436,25 @@ export function viewFaults(THREE, made, spec, views = []) {
     for (const [move, u] of Object.entries(v.state ?? {})) made.set?.(move, u);
     made.group.updateWorldMatrix(true, true);
     const all = shown(made.group), size = new THREE.Box3().setFromObject(made.group).getSize(new THREE.Vector3()).length();
-    const hidden = [], nameOf = partNamer(made);
+    const hidden = [], lost = [], nameOf = partNamer(made);
     for (const name of v.parts) {
       const part = made.parts?.[name], own = part ? shown(part) : [];
       if (!own.length) continue; // not built: judgeObject says so
       const mid = new THREE.Box3().setFromObject(part).getCenter(new THREE.Vector3());
-      let best = { share: 0, front: null };
+      let best = { share: 0, front: null }, gone = 1;
       for (const d of v.from) {
         const eye = mid.clone().addScaledVector(new THREE.Vector3(...d).normalize(), size * 2 + 0.1);
         made.group.traverse((o) => o.userData?.section?.aim(eye));
         made.group.updateWorldMatrix(true, true);
         const look = seenFrom(THREE, eye, own, all);
         if (look.share >= best.share) best = look;
+        gone = Math.min(gone, look.gone);
       }
+      if (gone >= 0.85) { lost.push(`${name} ${Math.round(gone * 100)}%`); continue; } // a part cut through its middle loses half; the most in a good film was 75%, a room squeezed small
       if (best.share < 0.1) hidden.push(`${name} ${Math.round(best.share * 100)}%${best.front ? ` behind ${nameOf(best.front)}` : ""}`);
     }
     if (hidden.length) out.push(`${spec.name}: from ${v.id}'s camera (the ${v.place} view${v.from.length > 1 ? " from either side" : ""}) these parts it names are hidden (share in view, and what stands in front): ${hidden.join(", ")}. Open what stands in front: a closed body round them is cut with machine.section(f, thatBody), which turns the cut to each shot's camera; a part they sit behind (a disc, a cover) is moved or cut back so they show; never make anything see-through`);
+    if (lost.length) out.push(`${spec.name}: from ${v.id}'s camera (the ${v.place} view${v.from.length > 1 ? " from either side" : ""}) the cut takes these parts it names away (share gone): ${lost.join(", ")}. The cut runs through the middle of what it is given, facing the camera, and removes all that is in front of it: build these parts with their middle on that plane so they are cut in half, or leave them out of the group that is cut`);
     for (const move of Object.keys(v.state ?? {})) made.set?.(move, 0);
   }
   return out;
@@ -434,7 +478,7 @@ export function sameFaces(THREE, made) {
       from.setComponent(i, box.min.getComponent(i) + ((a + 0.5) / N) * size.getComponent(i));
       from.setComponent(j, box.min.getComponent(j) + ((b + 0.5) / N) * size.getComponent(j));
       ray.set(from, dir);
-      const hits = ray.intersectObjects(all, false).slice(0, 4);
+      const hits = cast(ray, all).slice(0, 4);
       for (let k = 0; k + 1 < hits.length; k++) {
         const h = hits[k], g = hits[k + 1];
         if (h.object === g.object || h.object.geometry === g.object.geometry || g.distance - h.distance > eps || !h.face || !g.face) continue;

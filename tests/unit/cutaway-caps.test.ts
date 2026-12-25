@@ -24,7 +24,7 @@ const capsOf = (f: Record<string, any>, name: string): any[] => {
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 describe.skipIf(!THREE)("true cut faces: stencil caps on the cut plane", async () => {
-  const { isClosed } = await import("../../engine-kit/anything-3d/starter-cutaway/shape.js");
+  const { grow, isClosed } = await import("../../engine-kit/anything-3d/starter-cutaway/shape.js");
   const { section } = await import("../../engine-kit/anything-3d/starter-cutaway/machine.js");
   const { quarterCut } = await import("../../engine-kit/anything-3d/starter-cutaway/reveal.js");
 
@@ -33,6 +33,11 @@ describe.skipIf(!THREE)("true cut faces: stencil caps on the cut plane", async (
     expect(isClosed(new THREE.PlaneGeometry(1, 1))).toBe(false);
     expect(isClosed(new THREE.SphereGeometry(1, 16, 12).toNonIndexed())).toBe(true);
     expect(isClosed(new THREE.CylinderGeometry(1, 1, 2, 12, 1, true))).toBe(false);
+  });
+
+  it("a very detailed skin can be cut: its outline copy is made without running out of stack", () => {
+    const g = grow(new THREE.PlaneGeometry(1, 1, 450, 450), 0.01); // 203,401 points, as many as a fine blob has
+    expect(g.attributes.position.getZ(0)).toBeCloseTo(0.01);
   });
 
   it("a cut closed mesh gets counters and a cap in the caps group, not under the object", () => {
@@ -50,6 +55,40 @@ describe.skipIf(!THREE)("true cut faces: stencil caps on the cut plane", async (
     section(f, root, { toward: [0, 0, 1] });
     expect((m.getObjectByName("cut-face") as InstanceType<typeof THREE.Mesh>).material.side).toBe(THREE.BackSide);
     expect(capsOf(f, "cut-face").length).toBe(0);
+  });
+
+  it("many copies of one shape (instanced) and a posed body get no flat cap at the shape's own middle", () => {
+    const { f } = film(), root = new THREE.Group();
+    const many = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshStandardMaterial(), 3);
+    root.add(many); f.scene.add(root); root.updateMatrixWorld(true);
+    section(f, root, { toward: [0, 0, 1] });
+    expect(capsOf(f, "cut-face")).toEqual([]);
+    const inside = many.getObjectByName("cut-face") as any;
+    expect(inside.isInstancedMesh && inside.instanceMatrix === many.instanceMatrix).toBe(true); // and its inside sits in every copy
+  });
+
+  it("a second cut frees what the first one drew with", () => {
+    const { f } = film(), root = new THREE.Group();
+    root.add(cube()); f.scene.add(root); root.updateMatrixWorld(true);
+    section(f, root, { toward: [0, 0, 1] });
+    const first = [...capsOf(f, "cut-face"), ...capsOf(f, "cut-count")], freed = new Set();
+    for (const h of first) h.material.addEventListener("dispose", () => freed.add(h));
+    section(f, root, { toward: [0, 0, 1] });
+    expect(freed.size).toBe(first.length);
+  });
+
+  it("a part taken out of the scene takes its cap with it, and a cut part in the soft background shows its inside instead", () => {
+    const { f, sync } = film(), root = new THREE.Group(), m = cube();
+    f.far = new THREE.Group(); f.scene.add(f.far);
+    root.add(m); f.scene.add(root); root.updateMatrixWorld(true);
+    section(f, root, { toward: [0, 0, 1] });
+    sync();
+    expect(capsOf(f, "cut-face").some((c: any) => c.visible)).toBe(true);
+    f.scene.remove(root); sync();
+    expect(capsOf(f, "cut-face").some((c: any) => c.visible)).toBe(false);
+    f.far.add(root); sync();
+    expect(capsOf(f, "cut-face").some((c: any) => c.visible)).toBe(false); // it would be drawn sharp over the soft part
+    expect((m.getObjectByName("cut-face") as any).visible).toBe(true);
   });
 
   it("a cut does not change the object's box", () => {
@@ -130,9 +169,10 @@ describe.skipIf(!THREE)("true cut faces: stencil caps on the cut plane", async (
   });
 
   // Final review, finding 1: a closed housing cut open to show what is inside must not become a solid slab.
-  const housingFilm = (opts: Record<string, unknown> = {}) => {
+  const housingFilm = (opts: Record<string, unknown> = {}, rooms = false) => {
     const { f, sync } = film(), housing = new THREE.Group(), shell = cube(0.2, "#2e6fd8"), inner = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), new THREE.MeshStandardMaterial());
     housing.add(shell);
+    if (rooms) shell.geometry.userData.rooms = true;
     f.scene.add(housing, inner); // the inside part is not the housing's: it stays whole
     f.scene.updateMatrixWorld(true);
     section(f, housing, { toward: [0, 0, 1], ...opts });
@@ -140,6 +180,12 @@ describe.skipIf(!THREE)("true cut faces: stencil caps on the cut plane", async (
     const shown = (o: { visible: boolean; parent: unknown }) => { for (let p: any = o; p; p = p.parent) if (!p.visible) return false; return true; };
     return { f, shell, faces: capsOf(f, "cut-face").filter((o) => o.userData.of === shell && shown(o)), inside: shell.getObjectByName("cut-face") };
   };
+  it("a blob with rooms keeps its flat face when a part (a valve, a fill) sits in a room", () => {
+    const { faces, inside } = housingFilm({}, true), plain = housingFilm({ fill: true });
+    expect(faces).toHaveLength(plain.faces.length);
+    expect(faces.length).toBeGreaterThan(0);
+    expect(inside?.visible ?? false).toBe(plain.inside?.visible ?? false);
+  });
   it("a closed housing with parts inside shows them instead of a solid face", () => {
     const { faces, inside } = housingFilm();
     expect(faces).toEqual([]);
@@ -203,7 +249,7 @@ describe.skipIf(!THREE)("true cut faces: stencil caps on the cut plane", async (
   });
 
   // Final review, finding 3: a part that changes shape after the cut.
-  it("the cut follows a part's new shape, and the dark line hides while the shape changes", () => {
+  it("the cut and its dark line follow a part's new shape", () => {
     const { f, sync } = film(), root = new THREE.Group(), m = cube();
     root.add(m); f.scene.add(root); root.updateMatrixWorld(true);
     section(f, root, { toward: [0, 0, 1] });
@@ -213,7 +259,17 @@ describe.skipIf(!THREE)("true cut faces: stencil caps on the cut plane", async (
     m.geometry = new THREE.BoxGeometry(0.1, 0.05, 0.1); // a soft move swaps in its own copy
     sync();
     for (const c of helpers.filter((o: any) => o.name === "cut-count" && !o.userData.line)) expect(c.geometry).toBe(m.geometry);
-    expect(helpers.filter((o: any) => o.userData.line).every((o: any) => !o.visible)).toBe(true);
+    const lines = helpers.filter((o: any) => o.userData.line), top = () => { const g = lines.find((o: any) => o.name === "cut-count").geometry; g.computeBoundingBox(); return g.boundingBox.max.y; };
+    expect(lines.every((o: any) => o.visible)).toBe(true);
+    expect(top()).toBeGreaterThan(0.025); // just outside the new top, not the old one at 0.05
+    expect(top()).toBeLessThan(0.028);
+    m.geometry.attributes.position.setY(0, 0.04); // a soft move goes on in the same geometry
+    m.geometry.attributes.position.needsUpdate = true;
+    sync();
+    expect(top()).toBeGreaterThan(0.039);
+    m.geometry = new THREE.BoxGeometry(0.1, 0.05, 0.1, 2, 2, 2); // another mesh altogether: no line until it is cut again
+    sync();
+    expect(lines.every((o: any) => !o.visible)).toBe(true);
     const fresh = section(f, root, { toward: [0, 0, 1] }); // cut again: a new line for the shape as it is now
     sync();
     expect(fresh).toBeTruthy();

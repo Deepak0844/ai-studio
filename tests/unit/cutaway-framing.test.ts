@@ -137,6 +137,14 @@ describe("a moving shot measured at its start and in its middle", () => {
   });
 });
 
+describe("a picture that is mostly empty sky", () => {
+  it("names a shot with more than a quarter of nothing in it", () => {
+    expect(judge("s02", { ...good, sky: 0.67 }).join()).toMatch(/s02: 67% of the picture is empty sky/);
+    expect(judge("s02", { ...good, sky: 0.25 })).toEqual([]);
+    expect(judge("s02", good)).toEqual([]);
+  });
+});
+
 describe("a thing the shot is about that other things cover", () => {
   it("names each one that is mostly hidden", () => {
     expect(judge("s01", { ...good, hiddenObjects: [{ name: "phone", seen: 0.4 }] }).join()).toMatch(/s01: phone is only 40% in view/);
@@ -156,6 +164,23 @@ describe.skipIf(!THREE)("measuring a real scene", () => {
   };
   const camera = () => { const c = new THREE.PerspectiveCamera(30, 9 / 16, 0.1, 500); c.position.set(0, 0, 10); c.lookAt(0, 0, 0); c.updateMatrixWorld(true); return c; };
 
+  it("measures how much of the picture nothing is drawn in: a wall or the ground fills it, glass and a hidden part do not", () => {
+    const subject = new THREE.Group(); box(1, 1, 1, 0, 0, 0, subject);
+    const run = (far: Obj, objects: unknown[] = []) => { const things = [subject, far]; things.forEach((o) => o.updateMatrixWorld(true)); return measure(THREE, camera(), things, [subject], [], objects as never, far as never, [])!.sky as number; };
+    const none = new THREE.Group(), wall = new THREE.Group(), half = new THREE.Group(), glass = new THREE.Group(), hidden = new THREE.Group();
+    box(60, 40, 1, 0, 0, -20, wall);
+    box(60, 40, 1, 0, -20, -20, half); // its top edge at the middle of the picture
+    box(60, 40, 1, 0, 0, -20, glass).material = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.2, userData: { seeThrough: true } });
+    box(60, 40, 1, 0, 0, -20, hidden).visible = false;
+    expect(run(none)).toBeGreaterThan(0.9);
+    expect(run(wall)).toBe(0);
+    expect(run(half)).toBeGreaterThan(0.4); expect(run(half)).toBeLessThan(0.55);
+    expect(run(glass)).toBeGreaterThan(0.9);
+    expect(run(hidden)).toBeGreaterThan(0.9);
+    // a thing that hangs in the air on purpose stands in the sky: that is its place
+    const cloud = new THREE.Group(); cloud.userData.free = true;
+    expect(run(none, [cloud])).toBe(0);
+  });
   it("finds a backdrop that is one wall, and not one with a window, a lamp and a bench in view", () => {
     const flat = new THREE.Group(); box(60, 40, 1, 0, 0, -20, flat);
     const rich = new THREE.Group(); // three shop fronts side by side, with a lamp post in front
@@ -327,5 +352,21 @@ describe.skipIf(!THREE)("what a shot draws by hand, measured", () => {
     spy.mockRestore();
     expect(out.join("\n")).toMatch(/SHOT s01: the shot draws 2 parts itself \(unit\/cutaway-framing\.test\.ts\), covering \d+% of the picture/);
     expect(THREE.Object3D.prototype.add.name).toBe("add"); // the stage puts three's own add back
+  });
+});
+
+describe.skipIf(!THREE)("a part drawn as many copies", () => {
+  it("is measured where its copies stand, not further out", () => {
+    const grains = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshStandardMaterial(), 9);
+    for (let i = 0; i < 9; i++) grains.setMatrixAt(i, new THREE.Matrix4().makeTranslation((i - 4) * 0.1, 0, 0));
+    const camera = new THREE.PerspectiveCamera(30, 9 / 16, 0.1, 100);
+    camera.position.set(0, 0, 4);
+    camera.lookAt(0, 0, 0);
+    const root = new THREE.Group();
+    root.add(grains);
+    const { x0, x1 } = measure(THREE, camera, [root], [grains], [])!.box;
+    // 0.9 m across, 4 m away: about 0.75 of the width.
+    expect(x1 - x0).toBeGreaterThan(0.7);
+    expect(x1 - x0).toBeLessThan(0.8);
   });
 });

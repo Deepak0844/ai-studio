@@ -40,13 +40,88 @@ function targets(THREE, focus) {
  *  never hidden. */
 /** The first hit a camera really sees: a hit on what machine.section cut away is skipped (three.js rays ignore clipping). */
 export function firstSolid(hits) {
-  // A cut that keeps only what is behind every plane (a wedge, a window: clipIntersection) takes a point away only when
-  // every plane is in front of it; any other cut takes it away when one plane is.
-  const gone = (m, point) => {
+  return hits.find((h) => !cutAway(h.object, h.point));
+}
+/** Whether a cut takes this point of the mesh away. A cut that keeps only what is behind every plane (a wedge, a window:
+ *  clipIntersection) takes a point away only when every plane is in front of it; any other cut when one plane is. */
+export function cutAway(mesh, point) {
+  return [mesh.material].flat().some((m) => {
     const behind = (m?.clippingPlanes ?? []).map((p) => p.distanceToPoint(point) < 0);
     return behind.length > 0 && (m.clipIntersection ? behind.every(Boolean) : behind.some(Boolean));
-  };
-  return hits.find((h) => ![h.object.material].flat().some((m) => gone(m, h.point)));
+  });
+}
+
+const RUN = 16 * 3, GROUP = 16; // how many corners of triangles one box holds, and how many boxes one bigger box
+const runs = new WeakMap(); // position attribute -> { version, index, turn, boxes, groups }
+
+/** Makes b the box round corners from to to of a skin's triangles, with room for rounding: it must never lose a hit. */
+function boxOf(p, index, from, to, share, b) {
+  b[0] = b[1] = b[2] = Infinity; b[3] = b[4] = b[5] = -Infinity;
+  const flat = !p.isInterleavedBufferAttribute && !p.normalized && p.itemSize === 3 ? p.array : null, at = index?.array;
+  for (let i = from; i < to; i++) {
+    const v = at ? at[i] : i, x = flat ? flat[v * 3] : p.getX(v), y = flat ? flat[v * 3 + 1] : p.getY(v), z = flat ? flat[v * 3 + 2] : p.getZ(v);
+    if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (z < b[2]) b[2] = z;
+    if (x > b[3]) b[3] = x; if (y > b[4]) b[4] = y; if (z > b[5]) b[5] = z;
+  }
+  const room = share * (b[3] - b[0] + b[4] - b[1] + b[5] - b[2]);
+  b[0] -= room; b[1] -= room; b[2] -= room; b[3] += room; b[4] += room; b[5] += room;
+  return b;
+}
+
+/** The boxes round each run of a skin's triangles, and round each group of runs, made again when the skin has moved. */
+function boxesOf(geometry) {
+  const p = geometry.attributes.position, index = geometry.index, kept = runs.get(p);
+  if (kept && kept.version === p.version && kept.index === index && kept.turn === index?.version) return kept;
+  const n = index ? index.count : p.count, boxes = [], groups = [];
+  for (let from = 0; from < n; from += RUN) boxes.push(boxOf(p, index, from, Math.min(n, from + RUN), 1e-5, []));
+  for (let i = 0; i < boxes.length; i += GROUP) {
+    const some = boxes.slice(i, i + GROUP);
+    groups.push([0, 1, 2, 3, 4, 5].map((k) => (k < 3 ? Math.min : Math.max)(...some.map((b) => b[k]))));
+  }
+  const made = { version: p.version, index, turn: index?.version, boxes, groups };
+  runs.set(p, made);
+  return made;
+}
+
+const meets = (o, d, b, far = Infinity) => {
+  let near = 0;
+  for (let i = 0; i < 3; i++) {
+    if (d[i] === 0) { if (o[i] < b[i] || o[i] > b[i + 3]) return false; continue; }
+    const p = (b[i] - o[i]) / d[i], q = (b[i + 3] - o[i]) / d[i];
+    near = Math.max(near, Math.min(p, q)); far = Math.min(far, Math.max(p, q));
+    if (near > far) return false;
+  }
+  return true;
+};
+
+/** The same answer as ray.intersectObjects(list, false), without testing every triangle of a very detailed skin: only the
+ *  triangles whose own box the ray meets before its end are tested, found through the runs whose box it meets. */
+export function cast(ray, list) {
+  const hits = [];
+  for (const m of list) {
+    const g = m.geometry, all = g?.index ? g.index.count : g?.attributes?.position?.count ?? 0, range = g?.drawRange;
+    const plain = all < 300 || m.isInstancedMesh || m.isSkinnedMesh || Array.isArray(m.material) || g.morphAttributes.position || range.start % 3 !== 0;
+    if (plain) { ray.intersectObject(m, false, hits); continue; }
+    // the ray in the mesh's own space, its direction not made one long again: a step along it is still a metre of the world
+    const back = m.matrixWorld.clone().invert(), o = ray.ray.origin.clone().applyMatrix4(back).toArray();
+    const d = ray.ray.origin.clone().add(ray.ray.direction).applyMatrix4(back).toArray().map((v, k) => v - o[k]);
+    const { start, count } = range, end = Math.min(all, start + count), { boxes, groups } = boxesOf(g), far = ray.far * 1.0001, box = [0, 0, 0, 0, 0, 0];
+    const ask = (from, to) => { range.start = from; range.count = to - from; ray.intersectObject(m, false, hits); };
+    for (let i = 0; i < boxes.length; i++) {
+      if (i % GROUP === 0 && !meets(o, d, groups[i / GROUP], far)) { i += GROUP - 1; continue; }
+      if (!meets(o, d, boxes[i], far)) continue;
+      let from = -1; // where the triangles in a row that the ray meets began
+      const to = Math.min(end, (i + 1) * RUN);
+      for (let t = Math.max(start, i * RUN); t < to; t += 3) {
+        const met = meets(o, d, boxOf(g.attributes.position, g.index, t, t + 3, 1e-3, box), far);
+        if (met && from < 0) from = t;
+        if (!met && from >= 0) { ask(from, t); from = -1; }
+      }
+      if (from >= 0) ask(from, to);
+    }
+    range.start = start; range.count = count;
+  }
+  return hits;
 }
 
 export function openCovers(THREE, camera, nears, focus) {
@@ -73,7 +148,7 @@ export function openCovers(THREE, camera, nears, focus) {
     ray.far = dist * 0.98;
     for (;;) {
       const live = all.filter((x) => shown(x.mesh));
-      const hit = firstSolid(ray.intersectObjects(live.map((x) => x.mesh), false));
+      const hit = firstSolid(cast(ray, live.map((x) => x.mesh)));
       if (!hit) break;
       const who = partOf(hit.object, live.find((x) => x.mesh === hit.object).near);
       if (!who) break; // a part with no role: left as it is; the frame check says if it hides the subject

@@ -18,7 +18,7 @@
 // The stage turns every cut to each shot's camera (target.userData.section); a solid part is never made see-through.
 
 import { pattern } from "./paint.js";
-import { grow, isClosed } from "./shape.js";
+import { grower, isClosed } from "./shape.js";
 
 /** The cut colour of a part: material.userData.cut, else its paint (userData.paint, or its colour) a little darker and
  *  greyer. */
@@ -49,7 +49,12 @@ function uncut(f, mesh) {
   const layer = f.cutCaps, records = layer ? caps.get(layer) : null;
   if (!records) return;
   for (const r of records.filter((r) => r.mesh === mesh)) {
-    for (const h of r.helpers) layer.remove(h);
+    for (const h of r.helpers) {
+      layer.remove(h);
+      h.material.dispose();
+      if (h.name === "cut-face") h.geometry.dispose(); // the caps' own flat square; a counter's geometry is the part's
+    }
+    r.inside?.material.dispose();
     r.grown?.dispose();
     records.splice(records.indexOf(r), 1);
   }
@@ -58,7 +63,7 @@ function uncut(f, mesh) {
 // True cut faces for closed parts: each cut part's stencil counts how many of its skins lie behind each pixel, and a flat cap
 // on the cut plane fills only where that count is not zero (inside the part). The helpers live in one scene-level group
 // (f.cutCaps, userData.kitLayer) outside every object, so no object's box, framing or raycast ever sees them.
-const caps = new WeakMap(); // cut-caps group -> records { mesh, frames, helpers, grown }
+const caps = new WeakMap(); // cut-caps group -> records { mesh, frames, helpers, grown, line }
 const noRay = () => {};
 const helperOf = (mesh, name) => Object.assign(mesh, { name, matrixAutoUpdate: false, frustumCulled: false, castShadow: false, raycast: noRay });
 
@@ -75,7 +80,7 @@ function capLayer(f) {
   if (!caps.has(f.cutCaps)) {
     caps.set(f.cutCaps, []);
     const layer = f.cutCaps;
-    f.onDraw?.(() => syncCaps(THREE, layer));
+    f.onDraw?.(() => syncCaps(f, layer, true));
   }
   return f.cutCaps;
 }
@@ -101,26 +106,30 @@ function uncutMiddles(THREE, roots) {
 const rootOf = (o) => { let r = o; while (r.parent) r = r.parent; return r; };
 
 /** Puts every cap and counter where its part and its plane are now, decides solid or hollow, and orders the passes. */
-function syncCaps(THREE, layer) {
+function syncCaps(f, layer, drawing = false) {
+  const { THREE } = f;
   const records = caps.get(layer) ?? [];
   if (!records.length) return;
   const inv = new THREE.Matrix4(), box = new THREE.Box3(), mid = new THREE.Vector3(), size = new THREE.Vector3();
   const at = new THREE.Vector3(), look = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3();
   layer.updateWorldMatrix(true, false);
   inv.copy(layer.matrixWorld).invert();
-  // A closed part with a whole (uncut) part inside it is a housing: it shows its inside, not a flat face (fill: null).
+  // A closed part with a whole (uncut) part inside it is a housing: it shows its inside, not a flat face (fill: null). A blob
+  // with rooms is not: its hollows are carved in its own skin, so the flat face shows its walls and leaves its rooms open.
   const auto = records.filter((r) => r.fill === null);
   const middles = auto.length ? uncutMiddles(THREE, [layer.parent, ...new Set(auto.map((r) => rootOf(r.target)))]) : [];
+  const top = rootOf(layer), inFar = (o) => { for (let p = o; p; p = p.parent) if (p === f.far) return true; return false; };
   const framed = new Map(); // one frame per plane per cut, so every cap on one plane has the very same depth
   for (const r of records) {
-    const on = shown(r.mesh);
+    // a part that is not in the scene when a frame is drawn shows no cap: the caps are not its children, so they would stay
+    const on = shown(r.mesh) && (!drawing || rootOf(r.mesh) === top);
     r.mesh.updateWorldMatrix(true, false);
-    let solid = r.fill !== false;
-    if (on && r.fill === null) {
+    let solid = r.fill !== false && !inFar(r.mesh); // the soft background is drawn first: a cap would lie sharp over it
+    if (on && solid && r.fill === null) {
       const geo = r.mesh.geometry;
       if (!geo.boundingBox) geo.computeBoundingBox();
       box.copy(geo.boundingBox).applyMatrix4(r.mesh.matrixWorld);
-      solid = !middles.some((m) => m.mesh !== r.mesh && box.containsPoint(m.at));
+      solid = geo.userData.rooms || !middles.some((m) => m.mesh !== r.mesh && box.containsPoint(m.at));
     }
     if (on && !solid) {
       if (!r.inside) {
@@ -143,9 +152,10 @@ function syncCaps(THREE, layer) {
       r.glow.intensity = 0.8 * reach * reach; // about a third of the sun on the inner wall (decay 2)
     }
     if (r.inside) r.inside.visible = on && !solid;
-    // the dark line was grown from the shape at the cut: it hides while the part has another shape
-    const same = r.mesh.geometry === r.geo && r.mesh.geometry.attributes.position.version === r.version;
-    for (const h of r.helpers) h.visible = on && solid && (!h.userData.line || same);
+    // the dark line is grown from the part's shape: it follows a soft move, and hides on a mesh it cannot follow
+    const shape = r.mesh.geometry, version = shape.attributes.position.version;
+    if (r.line && on && solid && (shape !== r.geo || version !== r.version)) { r.lined = r.line.follow(shape); r.geo = shape; r.version = version; }
+    for (const h of r.helpers) h.visible = on && solid && (!h.userData.line || r.lined);
     r.solid = on && solid;
     if (!r.solid) continue;
     r.frame.copy(r.mesh.matrixWorld).invert();
@@ -204,7 +214,7 @@ function addCaps(f, { mesh, target, planes, intersect, color, line, fill }) {
   });
   const record = {
     mesh, target, intersect, planes, color, fill, frames, helpers: [], counters: [], capsOf: new Map(planes.map((p) => [p, []])), grown: null,
-    frame: new THREE.Matrix4(), seq: cuts++, geo, version: geo.attributes.position.version, inside: null, solid: false,
+    frame: new THREE.Matrix4(), seq: cuts++, geo, version: geo.attributes.position.version, inside: null, solid: false, line: null, lined: true,
   };
   // A part painted with pattern(..., { cut }) shows that pattern on its cut face, read in the part's own space.
   const own = Array.isArray(mesh.userData.uncut) ? mesh.userData.uncut[0] : mesh.userData.uncut;
@@ -241,7 +251,8 @@ function addCaps(f, { mesh, target, planes, intersect, color, line, fill }) {
     // A thin dark border round the face: the same part grown a little, capped first in a darker shade.
     const tb = new THREE.Box3().setFromObject(target, true).getSize(new THREE.Vector3());
     const w = (0.006 * Math.max(tb.x, tb.y, tb.z)) / Math.max(1e-9, mesh.matrixWorld.getMaxScaleOnAxis());
-    record.grown = grow(geo, w);
+    record.line = grower(geo, w);
+    record.grown = record.line.geometry;
     const dark = new THREE.Color(color), hsl = { h: 0, s: 0, l: 0 };
     dark.getHSL(hsl);
     dark.setHSL(hsl.h, hsl.s, hsl.l * 0.55);
@@ -250,7 +261,21 @@ function addCaps(f, { mesh, target, planes, intersect, color, line, fill }) {
   pass(geo, color, 2, Boolean(cutPattern), false);
   for (const h of record.helpers) layer.add(h);
   records.push(record);
-  syncCaps(THREE, layer);
+  syncCaps(f, layer);
+}
+
+/** The mesh that shows a cut part's inside: the same shape, in the same copies or the same pose. */
+function insideOf(THREE, m, mat) {
+  if (m.isInstancedMesh) {
+    const cut = new THREE.InstancedMesh(m.geometry, mat, m.count);
+    cut.instanceMatrix = m.instanceMatrix;
+    cut.onBeforeRender = () => { cut.count = m.count; };
+    return cut;
+  }
+  if (!m.isSkinnedMesh) return new THREE.Mesh(m.geometry, mat);
+  const cut = new THREE.SkinnedMesh(m.geometry, mat);
+  if (m.skeleton) cut.bind(m.skeleton, m.bindMatrix);
+  return cut;
 }
 
 /** Cuts the target's meshes with planes, adds a solid face where each one is cut, and returns a handle that aims the cut
@@ -283,8 +308,10 @@ export function clipWith(f, target, planes, { intersect = false, color = null, m
     // a half-shell) and a see-through one show their inside in the cut colour.
     const own = Array.isArray(m.userData.uncut) ? m.userData.uncut : [m.userData.uncut];
     const clear = own.some((mat) => mat?.transparent || mat?.userData?.seeThrough);
-    if (fill !== false && !clear && isClosed(m.geometry)) { solids.push(m); continue; }
-    const cut = new THREE.Mesh(m.geometry, face(color ?? cutFaceColor(m.userData.uncut)));
+    // Many copies of one shape, or a posed body: a cap would be made from the bare shape, at its own middle.
+    const placed = m.isInstancedMesh || m.isSkinnedMesh;
+    if (fill !== false && !clear && !placed && isClosed(m.geometry)) { solids.push(m); continue; }
+    const cut = insideOf(THREE, m, face(color ?? cutFaceColor(m.userData.uncut)));
     cut.name = "cut-face";
     cut.castShadow = false;
     m.add(cut);
@@ -299,7 +326,7 @@ export function clipWith(f, target, planes, { intersect = false, color = null, m
       const n = (point.isVector3 ? point.clone() : from.set(...point).clone()).sub(mid);
       if (n.lengthSq() === 0) return handle;
       aim(planes, mid, size, n.normalize());
-      if (solids.length) syncCaps(THREE, f.cutCaps);
+      if (solids.length) syncCaps(f, f.cutCaps);
       return handle;
     },
   };
