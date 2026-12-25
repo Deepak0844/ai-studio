@@ -78,6 +78,7 @@ export function backdrop(name, parent, { at = [0, 0, 0], size = 1, turn = 0, nea
       return { pos: where(sides[side].camera.pos), look: where(sides[side].camera.look) };
     };
     const anchors = index[name].anchors ?? {};
+    group.anchors = Object.keys(anchors);
     group.anchor = (point) => {
       if (!anchors[point]) throw new Error(`The place "${name}" has no point "${point}". It has: ${Object.keys(anchors).join(", ") || "none"}.`);
       return where(anchors[point]);

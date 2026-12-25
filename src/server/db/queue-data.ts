@@ -67,7 +67,7 @@ export type GateContent =
       captions: string[];
       /** The director check: null when none ran, else whether it finished and what it still found wrong. measured and picture
        *  (pictures made since they were kept) say apart what the page's measurements found and what the AI picture check did. */
-      check: { checked: boolean; open: string[]; unfixed?: string; measured?: "clear" | "found"; picture?: PictureStatus; looked?: string[]; checks?: Array<{ name: string; status: "clear" | "found" | "skipped"; why?: string }> } | null;
+      check: { checked: boolean; open: string[]; unfixed?: string; measured?: "clear" | "found"; picture?: PictureStatus; looked?: string[]; redrawn?: string[]; checks?: Array<{ name: string; status: "clear" | "found" | "skipped"; why?: string }> } | null;
       /** By when to answer so the next step stays cheap, or null. */
       memory: string | null;
       limitInr: number;
@@ -181,13 +181,14 @@ const pageChecksOf = (v: unknown): Array<{ name: string; status: (typeof CHECK_S
     return [{ name: o.name, status: o.status as (typeof CHECK_STATUS)[number], ...(typeof o.why === "string" && o.why && { why: o.why }) }];
   });
 
-export function lookCheckStatus(check: Record<string, unknown>): { measured?: "clear" | "found"; picture?: PictureStatus; looked?: string[]; checks?: ReturnType<typeof pageChecksOf> } {
+export function lookCheckStatus(check: Record<string, unknown>): { measured?: "clear" | "found"; picture?: PictureStatus; looked?: string[]; redrawn?: string[]; checks?: ReturnType<typeof pageChecksOf> } {
   const checks = pageChecksOf(check.checks);
   return {
     ...(checks.length && { checks }),
     ...((check.measured === "clear" || check.measured === "found") && { measured: check.measured }),
     ...(PICTURE.includes(check.picture as PictureStatus) && { picture: check.picture as PictureStatus }),
     ...(Array.isArray(check.looked) && { looked: check.looked.map(String) }),
+    ...(Array.isArray(check.redrawn) && check.redrawn.length > 0 && { redrawn: check.redrawn.map((f) => `${asObj(f).line}: ${asObj(f).wrong}`) }),
   };
 }
 

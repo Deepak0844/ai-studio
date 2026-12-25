@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { layObjectPage } from "@/server/mango/anything-renderer";
-import { drawObject, objectTimes, objectViews } from "@/server/mango/object-draw";
+import { drawObject, filmPlaces, objectTimes, objectViews } from "@/server/mango/object-draw";
 import { mangoJobSchema, mangoRequestSchema } from "@/server/mango/jobs";
 import type { ObjectSpec } from "@/server/mango/storyboard";
 import { MAX_ASSET_BYTES } from "@/server/mango/sync";
@@ -103,6 +103,17 @@ describe("the views of an object from the shots that show its parts", () => {
       { id: "s02", place: "car-wheel", parts: ["piston"], from: [[0, 0, 1]], state: {} },
       { id: "s05", place: "car-footwell", parts: ["pad"], from: [[0, 0, 1], [0, 0, -1]], state: { squeeze: 0.9 } },
     ]);
+  });
+  it("knows the film's own new place once its file is there, beside the ready ones", async () => {
+    const entry = { stand: [0, 0, 0], camera: { pos: [0, 1, 3], look: [0, 1, 0] }, about: "a yard", layers: {} };
+    expect(await filmPlaces(film, "yard", places)).toEqual(places); // not built yet
+    mkdirSync(path.join(film, "places"), { recursive: true });
+    writeFileSync(path.join(film, "places", "yard.json"), "{");
+    expect(await filmPlaces(film, "yard", places)).toEqual(places); // unreadable: the place check says so, not this
+    writeFileSync(path.join(film, "places", "yard.json"), JSON.stringify(entry));
+    const known = await filmPlaces(film, "yard", places);
+    expect(objectViews({ shots: [shot("s06", "yard", ["caliper/pad"])] }, "caliper", known)).toEqual([{ id: "s06", place: "yard", parts: ["pad"], from: [[0, 0, 1]], state: {} }]);
+    expect(await filmPlaces(film, undefined, places)).toEqual(places);
   });
   it("adds one picture for each view's camera after the moves", () => {
     const views = [{ id: "s02", place: "car-wheel", parts: ["rim"], from: [[0, 0, 1]], state: {} }, { id: "s05", place: "x", parts: ["rim"], from: [[0, 0, 1], [1, 0, 0]], state: {} }];

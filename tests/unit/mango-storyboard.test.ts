@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { blueprintNotes, motionMeasured, parseStoryboard, PART_BUILDS, placeLayers, PART_HOLDS, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, turnNotes, type Shot } from "@/server/mango/storyboard";
 import { storyboardFix, storyboardTask } from "@/server/mango/prompts";
-import { FAULT_KINDS, storyboardRecheckPrompt, storyboardReviewPrompt } from "@/server/mango/review";
+import { FAULT_KINDS, storyboardReviewPrompt } from "@/server/mango/review";
 
 const shot = (o: Partial<Shot> = {}): Shot => ({ id: "s01", line: "n01", type: "cutaway", framing: "medium", place: "seabed", shows: "a cable", startState: "cable resting", action: "light pulse enters", endState: "pulse exits", moves: ["flow"], causes: "light goes down the glass", parts: ["cable"], headline: "", labels: ["Glass"], learns: "the cable carries light", ...o });
 const board = (shots: Shot[]) => JSON.stringify({ world: { who: "a caller", start: "home", end: "across the sea", places: "cable on the seabed" }, shots });
@@ -534,17 +534,14 @@ describe("storyboard picture rules: one place a shot, shared by the code and the
   it("lets several objects share a shot that really sits in one place, and an unseen driver place what it drives", () => {
     expect(notes(shots)).toEqual([]);
   });
-  it("says so to the AI that writes the storyboard, to both checks and to the fix, in the very same words", () => {
+  it("says so to the AI that writes the storyboard, to the check and to the fix, in the very same words", () => {
     expect(SHOT_RULES).toContain("one place is not one object");
     expect(SHOT_RULES).toContain("never brought into one picture to show how they are linked");
     expect(SHOT_RULES).toContain("is how that drive is placed: it is not something moving out of sight");
-    for (const prompt of [storyboardTask(), storyboardReviewPrompt, storyboardRecheckPrompt, storyboardFix([{ line: "s02", wrong: "w", show: "s" }])]) expect(prompt).toContain(SHOT_RULES);
+    for (const prompt of [storyboardTask(), storyboardReviewPrompt, storyboardFix([{ line: "s02", wrong: "w", show: "s" }])]) expect(prompt).toContain(SHOT_RULES);
   });
-  it("binds the check's advice to the rules the check after the fix judges by", () => {
+  it("binds the check's advice to the rules the storyboard is written to", () => {
     expect(storyboardReviewPrompt).toContain('Every "show" keeps the picture rules and these limits: never ask for two places in one picture, for a shot to start a move other than where the last shot left it, or for a movement the shot is there to teach to be frozen or taken out.');
-    // The second check is the first one word for word, with a verdict asked on each earlier fault.
-    expect(storyboardRecheckPrompt.startsWith(storyboardReviewPrompt)).toBe(true);
-    expect(storyboardRecheckPrompt).toContain('its "show" was only a suggestion, and a fault put right another way that keeps the rules is put right');
     expect(storyboardFix([{ line: "s02", wrong: "w", show: "s" }])).toContain("where it would break a rule, put the fault right another way that keeps the rules");
   });
   it("names a kind for every fault the check reports, from the kinds the code matches by", () => {
@@ -587,11 +584,11 @@ describe("storyboard picture rules: one continuous action is one moment (the bra
     expect(storyboardProblems(text([clamp]), ["n01"], [])).toEqual([]);
     expect(blueprintNotes(parseStoryboard(text([clamp]))!)).toEqual([]);
   });
-  it("tells the writer, both checks and the fix that such a shot is one continuous action, and that several separate moments are not", () => {
+  it("tells the writer, the check and the fix that such a shot is one continuous action, and that several separate moments are not", () => {
     expect(SHOT_RULES).toContain("Movements that follow on from each other without a break are one continuous action");
     expect(SHOT_RULES).toContain("no cut, no jump in time, no split screen, no before and after");
     expect(SHOT_RULES).toContain("never freeze or take out a movement the shot is there to teach");
-    for (const prompt of [storyboardTask(), storyboardReviewPrompt, storyboardRecheckPrompt, storyboardFix([{ line: "s01", wrong: "w", show: "s" }])]) expect(prompt).toContain(SHOT_RULES);
+    for (const prompt of [storyboardTask(), storyboardReviewPrompt, storyboardFix([{ line: "s01", wrong: "w", show: "s" }])]) expect(prompt).toContain(SHOT_RULES);
   });
   it("never lets a check call a continuous action several moments, or ask to freeze a movement", () => {
     expect(storyboardReviewPrompt).toContain("- moment: it holds several separate moments (a cut, a jump in time, a split screen, a before and after); movements that follow on without a break are one continuous action, never this fault;");

@@ -9,8 +9,8 @@ type Check = NonNullable<Look["check"]>;
 /** What the AI picture check did, said plainly: only "clear" and "found" mean an AI looked. */
 const PICTURE: Record<NonNullable<Check["picture"]>, string> = {
   clear: "The AI picture check looked and found nothing wrong.",
-  found: "The AI picture check looked and found what is listed below.",
-  skipped: "The AI picture check did not run: every shot still had a measured fault.",
+  found: "The AI picture check looked once and found what is listed below.",
+  skipped: "The AI picture check did not run.",
   failed: "The AI picture check gave no answer, so the pictures were not checked by AI.",
   unseen: "The AI picture check did not finish, so the pictures were not checked by AI.",
 };
@@ -77,6 +77,12 @@ export function FilmLook({ c }: { c: Look }) {
               </li>
             ))}
           </ul>
+        </div>
+      ) : null}
+      {c.check?.redrawn?.length ? (
+        <div data-testid="film-redrawn" className="flex min-w-0 flex-col gap-1 text-body">
+          <p className="m-0 font-medium">Found by the AI picture check and drawn again: please look at these <span className="font-normal text-muted">· {c.check.redrawn.length}</span></p>
+          <ul className="m-0 pl-5 text-muted [overflow-wrap:anywhere]">{c.check.redrawn.map((l, i) => <li key={i}>{l}</li>)}</ul>
         </div>
       ) : null}
       {c.place ? (

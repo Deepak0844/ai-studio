@@ -65,15 +65,15 @@ describe("the storyboard on the plan card", () => {
     expect(shotRows(page())).toBe(shotRows(page("a hand pump that lifts well water")));
   });
 
-  it("shows what the check of the fixed storyboard still found, apart from what the fix put right", () => {
+  it("shows what the storyboard check found and had changed, the facts apart", () => {
     const storyboard = parseStoryboard(JSON.stringify({ world: { who: "a", start: "b", end: "c", places: "d" }, shots: [{ id: "s01", line: "n01", place: "seabed", shows: "a cable", moves: ["flow"], causes: "c", parts: [], headline: "", labels: [], learns: "l" }] }));
     const c = { storyboard, lines: [{ id: "n01", text: "Hi." }], factFixes: [{ wrong: "the coils spin", show: "the shell spins" }], boardOpen: [{ line: "s01", wrong: "a phone under water", show: "put it on land" }] };
     const html = renderToStaticMarkup(createElement(FilmPlan, { c: c as never, lang: "en", part: "storyboard" }));
-    expect(html).toContain("Still wrong after the fix (1)");
+    expect(html).toContain("Found by the storyboard check and changed: please look at these (1)");
     expect(html).toContain("s01: a phone under water → put it on land");
     expect(html).toContain("Fixed after the fact check");
     const none = renderToStaticMarkup(createElement(FilmPlan, { c: { ...c, boardOpen: [] } as never, lang: "en", part: "storyboard" }));
-    expect(none).not.toContain("Still wrong after the fix");
+    expect(none).not.toContain("Found by the storyboard check");
   });
 });
 

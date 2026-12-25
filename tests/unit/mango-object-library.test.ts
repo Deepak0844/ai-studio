@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { copySaved, saveObjects, savedObjects } from "@/server/mango/object-library";
+import { closestObject, copySaved, savedCode, saveObjects, savedObjects } from "@/server/mango/object-library";
 import { blueprintNotes, parseStoryboard, type ObjectSpec } from "@/server/mango/storyboard";
 
 const spec: ObjectSpec = { name: "wheel", what: "a car wheel", size: [1, 1, 0.2], parts: [{ name: "rim", on: "ground", shape: "ring" }], moves: [] };
@@ -75,5 +75,29 @@ describe("objects kept before the storyboard blueprints (saved-object fixtures)"
     const board = parseStoryboard(JSON.stringify({ topic: "machine", world: { who: "a", start: "b", end: "c", places: "d" }, objects: [kept], shots: [{ id: "s01", line: "n01", kind: "subject", place: "plain", shows: "x", startState: "a", action: "b", endState: "c", moves: ["none"], causes: "c", parts: ["pump"], headline: "", labels: [], learns: "l" }] }));
     expect(board?.objects[0]?.parts[1]).not.toHaveProperty("at");
     expect(blueprintNotes(board!, ["pump"])).toEqual([]);
+  });
+});
+
+describe("the saved object a new one is built like", () => {
+  const thing = (name: string, what: string, parts: Array<[string, string, string?]>, hows: string[] = []): ObjectSpec => ({ name, what, size: [1, 1, 1], parts: parts.map(([n, shape, material], i) => ({ name: n, on: i ? parts[0]![0] : "ground", shape, ...(material && { material }) })), moves: hows.map((how, i) => ({ name: `m${i}`, part: parts[0]![0], how, what: "" })) });
+  const lamp = thing("desk-lamp", "a brass desk lamp with a glass shade", [["base", "disc", "brass"], ["shade", "hollow dome", "clear glass"], ["filament", "coiled wire", "tungsten"]], ["heat"]);
+  const pump = thing("hand-pump", "a cast iron water pump with its piston", [["body", "hollow cylinder", "cast iron"], ["piston", "disc on a rod", "steel"], ["spout", "bent tube", "cast iron"]], ["slide"]);
+  it("is the one that shares most of its parts, materials and moves", () => {
+    const lantern = thing("lantern", "a lantern with a glass shade and a glowing wire", [["base", "disc", "brass"], ["shade", "hollow cylinder", "clear glass"], ["filament", "coiled wire", "tungsten"]], ["heat"]);
+    expect(closestObject(lantern, [pump, lamp])?.name).toBe("desk-lamp");
+    expect(closestObject(lantern, [])).toBeNull();
+  });
+  it("is none when nothing kept is built like it", () => {
+    expect(closestObject(thing("kite", "a paper kite on a string", [["sail", "diamond sheet", "paper"], ["tail", "ribbon", "cloth"]], ["sway"]), [pump, lamp])).toBeNull();
+  });
+  it("gives the code of a kept or a built-in object, and none for an unknown name, a path or one too long to read", async () => {
+    await saveObjects(root, film, [spec]);
+    expect(await savedCode(root, "wheel")).toBe("car wheel");
+    expect(await savedCode(root, "water-tank")).toContain("export function make");
+    expect(await savedCode(root, "fan")).toBeNull();
+    expect(await savedCode(root, "../film")).toBeNull();
+    writeFileSync(path.join(film, "objects", "wheel.js"), "x".repeat(30_000));
+    await saveObjects(root, film, [{ ...spec, name: "wheel" }]);
+    expect(await savedCode(root, "wheel-2")).toBeNull();
   });
 });

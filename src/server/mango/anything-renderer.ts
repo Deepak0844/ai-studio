@@ -29,7 +29,7 @@ export const REAL_PEOPLE = ["woman1", "woman2", "man1", "man2"];
  * Kits 1 and 2 are frozen: films made with them keep their look when redrawn or fixed. */
 export type KitVersion = 1 | 2 | 3;
 /** The Cutaway kit files every storyboard film gets in film/app/. */
-export const CUTAWAY_KIT: readonly string[] = ["kit.js", "layout.js", "stage.js", "moves.js", "framing.js", "cards.js", "machine.js", "effects.js", "place-view.js", "reveal.js", "builds.js", "board.js", "paths.js", "soft.js", "flow-check.js", "scale.js", "scale-check.js", "shape.js", "noise.js", "paint.js", "blob.js", "screen.js", "looks.js"];
+export const CUTAWAY_KIT: readonly string[] = ["kit.js", "layout.js", "stage.js", "moves.js", "framing.js", "cards.js", "machine.js", "effects.js", "place-view.js", "reveal.js", "builds.js", "board.js", "paths.js", "soft.js", "flow-check.js", "scale.js", "scale-check.js", "shape.js", "noise.js", "paint.js", "blob.js", "screen.js", "looks.js", "shot.js"];
 export const kitDirs = (version: KitVersion, real = false): { kit: string; guide: string } =>
   version === 3 ? { kit: path.join(OPEN, "kit"), guide: path.join(OPEN, real ? "GUIDE-real.md" : "GUIDE-free.md") } : version === 1 ? { kit: path.join(OPEN, "kit-v1"), guide: path.join(OPEN, "GUIDE-v1.md") } : { kit: path.join(OPEN, "kit"), guide: path.join(OPEN, "GUIDE.md") };
 /** A film's kit version: a language version follows its main film; a film saved before versions existed is kit 1. */

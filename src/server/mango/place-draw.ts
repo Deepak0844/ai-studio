@@ -17,7 +17,7 @@ export function placeViews(entry: PlaceEntry): Array<{ id: string; camera: Camer
 }
 
 /** film/places/<name>.json read, or what is wrong with it, said as the place check says a fault. */
-async function readEntry(filmDir: string, name: string): Promise<{ entry: PlaceEntry } | { fault: string }> {
+export async function readEntry(filmDir: string, name: string): Promise<{ entry: PlaceEntry } | { fault: string }> {
   const say = (why: string) => ({ fault: `PLACE ${name}: film/places/${name}.json cannot be read: ${why}` });
   const text = await readRegularText(path.join(filmDir, "places", `${name}.json`), 64 * 1024);
   if (text === null) return say("it is missing");

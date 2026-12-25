@@ -96,3 +96,34 @@ export async function copySaved(root: string, name: string, filmDir: string): Pr
   await copyRegular(path.join(dir, "object.js"), to, MAX_CODE);
   return spec;
 }
+
+const MAX_EXAMPLE = 24 * 1024; // about 8,000 tokens: longer costs more to read than it saves
+const LIKE = 0.2; // measured on the objects of 40 films (2026-12-25): 0.2 or more was built alike, less only shared a few words
+const PLAIN = new Set("the and with its for from into that this one two three four side top bottom front back left right middle small large thin thick long short round flat about inside outside where which".split(" "));
+
+/** The words that say how an object is built: its parts, their shapes, materials, builds and holds, and how it moves. */
+function traits(o: ObjectSpec): Set<string> {
+  const said = [o.name, o.what, ...o.parts.flatMap((p) => [p.name, p.shape, p.material ?? ""])].join(" ").toLowerCase();
+  const found = said.split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !PLAIN.has(w)).map((w) => w.replace(/s$/, ""));
+  return new Set([...found, ...o.parts.flatMap((p) => [p.build && `build:${p.build}`, p.held && `held:${p.held}`]).filter((x): x is string => !!x), ...o.moves.map((m) => `how:${m.how}`)]);
+}
+
+/** The kept object built most like this one, to learn from; null when none is built like it. A trait few kept objects have
+ *  says more than one they all have. */
+export function closestObject(spec: ObjectSpec, saved: readonly ObjectSpec[]): ObjectSpec | null {
+  const all = saved.map((o) => ({ o, has: traits(o) })), mine = traits(spec);
+  const weight = (t: string) => Math.log(1 + all.length / (all.filter((x) => x.has.has(t)).length || 0.5)) ** 2;
+  const sum = (ts: Iterable<string>) => [...ts].reduce((n, t) => n + weight(t), 0);
+  let best: { o: ObjectSpec; like: number } | null = null;
+  for (const { o, has } of all) {
+    const like = sum([...mine].filter((t) => has.has(t))) / (Math.sqrt(sum(mine) * sum(has)) || 1);
+    if (like >= LIKE && like > (best?.like ?? 0)) best = { o, like };
+  }
+  return best?.o ?? null;
+}
+
+/** A kept or built-in object's code, when it is short enough to be read as an example. */
+export async function savedCode(root: string, name: string): Promise<string | null> {
+  if (!OBJECT_NAME.test(name)) return null;
+  return (await readRegularText(path.join(BUILT_IN, name, "object.js"), MAX_EXAMPLE)) ?? readRegularText(path.join(dirOf(root, name), "object.js"), MAX_EXAMPLE);
+}

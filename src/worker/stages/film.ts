@@ -236,7 +236,7 @@ export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
     }
     const captions = await lookCaptions(wiring.filmDir, outcome.files, state.voice?.durations ?? {});
     const r = state.review;
-    const check = r ? { checked: r.checked, open: r.open, ...(r.unfixed && { unfixed: r.unfixed }), ...(r.measured && { measured: r.measured }), ...(r.picture && { picture: r.picture }), ...(r.looked && { looked: r.looked }), ...(r.checks && { checks: r.checks }) } : null;
+    const check = r ? { checked: r.checked, open: r.open, ...(r.unfixed && { unfixed: r.unfixed }), ...(r.measured && { measured: r.measured }), ...(r.picture && { picture: r.picture }), ...(r.redrawn && { redrawn: r.redrawn }), ...(r.checks && { checks: r.checks }) } : null;
     return { files, content: [{ kind: "look_frames", body: { files, filmSha, objects, back: state.appliedLookSendBack ?? null, captions, check } }], result: { pictures: files.length } };
   };
 }

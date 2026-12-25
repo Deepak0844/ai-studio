@@ -3,6 +3,7 @@ import { lstat } from "node:fs/promises";
 import { KnownFailure } from "@/server/core/paid-call";
 import { layObjectPage } from "./anything-renderer";
 import { OBJECT_NAME } from "./model-file";
+import { readEntry } from "./place-draw";
 import type { ObjectSpec } from "./storyboard";
 
 /** One shot that names parts of the object, seen the way its ready place's camera looks (from: unit directions from the
@@ -30,6 +31,13 @@ export function objectViews(board: { shots: readonly ViewShot[] }, name: string,
     out.push({ id: s.id, place: s.place!, parts, from: cams.map(towards), state });
   }
   return out;
+}
+
+/** The places a film's shots may stand in: the ready ones and the film's own new place, once film/places/<own>.json reads. */
+export async function filmPlaces(filmDir: string, own: string | undefined, ready: Record<string, PlaceInfo>): Promise<Record<string, PlaceInfo>> {
+  if (!own || !OBJECT_NAME.test(own)) return ready;
+  const said = await readEntry(filmDir, own);
+  return "entry" in said ? { ...ready, [own]: { ...said.entry, ready: true } } : ready;
 }
 
 /** Up to this many pictures, shot views are added to an object's own. */
