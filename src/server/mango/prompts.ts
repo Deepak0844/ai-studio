@@ -602,6 +602,7 @@ ${SHOT_RULES}
 - into: when the next shot is inside a part of this one at another size, the "object/part" this shot pushes into; the next shot starts wide inside it.
 - unsure: what you had to guess about an object (no photo shows it, FACTS.md does not say). Never state a guess as fact in a line.
 - The world is real: each thing is where it is in life (a phone in a hand on land, a cable on the seabed, a shore at both ends of the sea). Nothing floats. A close look at a piece of something bigger (skin, a leaf, a wall) shows it in its place, on the arm, the plant or the house, with the camera close: never a cut-out block held up or set apart, which reads as something else (a cake, a brick).
+- Open water the subject stands in or on (a river, a lake, the sea) is one sheet from the front cut to the far shore, never a strip in the place and another in an object with dry ground between them. Where its level never changes and nothing is cut open in it, the place has all of it and no object has any. Else the object has it, inside its own size, and the place has none: the place's about says so, and how far the water reaches, and the shots carry the same sheet on to there.
 - Headlines and labels are in the film's language and short.
 ${ladder ? LADDER_BOARD : ""}Then stop.${saved.length ? `\nObjects already built and kept. Where one is the very thing a shot needs, list it in objects under this exact name (the app brings its parts and code). If the film needs a part or move it does not have, list what it has that you need and the new ones: only the new ones are then drawn, which costs less than a new object:\n${saved.map((o) => `- ${o.name}: ${o.what} (parts: ${o.parts.map((p) => p.name).join(", ")}; moves: ${o.moves.map((m) => m.name).join(", ") || "none"})`).join("\n")}` : ""}`;
 
@@ -695,9 +696,13 @@ Objects are built at: ${list(sc.objects) || "none"}. Places are built at: ${list
 Show each object at its shot's scale with scale.toShot(w.group, the object's scale, the shot's scale), give backdrop the shot's scale divided by the place's as its size, and add scale.sizeCue beside a subject under 1 mm or over 100 m in life.`;
 };
 
+/** The river of film e49ea54a was half in its object and half in its place, with dry sand between: said to whoever writes or
+ *  corrects the shots, so a place kept from an earlier film is covered too. */
+const WATER_SHEET = "Open water (a river, a lake, the sea) is seen as one sheet from the front cut to the far shore: where an object or a place, a kept one too, gives only part of it, one shared file, film/water.js, draws the rest at the same level and colour, with no dry strip or seam between.";
+
 export const stillsTask = (limits: ReadonlyArray<{ id: string; seconds: number; maxChars: number }>, lessons: readonly string[] = [], scales?: BoardScales): string => `Your task now: one still picture for every shot of the storyboard, for the owner to approve.
 ${SHOT_READS}
-You have pictures for three rounds of stills in all: write every shot first, look at them together, and fix all the faults of a round at once. Anything that repeats across shots (the set, a cable) goes in one shared file (its name starts with a letter or digit: sea.js, never _sea.js).
+You have pictures for three rounds of stills in all: write every shot first, look at them together, and fix all the faults of a round at once. Anything that repeats across shots (the set, a cable) goes in one shared file (its name starts with a letter or digit: sea.js, never _sea.js). ${WATER_SHEET}
 Then read film/STORYBOARD.json, film/REFS.md and input/durations.json, and open the photos in film/assets/ that REFS.md names (no new search) and ref/style/target.jpg: every shot must look as finished and full as those pictures.
 Write film/look.js (the whole look: colours, sky, lens), film/shots/<id>.js for every shot, with the storyboard's ids, and film/index.html that joins them as ref/style/demo/index.html does. Copy a demo file with copy_from_ref when it serves as it is; never write under app/.
 - A shot file has place() only: no animate. Its camera is the view the owner approves, and every thing stands where it ends up: set each object to the end of its storyboard state (w.set(move, end) for each move there).
@@ -732,7 +737,7 @@ ${draft.todo.length ? `The app could not do these by itself:\n${draft.todo.map((
 - Correct a shot through its options (camera, focus, labels, at, turn, framing, side, flows); a shot that needs more takes extra(made, s); only a shot these cannot give gets its own place(s) (ref/style/STYLE.md, "One file per shot"). Keep the line still: true, the app takes it out later, and add no movement. A line "camera found" under a still is no fault: it is the camera the app chose for a shot that names none; write it into the shot, or a better one.
 - The camera comes close enough to read the subject on a phone, from the side that shows what the line says best; the shot before is not repeated. A shot whose line is about a small part comes close to that part, and its focus names that part, not the whole thing round it. A path something travels along is seen from its start to its end.
 - Each label points at the very thing it names. Things stand where they do in life, at their real size, held by what holds them there.
-- A shot builds nothing itself: a part that is missing goes into its object or place file. Do not change film/objects/ unless input/notes.md asks for it. A person holds what they work with P.press(limb, part) (./app/hero.js), sits with P.sitOn(place.anchor(...)), and is there only where the storyboard's people is true.
+- A shot builds nothing itself: a part that is missing goes into its object or place file. Only open water is carried on by the shots. ${WATER_SHEET} Do not change film/objects/ unless input/notes.md asks for it. A person holds what they work with P.press(limb, part) (./app/hero.js), sits with P.sitOn(place.anchor(...)), and is there only where the storyboard's people is true.
 - Colours and light are film/look.js. Never write under app/.
 Text there is time to read (a headline or label longer than this fails the reading check):
 ${limits.map((l) => (l.maxChars ? `- ${l.id}: at most ${l.maxChars} characters each` : `- ${l.id}: no headline and no label`)).join("\n")}

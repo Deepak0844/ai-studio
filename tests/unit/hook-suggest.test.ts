@@ -22,7 +22,8 @@ describe("hookPrompt", () => {
     expect(p).not.toMatch(/surprising end result|build challenge|If you \[/);
     // The owner's reference reels (2026-12-25) open by building the thing and letting it fail, with no question.
     expect(p).toContain("- invention-ladder:");
-    expect(p).toContain("one or two of the lines use invention-ladder");
+    // Floating bridge film e49ea54a opened on a calm chosen hook: every suggestion says the failure.
+    expect(p).toContain("every line, whatever its formula, already says the real thing failing");
     expect(p).not.toMatch(/trivial/);
   });
   it("keeps a ladder's hook to what one of its lines may hold", () => {
@@ -115,6 +116,7 @@ describe("teaser hook rules", () => {
     const p = hookPrompt({ topic: "How a borewell works", lang: "en" }).user;
     expect(p).toContain("Never open with a negation");
     expect(p).not.toContain("use invention-ladder");
+    expect(p).not.toContain("the real thing failing");
   });
   it("the example teaser names the topic, so the topic check keeps it first", () => {
     expect(namesTopic("Your borewell water comes out of a crack in solid rock. How?", "How a borewell works")).toBe(true);

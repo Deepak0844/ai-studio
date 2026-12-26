@@ -149,6 +149,7 @@ export const SEEN_FAULTS = `- Things that fit or touch (a nozzle in a tank, a ha
 - A real object has its defining parts in true proportions; a smooth oval, box or ball standing for it is a fault.
 - An action the line names (snap, split, pour, burn) is seen happening during that line: whole before, changed after.
 - Liquid never looks like a flame or a loose blob.
+- Open water (a river, a lake, the sea) reads as water from every side, from above too: one sheet with its own colour and ripples, never clear enough to pass for wet ground, with no dry strip, seam or ragged patch of the bed in it; only its cut face at the front may be clearer, to show what is in it. What lies on the bottom is seen through the water, tinted by it, with no ripple or ring round it, never as if it floats on top.
 - Hands and people are never bare sticks or pegs.
 - No shot has bare ground, an empty sky or a plain backdrop where the place should be.`;
 
