@@ -136,6 +136,6 @@ describe("the test pictures on the queue", () => {
     expect(await decideGate(db.pool, q, await session(), input(seen), "approve")).toEqual({ ok: false, message: "These pictures were replaced. Reload." });
     const now = await card(f.videoId);
     expect(now.versions).not.toBe(versionsKey({}));
-    expect(await decideGate(db.pool, q, await session(), input(now), "approve")).toEqual({ ok: true, message: "Approved. The long render starts now." });
+    expect(await decideGate(db.pool, q, await session(), input(now), "approve")).toEqual({ ok: true, message: "Approved. The film is being made now." });
   });
 });

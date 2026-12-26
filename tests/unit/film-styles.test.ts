@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FILM_STYLES, matchesLook, parseFilmRequest, STYLE_SUITS, stylePoster, stylesFor, suitsShape, filmStyle, hasLookGate, is3d, isBlender, isCartoonWorld, isOpen3d, isReal3d, isCutaway3d, checksItsLook, longLook } from "@/server/core/film-form";
+import { FILM_STYLES, matchesLook, parseFilmRequest, STYLE_SUITS, stylePoster, stylesFor, suitsShape, filmStyle, hasLookGate, isFlat, is3d, isBlender, isCartoonWorld, isOpen3d, isReal3d, isCutaway3d, checksItsLook, longLook } from "@/server/core/film-form";
 import { existsSync } from "node:fs";
 import { isAnimiStyle } from "@/server/animi/jobs";
 import { briefText, PROMPTS } from "@/server/mango/prompts";
@@ -100,8 +100,32 @@ describe("the two 3D looks", () => {
     expect(hasLookGate({ style: "blender-3d" })).toBe(true);
     expect(hasLookGate({ style: "cartoon-world" })).toBe(false);
     expect(hasLookGate({ style: "cartoon-world", checkPictures: true })).toBe(true);
-    expect(hasLookGate({ style: "whiteboard", checkPictures: true })).toBe(false);
+    expect(hasLookGate({ style: "clay", checkPictures: true })).toBe(false);
     expect(hasLookGate(undefined)).toBe(false);
+  });
+});
+
+describe("the flat 2D looks", () => {
+  const drawnFlat = FILM_STYLES.map((s) => s.id).filter((id) => isFlat(id));
+
+  it("are the 29 looks drawn as a page, never 3D or stop-motion", () => {
+    expect(drawnFlat).toHaveLength(29);
+    expect(drawnFlat).toEqual(expect.arrayContaining(["iso-infographic", "whiteboard", "crayon-book", "history-map", "code-data"]));
+    for (const id of ["blender-3d", "cartoon-world", "anything-3d", "realistic-3d", "cartoon-3d", "cutaway-3d", "clay", "papercraft", "tin", "felt", "cardboard", "wood", "crochet", "fabric"]) expect(isFlat(id), id).toBe(false);
+  });
+  it("stop at pictures when the film was started with them; an older film goes on without", () => {
+    for (const style of drawnFlat) {
+      expect(hasLookGate({ style, checkPictures: true }), style).toBe(true);
+      expect(hasLookGate({ style }), style).toBe(false);
+    }
+  });
+  it("a new film always asks for the pictures, and 3D and stop-motion are asked as before", () => {
+    const asks = (o: object) => { const r = parseFilmRequest({ ...asked, ...o }); if (!r.ok) throw new Error(r.message); return r.value.checkPictures; };
+    for (const style of drawnFlat) expect(asks({ style }), style).toBe(true);
+    expect(asks({})).toBe(true); // no look given is the isometric one
+    expect(asks({ style: "whiteboard", checkPictures: false })).toBe(true);
+    expect(asks({ style: "cutaway-3d" })).toBeUndefined();
+    expect(asks({ style: "clay", pictureBudgetInr: 600 })).toBeUndefined();
   });
 });
 

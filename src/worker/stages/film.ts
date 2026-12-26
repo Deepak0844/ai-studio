@@ -4,7 +4,7 @@ import path from "node:path";
 import type pg from "pg";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
-import { hasLookGate, isCartoonWorld, isOpen3d } from "@/server/core/film-form";
+import { hasLookGate, isCartoonWorld, isFlat, isOpen3d } from "@/server/core/film-form";
 import { loadFilm, type FilmRow } from "@/server/db/films";
 import { approvedLook, approvedScript } from "@/server/db/stage-content";
 import { EngineLimitError } from "@/server/engine/limit";
@@ -12,6 +12,7 @@ import { safeWorkPath } from "@/server/engine/mcp/work-paths";
 import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import type { ChildRegistry } from "@/server/render/child";
 import { filmScript } from "@/server/mango/content";
+import { flatLineStarts, parseFlatBoard } from "@/server/mango/flat-board";
 import { parseStoryboard } from "@/server/mango/storyboard";
 import { labelsSection, parseLabels } from "@/server/mango/translation-check";
 import { filmDeps, type FilmWiring, type FilmWiringArgs } from "@/server/mango/deps";
@@ -88,7 +89,7 @@ export function filmDraftAttempt(deps: FilmStageDeps): AttemptHandler {
     if (film.brief.source && !labels) throw new KnownFailure("The film's translated labels are not right.");
     const treatment = labels ? `${await read("film/TREATMENT.md")}\n\n${labelsSection(labels)}` : await read("film/TREATMENT.md");
     const rawBoard = await wiring.readWork("film/STORYBOARD.json");
-    const storyboard = rawBoard ? parseStoryboard(rawBoard) : null;
+    const storyboard = rawBoard ? (parseStoryboard(rawBoard) ?? parseFlatBoard(rawBoard)) : null;
     const script = filmScript(film.brief.topic, lines, treatment, await read("film/FACTS.md"), state.appliedSendBack ?? null, storyboard, state.boardFacts?.map(({ wrong, show }) => ({ wrong, show })), state.boardOpen);
     return {
       files: [],
@@ -176,7 +177,7 @@ async function objectFiles(wiring: FilmWiring, ctx: StageContext): Promise<{ fil
 }
 
 /** The code behind the test pictures: film.py as the AI left it, or every .js file the AI wrote for a browser cartoon film. */
-/** A free-form film's look: every file the AI wrote (the app's own files are not in the list). */
+/** A free-form or 2D film's look: every file the AI wrote (the app's own files are not in the list). */
 export async function openLookCode(filmDir: string): Promise<Array<string | Buffer>> {
   const names = await readFile(path.join(filmDir, ".synced.json"), "utf8").then((t) => (JSON.parse(t) as string[]).sort(), () => []);
   return (await Promise.all(names.map(async (n) => [`\0${n}\0`, await fileBytes(path.join(filmDir, n))]))).flat();
@@ -193,7 +194,7 @@ async function lookCode(wiring: FilmWiring, cartoon: boolean): Promise<Array<str
   return (await Promise.all(names.map(async (n) => [`\0${n}\0`, await fileBytes(path.join(wiring.filmDir, n))]))).flat();
 }
 
-/** A 3D film's test pictures: voice, then the drawing code and frames of it (one per shot with a storyboard), which the owner approves before the long render. */
+/** A film's test pictures: voice, then the drawing code and frames of it (one per shot with a storyboard), which the owner approves before the long render. */
 export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
   return async (ctx) => {
     const videoId = videoIdOf(ctx);
@@ -201,7 +202,7 @@ export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
     if (!approved.ok) throw new KnownFailure(approved.reason);
     const film = await filmOf(deps, ctx);
     const { state } = film;
-    if (!hasLookGate(film.brief)) throw new KnownFailure("Only a 3D film has test pictures.");
+    if (!hasLookGate(film.brief)) throw new KnownFailure("This film has no test pictures: it was started before 2D films had them.");
     if (state.done.includes("look")) throw new KnownFailure("This film's test pictures are already approved and cannot be redone.");
     const waiting = state.gate?.id === "treatment";
     if (!waiting && !state.done.includes("treatment")) throw new KnownFailure("The film's plan is not finished.");
@@ -224,7 +225,7 @@ export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
     const pictures = await Promise.all(outcome.files.map((f) => readFile(path.join(wiring.outDir, f))));
     const objects = await filmObjects(wiring.filmDir);
     const hash = createHash("sha256");
-    for (const part of isOpen3d(film.brief.style) ? await openLookCode(wiring.filmDir) : await lookCode(wiring, isCartoonWorld(film.brief.style))) hash.update(part);
+    for (const part of isOpen3d(film.brief.style) || isFlat(film.brief.style) ? await openLookCode(wiring.filmDir) : await lookCode(wiring, isCartoonWorld(film.brief.style))) hash.update(part);
     for (const name of objects) hash.update(`\0obj_${name}.py\0`).update(await fileBytes(path.join(wiring.filmDir, `obj_${name}.py`)));
     const filmSha = pictures.reduce((h, p) => h.update(p), hash).digest("hex");
     if (pictures.length === 0) throw new KnownFailure("No test picture could be drawn. Press Run again.");
@@ -244,7 +245,8 @@ export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
 /** When each test picture is and what is being said then. A film folder that cannot say gives the times alone. */
 async function lookCaptions(filmDir: string, files: string[], durations: Record<string, number>): Promise<string[]> {
   const json = (name: string) => readFile(path.join(filmDir, name), "utf8").then((t) => JSON.parse(t) as unknown, () => null);
-  const starts = ((await json("events.json")) as { lines?: Record<string, number> } | null)?.lines ?? {};
+  const events = (await json("events.json")) as { lines?: Record<string, number> } | null;
+  const starts = events?.lines ?? flatLineStarts(events, Object.keys(durations), durations).starts; // a 2D page gives them as events
   const lines = await json("lines.json");
   const text = new Map((Array.isArray(lines) ? (lines as Array<{ id?: string; text?: string }>) : []).map((l) => [l.id, l.text]));
   return files.map((f) => {

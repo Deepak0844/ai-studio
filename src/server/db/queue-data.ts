@@ -1,4 +1,4 @@
-import { isBlender } from "@/server/core/film-form";
+import { hasLookGate, isBlender, isWide } from "@/server/core/film-form";
 import type { PictureStatus } from "@/server/mango/steps";
 import type { Suggestion } from "@/server/core/post-checks";
 import { objectNames } from "@/server/core/film-view";
@@ -24,8 +24,9 @@ import { latestContent } from "@/server/db/videos";
 import { lastFilmRunEnd, loadFilm } from "@/server/db/films";
 import { loadInrRate } from "@/server/db/system-settings";
 import { filmUsedInr, memoryNote } from "@/server/core/film-view";
-import { boardOpenRows, factFixRows, factRows, type FactRow } from "@/server/mango/content";
-import { parseStoryboard, type Storyboard } from "@/server/mango/storyboard";
+import { boardOpenRows, factFixRows, factRows, type FactRow, storedBoard } from "@/server/mango/content";
+import type { FlatBoard } from "@/server/mango/flat-board";
+import type { Storyboard } from "@/server/mango/storyboard";
 import { signMediaUrl, stableExpiry } from "@/server/storage/sign";
 
 // Everything /queue shows, read in one place. Read only: nothing here writes (a signed media key is created on first use,
@@ -45,7 +46,9 @@ export type GateContent =
       skipped: string[];
       treatment: string;
       lines: Array<{ id: string; text: string; say?: string; headline?: string }>;
-      storyboard?: Storyboard;
+      storyboard?: Storyboard | FlatBoard;
+      /** Its test pictures come before the film: approving the plan does not make the film yet. */
+      pictures?: true;
       factFixes?: Array<{ wrong: string; show: string }>;
       /** what the check of the fixed storyboard still found */
       boardOpen?: Array<{ line: string; wrong: string; show: string }>;
@@ -53,10 +56,12 @@ export type GateContent =
       usedInr: number;
     }
   | {
-      /** A 3D film's test pictures: what the owner approves before the long render. */
+      /** A film's test pictures: what the owner approves before the rest is made. */
       kind: "film_look";
       /** Drawn in the browser, not Blender: no long render follows. */
       quick?: true;
+      /** Wide pictures (a 2D long video). */
+      wide?: true;
       /** The objects this film builds itself, by name. */
       objects: string[];
       /** The film's new place, and what its check still found wrong when it was kept after its fix (else empty). */
@@ -252,10 +257,10 @@ async function filmPlan(db: pg.Pool, videoId: string, body: unknown): Promise<Ga
   if (typeof b.treatment !== "string" || typeof b.facts !== "string" || !Array.isArray(b.lines)) return null;
   const { rows, skipped } = factRows(b.facts);
   const lines = b.lines.map(asObj).filter((l) => typeof l.text === "string").map((l) => ({ id: str(l.id), text: str(l.text), ...(typeof l.say === "string" && { say: l.say }), ...(typeof l.headline === "string" && { headline: l.headline }) }));
-  const storyboard = b.storyboard ? parseStoryboard(JSON.stringify(b.storyboard)) : null;
+  const storyboard = storedBoard(b.storyboard);
   const factFixes = factFixRows(b.factFixes);
   const boardOpen = boardOpenRows(b.boardOpen);
-  return { kind: "film_plan", facts: rows, skipped, treatment: b.treatment, lines, ...(storyboard && { storyboard }), ...(factFixes.length && { factFixes }), ...(boardOpen.length && { boardOpen }), ...(await filmMoney(db, videoId))! };
+  return { kind: "film_plan", facts: rows, skipped, treatment: b.treatment, lines, ...(storyboard && { storyboard }), ...(hasLookGate(film.brief) && { pictures: true as const }), ...(factFixes.length && { factFixes }), ...(boardOpen.length && { boardOpen }), ...(await filmMoney(db, videoId))! };
 }
 
 async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<ReturnType<typeof readSnapshot>>, "no_video">, lang: string, videoId: string, sign: Awaited<ReturnType<typeof mediaSigner>>, style: string | null): Promise<GateContent> {
@@ -283,7 +288,7 @@ async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<Re
     const film = await loadFilm(db, videoId);
     const quick = !isBlender(film?.brief.style);
     const place = lookPlace(film?.state);
-    return { kind: "film_look", ...(quick && { quick }), ...(place && { place }), pictures, captions: Array.isArray(captions) ? captions.map(String) : [], check: typeof check.checked === "boolean" ? { checked: check.checked, open: (Array.isArray(check.open) ? check.open : []).map((f) => `${asObj(f).line}: ${asObj(f).wrong}`), ...(typeof check.unfixed === "string" && { unfixed: check.unfixed }), ...lookCheckStatus(check) } : null, objects: objectNames(asObj(c.look_frames?.body).objects), memory: memoryNote(await lastFilmRunEnd(db, videoId), new Date(), "Approve or send back"), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
+    return { kind: "film_look", ...(quick && { quick }), ...(film && isWide(film.brief.size) && { wide: true as const }), ...(place && { place }), pictures, captions: Array.isArray(captions) ? captions.map(String) : [], check: typeof check.checked === "boolean" ? { checked: check.checked, open: (Array.isArray(check.open) ? check.open : []).map((f) => `${asObj(f).line}: ${asObj(f).wrong}`), ...(typeof check.unfixed === "string" && { unfixed: check.unfixed }), ...lookCheckStatus(check) } : null, objects: objectNames(asObj(c.look_frames?.body).objects), memory: memoryNote(await lastFilmRunEnd(db, videoId), new Date(), "Approve or send back"), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
   }
   if (gate === "cost") return costGateContent(c.cost_plan?.body);
   if (gate === "video") {

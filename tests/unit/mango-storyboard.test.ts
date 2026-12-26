@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { blueprintNotes, keepShotFields, motionMeasured, parseStoryboard, PART_BUILDS, placeLayers, PART_HOLDS, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, turnNotes, type Shot } from "@/server/mango/storyboard";
+import { parseFlatBoard } from "@/server/mango/flat-board";
 import { storyboardFix, storyboardTask } from "@/server/mango/prompts";
 import { FAULT_KINDS, storyboardReviewPrompt } from "@/server/mango/review";
 
@@ -957,6 +958,17 @@ describe("what a correction deleted from a shot is put back (the airbag film, 20
     expect(kept({ ...without("endState"), line: "n04" })).toBeNull();
     expect(keepShotFields(file(s03), "{ not json")).toBeNull();
     expect(keepShotFields(file(s03), null)).toBeNull();
+  });
+
+  it("does the same for a 2D storyboard, and leaves its optional words alone", () => {
+    const shot = { id: "s01", lines: ["n01"], shows: "a sparrow on a wall", action: "a drop falls", end: "it is wet", headline: "Rain", labels: ["Rain"] };
+    const flat = (s: object) => JSON.stringify({ form: "flat", shots: [s] });
+    const { shows, end, ...cut } = shot;
+    const board = parseFlatBoard(keepShotFields(flat(shot), flat({ ...cut, action: "a big drop falls" })));
+    expect(board?.shots[0]).toMatchObject({ shows, end, action: "a big drop falls" });
+    expect(board?.faults?.join(" ")).toContain("s01 lost its shows");
+    expect(keepShotFields(flat(shot), flat({ id: "s01", lines: ["n01"], shows, action: "a drop falls", end }))).toBeNull();
+    expect(keepShotFields(flat(shot), flat({ ...cut, lines: ["n02"] }))).toBeNull();
   });
 
   it("puts nothing back that was not there before the correction either", () => {

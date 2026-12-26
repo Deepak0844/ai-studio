@@ -21,7 +21,7 @@ export interface StageState {
 
 export type CutStage = StageDef & StageState;
 
-// A Mango film's steps, the same for shorts and long videos (Look is drawn only for 3D films; a 2D film skips it).
+// A Mango film's steps, the same for shorts and long videos (a film with no test pictures skips Look).
 const STAGES: StageDef[] = [
   { key: "draft", label: "Draft" },
   { key: "look", label: "Look" },

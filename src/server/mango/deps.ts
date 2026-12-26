@@ -55,7 +55,8 @@ import { motionMeasured, parseStoryboard, placeChoices, shotTimes, type ObjectSp
 import { renderAndCheck } from "./check";
 import { fontTool } from "./fonts";
 import { helperFromEnv, mangoRenderer, stillTime, SUBJECT_REPORT } from "./renderer";
-import { seedsFor } from "./seeds";
+import { flatPictures, parseFlatBoard } from "./flat-board";
+import { lookDir as styleFolder, seedsFor } from "./seeds";
 import { draftShots, moving, placeDrafts, retimed, usesShot } from "./shot-drafts";
 import type { FilmDeps, FilmState } from "./steps";
 import { dropUnused, syncFilm } from "./sync";
@@ -88,9 +89,9 @@ const PICTURES = { max: 40, capMicroUsd: 10_000_000 };
  * The owner's approval of picture money is the budget they typed on the form: a picture that fits inside it is approved, one that
  * would pass it is refused (the AI then finishes with what it has). No budget on the film = no approval.
  */
-/** Pictures for the stills step of a cutaway film: three looks at every shot. Without a limit it redrew 16 times (2026-12-22). */
+/** Pictures for the stills step of a storyboard film (Cutaway or 2D): three looks at every shot. Without a limit it redrew 16 times (2026-12-22). */
 const stillsBudget = async (storyboard: string): Promise<number> => {
-  const board = parseStoryboard(await readFile(storyboard, "utf8").catch(() => ""));
+  const text = await readFile(storyboard, "utf8").catch(() => ""), board = parseStoryboard(text) ?? parseFlatBoard(text);
   return Math.max(12, (board?.shots.length ?? 8) * 3);
 };
 
@@ -399,6 +400,37 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     }
   };
 
+  /** A 2D film's shots, the moment of each one's picture, and what the page got wrong about them. */
+  const flatShots = async () => {
+    const board = parseFlatBoard(await readWork("film/STORYBOARD.json"));
+    if (!board) throw new KnownFailure("film/STORYBOARD.json cannot be read.");
+    const json = (text: string | null): unknown => { try { return JSON.parse(text ?? ""); } catch { return null; } };
+    await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "events" } });
+    const events = json(await readFile(path.join(filmDir, "events.json"), "utf8").catch(() => null)) as { dur?: unknown } | null;
+    if (!(typeof events?.dur === "number" && events.dur > 0)) throw new KnownFailure("The film's page does not say how long it is (window.DUR).");
+    return { shots: board.shots, ...flatPictures(board, json(await readWork("film/FRAMES.json")), events, state.voice?.durations ?? {}) };
+  };
+  /** One large picture a shot of a 2D film, with the look's own poster beside them. False: not checked. */
+  const flatSheet = async (only?: string[]): Promise<boolean> => {
+    try {
+      await restoreWork();
+      await syncFilm(workDir, filmDir, sync);
+      const { shots, times, faults } = await flatShots();
+      const picked = shots.map((shot, i) => ({ id: shot.id, t: times[i]! })).filter((x) => !only || only.includes(x.id));
+      if (!picked.length) return false;
+      await rm(reviewDir, { recursive: true, force: true });
+      await mkdir(reviewDir, { recursive: true });
+      await pictureSheets(picked.map((x) => x.t), 1, undefined, true);
+      await copyFile(path.join(styleFolder(style), "poster.jpg"), path.join(reviewDir, "target.jpg"));
+      await writeFile(path.join(reviewDir, "lines.txt"), [...picked.map((x, i) => `${i + 1} ${x.id}`), ...faults].join("\n"));
+      return true;
+    } catch (e) {
+      ctx.signal.throwIfAborted();
+      ctx.log(`The pictures were not checked: ${e instanceof Error ? e.message.slice(0, 300) : "unknown error"}`);
+      return false;
+    }
+  };
+
   /** One object of the film drawn alone by the app's own page, from the work folder `from`. */
   const lookAtObject = async (from: string, name: string) => {
     await syncFilm(from, filmDir, sync);
@@ -437,13 +469,6 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         await writeFile(file, JSON.stringify({ ...board, faults: undefined, objects: board.objects.map((o) => (o.name === name ? spec : o)) }), { flag: "wx" });
         await syncFilm(workDir, filmDir, sync);
         return spec;
-      },
-      async writeBoard(text: string) {
-        await restoreWork();
-        const file = path.join(workDir, "film", "STORYBOARD.json");
-        await rm(file, { force: true });
-        await writeFile(file, text, { flag: "wx" });
-        await syncFilm(workDir, filmDir, sync);
       },
       async keepObjects(names: string[]) {
         await restoreWork();
@@ -558,6 +583,15 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         await addLesson(root, style ?? "cutaway-3d", { rule, source });
       },
     }),
+    ...(state.flatBoard && {
+      async shotStills() {
+        await restoreWork();
+        await syncFilm(workDir, filmDir, sync);
+        return (await flatShots()).times;
+      },
+      stillsSheet: flatSheet,
+      measuredFaults: async () => parseMeasuredFaults(await readFile(path.join(reviewDir, "lines.txt"), "utf8").catch(() => null)),
+    }),
     ...(open && { kit: kitVersion }),
     // People come from hero.js, beside the ready parts.
     ...(isCutaway3d(style) && { partNames: [...(JSON.parse(await readFile(path.resolve("engine-kit/anything-3d/parts/index.json"), "utf8")) as { name: string }[]).map((p) => p.name), "person"], places: placeChoices(await placesIndex()) }),
@@ -585,6 +619,13 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     restoreWork,
     readWork,
     writeWork,
+    async writeBoard(text: string) {
+      await restoreWork();
+      const file = path.join(workDir, "film", "STORYBOARD.json");
+      await rm(file, { force: true });
+      await writeFile(file, text, { flag: "wx" });
+      await syncFilm(workDir, filmDir, sync);
+    },
     async copyProblem() {
       try {
         await restoreWork();
@@ -612,7 +653,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       await retimeFilm({ sourceDir, workDir, filmDir, seed: film.seed, sourceDurations: main.state.voice.durations, durations, open });
     },
     async frames(times) {
-      if (!three && !open) throw new KnownFailure("The app has no sample-frame step.");
+      if (!three && !open && !state.flatBoard) throw new KnownFailure("The app has no sample-frame step.");
       await restoreWork();
       await syncFilm(workDir, filmDir, sync);
       let shown = times;
@@ -637,8 +678,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       }
       return files;
     },
-    /** The approved test pictures beside the same moments of the page as built. One sheet in the review folder; false when it could not be made. */
-    ...(open && {
+    /** The approved test pictures beside the same moments of the page as built, on sheets in the review folder; false when it could not be made. */
+    ...((open || state.flatBoard) && {
       async builtLook(times) {
         try {
           await restoreWork();
@@ -660,8 +701,10 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
               rows.push(at(f));
             }
             if (!rows.length) return false;
-            await ffmpeg(["-y", "-v", "error", "-framerate", "1", "-i", path.join(small, "f_%03d.jpg"), "-vf", `tile=2x${rows.length}:padding=8:color=red`, "-frames:v", "1", "-q:v", "4", path.join(reviewDir, "sheet-1.jpg")]);
-            await writeFile(path.join(reviewDir, "lines.txt"), rows.map((t, i) => `${i + 1} t${t}`).join("\n"));
+            // A checker is shown a sheet at most ~1568 px long: a 2D film's up to 24 rows go four to a sheet, so each can be read.
+            const per = state.flatBoard ? 4 : rows.length;
+            for (let n = 0; n * per < rows.length; n++) await ffmpeg(["-y", "-v", "error", "-framerate", "1", "-start_number", String(2 * n * per), "-i", path.join(small, "f_%03d.jpg"), "-vf", `tile=2x${Math.min(per, rows.length - n * per)}:padding=8:color=red`, "-frames:v", "1", "-q:v", "4", path.join(reviewDir, `sheet-${n + 1}.jpg`)]);
+            await writeFile(path.join(reviewDir, "lines.txt"), rows.map((t, i) => `${i + 1} t${t}${state.flatBoard ? ` (sheet-${Math.floor(i / per) + 1}, row ${(i % per) + 1})` : ""}`).join("\n"));
             return true;
           } finally {
             await rm(small, { recursive: true, force: true });
@@ -772,7 +815,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           if (why) return { ok: false, limit: false, notStarted: true, message: why, usd: 0 };
           boxed = true;
         }
-        const maxPictures = r.step === "look" && isCutaway3d(style) ? await stillsBudget(path.join(filmDir, "STORYBOARD.json")) : undefined;
+        const maxPictures = r.step === "look" && (isCutaway3d(style) || state.flatBoard) ? await stillsBudget(path.join(filmDir, "STORYBOARD.json")) : undefined;
         const tools = (ws: Workspace): McpTool[] => {
           const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => {
             ctx.log(m);

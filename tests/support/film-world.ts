@@ -21,7 +21,7 @@ import { runChild } from "@/server/render/child";
 import { scanVideo } from "@/server/render/qa-scan";
 import { withAttempt } from "@/worker/stages/attempt";
 import type { StageDeps } from "@/worker/stages/deps";
-import { filmDraftAttempt, filmRenderAttempt, type FilmStageDeps } from "@/worker/stages/film";
+import { filmDraftAttempt, filmLookAttempt, filmRenderAttempt, type FilmStageDeps } from "@/worker/stages/film";
 import { qaAttempt } from "@/worker/stages/qa";
 import { seoAttempt } from "@/worker/stages/seo";
 import { thumbnailAttempt } from "@/worker/stages/thumbnail";
@@ -48,6 +48,16 @@ const FAKE = path.resolve("tests/fixtures/fake-film-claude.mjs");
 export const LINES = [{ id: "n01", text: "No flame here at all." }, { id: "n02", text: "The waves heat the water inside." }];
 export const PLAN = { write: { "film/FACTS.md": "- Waves heat water | sourced | https://a.example/x | a maker says so", "film/TREATMENT.md": "# Treatment", "film/lines.json": JSON.stringify(LINES), "film/ANSWER.json": JSON.stringify({ answer: LINES.at(-1)!.id }) } };
 export const BUILD = { write: { "film/index.html": "<p>film</p>", "film/mix.py": "x", "film/cues.json": JSON.stringify(LINES.map((l, i) => ({ t0: i * 3, t1: i * 3 + 3, text: l.text }))), "film/CREDITS": "drawn in code" } };
+/** A check that found nothing. */
+const CLEAR = { say: "[]" };
+const BOARD = { write: { "film/STORYBOARD.json": JSON.stringify({ form: "flat", topic: "microwave", cast: [], shots: LINES.map((l, i) => ({ id: `s0${i + 1}`, lines: [l.id], kind: "scene", framing: ["wide", "close-up"][i], where: "a kitchen", shows: "an oven with a bowl of soup", start: "cold soup", action: "the waves shake the water", end: "hot soup", why: "the waves heat the water" })) }) } };
+/** What the page says about when each line starts. */
+export const LINE_EVENTS = LINES.map((l, i) => ({ type: "line", id: l.id, t: i * 3 }));
+const LOOK = { write: { "film/index.html": "<p>pictures</p>", "film/FRAMES.json": JSON.stringify({ s01: 1, s02: 5 }) } };
+/** The AI runs of a 2D film's three steps: the script and its storyboard, the pictures, the finished film. Each ends with a check. */
+export const planned = (plan: Action = PLAN): Action[] => [plan, BOARD, CLEAR];
+export const PICTURES: Action[] = [LOOK, CLEAR];
+export const FINISH: Action[] = [BUILD, CLEAR];
 
 export let db: TestDb;
 export let root: string;
@@ -77,7 +87,7 @@ beforeEach(async () => {
 });
 }
 
-export type Action = { write?: Record<string, string>; then?: "ok" | "limit" | "hang" | "spend" };
+export type Action = { write?: Record<string, string>; then?: "ok" | "limit" | "hang" | "spend"; say?: string };
 
 export async function world(plan: Action[], size: Size = "1080x1920", style?: FilmStyle) {
   const bin = path.join(root, "bin");
@@ -114,7 +124,7 @@ export async function world(plan: Action[], size: Size = "1080x1920", style?: Fi
       const film = filmDirOf(req.videoId);
       expect(existsSync(path.join(film, "index.html"))).toBe(true);
       if (req.job.kind === "events") {
-        writeFileSync(path.join(film, "events.json"), JSON.stringify({ dur: 31, ev: [] }));
+        writeFileSync(path.join(film, "events.json"), JSON.stringify({ dur: 31, ev: LINE_EVENTS }));
         return { where: "cpu", files: ["events.json"], code: 0, lines: [] };
       }
       if (req.job.kind === "stills") {
@@ -138,7 +148,7 @@ export async function world(plan: Action[], size: Size = "1080x1920", style?: Fi
     engine: { root: path.join(root, "engine"), command: { cmd: process.execPath, prefix: [FAKE, bin] }, killGraceMs: 200 },
   };
   const fin = { db: db.pool, root };
-  const handlers = { draft: withAttempt(fin, filmDraftAttempt(deps)), render: withAttempt(fin, filmRenderAttempt(deps)), qa: withAttempt(fin, qaAttempt(stage)), seo: withAttempt(fin, seoAttempt(stage)), thumbnail: withAttempt(fin, thumbnailAttempt(stage)) };
+  const handlers = { draft: withAttempt(fin, filmDraftAttempt(deps)), look: withAttempt(fin, filmLookAttempt(deps)), render: withAttempt(fin, filmRenderAttempt(deps)), qa: withAttempt(fin, qaAttempt(stage)), seo: withAttempt(fin, seoAttempt(stage)), thumbnail: withAttempt(fin, thumbnailAttempt(stage)) };
   const queue = { async enqueue(id: string) { return `job.${id}`; } };
 
   const started = await startFilm(db.pool, queue, owner, { topic: "How a microwave heats food", size, seconds: [30, 60], lang: "en", channelId: null, requestId: crypto.randomUUID(), ...(style && { style }) }, { voiceProblem: async () => null });
@@ -169,14 +179,21 @@ export async function world(plan: Action[], size: Size = "1080x1920", style?: Fi
     const next = await readNextAction(db.pool, videoId, approvalReaders);
     return next?.kind === "wait_gate" ? next.gate : next?.kind;
   };
-  const decide = async (g: "script" | "video", note?: string) => {
+  const decide = async (g: "script" | "look" | "video", note?: string) => {
     expect(await gate()).toBe(g);
     const live = (await liveGateHash(db.pool, videoId, g))!;
     const a = { videoId, gate: g, seenHash: live.hash, actor: owner };
     const r = note ? await sendBack(db.pool, { ...a, note }) : await approveGate(db.pool, a);
     expect(r).toMatchObject({ ok: true });
   };
+  /** From the start to the render: the plan approved, the pictures drawn and approved. */
+  const toRender = async () => {
+    expect(await work()).toBe("draft");
+    await decide("script");
+    expect(await work()).toBe("look");
+    await decide("look");
+  };
   const runs = (): Array<{ args: string[]; prompt: string; inputs: Record<string, string> }> => readFileSync(path.join(bin, "log.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-  return { videoId, owner, queue, stage, work, gate, decide, runs, film: async () => (await loadFilm(db.pool, videoId))! };
+  return { videoId, owner, queue, stage, work, gate, decide, toRender, runs, film: async () => (await loadFilm(db.pool, videoId))! };
 }
 
