@@ -1,4 +1,5 @@
 import type { GateContent } from "@/server/db/queue-data";
+import type { FlatBoard } from "@/server/mango/flat-board";
 import { blueprintNotes, isNewBoard, shotSummary } from "@/server/mango/storyboard";
 import { Pill } from "@/ui/primitives/pill";
 
@@ -9,7 +10,7 @@ type Plan = Extract<GateContent, { kind: "film_plan" }>;
 const LABEL = { sourced: "Sourced", calculated: "Calculated", typical: "Typical" } as const;
 
 export const filmAsk = (c: Plan): string =>
-  `Approving makes the film from this plan, speaking exactly these lines. It uses your Claude subscription. Claude stops at about ₹${c.limitInr}; the last reply can go over. A paid voice is counted separately. ₹${c.usedInr} used so far.`;
+  `Approving ${c.pictures ? "voices exactly these lines and draws the test pictures. You see those before the film is made." : "makes the film from this plan, speaking exactly these lines."} It uses your Claude subscription. Claude stops at about ₹${c.limitInr}; the last reply can go over. A paid voice is counted separately. ₹${c.usedInr} used so far.`;
 
 export function SkippedFacts({ skipped }: { skipped: string[] }) {
   return (
@@ -22,9 +23,84 @@ export function SkippedFacts({ skipped }: { skipped: string[] }) {
   );
 }
 
+/** What the storyboard check had changed, and the claims it put right. */
+function BoardChanges({ c }: { c: Pick<Plan, "factFixes" | "boardOpen"> }) {
+  return (
+    <>
+      {c.boardOpen?.length ? (
+        <section aria-label="Changed after the storyboard check" data-testid="film-board-open" className="flex min-w-0 flex-col gap-2 rounded-card bg-pill-warning-bg p-4 text-pill-warning-ink">
+          <h4 className="m-0 text-small font-medium">Found by the storyboard check and changed: please look at these ({c.boardOpen.length})</h4>
+          <ul className="m-0 pl-5 text-small [overflow-wrap:anywhere]">
+            {c.boardOpen.map((f, i) => <li key={i}>{f.line}: {f.wrong}{f.show ? ` → ${f.show}` : ""}</li>)}
+          </ul>
+        </section>
+      ) : null}
+      {c.factFixes?.length ? (
+        <section aria-label="Fixed after the fact check" data-testid="film-fact-fixes" className="flex min-w-0 flex-col gap-2">
+          <h4 className="m-0 text-small font-medium text-muted">Fixed after the fact check</h4>
+          <ul className="m-0 pl-5 text-small [overflow-wrap:anywhere]">
+            {c.factFixes.map((f, i) => <li key={i}>{f.wrong} → {f.show}</li>)}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+/** A 2D film's storyboard: who and what comes back, then each shot with every line said in it. */
+function FlatBoardView({ c, board, lang }: { c: Pick<Plan, "lines" | "factFixes" | "boardOpen">; board: FlatBoard; lang: string }) {
+  const lineText = new Map(c.lines.map((l) => [l.id, l.text]));
+  return (
+    <div data-testid="film-storyboard" className="flex min-w-0 flex-col gap-4">
+      {board.cast.length ? (
+        <section aria-label="Cast" className="flex min-w-0 flex-col gap-2">
+          <h4 className="m-0 text-small font-medium text-muted">Comes back in more than one shot ({board.cast.length})</h4>
+          <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2">
+            {board.cast.map((m, i) => (
+              <li key={i} className="flex min-w-0 flex-col gap-1 rounded-card border border-border p-3 text-small [overflow-wrap:anywhere]">
+                <span className="font-medium">{m.name}</span>
+                <span className="text-muted">{m.what}{m.colors ? ` · ${m.colors}` : ""}</span>
+                {m.keeps ? <span className="text-muted">Always the same: {m.keeps}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {board.faults?.length ? (
+        <section aria-label="Left out of the storyboard" className="flex min-w-0 flex-col gap-2 rounded-card bg-pill-warning-bg p-4 text-pill-warning-ink">
+          <h4 className="m-0 text-small font-medium">Could not be read and left out ({board.faults.length})</h4>
+          <ul className="m-0 pl-5 text-small [overflow-wrap:anywhere]">{board.faults.map((f, i) => <li key={i}>{f}</li>)}</ul>
+        </section>
+      ) : null}
+      <BoardChanges c={c} />
+      <ol className="m-0 flex list-none flex-col gap-3 p-0">
+        {board.shots.map((s) => (
+          <li key={s.id} className="flex min-w-0 flex-col gap-1 rounded-card border border-border p-3">
+            <span className="flex flex-wrap items-center gap-2 text-small font-medium tabular-nums">{s.id}{s.kind ? <Pill tone="neutral">{s.kind}</Pill> : null}</span>
+            {s.lines.map((l) => (lineText.get(l) ? <p key={l} lang={lang} className="m-0 text-body [overflow-wrap:anywhere]">{lineText.get(l)}</p> : null))}
+            <p className="m-0 text-small text-muted [overflow-wrap:anywhere]">{s.shows}</p>
+            <details className="min-w-0 text-small">
+              <summary className="cursor-pointer text-muted">Details</summary>
+              <dl className="m-0 mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 [overflow-wrap:anywhere]">
+                {([
+                  ["Learns", s.learns], ["Where", s.where], ["Framing", s.framing], ["Cast", s.cast.join(", ")],
+                  ["Start", s.start], ["Action", s.action], ["End", s.end], ["Why", s.why],
+                  ["On the word", s.word], ["Feeling", s.feeling], ["Time jump", s.jump],
+                  ["Text", [s.headline, ...s.labels].filter(Boolean).join(" · ")],
+                ] as const).filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="font-medium">{k}</dt><dd className="m-0 text-muted">{v}</dd></div>)}
+              </dl>
+            </details>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "factFixes" | "boardOpen">; lang: string }) {
   const board = c.storyboard;
   if (!board) return <p className="m-0 text-body text-muted">No storyboard yet.</p>;
+  if ("form" in board) return <FlatBoardView c={c} board={board} lang={lang} />;
   const lineText = new Map(c.lines.map((l) => [l.id, l.text]));
   // Part spots are shown on each part instead; only the state gaps are listed here.
   const notes = blueprintNotes(board).filter((n) => !n.includes("(at)"));
@@ -87,22 +163,7 @@ function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "f
           </ul>
         </section>
       ) : null}
-      {c.boardOpen?.length ? (
-        <section aria-label="Changed after the storyboard check" data-testid="film-board-open" className="flex min-w-0 flex-col gap-2 rounded-card bg-pill-warning-bg p-4 text-pill-warning-ink">
-          <h4 className="m-0 text-small font-medium">Found by the storyboard check and changed: please look at these ({c.boardOpen.length})</h4>
-          <ul className="m-0 pl-5 text-small [overflow-wrap:anywhere]">
-            {c.boardOpen.map((f, i) => <li key={i}>{f.line}: {f.wrong}{f.show ? ` → ${f.show}` : ""}</li>)}
-          </ul>
-        </section>
-      ) : null}
-      {c.factFixes?.length ? (
-        <section aria-label="Fixed after the fact check" data-testid="film-fact-fixes" className="flex min-w-0 flex-col gap-2">
-          <h4 className="m-0 text-small font-medium text-muted">Fixed after the fact check</h4>
-          <ul className="m-0 pl-5 text-small [overflow-wrap:anywhere]">
-            {c.factFixes.map((f, i) => <li key={i}>{f.wrong} → {f.show}</li>)}
-          </ul>
-        </section>
-      ) : null}
+      <BoardChanges c={c} />
       {board.topic ? <p className="m-0 text-small [overflow-wrap:anywhere]">Topic: {board.topic}</p> : null}
       <ol className="m-0 flex list-none flex-col gap-3 p-0">
         {board.shots.map((s) => isNewBoard(board) ? (

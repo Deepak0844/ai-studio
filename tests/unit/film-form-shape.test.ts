@@ -11,9 +11,9 @@ describe("film form: ladder shape", () => {
     const r = parseFilmRequest({ ...asked, shape: "ladder", niche: "objects", hook });
     expect(r).toMatchObject({ ok: true, value: { shape: "ladder", niche: "objects", hook } });
   });
-  it("a request without them is exactly what it was before", () => {
+  it("a request without them adds only the picture stop every 2D film has", () => {
     const r = parseFilmRequest(asked);
-    expect(r).toEqual({ ok: true, value: { ...asked, seconds: [60, 90] } });
+    expect(r).toEqual({ ok: true, value: { ...asked, seconds: [60, 90], checkPictures: true } });
   });
   it("refuses an unknown shape, a 201-character hook, and a hook without the ladder shape", () => {
     expect(parseFilmRequest({ ...asked, shape: "bogus" })).toMatchObject({ ok: false });
@@ -76,8 +76,8 @@ describe("film form: show me test pictures first", () => {
     expect(parseFilmForm(form({ style: "cartoon-world", checkPictures: "on" }))).toMatchObject({ ok: true, value: { checkPictures: true } });
     expect(parseFilmRequest({ ...asked, style: "cartoon-world", checkPictures: true })).toMatchObject({ ok: true, value: { checkPictures: true } });
   });
-  it("is saved as nothing when the box is off, and for every other look", () => {
-    for (const r of [parseFilmForm(form({ style: "cartoon-world" })), parseFilmForm(form({ style: "whiteboard", checkPictures: "on" })), parseFilmRequest({ ...asked, style: "blender-3d", checkPictures: true }), parseFilmRequest({ ...asked, style: "cartoon-world", checkPictures: false })]) {
+  it("is saved as nothing when the box is off, and for Blender, which always stops", () => {
+    for (const r of [parseFilmForm(form({ style: "cartoon-world" })), parseFilmRequest({ ...asked, style: "blender-3d", checkPictures: true }), parseFilmRequest({ ...asked, style: "cartoon-world", checkPictures: false })]) {
       if (!r.ok) throw new Error(r.message);
       expect("checkPictures" in r.value).toBe(false);
     }

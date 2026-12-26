@@ -1,7 +1,7 @@
 import type { GateContent } from "@/server/db/queue-data";
 import { cn, focusRing } from "@/ui/lib/cn";
 
-// A 3D film's test pictures on their approval card. A picture opens full size in a new tab.
+// A film's test pictures on their approval card. A picture opens full size in a new tab.
 
 type Look = Extract<GateContent, { kind: "film_look" }>;
 type Check = NonNullable<Look["check"]>;
@@ -49,12 +49,12 @@ export function FilmLook({ c }: { c: Look }) {
       {c.pictures.length === 0 ? (
         <p className="m-0 text-body text-muted">The pictures cannot be shown right now (the media key is locked or the files have no path). Reload, or check Settings, Keys.</p>
       ) : (
-        <ul aria-label="Test pictures" className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-4">
+        <ul aria-label="Test pictures" className={cn("m-0 grid list-none gap-3 p-0", c.wide ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" : "grid-cols-2 sm:grid-cols-4")}>
           {c.pictures.map((src, i) => (
             <li key={src} className="min-w-0">
               <a href={src} target="_blank" rel="noreferrer" aria-label={`Open test picture ${i + 1} full size`} className={cn("block overflow-hidden rounded-card border border-border bg-raised", focusRing)}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- a signed, private media link: not for the image optimiser */}
-                <img src={src} alt={`Test picture ${i + 1}`} className="aspect-[9/16] w-full object-cover" />
+                <img src={src} alt={`Test picture ${i + 1}`} className={cn("w-full object-cover", c.wide ? "aspect-video" : "aspect-[9/16]")} />
               </a>
               {c.captions[i] ? <p className="m-0 mt-1.5 text-small text-muted [overflow-wrap:anywhere]">{c.captions[i]}</p> : null}
             </li>
@@ -68,7 +68,7 @@ export function FilmLook({ c }: { c: Look }) {
           {c.check.unfixed ? (
             <p className="m-0 mb-2 [overflow-wrap:anywhere]">The fix did not finish: {c.check.unfixed} Send the pictures back to have them fixed; if the film reaches its limit, you can allow more.</p>
           ) : null}
-          <p className="m-0 font-medium">{c.check.unfixed ? "Found wrong before the fix" : "Still wrong after one redraw"} <span className="font-normal text-muted">· {c.check.open.length}</span></p>
+          <p className="m-0 font-medium">{c.check.unfixed ? "Found wrong before the fix" : c.check.redrawn?.length ? "Still wrong after one redraw" : "Still wrong in these pictures"} <span className="font-normal text-muted">· {c.check.open.length}</span></p>
           <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
             {groupByShot(c.check.open).map((g) => (
               <li key={g.shot || "other"} className="grid min-w-0 grid-cols-[3.25rem_minmax(0,1fr)] gap-3 rounded-card border border-border px-3 py-2">

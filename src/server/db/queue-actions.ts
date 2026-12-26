@@ -162,7 +162,7 @@ export async function decideGate(db: pg.Pool, q: Queues, actor: GateActor, i: Ga
   if (!r.ok) return refuse(say(r.reason));
   await advance(db, q.stage, i.videoId);
   for (const id of r.extra) await advance(db, q.stage, id);
-  return { ok: true, message: i.gate === "look" ? "Approved. The long render starts now." : "Approved." };
+  return { ok: true, message: i.gate === "look" ? "Approved. The film is being made now." : "Approved." };
 }
 
 /**

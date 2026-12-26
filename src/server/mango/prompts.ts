@@ -20,7 +20,7 @@ import world from "../../../engine-kit/cartoon-world/catalog.json";
 // step's task, what to read, and how this app's tools stand in for the guides' commands.
 
 /** The styles drawn as a page of the kit: not a 3D world, not a stop-motion film. */
-type WebStyle = Exclude<FilmStyle, "blender-3d" | "cartoon-world" | "anything-3d" | "realistic-3d" | "cartoon-3d" | "cutaway-3d" | AnimiStyleId>;
+export type WebStyle = Exclude<FilmStyle, "blender-3d" | "cartoon-world" | "anything-3d" | "realistic-3d" | "cartoon-3d" | "cutaway-3d" | AnimiStyleId>;
 export type LadderNiche = "objects" | "tech" | "science-history" | "money";
 export interface FilmHook {
   text: string;
@@ -152,7 +152,7 @@ const hereOf = (style: FilmStyle | undefined, kit?: 1 | 2 | 3): string => (isBle
 const drawingRules = (here: string): string => here.replace("- Write each file whole, in one go. Every reply re-reads everything so far, so use few replies.", "- Every reply re-reads everything so far: read every file you need in one reply, call the checks together, and make all the edits one look asks for in the same reply.")
   .replace("never write those yourself.", "never write those yourself. film/events.json and film/voice/ are kept outside your folder: do not look for them; events() and voice_lines() answer with what they hold.");
 
-const DRAW_IN_PARTS = "Write the drawing code in two or three parts, not the whole film in one reply (this replaces the earlier rule about few replies): first film/index.html, the main scene and the opening shots, then look with still at one or two frames and fix what is wrong (these are quick looks: the full review later starts with contact sheets); then add the rest, in its own .js files or with Edit, and look again after each part. Work out each part when you write it: do not work out the whole film in your head first.";
+export const DRAW_IN_PARTS = "Write the drawing code in two or three parts, not the whole film in one reply (this replaces the earlier rule about few replies): first film/index.html, the main scene and the opening shots, then look with still at one or two frames and fix what is wrong (these are quick looks: the full review later starts with contact sheets); then add the rest, in its own .js files or with Edit, and look again after each part. Work out each part when you write it: do not work out the whole film in your head first.";
 
 /** The first moment decides whether a Shorts viewer swipes away, so it is asked of every drawing run. */
 export const OPENING_SHOT = "The opening, whatever the treatment says: the first 1 to 2 seconds show the film's subject doing its most striking thing (what the first line teases), close up and already moving at 0 seconds (steam blasting out, a valve rattling, water bursting). The very first frame shows both the subject and the problem it solves, together (who has the problem, the thing and what causes the problem), never one of them alone. No still title and no slow zoom or fade in. Then go on to the film's first shot.";
@@ -216,7 +216,7 @@ const RULES_3D = `- English captions sit about a fifth of the way down: keep fac
 - Stay inside one dark cutaway for about 10 seconds at most: then cut to a shot back in the real place that shows what the line says.
 ${VIEWER_PICTURE_RULES}`;
 
-const pictureRules = (): string => `Picture rules, for a viewer on a phone; where the style or the treatment would break one, the rule wins:
+export const pictureRules = (): string => `Picture rules, for a viewer on a phone; where the style or the treatment would break one, the rule wins:
 - The subject of each shot fills at least one third of the frame height, large and near the middle, with no wide empty areas around it.
 - The subject stands out clearly from the background in tone, not only in colour: never pale on pale.
 - Nothing is cropped by accident, no caption is cut off, and there is no empty caption box.
@@ -225,7 +225,7 @@ ${ANSWER_SHOTS}
 - ${OPENING_SHOT}
 ${SHOW_RULES}`;
 
-const BATCH = "Look at overview contact sheets first, then fix everything you found in one reply before you look again. Every picture stays in what you re-read: look as few times as these checks need, and again only to confirm a real fix. Make all the edits one look asks for in the same reply. Call the checks together, in one reply: events, readcheck and sound_check.";
+export const BATCH = "Look at overview contact sheets first, then fix everything you found in one reply before you look again. Every picture stays in what you re-read: look as few times as these checks need, and again only to confirm a real fix. Make all the edits one look asks for in the same reply. Call the checks together, in one reply: events, readcheck and sound_check.";
 
 /** What the drawing run needs to know to write mix.py, so it does not read the kit's sound source (checked against it by a test). */
 export const SOUND_REFERENCE = `The sound library, so you can write mix.py without opening its source (all return mono float32 at SR = 48000):
@@ -236,7 +236,7 @@ export const SOUND_REFERENCE = `The sound library, so you can write mix.py witho
 const OWN_CODE = "The style's drawing code is in ref/style/demo/index.html and the .js (and any .json) files beside it: read the ones this film needs and copy them with copy_from_ref into film/ (keep their names) rather than retyping them; the demo's index.html and main.js show how the page loads them. The demo's fonts are not here: fetch_font the families ref/style/STYLE.md names, and put their credits in film/CREDITS.";
 /** Same, for a style that also keeps code in folders beside its page (engine/, scenes/): copy those with their folder names. */
 const OWN_CODE_DIRS = `${OWN_CODE} Its engine and scene code is in the folders beside them (ref/style/demo/engine/, scenes/, src/ or js/, whichever it has): copy those files too, keeping the folder names.`;
-const ENGINE: Record<WebStyle, string> = {
+export const ENGINE: Record<WebStyle, string> = {
   "scifi-toon": OWN_CODE,
   "isometric-picture-book": OWN_CODE,
   "rubber-hose": OWN_CODE,
