@@ -87,7 +87,7 @@ export function stageTimeoutS(config: EngineConfig, stageName: string, o: { film
   if (stageName === "tsx_author" && config.engine.enabled) return Math.max(config.timeoutStageS, Math.max(config.engine.buildTimeoutS, config.engine.longBuildTimeoutS) + 900);
   // Making a Mango film: the build and fix runs, and a render after each.
   if (stageName === "render" && config.engine.enabled) return Math.max(config.timeoutStageS, 2 * config.engine.buildTimeoutS + 2 * config.render.timeoutS);
-  // A 3D film's test pictures: the voice, then up to two AI runs (look + redraw) and two review passes.
+  // A 3D or 2D film's test pictures: the voice, then up to two AI runs (look + redraw) and two review passes.
   if (stageName === "look" && config.engine.enabled) return Math.max(config.timeoutStageS, (o.film3d ? 2 : 1) * config.engine.buildTimeoutS + 900);
   if (stageName === "draft" && config.engine.enabled) return Math.max(config.timeoutStageS, config.engine.buildTimeoutS + 300);
   return config.timeoutStageS;

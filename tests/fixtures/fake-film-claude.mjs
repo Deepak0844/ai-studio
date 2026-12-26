@@ -1,5 +1,5 @@
 // A scripted stand-in for the AI of a Mango film (stage tests). argv[2] is a folder holding plan.json: one action per run,
-// in order. { write: { "film/x": "..." }, then: "ok" | "limit" | "nosession" | "hang" }. Each run appends what it was given
+// in order. { write: { "film/x": "..." }, then: "ok" | "limit" | "nosession" | "hang", say: "the answer" }. Each run appends what it was given
 // to log.jsonl: its arguments, its prompt and its input files. The script editor's read is not a scripted run: it always
 // passes the script, for free, and is logged to script-checks.jsonl. Never used outside tests.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -36,5 +36,5 @@ process.stdin.on("end", () => {
   }
   else if (action.then === "limit") out({ type: "result", subtype: "success", is_error: true, result: "You've hit your limit · resets 8pm (Asia/Kolkata)", num_turns: 1, total_cost_usd: 0.01, usage });
   else if (action.then === "nosession") { out({ type: "result", subtype: "error_during_execution", is_error: true, num_turns: 0, total_cost_usd: 0, usage: {}, errors: ["No conversation found with session ID: x"] }); process.exitCode = 1; }
-  else out({ type: "result", subtype: "success", is_error: false, result: "done", num_turns: 2, total_cost_usd: 0.25, usage });
+  else out({ type: "result", subtype: "success", is_error: false, result: action.say ?? "done", num_turns: 2, total_cost_usd: 0.25, usage });
 });

@@ -1,5 +1,6 @@
 import type { Claim } from "@/server/core/script-contract";
-import type { Storyboard } from "./storyboard";
+import { type FlatBoard, parseFlatBoard } from "./flat-board";
+import { parseStoryboard, type Storyboard } from "./storyboard";
 import type { FilmLine } from "./voice";
 
 // A film's plan in the studio's own shapes: the script the owner approves (with the treatment and facts beside it), its
@@ -71,8 +72,14 @@ export const boardOpenRows = (v: unknown): Array<{ line: string; wrong: string; 
     return typeof line === "string" && typeof wrong === "string" && typeof show === "string" ? [{ line, wrong, show }] : [];
   });
 
+/** The storyboard of a stored plan, Cutaway's or a 2D film's; null when there is none or it cannot be read. */
+export const storedBoard = (v: unknown): Storyboard | FlatBoard | null => {
+  const text = v ? JSON.stringify(v) : null;
+  return parseStoryboard(text) ?? parseFlatBoard(text);
+};
+
 /** The script content of a film. `revision` is the send-back it answers, so a new plan never has an old plan's hash. */
-export function filmScript(topic: string, lines: FilmLine[], treatment: string, facts: string, revision: string | null, storyboard?: Storyboard | null, factFixes?: Array<{ wrong: string; show: string }>, boardOpen?: Array<{ line: string; wrong: string; show: string }>) {
+export function filmScript(topic: string, lines: FilmLine[], treatment: string, facts: string, revision: string | null, storyboard?: Storyboard | FlatBoard | null, factFixes?: Array<{ wrong: string; show: string }>, boardOpen?: Array<{ line: string; wrong: string; show: string }>) {
   const clean = lines.map((l) => ({ ...l, text: plain(l.text), ...(l.say !== undefined && { say: plain(l.say) }), ...(l.asr !== undefined && { asr: plain(l.asr) }), ...(l.headline !== undefined && { headline: plain(l.headline) }) }));
   const { claims, skipped } = factClaims(plain(facts));
   return {

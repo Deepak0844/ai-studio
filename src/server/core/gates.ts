@@ -23,7 +23,7 @@ const row = (id: GateId, label: string, hashCovers: string[]): Gate => Object.fr
 export const GATES: readonly Gate[] = Object.freeze([
   row("outline", "Outline", ["outline"]),
   row("script", "Script", ["script"]),
-  row("look", "Test pictures (3D films)", ["look_frames"]),
+  row("look", "Test pictures", ["look_frames"]),
   row("cost", "Cost", ["cost_plan", "providers_models", "path", "library_scene_versions", "quote"]),
   row("chapter", "Chapter review (long, optional)", ["chapter_render"]),
   row("video", "Video", ["video_file"]),

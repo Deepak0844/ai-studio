@@ -36,7 +36,7 @@ describe("voiceFits", () => {
 describe("the voice in the film form", () => {
   it("is accepted, trimmed and optional, and a too-long name is refused", () => {
     expect(parseFilmRequest({ ...asked, voice: "  Pallavi " })).toMatchObject({ ok: true, value: { voice: "Pallavi" } });
-    expect(parseFilmRequest(asked)).toEqual({ ok: true, value: { ...asked, seconds: [60, 90] } });
+    expect(parseFilmRequest(asked)).toEqual({ ok: true, value: { ...asked, seconds: [60, 90], checkPictures: true } }); // a 2D film always stops at its pictures
     expect(parseFilmRequest({ ...asked, voice: "x".repeat(VOICE_NAME_MAX + 1) })).toMatchObject({ ok: false });
   });
   it("is read from the form field named voice, and an empty one means the default", () => {

@@ -12,7 +12,7 @@ import { createFakeUploader } from "@/server/providers/uploader/fake";
 import type { UploadQueue } from "@/server/queue/job-queue";
 import { handlePublishUpload } from "@/worker/stages/publish-upload";
 import { ensureChannel } from "../../support/channel-fixture";
-import { BUILD, db, PLAN, root, filmWorldHooks, world, type Size } from "../../support/film-world";
+import { db, FINISH, PICTURES, PLAN, planned, root, filmWorldHooks, world, type Size } from "../../support/film-world";
 
 // A film after its video approval, up to one upload: titles, thumbnail (wide films), the facts screen, the publish
 // approval. Real: every step's own database code and rules. Stand-ins: the title model, the card drawing, the link check
@@ -25,9 +25,8 @@ const uploadQueue = () => ({ enqueueUpload: vi.fn(async (id: string) => `upload.
 
 /** A film that waits after its video approval, with titles written and upload details and a channel chosen. */
 async function approvedFilm(size: Size, plan = PLAN) {
-  const w = await world([plan, BUILD], size);
-  await w.work();
-  await w.decide("script");
+  const w = await world([...planned(plan), ...PICTURES, ...FINISH], size);
+  await w.toRender();
   await w.work();
   await w.work();
   await w.decide("video");

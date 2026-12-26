@@ -99,8 +99,10 @@ export const isCutaway3d = (style: string | undefined): boolean => style === "cu
 export const checksItsLook = (style: string | undefined): boolean => style === "realistic-3d" || isCutaway3d(style);
 /** The looks a film can also be made in the other language: the pictures are kept, only the words and voice change. */
 export const versionOk = (style: string | undefined): boolean => isCartoonWorld(style) || isOpen3d(style);
-/** Films over 90 seconds are for the looks drawn in the browser as flat pictures: not 3D, not paid stop-motion. */
-export const longLook = (style: string | undefined): boolean => !is3d(style) && !isOpen3d(style) && !isAnimiStyle(style);
+/** A 2D look: a page of flat pictures drawn in the browser, not 3D and not paid stop-motion. */
+export const isFlat = (style: string | undefined): boolean => !is3d(style) && !isOpen3d(style) && !isAnimiStyle(style);
+/** Films over 90 seconds are for the 2D looks only. */
+export const longLook = isFlat;
 /** The longest Blender film: its render job refuses longer (MAX_SECONDS in mango/blender-jobs.ts, pinned by a test). */
 export const BLENDER_MAX_S = 120;
 /** The lengths the form offers for a look and script type. The schema refuses the same ones. */
@@ -115,8 +117,9 @@ export function defaultLength(lang: "en" | "ta", shape: ScriptShape, style: stri
   const want = shape !== "explain" && shape !== "ladder" ? "60-90" : !isWide(size) ? "30-60" : lang === "ta" ? "120-150" : "90-120";
   return lengthsFor(style, shape).some((l) => l.id === want) ? want : "60-90";
 }
-/** Whether the film stops for the owner at test pictures: a Blender film always, a browser 3D film when asked. */
-export const hasLookGate = (brief: { style?: string; checkPictures?: boolean } | undefined): boolean => isBlender(brief?.style) || ((isCartoonWorld(brief?.style) || isOpen3d(brief?.style)) && brief?.checkPictures === true);
+/** Whether the film stops for the owner at test pictures: a Blender film always, a browser 3D film when asked, and a 2D film
+ *  started since 2D films have a storyboard (parseFilmRequest asks for it on every one; an older 2D film has no such stop). */
+export const hasLookGate = (brief: { style?: string; checkPictures?: boolean } | undefined): boolean => isBlender(brief?.style) || ((isCartoonWorld(brief?.style) || isOpen3d(brief?.style) || isFlat(brief?.style)) && brief?.checkPictures === true);
 /**
  * Which script types a style is built for: a hint in the form, never a block. Judged from each style's own guide (what it says it
  * is for) and unproven until a film is made in it. A style not listed suits no script type but the plain explainer.
@@ -186,7 +189,7 @@ export const filmRequestSchema = z.object({
   /** Made once each time the form is opened: one id starts at most one film. */
   requestId: z.uuid("Reload the page and try again."),
   style: z.enum(FILM_STYLES.map((s) => s.id) as [FilmStyle, ...FilmStyle[]], "Pick a style from the list.").optional(),
-  /** "Show me test pictures first": read only for the browser cartoon world. */
+  /** "Show me test pictures first": read for the browser 3D looks. A 2D film always has it, whatever the form says. */
   checkPictures: z.boolean().optional(),
   /** Series: the film ends by teasing the next part. Nothing makes that part. */
   tease: z.boolean().optional(),
@@ -228,7 +231,7 @@ export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest }
   const r = filmRequestSchema.safeParse(raw);
   if (!r.success) return { ok: false, message: r.error.issues[0]?.message ?? "Check the form and try again." };
   const { notes, seconds, checkPictures, also, tease, hideCaptions, ...rest } = r.data;
-  return { ok: true, value: { ...rest, ...(tease ? { tease } : {}), ...(hideCaptions && isCutaway3d(rest.style) ? { hideCaptions } : {}), seconds: [seconds[0], seconds[1]], ...(notes ? { notes } : {}), ...(checkPictures && (isCartoonWorld(rest.style) || isOpen3d(rest.style)) ? { checkPictures } : {}), ...(also?.length ? { also } : {}) } };
+  return { ok: true, value: { ...rest, ...(tease ? { tease } : {}), ...(hideCaptions && isCutaway3d(rest.style) ? { hideCaptions } : {}), seconds: [seconds[0], seconds[1]], ...(notes ? { notes } : {}), ...(isFlat(rest.style) || (checkPictures && (isCartoonWorld(rest.style) || isOpen3d(rest.style))) ? { checkPictures: true } : {}), ...(also?.length ? { also } : {}) } };
 }
 
 export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } | { ok: false; message: string } {

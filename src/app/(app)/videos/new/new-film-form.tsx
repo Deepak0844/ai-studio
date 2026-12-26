@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useActionState, startTransition, useRef, useState } from "react";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { defaultLength, type FilmSize, FILM_LANGUAGES, FILM_PACES, FILM_SIZES, FILM_STYLES, GENRES, is3d, lengthsFor, longLook, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, isOpen3d, matchesLook, versionOk, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX, type ScriptShape } from "@/server/core/film-form";
+import { defaultLength, type FilmSize, FILM_LANGUAGES, FILM_PACES, FILM_SIZES, FILM_STYLES, GENRES, is3d, lengthsFor, longLook, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, isFlat, isOpen3d, matchesLook, versionOk, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX, type ScriptShape } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
@@ -60,11 +60,12 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
   // Anything in 3D stops at sample pictures unless the owner unticks it.
   const [pickedCheck, setCheckPictures] = useState<boolean | null>(null);
   const checkPictures = pickedCheck ?? isOpen3d(style);
+  const flat = isFlat(style); // a 2D film always stops at its pictures
   const [search, setSearch] = useState("");
   const three = is3d(style) || isOpen3d(style); // all tall only
   const [pictureBudget, setPictureBudget] = useState<number>(PICTURE_BUDGET_INR.usual);
   const stopMotion = isAnimiStyle(style);
-  const styleNote = three;
+  const styleNote = three || flat;
   const formRef = useRef<HTMLFormElement>(null);
   const [tease, setTease] = useState(false);
   const [shape, setShape] = useState<Shape>(lock?.shape ?? (series?.genre ? "tale" : (prefill?.shape ?? "explain")));
@@ -305,6 +306,7 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
           {shape !== "explain" && !suitsShape(style, shape) ? <p data-testid="film-style-fit" className="m-0 text-small text-muted">This look is not built for this script type. It still works, but may look odd; the ones marked &quot;suits this script type&quot; are safer.</p> : null}
           {threeDProblem !== null && isBlender(style) ? <p id="film-style-note" data-testid="film-3d-problem" className="m-0 text-small text-muted [overflow-wrap:anywhere]">{threeDProblem}</p> : null}
           {isBlender(style) && threeDProblem === null ? <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">Stops for you at the plan and at test pictures. Rendering takes about 45 to 80 minutes on this Mac.</p> : null}
+          {flat ? <p id="film-style-note" data-testid="film-2d-note" className="m-0 text-small text-muted">Stops for you twice before the film is made: at the script with its storyboard, then at one picture per shot.</p> : null}
           {isOpen3d(style) ? (
             <div className="flex flex-col gap-2">
               <label className="flex min-h-11 items-center gap-2 text-body sm:min-h-8">
@@ -454,7 +456,7 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
           <div className="flex flex-col gap-3 border-t border-rule pt-4">
             {lock ? <p data-testid="film-series-lock" className="m-0 text-small text-muted">Series keeps Part 1&apos;s look, language, voice and shape.</p> : null}
             <p className="m-0 rounded-control border border-border bg-ground px-3 py-1.5 text-small text-muted">
-              Draft &amp; script → {checkPictures || isBlender(style) ? "Frame check → " : ""}Render &amp; publish
+              Draft &amp; script → {(checkPictures && three) || flat || isBlender(style) ? "Frame check → " : ""}Render &amp; publish
             </p>
             {overCost ? <p role="status" data-testid="film-cost-warning" className="m-0 rounded-control bg-pill-warning-bg px-3 py-2 text-small text-pill-warning-ink">{overCost}</p> : null}
             <Button type="submit" loading={pending} className="w-full">Start film</Button>
