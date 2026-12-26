@@ -438,6 +438,13 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         await syncFilm(workDir, filmDir, sync);
         return spec;
       },
+      async writeBoard(text: string) {
+        await restoreWork();
+        const file = path.join(workDir, "film", "STORYBOARD.json");
+        await rm(file, { force: true });
+        await writeFile(file, text, { flag: "wx" });
+        await syncFilm(workDir, filmDir, sync);
+      },
       async keepObjects(names: string[]) {
         await restoreWork();
         const board = parseStoryboard(await readWork("film/STORYBOARD.json"));

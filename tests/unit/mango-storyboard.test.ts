@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { blueprintNotes, motionMeasured, parseStoryboard, PART_BUILDS, placeLayers, PART_HOLDS, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, turnNotes, type Shot } from "@/server/mango/storyboard";
+import { blueprintNotes, keepShotFields, motionMeasured, parseStoryboard, PART_BUILDS, placeLayers, PART_HOLDS, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, turnNotes, type Shot } from "@/server/mango/storyboard";
 import { storyboardFix, storyboardTask } from "@/server/mango/prompts";
 import { FAULT_KINDS, storyboardReviewPrompt } from "@/server/mango/review";
 
@@ -922,5 +922,44 @@ describe("a ladder's turns on the storyboard (the airbag film, 2026-12-25)", () 
     expect(notes([broke(0, 0), at(2, { jump: "later" }), at(3, { kind: "card" }), at(4)], { fixLine: undefined })).toHaveLength(1);
     expect(notes([at(3, { jump: "later" })])).toEqual([]);
     expect(notes([shot(), shot({ id: "s03", line: "n03" })])).toEqual([]);
+  });
+});
+
+// Airbag film 7f7325a1: the correction rewrote the pothole shot and dropped its endState, and the film stopped.
+describe("what a correction deleted from a shot is put back (the airbag film, 2026-12-27)", () => {
+  const s03 = { id: "s03", line: "n03", kind: "place", place: "car-cockpit", shows: "a pothole bursts the bag", startState: "bag folded", action: "the wheel drops", endState: "bag fully out", moves: ["follow"], causes: "the bump fools the chip", parts: ["person"], headline: "A bump fools it", labels: [], learns: "a bump can fool the chip", jump: "later" };
+  const file = (...shots: unknown[]) => JSON.stringify({ topic: "airbag", world: { who: "a driver", start: "a", end: "b", places: "a car" }, shots });
+  const without = (key: string) => Object.fromEntries(Object.entries({ ...s03, action: "the whole car jolts" }).filter(([k]) => k !== key));
+  const kept = (after: unknown) => { const text = keepShotFields(file(s03), file(after)); return text === null ? null : parseStoryboard(text); };
+
+  it.each(["startState", "endState", "kind", "place", "shows", "causes", "learns", "moves", "parts", "headline", "labels"] as const)("puts back a deleted %s, keeps the rest of the correction, and says so", (key) => {
+    const board = kept(without(key));
+    expect(board?.shots[0]).toMatchObject({ [key]: s03[key], action: "the whole car jolts" });
+    expect(blueprintNotes(board!).join(" ")).toContain(`s03 lost its ${key}`);
+    expect(storyboardProblems(keepShotFields(file(s03), file(without(key))), ["n03"], ["person"], [], false)).toEqual([]);
+  });
+
+  it("puts back a field left empty, null or in a form that cannot be read", () => {
+    expect(kept({ ...s03, endState: " " })?.shots[0]?.endState).toBe("bag fully out");
+    expect(kept({ ...s03, endState: null })?.shots[0]?.endState).toBe("bag fully out");
+    expect(kept({ ...s03, moves: ["wobble"] })?.shots[0]?.moves).toEqual(["follow"]);
+  });
+
+  it("puts back a card shot's card, and gives a shot made into a card no place", () => {
+    const card = { ...s03, kind: "card", place: undefined, card: { layout: "steps", items: ["one", "two"] } };
+    expect(parseStoryboard(keepShotFields(file(card), file({ ...card, card: undefined })))?.shots[0]?.card).toEqual(card.card);
+    expect(kept(card)).toBeNull();
+  });
+
+  it("leaves alone what a correction may take out, a shot now of another line, and a file it cannot read", () => {
+    expect(kept(without("jump"))).toBeNull();
+    expect(kept({ ...s03, headline: "" })).toBeNull();
+    expect(kept({ ...without("endState"), line: "n04" })).toBeNull();
+    expect(keepShotFields(file(s03), "{ not json")).toBeNull();
+    expect(keepShotFields(file(s03), null)).toBeNull();
+  });
+
+  it("puts nothing back that was not there before the correction either", () => {
+    expect(keepShotFields(file(without("endState")), file(without("endState")))).toBeNull();
   });
 });
