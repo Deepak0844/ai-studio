@@ -21,7 +21,7 @@ import { boardScales } from "./scale";
 import { briefText, PROMPTS as MANGO_PROMPTS, animateDrafts, animateTask, draftedTask, stillsTask, stillsNote, storyboardFix, objectAddTask, objectFix, objectTask, placeFix, placeTask, storyboardTask, type FilmBrief } from "./prompts";
 import { placeFits, type SavedPlace } from "./place-library";
 import type { PageCheck } from "./tools";
-import { objectSchema, parseStoryboard, processesThrough, type ObjectSpec, type PlaceChoice, type PlaceSpec, placeLayers, storyboardProblems, textLimits, turnNotes } from "./storyboard";
+import { keepShotFields, objectSchema, parseStoryboard, processesThrough, type ObjectSpec, type PlaceChoice, type PlaceSpec, placeLayers, storyboardProblems, textLimits, turnNotes } from "./storyboard";
 import type { FilmSeed } from "@/server/db/films";
 import { parseLabels, translationProblems } from "./translation-check";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
@@ -96,6 +96,8 @@ export interface FilmDeps {
   /** Objects kept from earlier films; `useSaved` puts one into this film (code and storyboard entry) and returns it. */
   savedObjects?(): Promise<ObjectSpec[]>;
   useSaved?(name: string, spec?: ObjectSpec): Promise<ObjectSpec | null>;
+  /** Writes the film's storyboard and copies it to the film, where the owner reads it. */
+  writeBoard?(text: string): Promise<void>;
   /** The kept object built most like this one, and its code, for the AI to learn from; null when none is. */
   exampleFor?(spec: ObjectSpec): Promise<{ what: string; code: string } | null>;
   /** Saves these objects of the film for later ones. */
@@ -219,8 +221,9 @@ export interface FilmState {
   boardFound?: Finding[];
   /** The storyboard check: its answer on the storyboard as written, and the faults its one fix round was given (set once that
    *  ran; [] when the fix had only the app's own notes). Each is kept so it is never bought twice; a check that gave no
-   *  answer stops the film, and only Run again asks it again. */
-  boardCheck?: { first?: CheckResult; fix?: Finding[] };
+   *  answer stops the film, and only Run again asks it again.
+   *  `before`: the storyboard as it was before the fix, kept until what the fix deleted from it is put back. */
+  boardCheck?: { first?: CheckResult; fix?: Finding[]; before?: string };
   /** What the check found and the one fix changed, for the owner to look at in the storyboard. */
   boardOpen?: Finding[];
   /** The wrong "how it works" claims the fix put right, for the owner to read with the storyboard. */
@@ -594,11 +597,18 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     const fix = c.fix ?? (await (async () => {
       const asked = first.findings;
       const notes = await codeProblems();
+      c.before ??= (await deps.readWork("film/STORYBOARD.json")) ?? undefined; // a fix cut off part way keeps the first one
       if (notes.length || asked.length) await ai("board", flat ? flatBoardFix(asked, notes, shape) : storyboardFix(asked, notes, !!(await ladderTurns())), { saved: () => { c.fix = asked; } });
       c.fix = asked;
       await deps.save(s);
       return asked;
     })());
+    // A shot rewritten in the fix can lose a field it must have (airbag film 7f7325a1): put back, free, never a failed film.
+    if (c.before) {
+      const whole = keepShotFields(c.before, await deps.readWork("film/STORYBOARD.json"));
+      if (whole) await deps.writeBoard?.(whole);
+      delete c.before;
+    }
     // Blueprint gaps left after the fix (a part's spot, an object's state) are shown with the storyboard, never a failed film.
     const left = [...(await codeProblems(false)), ...(await checkLines())];
     if (left.length) {

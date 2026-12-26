@@ -1180,6 +1180,37 @@ describe("storyboard films (new Cutaway 3D)", () => {
     expect(names(short.runs)).toEqual(["treatment", "board", "board-check", "board"]);
   });
 
+  // Airbag film 7f7325a1: the correction dropped one shot's endState, and the film stopped.
+  it("puts back what the correction deleted from a shot and goes on, with no more AI", async () => {
+    const { endState, ...cut } = shot;
+    const w = make(fault, (r) => {
+      if (r.step === "board" && r.prompt.includes("a phone under water")) w.files["film/STORYBOARD.json"] = board([{ ...cut, shows: "a phone on land" } as typeof shot]);
+      return undefined;
+    });
+    w.deps.writeBoard = async (text) => { w.files["film/STORYBOARD.json"] = text; };
+    const s = newFilmState(cutaway);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(names(w.runs)).toEqual(["treatment", "board", "board-check", "board"]);
+    expect(JSON.parse(w.files["film/STORYBOARD.json"]!).shots[0]).toMatchObject({ endState, shows: "a phone on land" });
+    expect(s.boardCheck).not.toHaveProperty("before");
+  });
+
+  it("still puts it back when the correction was cut off part way and carried on later", async () => {
+    const { endState, ...cut } = shot;
+    let paused = true;
+    const w = make(fault, (r) => {
+      if (r.step !== "board" || !r.prompt.includes("a phone under water")) return undefined;
+      w.files["film/STORYBOARD.json"] = board([cut as typeof shot]);
+      return paused ? { ok: false, limit: true, resumeAt: new Date(0), usd: 0 } : undefined;
+    });
+    w.deps.writeBoard = async (text) => { w.files["film/STORYBOARD.json"] = text; };
+    const s = newFilmState(cutaway);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "paused" });
+    paused = false;
+    expect(await runFilm(w.deps, structuredClone(w.saved.at(-1)!))).toMatchObject({ status: "waiting" });
+    expect(JSON.parse(w.files["film/STORYBOARD.json"]!).shots[0].endState).toBe(endState);
+  });
+
   it("never buys the research or the check twice, and keeps the research session when the storyboard run fails", async () => {
     let fail = true;
     const w = make(fault, (r) => (r.step === "board" && fail ? { ok: false, limit: false, notStarted: true, message: "over the limit", usd: 0 } : undefined));

@@ -67,6 +67,21 @@ describe("a new 2D film's switch", () => {
 });
 
 describe("a 2D film from script to video", () => {
+  // As airbag film 7f7325a1 did in 3D: a correction that drops what a shot must have never stops the film.
+  it("puts back what the storyboard's correction deleted from a shot and goes on", async () => {
+    const w = world({ answers: { "board-check": [ok(fault("n02"))] } });
+    const { shows, ...cut } = shot(2);
+    const real = w.deps.ai;
+    w.deps.ai = async (r) => {
+      const said = await real(r);
+      if (w.names().filter((n) => n === "board").length === 2) w.files["film/STORYBOARD.json"] = JSON.stringify({ form: "flat", topic: "microwave", cast: [], shots: [shot(1), cut, shot(3)] });
+      return said;
+    };
+    w.deps.writeBoard = async (text) => { w.files["film/STORYBOARD.json"] = text; };
+    expect(await runFilm(w.deps, w.s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(w.names()).toEqual(["treatment", "board", "board-check", "board"]);
+    expect(JSON.parse(w.files["film/STORYBOARD.json"]!).shots[1].shows).toBe(shows);
+  });
   it("runs in this order, with the owner asked twice", async () => {
     const w = world();
     expect(await runFilm(w.deps, w.s)).toMatchObject({ status: "waiting", gate: "treatment" });

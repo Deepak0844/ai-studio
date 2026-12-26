@@ -64,6 +64,8 @@ const shotSchema = z.object({
   jump: words.optional(),
   headline: z.string().trim().max(200).default(""), labels: z.array(z.string().trim().min(1).max(200)).default([]), learns: words.optional(),
 });
+/** A 2D shot's fields, for what a correction may not take out of it (storyboard.ts keepShotFields). */
+export const FLAT_SHOT: Record<string, z.ZodType> = shotSchema.shape;
 const boardSchema = z.object({ form: z.literal("flat"), faults: z.array(z.string()).optional(), topic: words.optional(), cast: z.array(castSchema).default([]), shots: z.array(shotSchema).min(1).max(120) });
 export type FlatBoard = z.infer<typeof boardSchema>;
 export type FlatShot = z.infer<typeof shotSchema>;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FLAT_SHOT } from "./flat-board";
 import type { Turns } from "./ladder";
 import { OBJECT_NAME } from "./model-file";
 
@@ -286,6 +287,36 @@ function read(text: string | null): { board: Storyboard } | { why: string } {
 export function parseStoryboard(text: string | null): Storyboard | null {
   const r = read(text);
   return "board" in r ? r.board : null;
+}
+
+/** What storyboardProblems asks of a shot though its schema lets it be left out, so that it can say which is missing. */
+const SHOT_ASKED = ["kind", "startState", "action", "endState"] as const;
+
+/** The storyboard after its correction, with each field a shot must have that the correction deleted or broke put back from
+ *  before it, and a note on each for the owner. Null when nothing is to put back. Only for the same shot of the same line.
+ *  Reads both formats: Cutaway's, and a 2D film's (flat-board.ts). */
+export function keepShotFields(before: string, after: string | null): string | null {
+  const raw = (text: string | null): unknown => { try { return JSON.parse(text ?? ""); } catch { return null; } };
+  const was = raw(before), now = raw(after);
+  if (!isObj(was) || !isObj(now) || !Array.isArray(was.shots) || !Array.isArray(now.shots)) return null;
+  const flat = now.form === "flat", fields: Record<string, z.ZodType> = flat ? FLAT_SHOT : shotSchema.shape;
+  const must = Object.keys(fields).filter((k) => !fields[k]!.safeParse(undefined).success);
+  const linesOf = (s: Record<string, unknown>) => JSON.stringify([s.line ?? s.lines].flat());
+  const good = (k: string, v: unknown): boolean => fields[k]!.safeParse(v).success && (must.includes(k) || (v !== undefined && !blank(v)));
+  const notes: string[] = [];
+  for (const s of now.shots) {
+    const old: unknown = isObj(s) && was.shots.find((o) => isObj(o) && o.id === s.id && linesOf(o) === linesOf(s));
+    if (!isObj(s) || !isObj(old)) continue;
+    const kind = good("kind", s.kind) ? s.kind : old.kind;
+    const asked = flat ? ["action", "end"] : [...SHOT_ASKED, kind === "card" ? "card" : "place"];
+    for (const k of [...asked, ...must]) {
+      if (good(k, s[k]) || !good(k, old[k])) continue;
+      s[k] = old[k];
+      notes.push(`${String(s.id)} lost its ${k} in the correction: the one from before it was put back`);
+    }
+  }
+  if (!notes.length) return null;
+  return JSON.stringify({ ...now, faults: [...(Array.isArray(now.faults) ? now.faults : []), ...notes] }, null, 1);
 }
 
 /** A board written to the v2 rules: it gives a topic, or any shot gives a kind. An older board gets none of those rules. */
