@@ -7,6 +7,8 @@
   <array><string>@NODE@</string><string>@REPO@/node_modules/tsx/dist/cli.mjs</string><string>--tsconfig</string><string>@REPO@/tsconfig.json</string><string>@REPO@/helper/render/main.ts</string></array>
   <key>WorkingDirectory</key><string>@REPO@</string>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>@PATH@</string></dict>
+  <!-- A film waits for this: without it macOS throttles the CPU of a background service, and pictures take about a third longer. -->
+  <key>ProcessType</key><string>Interactive</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>StandardOutPath</key><string>@LOG@</string>
