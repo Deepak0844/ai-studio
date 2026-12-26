@@ -409,11 +409,11 @@ describe("a 3D film's test pictures", () => {
     expect((await w.again("render")).files).toContain("final.mp4");
   }, 60_000);
 
-  it("a film that is not 3D has no pictures step", async () => {
+  it("a 2D film started before 2D films had test pictures has no pictures step", async () => {
     const w = await world([PLAN]);
     await w.next("draft");
     await w.approve();
-    await expect(w.again("look")).rejects.toThrow(/Only a 3D film/);
+    await expect(w.again("look")).rejects.toThrow(/started before 2D films had them/);
     expect(w.runs()).toHaveLength(1);
   }, 60_000);
 });

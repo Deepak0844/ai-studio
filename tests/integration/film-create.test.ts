@@ -266,7 +266,7 @@ describe("parseFilmForm", () => {
     return parseFilmForm(f);
   };
   it("reads the form", () => {
-    expect(form()).toEqual({ ok: true, value: { topic: "How a microwave heats food", size: "1080x1920", seconds: [30, 60], lang: "en", channelId: null, requestId: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91" } });
+    expect(form()).toEqual({ ok: true, value: { topic: "How a microwave heats food", size: "1080x1920", seconds: [30, 60], lang: "en", channelId: null, checkPictures: true, requestId: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91" } });
     expect(form({ length: "60-90", lang: "ta", channel: "UC1", notes: " calm ", size: "1920x1080" })).toMatchObject({ ok: true, value: { seconds: [60, 90], lang: "ta", channelId: "UC1", notes: "calm" } });
   });
   it("reads the voice pace; normal is saved as no choice", () => {
