@@ -1,5 +1,5 @@
 import { animateDrafts, animateTask, draftedTask, objectTask, placeFix, placeTask, stillsNote, stillsTask, storyboardFix, storyboardTask } from "@/server/mango/prompts";
-import { LADDER_CHECK, LOOK_FAULTS, motionRedraw, scriptReviewPrompt, stillsRedraw, stillsReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
+import { LADDER_CHECK, LOOK_FAULTS, motionRedraw, SEEN_FAULTS, scriptReviewPrompt, stillsRedraw, stillsReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { reviewPrompt } from "@/server/mango/review";
 import { tmpdir } from "node:os";
@@ -501,6 +501,11 @@ describe("storyboard film prompts", () => {
     const task = storyboardTask();
     for (const said of ["film/REFS.md", "api.openverse.org", "no photo", "film/STORYBOARD.json", "ref/style/demo/app/parts/index.json", "film/lines.json"]) expect(task).toContain(said);
     expect(task.indexOf("film/REFS.md")).toBeLessThan(task.indexOf("Then write film/STORYBOARD.json"));
+  });
+  it("keeps a river one sheet from the front cut to the far shore, for the storyboard and for both ways the shots are written", () => {
+    expect(storyboardTask()).toContain("is one sheet from the front cut to the far shore");
+    for (const task of [stills, draftedTask([], { faults: [], todo: [] })]) expect(task).toContain("film/water.js, draws the rest at the same level");
+    expect(LOOK_FAULTS + SEEN_FAULTS).toContain("never clear enough to pass for wet ground");
   });
   it("asks only for corrections when the app has written the shots: what it measured, what it could not do, where the options are", () => {
     const task = draftedTask([{ id: "s01", maxChars: 22 }], { faults: ["SHOT s02: the focus is cut off by the frame"], todo: ["s03: add the person"] }, ["Keep arrows sleek"]);
