@@ -152,7 +152,8 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
   async function onHelper(ctx: StageContext, req: MangoRequest): Promise<{ code: number | null; timedOut: boolean; lines: string[] }> {
     const lines: string[] = [];
     // The reading-time check prints its failing texts among the passing ones: they are kept apart, or the early ones
-    // fall off the end of the tail. A text that fails many times (a running counter) is kept once.
+    // fall off the end of the tail. A text that fails many times (a running counter) is kept once;
+    // two headlines share an id and are both kept.
     const failing = new Map<string, string>();
     const faults = new Set<string>();
     let end: Awaited<ReturnType<Helper["run"]>>;
@@ -164,7 +165,7 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
         if (FAULT_LINE.test(s) && faults.size < 40) faults.add(s);
         lines.push(s);
         if (lines.length > 40) lines.shift();
-        const text = req.job.kind === "readcheck" && s.startsWith("BAD") ? s.split(" at ")[0]! : null;
+        const text = req.job.kind === "readcheck" && s.startsWith("BAD") ? s.split(" at ")[0]! + (/".*"$/.exec(s)?.[0].replace(/\d+/g, "") ?? "") : null;
         if (text !== null && failing.size < 40 && !failing.has(text)) failing.set(text, s);
       }, ctx.signal);
     } catch (e) {

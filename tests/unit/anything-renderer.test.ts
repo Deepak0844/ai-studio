@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -82,6 +83,59 @@ describe("anythingRenderer", () => {
   it("asks the page for its times before any other job", async () => {
     await draw("stills");
     expect(jobs).toEqual(["events", "stills"]);
+  });
+
+  describe("a second picture job", () => {
+    let configs: string[] = [];
+    const timing = () => `TIMING ${createHash("sha256").update(JSON.stringify(said)).digest("hex").slice(0, 16)}`;
+    const cutaway = () => {
+      const r = anythingRenderer({
+        root, helper: null, runner: {} as never, kitVersion: 3, cutaway: true,
+        inner: {
+          run: async (_c: StageContext, req: MangoRequest) => {
+            jobs.push(req.job.kind);
+            configs.push(readFileSync(path.join(film, "app", "render-config.js"), "utf8").trim());
+            if (req.job.kind === "events") put("events.json", said);
+            return { where: "gpu" as const, files: [], code: 0, lines: req.job.kind === "stills" ? ["x.jpg 9ms", timing()] : [] };
+          },
+          finish: async () => ({ finalPath: "", mixPath: "" }),
+        },
+      });
+      return (kind: "stills" | "readcheck" | "video") => r.run(ctx, { videoId: ID, size: "720x1280", job: kind === "stills" ? { kind, times: [1] } : kind === "video" ? { kind, fps: 24, workers: 1 } : { kind } });
+    };
+    beforeEach(() => { configs = []; });
+
+    it("opens the page once while the film's times are the same", async () => {
+      const go = cutaway();
+      await go("stills");
+      await go("stills");
+      expect(jobs).toEqual(["events", "stills", "stills"]);
+      expect(read("cues.json")).toEqual([{ t0: 0.5, t1: 2, text: "A lift stops." }]);
+    });
+    it("is drawn again with new captions when the page's times changed", async () => {
+      const go = cutaway();
+      await go("stills");
+      said = { dur: 4, ev: [{ type: "line", id: "l1", t: 1 }] };
+      await go("stills");
+      expect(jobs).toEqual(["events", "stills", "stills", "events", "stills"]);
+      expect(read("cues.json")[0].t0).toBe(1);
+    });
+    it("asks for the times first when the narration, the voice or the captions changed", async () => {
+      const go = cutaway();
+      for (const change of [() => put("voice/dur.json", { l1: 1.2 }), () => put("lines.json", [{ id: "l1", text: "It stops." }]), () => put("cues.json", [])]) {
+        await go("stills");
+        change();
+        jobs = [];
+        await go("stills");
+        expect(jobs).toEqual(["events", "stills"]);
+      }
+    });
+    it("runs the movement checks beside pictures and the video, not where only times or texts are read", async () => {
+      const go = cutaway();
+      for (const kind of ["stills", "stills", "readcheck", "video"] as const) await go(kind);
+      const off = "export default { ao: false, checks: false };", on = "export default { ao: false };";
+      expect(jobs.map((j, i) => [j, configs[i]])).toEqual([["events", off], ["stills", on], ["stills", on], ["events", off], ["readcheck", off], ["events", off], ["video", on]]);
+    });
   });
 
   it("says to give LINES when the page says no line starts", async () => {

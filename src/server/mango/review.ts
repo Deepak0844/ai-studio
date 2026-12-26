@@ -245,7 +245,7 @@ Fix every one in the drawing code. Work in as few replies as you can: read the f
 
 export const motionRedraw = (f: Finding[]): string => `The app measured the movement of the shots and found these wrong:
 ${findingsNotes(f)}
-Fix each in that shot's file under film/shots/ only, in its animate(u): make what moves, and what it changes, plainly seen; never change film/objects/. Do not change film/look.js, the layout or the pose from u = 0.85 on. Look at close strips of only those shots, then stop.`;
+Fix each in that shot's file under film/shots/ only, in its animate(u): make what moves, and what it changes, plainly seen; never change film/objects/. A text with too little time is shortened or taken out there; the narration stays as it is. Do not change film/look.js, the layout or the pose from u = 0.85 on. Look at close strips of only those shots, then stop.`;
 
 /** Before anything is drawn: the storyboard read as a silent film. It judges, and its advice keeps, the very rules the
  *  storyboard was written to (SHOT_RULES), so the fix it asks for is never a fault of the next check. */

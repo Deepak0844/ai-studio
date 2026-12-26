@@ -258,7 +258,8 @@ describe("part names a language version can translate", () => {
     expect(guide).toContain('import { label } from "./app/labels.js"');
     expect(guide).toContain("label(");
     expect(readFileSync(path.resolve("engine-kit/anything-3d/starter/captions.js"), "utf8")).toContain("window.APP_VOICE_T");
-    expect(readFileSync(path.resolve("engine-kit/mango/core/render/events.mjs"), "utf8")).toContain("APP_LABELS");
+    expect(readFileSync(path.resolve("engine-kit/mango/core/render/events.mjs"), "utf8")).toContain("readEvents(page)");
+    expect(readFileSync(path.resolve("engine-kit/mango/core/render/page.mjs"), "utf8")).toContain("APP_LABELS");
   });
 });
 
