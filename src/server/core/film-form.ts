@@ -81,8 +81,11 @@ export const FILM_STYLES = [
   { id: "fabric", label: "Patchwork Fabric Stop-motion", note: "Rag dolls and countryside sewn from cloth. Paid pictures" },
 ] as const;
 export type FilmStyle = (typeof FILM_STYLES)[number]["id"];
-/** Looks a channel can save as its own: not Blender (hidden from new films) nor stop-motion (paid pictures, always the owner's own pick). */
-export const houseLooks = () => FILM_STYLES.filter((s) => !isBlender(s.id) && !isAnimiStyle(s.id));
+/** 3D looks not offered for new films: Cutaway 3D is the one in use (owner, 2026-12-27). Films already made in them still open and run. */
+const HIDDEN_LOOKS: readonly string[] = ["blender-3d", "cartoon-world", "anything-3d", "realistic-3d", "cartoon-3d"] satisfies FilmStyle[];
+export const isHiddenLook = (style: string): boolean => HIDDEN_LOOKS.includes(style);
+/** Looks a channel can save as its own: not a hidden one nor stop-motion (paid pictures, always the owner's own pick). */
+export const houseLooks = () => FILM_STYLES.filter((s) => !isHiddenLook(s.id) && !isAnimiStyle(s.id));
 /** What the owner may set aside for the pictures of one stop-motion film, in rupees. The hard cap in dollars is in the film's wiring. */
 export const PICTURE_BUDGET_INR = { min: 100, max: 1500, usual: 600 } as const;
 /** The two 3D looks share one world: Blender draws one, the browser draws the other. */

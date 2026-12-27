@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useActionState, startTransition, useRef, useState } from "react";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { defaultLength, type FilmSize, FILM_LANGUAGES, FILM_PACES, FILM_SIZES, FILM_STYLES, GENRES, is3d, lengthsFor, longLook, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, houseLooks, IDEA_HOOK, isFlat, isOpen3d, matchesLook, versionOk, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX, type ScriptShape } from "@/server/core/film-form";
+import { defaultLength, type FilmSize, FILM_LANGUAGES, FILM_PACES, FILM_SIZES, FILM_STYLES, GENRES, is3d, lengthsFor, longLook, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, isHiddenLook, houseLooks, IDEA_HOOK, isFlat, isOpen3d, matchesLook, versionOk, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX, type ScriptShape } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
@@ -64,7 +64,7 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
   /** null: not picked, so the look follows the channel. */
   const [pickedStyle, setStyle] = useState<string | null>(null);
   const style = lock?.style ?? pickedStyle ?? homeLook?.id ?? FILM_STYLES[0].id;
-  // Anything in 3D stops at sample pictures unless the owner unticks it.
+  // A free-form 3D look stops at sample pictures unless the owner unticks it.
   const [pickedCheck, setCheckPictures] = useState<boolean | null>(null);
   const checkPictures = pickedCheck ?? isOpen3d(style);
   const flat = isFlat(style); // a 2D film always stops at its pictures
@@ -88,7 +88,7 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
   const [asking, setAsking] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [lang, setLang] = useState<string>(lock?.lang ?? prefill?.lang ?? "en");
-  // The same film in the other language, made when this film is approved (3D Cartoon World only). null: the first channel of that language.
+  // The same film in the other language, made when this film is approved (3D looks only, see versionOk). null: the first channel of that language.
   const [alsoOn, setAlsoOn] = useState(false);
   const [alsoChannel, setAlsoChannel] = useState<string | null>(null);
   const otherLang = lang === "en" ? "ta" : "en";
@@ -160,9 +160,8 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
   const lengthNow = pickedLength && lengths.some((l) => l.id === pickedLength) ? pickedLength : defaultLength(lang === "ta" ? "ta" : "en", shape, style, sizeNow);
   const overCost = costWarning({ style, seconds: lengths.find((l) => l.id === lengthNow)!.seconds, model, rate, limitInr });
   // A story and a series need a 2D look; a later part keeps Part 1's.
-  // Blender is hidden from new films for now; films already made in it still run.
-  const offered = FILM_STYLES.filter((s) => !isBlender(s.id)).length;
-  const ordered = stylesFor(shape).filter((s) => !isBlender(s.id) && (lock ? s.id === lock.style : (shape !== "tale" && !series) || longLook(s.id)))
+  const offered = FILM_STYLES.filter((s) => !isHiddenLook(s.id)).length;
+  const ordered = stylesFor(shape).filter((s) => !isHiddenLook(s.id) && (lock ? s.id === lock.style : (shape !== "tale" && !series) || longLook(s.id)))
     .sort((a, b) => Number(b.id === homeLook?.id) - Number(a.id === homeLook?.id)); // the channel's own look first, so the chosen card is in view
   const shown = ordered.filter((s) => matchesLook(s, search)).length;
   const current = FILM_STYLES.find((s) => s.id === style)!;
@@ -389,7 +388,7 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
                   </>
                 ) : null}
               </div>
-            ) : <p data-testid="film-also-unavailable" className="m-0 text-small text-muted">Another-language version is only for 3D Cartoon World and Anything in 3D films for now.</p>}
+            ) : <p data-testid="film-also-unavailable" className="m-0 text-small text-muted">Another-language version is only for Cutaway 3D films for now.</p>}
             <input type="hidden" name="also" value={alsoNow ? JSON.stringify([{ lang: otherLang, channelId: alsoChannelNow || null, ...(alsoVoice && { voice: alsoVoice }) }]) : ""} />
           </div>
 

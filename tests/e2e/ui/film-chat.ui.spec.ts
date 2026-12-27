@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { filmAtLookGate } from "../../support/film";
 import { db, endQueuePool } from "../fixtures/queue";
 
-// The Anything in 3D look: picked on the new film form, and talked to on the film's page. No AI, no box.
+// Free-form 3D: Cutaway 3D picked on the new film form, and an Anything in 3D film talked to on its page. No AI, no box.
 test.afterAll(async () => {
   await endQueuePool();
 });
@@ -40,10 +40,10 @@ test("the film's page has a chat box in place of the pop-up, and a message is se
   await look(page, "chat-sent");
 });
 
-test("the new film form offers Anything in 3D", async ({ page }) => {
+test("the new film form offers Cutaway 3D", async ({ page }) => {
   await page.goto("/videos/new");
-  await page.getByText("Anything in 3D", { exact: true }).click();
+  await page.getByText("Cutaway 3D", { exact: true }).click();
   await expect(page.getByTestId("film-3d-problem")).toHaveCount(0);
   await expect(page.getByLabel("Show me test pictures first")).toBeChecked();
-  await look(page, "new-anything-3d");
+  await look(page, "new-cutaway-3d");
 });
