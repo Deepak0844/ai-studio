@@ -166,32 +166,30 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(card).toHaveCount(0);
     });
 
-    test("New video does not offer the Blender look", async ({ page }) => {
+    test("New video offers Cutaway 3D and none of the hidden 3D looks", async ({ page }) => {
       await page.goto("/videos/new");
-      await expect(page.locator('input[name="style"][value="cartoon-world"]')).toHaveCount(1);
-      await expect(page.locator('input[name="style"][value="blender-3d"]')).toHaveCount(0);
+      await expect(page.locator('input[name="style"][value="cutaway-3d"]')).toHaveCount(1);
+      for (const id of ["blender-3d", "cartoon-world", "anything-3d", "realistic-3d", "cartoon-3d"]) await expect(page.locator(`input[name="style"][value="${id}"]`), id).toHaveCount(0);
     });
 
-    test("the browser cartoon world is always offered, is tall only and asks about test pictures", async ({ page }) => {
+    test("Cutaway 3D is always offered, is tall only and asks about test pictures", async ({ page }) => {
       await saveFilm3dCheck(db(), "3D films need the Mac render helper with Blender: the render helper does not answer.");
       await page.goto("/videos/new");
       await expect(page.getByLabel("Show me test pictures first")).toHaveCount(0);
-      await page.getByRole("radiogroup", { name: "Look" }).getByText("3D Cartoon World (Mango)", { exact: true }).click();
+      await page.getByRole("radiogroup", { name: "Look" }).getByText("Cutaway 3D", { exact: true }).click();
       await expect(page.locator('#film-orient option[value="wide"]')).toBeDisabled();
       await expect(page.locator('input[name="size"]')).toHaveValue("1080x1920");
       const box = page.getByLabel("Show me test pictures first");
-      await expect(box).not.toBeChecked();
-      await expect(page.getByTestId("film-3d-note")).toContainText("Stops for you at the plan.");
-      await box.check();
-      await expect(page.getByTestId("film-3d-note")).toContainText("at the plan and at test pictures");
-      await look(page, `new-cartoon-${scheme}`);
+      await expect(box).toBeChecked();
+      await expect(page.getByTestId("film-3d-note")).toContainText("The AI builds the scene itself.");
+      await look(page, `new-cutaway-${scheme}`);
     });
 
-    test("the same film in the other language is offered for 3D Cartoon World only, with the channels of that language", async ({ page }) => {
+    test("the same film in the other language is offered for Cutaway 3D only, with the channels of that language", async ({ page }) => {
       await page.goto("/videos/new");
       await expect(page.getByTestId("film-also-unavailable")).toBeVisible();
       await expect(page.getByTestId("film-also")).toHaveCount(0);
-      await page.getByRole("radiogroup", { name: "Look" }).getByText("3D Cartoon World (Mango)", { exact: true }).click();
+      await page.getByRole("radiogroup", { name: "Look" }).getByText("Cutaway 3D", { exact: true }).click();
       await expect(page.getByTestId("film-also-unavailable")).toHaveCount(0);
       const box = page.getByLabel("Also make it in Tamil");
       await expect(box).not.toBeChecked();

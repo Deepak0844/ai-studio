@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/(app)/videos/new/actions", () => ({ startFilmAction: vi.fn(), suggestHooksAction: vi.fn(), suggestStoryIdeasAction: vi.fn() }));
 import { NewFilmForm } from "@/app/(app)/videos/new/new-film-form";
-import { parseFilmForm } from "@/server/core/film-form";
+import { houseLooks, parseFilmForm } from "@/server/core/film-form";
 
 const UTH = { channelId: "UCu", title: "Unfold The How", language: "en", look: "cutaway-3d" };
 const TECH = { channelId: "UCt", title: "Tech in 40s", language: "en", look: null };
@@ -30,6 +30,15 @@ describe("the New video form opens on the channel's saved look", () => {
     const first = (html: string) => /<input type="radio"[^>]*name="style"[^>]*>/.exec(html)?.[0];
     expect(first(page([UTH], idea("UCu")))).toContain('value="cutaway-3d"');
     expect(first(page([UTH], { ...idea("UCu"), shape: "ladder" }))).toContain('value="cutaway-3d"');
+  });
+  it("offers Cutaway 3D and the 2D looks, but no hidden 3D look, even one a channel saved", () => {
+    const html = page([{ ...UTH, look: "realistic-3d" }], idea("UCu"));
+    for (const id of ["cutaway-3d", "whiteboard"]) expect(html, id).toContain(`value="${id}"`);
+    for (const id of ["blender-3d", "cartoon-world", "anything-3d", "realistic-3d", "cartoon-3d"]) {
+      expect(html, id).not.toContain(`value="${id}"`);
+      expect(houseLooks().map((s) => s.id), id).not.toContain(id);
+    }
+    expect(picked(html)).toBe("iso-infographic");
   });
   it("says nothing while the saved look is the one chosen", () => {
     expect(page([UTH], idea("UCu"))).not.toContain("film-look-differs");
