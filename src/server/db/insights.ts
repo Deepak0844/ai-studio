@@ -40,10 +40,10 @@ interface Inputs { week: string; report: WeeklyReport; known: string[]; shorts: 
 
 /** All numbers a review needs, straight from the database. */
 export async function loadInsightShorts(db: Pick<pg.Pool, "query">): Promise<ShortStat[]> {
-  const { rows } = await db.query<{ video_id: string; topic: string; kind: string; language: string; views: string | null; pct: string | null; retention: Curve | null; spend: string }>(
-    `select u.video_id, v.topic, v.kind, v.language, a.views::text as views, a.avg_view_pct::text as pct, a.retention,
+  const { rows } = await db.query<{ video_id: string; channel_id: string | null; topic: string; kind: string; language: string; views: string | null; pct: string | null; retention: Curve | null; spend: string }>(
+    `select u.video_id, u.channel_id, v.topic, v.kind, v.language, a.views::text as views, a.avg_view_pct::text as pct, a.retention,
             coalesce((select sum(si.actual_micro_usd) from spend_intents si join stage_runs sr on sr.id = si.stage_run_id where sr.video_id = u.video_id and si.status = 'done'), 0)::text as spend
-       from (select distinct on (video_id) video_id, youtube_id from uploads where status = 'uploaded' and youtube_id is not null order by video_id, finished_at desc nulls last) u
+       from (select distinct on (video_id) video_id, youtube_id, channel_id from uploads where status = 'uploaded' and youtube_id is not null order by video_id, finished_at desc nulls last) u
        join videos v on v.id = u.video_id
        join lateral (select * from video_analytics x where x.video_id = u.video_id and x.youtube_id = u.youtube_id and x.error is null order by x.day desc limit 1) a on true
       order by v.created_at desc, u.video_id`,
@@ -60,7 +60,7 @@ export async function loadInsightShorts(db: Pick<pg.Pool, "query">): Promise<Sho
     const curve = Array.isArray(r.retention) ? r.retention : [];
     const beats = (body(r.video_id, "beats") as { beats?: unknown } | undefined)?.beats;
     return {
-      videoId: r.video_id, topic: r.topic, niche: `${r.kind} · ${r.language}`,
+      videoId: r.video_id, channelId: r.channel_id, topic: r.topic, niche: `${r.kind} · ${r.language}`,
       views: r.views === null ? null : Number(r.views), avgViewPct: r.pct === null ? null : Number(r.pct), spendMicroUsd: Number(r.spend),
       beatDrops: curve.length ? shortBeatDrops(curve, beatSpans(beats, body(r.video_id, "scenes"))) : {},
     };

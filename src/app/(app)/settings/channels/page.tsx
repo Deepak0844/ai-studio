@@ -9,6 +9,7 @@ import { SubmitButton } from "@/ui/primitives/submit-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/primitives/tabs";
 import { DisconnectChannel } from "./disconnect-button";
 import { Pill } from "@/ui/primitives/pill";
+import { houseLooks } from "@/server/core/film-form";
 import { LANGUAGE_ORDER, LANGUAGE_WORDS } from "@/server/core/videos-view";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
@@ -162,6 +163,14 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/chan
                           <Label htmlFor={`cat-${c.id}`}>YouTube category number</Label>
                           <Input id={`cat-${c.id}`} name="categoryId" type="number" inputMode="numeric" min={1} max={99} step={1} required defaultValue={c.settings.categoryId} />
                           <span className="text-small text-faint">27 is Education.</span>
+                        </div>
+                        <div className="flex flex-col gap-2 sm:col-span-2">
+                          <Label htmlFor={`look-${c.id}`}>Look of this channel&apos;s films</Label>
+                          <select id={`look-${c.id}`} name="look" defaultValue={c.settings.look ?? ""} aria-describedby={`look-note-${c.id}`} className="min-h-11 rounded-card border border-control bg-surface px-3 text-body">
+                            <option value="">Not set</option>
+                            {houseLooks().map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                          </select>
+                          <span id={`look-note-${c.id}`} className="text-small text-muted">New films for this channel open with this look, so viewers recognise the channel.</span>
                         </div>
                       </div>
                       <fieldset className="flex flex-col gap-1">

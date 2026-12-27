@@ -55,7 +55,7 @@ export const typeRules = (type: string): TypeRules => {
 
 export type IdeaFormat = "explainer" | "riddle" | "story" | "series";
 /** What only some formats carry: a riddle's answer, a kids story's moral, a series' part list. */
-export interface IdeaExtra { answer?: string; theme?: StoryTheme; episodes?: EpisodeInput[] }
+export interface IdeaExtra { /** Explainer only: how the film could be built, for the script writer; never part of the title. */ plan?: string; answer?: string; theme?: StoryTheme; episodes?: EpisodeInput[] }
 const MIN_EPISODES = 3;
 const MAX_EPISODES = 10;
 
@@ -88,6 +88,18 @@ export interface ResearchContext {
   notes: readonly string[];
   evidence: readonly Evidence[];
 }
+
+/** What the model is asked for, and what is still accepted: a model counts characters badly. */
+export const TOPIC_ASKED = 70;
+export const TOPIC_KEPT = 90;
+const PLAN_MAX = 400;
+/** "Start with X and fix each failure until Y": a script plan, not a title. */
+const PLAN_TOPIC = /\bfix(?:ing)?\s+(?:each|every)\s+(?:failure|problem|thing)\b/i;
+/** An older topic without the build plan written after its question, so the model does not copy that form. */
+export const shortTopic = (t: string): string => {
+  const m = /^(.{4,}?[?.!:])\s+(?:we\s+)?(?:start|fix|build)\b/i.exec(t);
+  return m && PLAN_TOPIC.test(t) ? m[1]! : t;
+};
 
 // Data goes between these fences. Fence-like characters are removed from the data, so text cannot close its own block.
 const fence = (label: string, lines: readonly string[], max = 160): string =>
@@ -156,16 +168,17 @@ export function researchPrompt(c: ResearchContext): string {
   return [
     `Suggest up to ${MAX_IDEAS_PER_RUN} new topics for short videos (about 40 seconds, one idea each, easy to show on screen, accurate) for ONE YouTube channel, described in the blocks below. The videos are narrated in ${langName(c.channel.language)}; write the ideas in English.`,
     d ? "The channel description is a hard limit: every topic must be inside the subject and audience it describes." : "The channel has no description: follow its type and the topics it already has.",
-    "Every topic must come from the numbered evidence block: give the numbers of the items that show people care about it. Drop a topic no item supports. Cite every item that supports it: a topic backed by several videos or pages is better than one backed by a single hit. Do not retell one video: if a video already answers the question, ask a different question, so we do not compete with it head on.",
+    `"topic" is the title a viewer would tap: one curious question or surprising claim in everyday words, at most ${TOPIC_ASKED} characters ("Why doesn't a lift fall when its cable breaks?"). It never describes how the video is built ("start with...", "fix each failure until...").`,
+    "Every topic must come from the numbered evidence block: give the numbers of the items that show people care about it. Each idea cites at least two items, and at least one of them is a video with views; drop a topic that has less. Do not retell one video: if a video already answers the question, ask a different question, so we do not compete with it head on.",
     "Do not repeat or rephrase any topic in the first block.",
     ...(c.made?.length
-      ? ["The channel already has a video or a waiting idea on each thing in the subjects-already-taken block. Never suggest another idea about one of those things, from any angle: pick a different thing.", fence("Subjects already taken", c.made.slice(0, MAX_KNOWN))]
+      ? ["The channel already has a video or a waiting idea on each thing in the subjects-already-taken block. Never suggest another idea about one of those things, from any angle: pick a different thing.", fence("Subjects already taken", c.made.slice(0, MAX_KNOWN).map(shortTopic))]
       : []),
-    `Spread the ideas: at most ${MAX_PER_SUBJECT} may be about the same thing. "subject" names that thing in one to three words (for example "pressure cooker"), written the same way each time.`,
-    fence("Topics already held or made for any channel", c.existing.slice(0, MAX_KNOWN)),
+    `Spread the ideas: at most ${MAX_PER_SUBJECT} may be about the same thing. "subject" names that thing in one to three words (for example "pressure cooker"), written the same way each time. "search" is what a viewer types on YouTube to find a video about exactly this, two to five plain words that name the thing (for example "pressure cooker valve"), never a broad phrase like "how things work".`,
+    fence("Topics already held or made for any channel", c.existing.slice(0, MAX_KNOWN).map(shortTopic)),
     fence("Channel name and type", [`${c.channel.title} | ${c.channel.type || "unknown"}`]),
     fence("Channel description", d ? [d] : [], DESCRIPTION_IN_PROMPT),
-    fence("This channel's recent video titles", c.recentTitles.slice(0, MAX_RECENT)),
+    fence("This channel's recent video titles", c.recentTitles.slice(0, MAX_RECENT).map(shortTopic)),
     fence("What the analytics suggest (may be empty)", c.notes),
     fence("Evidence", c.evidence.slice(0, MAX_EVIDENCE).map(evidenceLine), 260),
     ...(refs.length
@@ -183,8 +196,9 @@ export function researchPrompt(c: ResearchContext): string {
     TYPE_TEXT[rules],
     formatText(rules),
     '"hook" is one spoken sentence whose surprise lands in its first 8 words, with no words that sound like they contradict each other; state only what the cited items support.',
+    ...(rules === "explainer" ? ['The "hook" of an "explainer" idea starts from something the viewer does in their own life and, in the same sentence of at most 14 words, already says the real thing going wrong ("You step into a lift, the doors close, and the cable breaks."); it never says calmly what the thing is or does. At least three of every four topics are about a thing most viewers have used or stood next to (a plug, a lift, a tap, a fuel pump): fewer of our viewers swipe those away. Far-off engineering (a sea tunnel, a data center) needs a moment in the viewer\'s own day that depends on it. Its "plan" is one or two sentences for the script writer: the simplest version, each failure in order, and the named real thing it ends at.'] : []),
     '"tag" is "feed" (pulls a swiping viewer), "search" (people type it into YouTube) or "timely" (in the news this week). "fit" is how well it suits this channel, 0 to 100.',
-    `Reply with ONLY JSON: {"ideas":[{"topic":"<one clear sentence>","subject":"<the thing it is about>","hook":"<the surprising opening>","why":"<why this, going by the evidence>","evidence":[<item numbers>],"format":"explainer","tag":"feed","fit":<0 to 100>${rules === "explainer" ? ',"chain":<how many real failures in a row>,"end":"<the named real thing it ends at>"' : ""}${others.length ? ',"general":<true or false>' : ""},"answer":"<riddle only>"${rules === "kids" ? ',"theme":"<kids story only>"' : ""}${rules === "news" ? "" : ',"episodes":[<series only>]'}}]}`,
+    `Reply with ONLY JSON: {"ideas":[{"topic":"<short curious question>","subject":"<the thing it is about>","search":"<two to five words>","hook":"<the surprising opening>","why":"<why this, going by the evidence>","evidence":[<item numbers>],"format":"explainer","tag":"feed","fit":<0 to 100>${rules === "explainer" ? ',"plan":"<simplest version, each failure, the end>","chain":<how many real failures in a row>,"end":"<the named real thing it ends at>"' : ""}${others.length ? ',"general":<true or false>' : ""},"answer":"<riddle only>"${rules === "kids" ? ',"theme":"<kids story only>"' : ""}${rules === "news" ? "" : ',"episodes":[<series only>]'}}]}`,
   ].join("\n\n");
 }
 
@@ -211,7 +225,9 @@ export function parseSeeds(text: string): { type: string; phrases: string[] } {
   return { type: plain(o.type, 40), phrases: [...new Set(phrases)].slice(0, MAX_PHRASES) };
 }
 
-export type ResearchedIdea = IdeaInput & { format: IdeaFormat; extra: IdeaExtra; tag: IdeaTag; parts: ScoreParts; proofScore: number; evidence: Evidence[]; general?: true };
+const searchWords = (v: unknown): string => { const p = plain(v, 81); return p.length >= 3 && p.length <= 80 ? p : ""; };
+
+export type ResearchedIdea = IdeaInput & { /** The thing it is about, and the words to look for it with; empty when the reply gave none. */ subject: string; search: string; format: IdeaFormat; extra: IdeaExtra; tag: IdeaTag; parts: ScoreParts; proofScore: number; evidence: Evidence[]; general?: true };
 
 /** The format and what it needs, or null when the idea does not hold up as that format. */
 function formatOf(o: Record<string, unknown>, rules: TypeRules, shownText: string): { format: IdeaFormat; extra: IdeaExtra } | null {
@@ -234,7 +250,8 @@ function formatOf(o: Record<string, unknown>, rules: TypeRules, shownText: strin
     });
     return episodes.length >= MIN_EPISODES ? { format: "series", extra: { episodes: episodes.slice(0, MAX_EPISODES) } } : null;
   }
-  return { format: "explainer", extra: {} };
+  const plan = plain(o.plan, PLAN_MAX);
+  return { format: "explainer", extra: plan ? { plan } : {} };
 }
 
 /**
@@ -256,7 +273,7 @@ export function parseResearchIdeas(text: string, known: readonly string[], evide
     if (typeof it !== "object" || it === null) continue;
     const o = it as Record<string, unknown>;
     const topic = cleanText(noTags(cleanText(str(o.topic), 1000)), 1000);
-    if (topic.length < IDEA_LIMITS.topicMin || topic.length > IDEA_LIMITS.topic) continue;
+    if (topic.length < IDEA_LIMITS.topicMin || topic.length > TOPIC_KEPT || PLAN_TOPIC.test(topic)) continue;
     if (findSimilar(topic, seen)) continue;
     const subject = subjectKey(o.subject);
     if (subject && (perSubject.get(subject) ?? 0) >= MAX_PER_SUBJECT) continue;
@@ -266,13 +283,14 @@ export function parseResearchIdeas(text: string, known: readonly string[], evide
     if (!shape) continue;
     if (rules === "explainer" && shape.format === "explainer" && (!(Number(o.chain) >= MIN_CHAIN) || !plain(o.end, 120))) continue;
     const cited = [...new Set(Array.isArray(o.evidence) ? o.evidence.map(Number) : [])].flatMap((n) => byN.get(n) ?? []);
-    if (cited.length === 0) continue;
+    // News has its own rule below: one fresh report is proof.
+    if (rules === "news" ? cited.length === 0 : cited.length < 2 || !cited.some((e) => e.kind === "video" && e.views > 0)) continue;
     if (rules === "news" && !cited.some((e) => e.kind === "web" && fresh(e))) continue;
     const tag: IdeaTag = o.tag === "search" ? "search" : o.tag === "timely" && cited.some(fresh) ? "timely" : "feed";
     const parts = scoreParts(cited, evidence, Number(o.fit));
     const proofScore = totalScore(parts);
     out.push({
-      topic, hook, ...shape, why: plain(o.why, IDEA_LIMITS.why),
+      topic, subject, search: searchWords(o.search), hook, ...shape, why: plain(o.why, IDEA_LIMITS.why),
       sources: cited.map((e) => e.url).filter((u) => u.length <= IDEA_LIMITS.source).slice(0, IDEA_LIMITS.sources),
       score: Math.max(IDEA_LIMITS.scoreMin, proofScore / 10), tag, parts, proofScore, evidence: cited,
       ...(o.general === true ? { general: true as const } : {}),

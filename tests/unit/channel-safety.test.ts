@@ -67,7 +67,7 @@ const untouchable = (): pg.Pool => {
   };
   return { connect: boom, query: boom } as unknown as pg.Pool;
 };
-const input = { production: false, allowPublic: true, madeForKids: false, synthetic: false, maxUploadsPerDay: 2, minHoursBetweenUploads: 6, language: "en", categoryId: 27 };
+const input = { production: false, allowPublic: true, madeForKids: false, synthetic: false, maxUploadsPerDay: 2, minHoursBetweenUploads: 6, language: "en", categoryId: 27, look: "cutaway-3d" };
 
 describe("human gate: switches change only for the owner session", () => {
   it("saveChannelSettings refuses any actor that is not exactly a session, before touching the database", async () => {
@@ -84,5 +84,13 @@ describe("human gate: switches change only for the owner session", () => {
   it("made for kids must be stated: the schema has no default", () => {
     expect(channelSettingsSchema.safeParse({ ...input, madeForKids: undefined }).success).toBe(false);
     expect(channelSettingsSchema.safeParse(input).success).toBe(true);
+  });
+});
+
+describe("the channel's saved look", () => {
+  it("is a look a film can always start in, or none", () => {
+    for (const look of ["cutaway-3d", "whiteboard", null]) expect(channelSettingsSchema.safeParse({ ...input, look }).success).toBe(true);
+    // Blender is hidden from new films; stop-motion spends money on pictures, so it is always the owner's own pick.
+    for (const look of ["blender-3d", "clay", "nonsense", "", undefined]) expect(channelSettingsSchema.safeParse({ ...input, look }).success).toBe(false);
   });
 });

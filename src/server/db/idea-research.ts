@@ -1,12 +1,13 @@
 import type pg from "pg";
 import { channelDue, channelLang, typeRules, IDEA_FRESH_DAYS, RESEARCH_CAP_USD, SEEDS_CAP_USD, parseResearchIdeas, parseSeeds, researchPrompt, seedsPrompt, type ChannelResearchState, type ReferenceChannel } from "@/server/core/idea-research";
 import type { Evidence } from "@/server/core/idea-score";
-import { learningNotes } from "@/server/core/insights";
+import { heldNotes, learningNotes } from "@/server/core/insights";
 import { outliers as findOutliers } from "@/server/core/research";
 import { recordAudit } from "./audit";
 import { collectEvidence, type EvidenceDeps } from "./idea-evidence";
 import { AUTO_CHECKS_PER_RUN, CHECK_UNITS, ideaPhrase } from "@/server/core/rank-chance";
 import { checkRank, setSearchPhrase, type RankDeps } from "./keyword-checks";
+import { proveTopics, type ProvenTopic } from "./topic-proof";
 import { gatherTrends, suggestionsFor, trendEvidence } from "./trend-signals";
 import { channelWords, signalLine } from "@/server/core/trend-signals";
 import { addResearchIdea, saveIdeaProof, setChannelType } from "./ideas";
@@ -86,7 +87,7 @@ async function context(db: pg.Pool, now: Date, ch: ChannelRow) {
     referenceTitles.push(...mine.map((v) => cleanSample(v.title)).filter(Boolean));
     return { title: w.title, description: w.description, language: w.default_language, sampleTitles };
   });
-  return { known: known.rows.map((r) => r.topic), own: own.rows.map((r) => r.topic), recent: recent.rows.map((r) => r.topic), made: made.rows.map((r) => r.topic), breakouts, references, referenceTitles, notes: learningNotes(shorts) };
+  return { known: known.rows.map((r) => r.topic), own: own.rows.map((r) => r.topic), recent: recent.rows.map((r) => r.topic), made: made.rows.map((r) => r.topic), breakouts, references, referenceTitles, notes: [...learningNotes(shorts), ...heldNotes(shorts.filter((s) => s.channelId === ch.channelId))] };
 }
 
 export interface ResearchOptions {
@@ -97,7 +98,7 @@ export interface ResearchOptions {
   refreshDescription?: (rowId: string) => Promise<unknown>;
   /** The YouTube and web sources for one channel. Without it only watched channels' breakout videos are evidence. */
   evidence?: (ch: { id: string; language: string; type: string }) => EvidenceDeps;
-  /** Chance-to-rank checks for the best new ideas of a channel. Without it the ideas keep their search phrase and no search is made. */
+  /** YouTube search on a phrase. With it every new topic must have its own proof (news: only the chance-to-rank checks). Without it no search is made. */
   rank?: (ch: { id: string; channelId: string; language: string; type: string }) => RankDeps;
 }
 
@@ -182,6 +183,9 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
       let spent = seeds.spent;
       let overCap = seeds.overCap;
       let n = 0;
+      let dropped = 0;
+      const rank = opts.rank?.({ id: ch.id, channelId: ch.channelId, language: ch.language, type });
+      const ownProof = rank !== undefined && typeRules(type) !== "news"; // a news idea already rests on a fresh report
       const saved: Array<{ id: string; proofScore: number; phrase: string }> = [];
       if (gathered.evidence.length === 0) problems.add("found no videos or pages to work from, so no ideas were written");
       else {
@@ -192,25 +196,29 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
         if (out) {
           spent += out.spent;
           overCap ||= out.overCap;
-          for (const i of parseResearchIdeas(out.text, c.known, gathered.evidence, type, c.referenceTitles, c.made)) {
+          const written = parseResearchIdeas(out.text, c.known, gathered.evidence, type, c.referenceTitles, c.made);
+          const topics = ownProof ? await proveTopics(rank, written) : null;
+          if (topics?.dropped) problems.add(`${topics.dropped} dropped: no video about the topic has real views`);
+          if (topics?.unchecked) problems.add(`${topics.unchecked} added without proof: ${topics.problem ?? "the run's search limit was reached"}`);
+          dropped = topics?.dropped ?? 0;
+          for (const { idea: i, phrase, label } of topics?.ideas ?? written.map((idea): ProvenTopic => ({ idea, phrase: idea.search || ideaPhrase(idea.topic, idea.evidence), label: null }))) {
             const r = await addResearchIdea(db, i, sessionId, i.general && others.length ? null : ch.channelId);
             if (!r.ok) continue;
             await saveIdeaProof(db, r.id, i);
-            const phrase = ideaPhrase(i.topic, i.evidence);
             await setSearchPhrase(db, r.id, phrase);
             // A general idea has no channel to keep a check under: it gets the Check button once it has one.
-            if (!(i.general && others.length)) saved.push({ id: r.id, proofScore: i.proofScore, phrase });
+            if (label) await recordAudit(db, "ideas.rank_checked", { by: by.kind, sessionId, channelId: ch.channelId, ideaId: r.id, phrase, label, units: CHECK_UNITS });
+            if (!ownProof && !(i.general && others.length)) saved.push({ id: r.id, proofScore: i.proofScore, phrase });
             n++;
           }
         }
       }
-      const rank = opts.rank?.({ id: ch.id, channelId: ch.channelId, language: ch.language, type });
       for (const idea of rank ? [...saved].sort((a, b) => b.proofScore - a.proofScore).slice(0, AUTO_CHECKS_PER_RUN) : []) {
         const checked = await checkRank(rank!, idea.phrase, now);
         if (!checked.ok) { problems.add(`rank check stopped: ${checked.reason}`); break; }
         await recordAudit(db, "ideas.rank_checked", { by: by.kind, sessionId, channelId: ch.channelId, ideaId: idea.id, phrase: idea.phrase, label: checked.check.label, units: checked.reused ? 0 : CHECK_UNITS });
       }
-      await recordAudit(db, "ideas.researched", { by: by.kind, sessionId, channelId: ch.channelId, added: n, costMicroUsd: spent, overCap, videos, pages });
+      await recordAudit(db, "ideas.researched", { by: by.kind, sessionId, channelId: ch.channelId, added: n, costMicroUsd: spent, overCap, videos, pages, dropped });
       capHit ||= overCap;
       added += n;
       cost += spent;

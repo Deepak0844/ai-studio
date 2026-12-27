@@ -1,6 +1,6 @@
 import { LADDER_PACKS } from "@/server/mango/ladder-packs";
 import type { LadderNiche } from "@/server/mango/prompts";
-import { forLang, LADDER_LINE_WORDS } from "@/server/mango/script-lines";
+import { forLang, LINE_MAX_WORDS } from "@/server/mango/script-lines";
 import { FORMULAS, HOOK_FLOOR, hookMaxWords, rankHooks } from "./hooks/score";
 import { langName, type Lang, SPOKEN_ENGLISH, SPOKEN_TAMIL } from "./lang";
 
@@ -28,14 +28,14 @@ export interface HookOption { text: string; textEn: string; formula: string }
 export interface HookChoice extends HookOption { formulaName: string; score: number; belowFloor: boolean }
 
 export function hookPrompt(i: { topic: string; lang: Lang; niche?: LadderNiche; notes?: string }): { system: string; user: string } {
-  // A ladder says its hook as one line, so the hook must fit one.
-  const max = i.niche ? Math.min(hookMaxWords(i.lang), forLang(LADDER_LINE_WORDS, i.lang)) : hookMaxWords(i.lang);
+  // A ladder says its hook as its first line, which is kept short.
+  const max = i.niche ? Math.min(hookMaxWords(i.lang), forLang(LINE_MAX_WORDS, i.lang)) : hookMaxWords(i.lang);
   const formulas = FORMULAS.filter((f) => !i.niche || LADDER_FORMULAS.has(f.id)).map((f) => (i.niche && f.id === "invention-ladder" ? { ...f, ...BUILDER } : f)).map((f) => `- ${f.id}: ${f.name}. ${f.shape} Warning: ${f.fails_when}`).join("\n");
   const user = [
     `Write ${HOOKS_WANTED} different opening lines (the first spoken sentence) for ONE short video, ${i.niche ? "each built on a formula from the list." : "each built on a DIFFERENT formula from the list."} The video is narrated in ${langName(i.lang)}.`,
     "The opening line names the topic within its first few words (the first 3 seconds), using the common name a viewer would type to search for it: Instagram and YouTube read the spoken words for search.",
     "The opening line is built to stop a thumb in 2 to 3 seconds: a moment the viewer has lived or seen, then a who, why or how question about it, saying the topic's common name. Use the four kinds: a \"you\" moment in the present (\"You press the switch and the fan starts at once. How?\"); a number that clashes with what the viewer expects, only if the topic or the owner's notes give it; a thing everyone has seen, then a question (\"Every escalator step folds flat at the top. Where does it go?\"); a clock, only when the topic really has one. Each line ends with the question and never says how or why, so the viewer stays for the answer. Never open with a negation (\"No X?\"), a setup, or a definition.",
-    i.niche ? "This film has the viewer build the thing, so every line, whatever its formula, already says the real thing failing, as it happens to the viewer, within its first 10 words or so (\"Step up to a ski lift, and the chair sweeps you off your feet.\"). None only says calmly what the thing is or does. At least three of them use invention-ladder. A line may close on its question but, whatever is said above, needs none; it is a real version of the thing, never a toy one." : "",
+    i.niche ? "This film has the viewer build the thing, so every line, whatever its formula, already says the real thing failing, as it happens to the viewer, and starts from something the viewer does in their own life (\"You step into a lift, the doors close, and the cable breaks.\"). None only says calmly what the thing is or does. At least three of them use invention-ladder. A line may close on its question but, whatever is said above, needs none; it is a real version of the thing, never a toy one." : "",
     "The surprise itself lands in the first 8 words, and no word in it sounds like it contradicts another to someone who does not know the answer yet.",
     "It holds one idea, is specific rather than big, never starts with who the speaker is, and never says \"in this video\".",
     "Nothing has been researched yet: state no number, date, statistic, named person or result unless the topic or the owner's notes give it.",

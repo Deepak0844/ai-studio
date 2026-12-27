@@ -105,10 +105,10 @@ export async function lastResearchAt(db: pg.Pool, channelId: string | null): Pro
 }
 
 /** Connected channels, for the channel selects. */
-export async function connectedChannelOptions(db: pg.Pool): Promise<Array<{ channelId: string; title: string; language: string }>> {
-  const { rows } = await db.query<{ channel_id: string; title: string; default_language: string }>("select channel_id, title, default_language from youtube_channels where status = 'connected' order by created_at, id");
+export async function connectedChannelOptions(db: pg.Pool): Promise<Array<{ channelId: string; title: string; language: string; look: string | null }>> {
+  const { rows } = await db.query<{ channel_id: string; title: string; default_language: string; look: string | null }>("select channel_id, title, default_language, look from youtube_channels where status = 'connected' order by created_at, id");
   // The channel's language setting is free text (en, en-US, ta-IN ...): only the part before the dash says the language.
-  return rows.map((r) => ({ channelId: r.channel_id, title: r.title, language: r.default_language.split("-")[0]!.toLowerCase() }));
+  return rows.map((r) => ({ channelId: r.channel_id, title: r.title, language: r.default_language.split("-")[0]!.toLowerCase(), look: r.look }));
 }
 
 /** Rejects a topic that is too like any idea ever held (dismissed ones too, as the old app did) or any video topic. */
@@ -174,6 +174,7 @@ const ideaNotes = (i: { hook: string; why: string; format: IdeaFormat; extra: Id
   [
     i.format === "riddle" && i.extra.answer && `The riddle's answer: ${i.extra.answer}.${i.kids ? " The viewers are children: ask them to say the answer out loud; never ask for a comment." : ""}`,
     i.format === "story" && !i.extra.theme && TRUE_STORY,
+    i.extra.plan && `Build plan (a suggestion: check every step): ${i.extra.plan}`,
     i.hook && `Hook: ${i.hook}`,
     i.why && `Why: ${i.why}`,
   ].filter(Boolean).join("\n");

@@ -5,7 +5,7 @@ import {
   type ChannelInfo, type Outlier, type TrendItem, type VideoInfo,
 } from "@/server/core/research";
 import { nicheWords } from "@/server/core/posting-times";
-import { rankSearchParams, type SearchHit } from "@/server/core/rank-chance";
+import { rankSearchParams, type TopicHit } from "@/server/core/rank-chance";
 import { safeReason } from "@/server/core/paid-call";
 import { parseChannelSubs, parseSearchVideoIds, rankWinners, winnerKeyword, winnerSearchParams, type ChannelSubs, type Winner } from "@/server/core/winners";
 import type { Keyring } from "@/server/core/vault-crypto";
@@ -110,7 +110,7 @@ export async function searchShorts(db: pg.Pool, ring: Ring, http: GoogleHttp, ro
 }
 
 // ---- one search for an idea's chance to rank ----
-export type SearchTopResult = { ok: true; hits: SearchHit[]; ownSubs: number | null } | Failure;
+export type SearchTopResult = { ok: true; hits: TopicHit[]; ownSubs: number | null } | Failure;
 
 /** One counted relevance search (the page a viewer sees), the results in search order with their channels' size, and our own size. Read only. */
 export async function searchTop(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, phrase: string, lang: string, safe: boolean, now: Date = new Date()): Promise<SearchTopResult> {
@@ -124,7 +124,7 @@ export async function searchTop(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId
     const videos = ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
     const subs = new Map((await subsByIds(api, [...new Set([owner.channelId, ...videos.map((v) => v.channelId)])])).map((c) => [c.id, c.subs]));
     const hits = videos.map((v) => ({
-      videoId: v.videoId, views: v.views, subs: subs.get(v.channelId) ?? null,
+      videoId: v.videoId, title: v.title, views: v.views, subs: subs.get(v.channelId) ?? null,
       ageDays: v.publishedAt ? Math.max(0, Math.floor((now.getTime() - v.publishedAt.getTime()) / 86_400_000)) : 0,
     }));
     return { ok: true, hits, ownSubs: subs.get(owner.channelId) ?? null };

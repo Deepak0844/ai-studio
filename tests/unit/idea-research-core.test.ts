@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LADDER_TOPICS, MAX_IDEAS_PER_RUN, MIN_CHAIN, channelLang, parseResearchIdeas, parseSeeds, researchDue, researchPrompt, seedsPrompt, typeRules } from "@/server/core/idea-research";
+import { LADDER_TOPICS, MAX_IDEAS_PER_RUN, MIN_CHAIN, channelLang, parseResearchIdeas, shortTopic, parseSeeds, researchDue, researchPrompt, seedsPrompt, typeRules } from "@/server/core/idea-research";
 import type { Evidence } from "@/server/core/idea-score";
 import { SCHEDULER_DEFAULTS, dueJobs } from "@/server/core/scheduler";
 
@@ -63,6 +63,10 @@ describe("researchPrompt", () => {
     evidence: [vid, web],
   };
   const p = researchPrompt(ctx);
+  it("asks_for_the_words_a_viewer_would_search_the_topic_with", () => {
+    expect(p).toContain('"search":"<two to five words>"');
+    expect(p).toContain('never a broad phrase like "how things work"');
+  });
   it("keeps_untrusted_text_inside_data_blocks_only", () => {
     const blocks = [...p.matchAll(/<<<\n([\s\S]*?)\n>>>/g)].map((m) => m[1]!);
     expect(blocks).toHaveLength(6);
@@ -113,7 +117,7 @@ describe("channel type and seeds", () => {
 });
 
 describe("parseResearchIdeas", () => {
-  const ladder = { chain: 6, end: "A hash map", evidence: [1], tag: "feed", fit: 90 };
+  const ladder = { chain: 6, end: "A hash map", evidence: [1, 2], tag: "feed", fit: 90 };
   const reply = (ideas: unknown[]) => `Sure! ${JSON.stringify({ ideas: ideas.map((i) => ({ ...ladder, ...(i as object) })) })}`;
   const parse = (text: string, known: string[] = [], evidence: Evidence[] = [vid, web], type = "Explainer") => parseResearchIdeas(text, known, evidence, type);
   const topic = "How a lock stops a door opening";
@@ -127,13 +131,17 @@ describe("parseResearchIdeas", () => {
     expect(i!.parts.fit).toBe(90);
     expect(i!.score).toBe(Math.max(2, i!.proofScore / 10));
   });
+  it("keeps_the_words_to_look_for_the_topic_with", () => {
+    expect(parse(reply([{ topic, subject: "Door locks", search: " pin <b>tumbler</b> lock " }]))[0]).toMatchObject({ subject: "door lock", search: "pin tumbler lock" });
+    expect(parse(reply([{ topic, search: "x".repeat(90) }]))[0]).toMatchObject({ search: "" });
+  });
   it("drops_an_idea_that_cites_no_real_evidence", () => {
-    for (const evidence of [[99], [], "1", undefined]) expect(parse(reply([{ topic, evidence }]))).toEqual([]);
+    for (const evidence of [[99], [], [1, 99], "1", undefined]) expect(parse(reply([{ topic, evidence }]))).toEqual([]);
   });
   it("drops_a_short_chain_for_explainers_only", () => {
     const r = reply([{ topic, chain: 2, end: "" }]);
     expect(parse(r)).toEqual([]);
-    expect(parse(r, [], [vid], "Cooking")).toHaveLength(1);
+    expect(parse(r, [], [vid, web], "Cooking")).toHaveLength(1);
   });
   it("needs_a_fresh_web_source_for_a_news_idea", () => {
     expect(parse(reply([{ topic, evidence: [1] }]), [], [vid, web], "News")).toEqual([]);
@@ -141,8 +149,8 @@ describe("parseResearchIdeas", () => {
     expect(parse(reply([{ topic, evidence: [2] }]), [], [vid, web], "News")).toHaveLength(1);
   });
   it("allows_timely_only_with_a_cited_item_7_days_old_or_newer", () => {
-    expect(parse(reply([{ topic, tag: "timely", evidence: [1] }]))[0]!.tag).toBe("feed");
-    expect(parse(reply([{ topic, tag: "timely", evidence: [2] }]))[0]!.tag).toBe("timely");
+    expect(parse(reply([{ topic, tag: "timely", evidence: [1, 3] }]), [], [vid, web, { ...vid, n: 3, url: "https://www.youtube.com/shorts/old" }])[0]!.tag).toBe("feed");
+    expect(parse(reply([{ topic, tag: "timely", evidence: [1, 2] }]))[0]!.tag).toBe("timely");
     expect(parse(reply([{ topic, tag: "nonsense" }]))[0]!.tag).toBe("feed");
   });
   it("drops_bad_topics_and_duplicates_and_keeps_at_most_eight", () => {
@@ -155,7 +163,7 @@ describe("parseResearchIdeas", () => {
 });
 
 describe("one subject does not fill the list", () => {
-  const idea = (topic: string, subject?: string) => ({ topic, subject, hook: "h", why: "w", evidence: [1], format: "explainer", tag: "feed", fit: 50 });
+  const idea = (topic: string, subject?: string) => ({ topic, subject, hook: "h", why: "w", evidence: [1, 2], format: "explainer", tag: "feed", fit: 50 });
   const topics = (ideas: unknown[]) => parseResearchIdeas(JSON.stringify({ ideas }), [], [vid, web], "Cooking").map((i) => i.topic);
   it("keeps at most two ideas on the same subject, however the model writes it", () => {
     expect(topics([idea("Why a whistle lifts under steam", "Pressure cooker"), idea("Where a lid gasket starts leaking", "pressure cookers"), idea("How bone softening began long ago", " pressure  COOKER "), idea("How full signal bars can still fail", "Wi-Fi")]))
@@ -167,7 +175,7 @@ describe("one subject does not fill the list", () => {
 });
 
 describe("idea formats", () => {
-  const base = { evidence: [1], tag: "feed", fit: 80 };
+  const base = { evidence: [1, 2], tag: "feed", fit: 80 };
   const parse = (idea: Record<string, unknown>, type = "Cooking") => parseResearchIdeas(JSON.stringify({ ideas: [{ ...base, topic: "A kettle riddle for curious people", ...idea }] }), [], [vid, web], type);
   const eps = [{ title: "One part", oneLine: "a" }, { title: "Two part", oneLine: "b" }, { title: "Three part" }];
 
@@ -242,8 +250,8 @@ describe("reference channel style framing", () => {
   it("drops_ideas_that_repeat_a_reference_video_title", () => {
     const reply = JSON.stringify({
       ideas: [
-        { topic: "How a garden hose becomes scuba gear", hook: "h", why: "w", chain: 6, end: "Regulator", evidence: [1], tag: "feed", fit: 90 },
-        { topic: "How a browser tab turns into a live page", hook: "h", why: "w", chain: 6, end: "DOM tree", evidence: [1], tag: "feed", fit: 90 },
+        { topic: "How a garden hose becomes scuba gear", hook: "h", why: "w", chain: 6, end: "Regulator", evidence: [1, 2], tag: "feed", fit: 90 },
+        { topic: "How a browser tab turns into a live page", hook: "h", why: "w", chain: 6, end: "DOM tree", evidence: [1, 2], tag: "feed", fit: 90 },
       ],
     });
     const out = parseResearchIdeas(reply, [], [vid, web], "Explainer", ["How a Garden Hose Becomes Scuba Gear #shorts"]);
@@ -256,5 +264,47 @@ describe("ladder idea topics", () => {
     expect(MIN_CHAIN).toBe(3);
     expect(LADDER_TOPICS).toMatch(/use or see every day/);
     expect(LADDER_TOPICS).toMatch(/kitchen|two-wheeler/);
+  });
+});
+
+// 62 of 145 ideas read "Start with ... and fix each failure until ...": a script plan, not a title anyone would tap (audit 2026-12-27).
+describe("an idea is a short curious question, with its plan kept apart", () => {
+  const idea = { hook: "Your lift hangs from one cable, and it snaps.", why: "w", chain: 4, end: "the governor", evidence: [1, 2], tag: "feed", fit: 80 };
+  const parse = (over: Record<string, unknown>, evidence: Evidence[] = [vid, web], type = "Explainer") => parseResearchIdeas(JSON.stringify({ ideas: [{ ...idea, ...over }] }), [], evidence, type);
+  const ask = (type = "Explainer", notes: string[] = [], existing: string[] = []) => researchPrompt({ channel: { title: "C", language: "en", type, description: "" }, existing, recentTitles: [], notes, evidence: [vid, web] });
+
+  it("drops a topic that is long or is a build plan", () => {
+    expect(parse({ topic: "Why does a lift not fall when its cable snaps?" })).toHaveLength(1);
+    expect(parse({ topic: `Why does a lift ${"never ever ".repeat(8)}fall?` })).toEqual([]);
+    for (const topic of ["How does a lift stop? Start with a box and fix each failure until it holds", "We start with a rope and fix every failure"]) expect(parse({ topic })).toEqual([]);
+  });
+  it("keeps the build plan beside the topic, for the script writer", () => {
+    expect(parse({ topic: "Why does a lift not fall?", plan: "One rope <b>snaps</b>; several ropes; wedges" })[0]!.extra.plan).toBe("One rope snaps; several ropes; wedges");
+    expect(parse({ topic: "Why does a lift not fall?" })[0]!.extra).toEqual({});
+  });
+  it("needs two sources, one of them a video people watched", () => {
+    const topic = "Why does a lift not fall?";
+    expect(parse({ topic, evidence: [1] })).toEqual([]);
+    expect(parse({ topic, evidence: [2, 3] }, [vid, web, { ...web, n: 3, url: "https://example.com/b" }])).toEqual([]);
+    expect(parse({ topic, evidence: [1, 2] }, [{ ...vid, views: 0 }, web])).toEqual([]);
+    expect(parse({ topic, evidence: [1, 2] })).toHaveLength(1);
+  });
+  it("asks for all of it, and shows the model no old plan-like topics to copy", () => {
+    const p = ask("Explainer", [], ["How does a lift stop? Start with a box and fix each failure until a governor appears."]);
+    expect(p).toContain("at most 70 characters");
+    expect(p).toContain('"plan"');
+    expect(p).toContain("at least two");
+    expect(p).toContain("How does a lift stop?");
+    expect(p).not.toContain("until a governor appears");
+  });
+  it("asks an explainer for an opening that already goes wrong", () => {
+    expect(ask()).toContain("already says the real thing going wrong");
+    expect(ask()).toContain("a thing most viewers have used or stood next to");
+    expect(ask("Cooking")).not.toContain("already says the real thing going wrong");
+  });
+  it("cuts only the plan from an old topic", () => {
+    expect(shortTopic("How does a lift stop? We start with a box and fix each failure until a governor appears.")).toBe("How does a lift stop?");
+    expect(shortTopic("Why does a cricket ball swing? Start with a plain ball and fix each failure (too bouncy)")).toBe("Why does a cricket ball swing?");
+    expect(shortTopic("Why do engines start with a key?")).toBe("Why do engines start with a key?");
   });
 });

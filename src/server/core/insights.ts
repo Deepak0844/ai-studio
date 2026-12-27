@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { shortTopic } from "./idea-research";
 import { MIN_SHORTS_FOR_SIGNAL, retentionAt, type BeatSpan, type Curve } from "./analytics";
 
 // Insights (Phase 6 piece 6.5, parity with the old agent/review.py and learning.py). Pure: no IO.
@@ -25,6 +26,8 @@ export function isoWeek(date: string): string {
 
 export interface ShortStat {
   videoId: string;
+  /** The YouTube channel it was uploaded to. */
+  channelId?: string | null;
   topic: string;
   niche: string;
   views: number | null;
@@ -128,6 +131,21 @@ export function learningNotes(shorts: readonly ShortStat[]): string[] {
   const worst = retentionByBeat(withCurve).find((b) => b.shorts >= 3);
   if (!worst) return [];
   return [`Viewers leave most in the "${worst.beat}" beat: on average ${Math.round(worst.avgDrop * 100)}% of the audience drops there (across ${worst.shorts} shorts).`];
+}
+
+/** A film fewer people than this saw says nothing about its topic. */
+const HELD_MIN_VIEWS = 100;
+const HELD_MIN_FILMS = 6;
+/**
+ * Our own films that kept their viewers longest and lost them soonest, for the idea writer. Views are not used to rank them: every
+ * film of this channel stopped at nearly the same count (2026-12-27), so views cannot tell a good topic from a weak one yet.
+ */
+export function heldNotes(shorts: readonly ShortStat[]): string[] {
+  const seen = shorts.filter((s) => s.avgViewPct !== null && (s.views ?? 0) >= HELD_MIN_VIEWS).sort((a, b) => b.avgViewPct! - a.avgViewPct!);
+  if (seen.length < HELD_MIN_FILMS) return [];
+  const n = Math.min(3, Math.floor(seen.length / 3));
+  const line = (label: string) => (s: ShortStat) => `${label}: ${shortTopic(s.topic).slice(0, 90)} (${Math.round(s.avgViewPct!)}% watched)`;
+  return [...seen.slice(0, n).map(line("Held our viewers best")), ...seen.slice(-n).reverse().map(line("Lost our viewers soonest"))];
 }
 
 // ---- prompts: the numbers go in as data, never as instructions ----

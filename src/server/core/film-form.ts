@@ -81,6 +81,8 @@ export const FILM_STYLES = [
   { id: "fabric", label: "Patchwork Fabric Stop-motion", note: "Rag dolls and countryside sewn from cloth. Paid pictures" },
 ] as const;
 export type FilmStyle = (typeof FILM_STYLES)[number]["id"];
+/** Looks a channel can save as its own: not Blender (hidden from new films) nor stop-motion (paid pictures, always the owner's own pick). */
+export const houseLooks = () => FILM_STYLES.filter((s) => !isBlender(s.id) && !isAnimiStyle(s.id));
 /** What the owner may set aside for the pictures of one stop-motion film, in rupees. The hard cap in dollars is in the film's wiring. */
 export const PICTURE_BUDGET_INR = { min: 100, max: 1500, usual: 600 } as const;
 /** The two 3D looks share one world: Blender draws one, the browser draws the other. */
@@ -234,6 +236,9 @@ export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest }
   return { ok: true, value: { ...rest, ...(tease ? { tease } : {}), ...(hideCaptions && isCutaway3d(rest.style) ? { hideCaptions } : {}), seconds: [seconds[0], seconds[1]], ...(notes ? { notes } : {}), ...(isFlat(rest.style) || (checkPictures && (isCartoonWorld(rest.style) || isOpen3d(rest.style))) ? { checkPictures: true } : {}), ...(also?.length ? { also } : {}) } };
 }
 
+/** The form's mark for an opening line that came with an idea and was neither picked nor edited by the owner. */
+export const IDEA_HOOK = "idea";
+
 export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } | { ok: false; message: string } {
   const g = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : "");
   let also: unknown;
@@ -244,5 +249,9 @@ export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } 
       return { ok: false, message: "The extra language did not arrive. Reload the page and try again." };
     }
   }
-  return parseFilmRequest({ also, topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, checkPictures: g("checkPictures") ? true : undefined, tease: g("tease") ? true : undefined, hideCaptions: g("hideCaptions") ? true : undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, pictureBudgetInr: g("pictureBudgetInr") ? Number(g("pictureBudgetInr")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, genre: g("genre") || undefined, voice: g("voice") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
+  const hook = g("hookText").trim();
+  // Not the owner's choice, so it may not stand calmly before the first failure as a chosen hook may: the writer gets it as a note.
+  const fromIdea = hook !== "" && g("hookFormula") === IDEA_HOOK;
+  const notes = fromIdea ? [`Opening suggested with the idea (use it only if it already says the first thing going wrong, else reword it so it does): ${hook}`, g("notes")].filter(Boolean).join("\n").slice(0, NOTES_MAX) : g("notes");
+  return parseFilmRequest({ also, topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, checkPictures: g("checkPictures") ? true : undefined, tease: g("tease") ? true : undefined, hideCaptions: g("hideCaptions") ? true : undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, pictureBudgetInr: g("pictureBudgetInr") ? Number(g("pictureBudgetInr")) : undefined, notes: notes || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, genre: g("genre") || undefined, voice: g("voice") || undefined, hook: hook && !fromIdea ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
 }

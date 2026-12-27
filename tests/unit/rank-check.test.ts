@@ -5,7 +5,7 @@ import { checkRank, type RankDeps } from "@/server/db/keyword-checks";
 
 const NOW = new Date("2026-12-22T06:00:00Z");
 const DAY = 86_400_000;
-const hits = Array.from({ length: 10 }, (_, i) => ({ videoId: `v${i}`, views: 100, ageDays: 10, subs: i < 5 ? 100 : 9_000_000 }));
+const hits = Array.from({ length: 10 }, (_, i) => ({ videoId: `v${i}`, title: "t", views: 100, ageDays: 10, subs: i < 5 ? 100 : 9_000_000 }));
 const saved = (daysAgo: number): RankChance & { checkedAt: Date } => ({ label: "hard", beatable: 0, results: 10, reason: "old", checkedAt: new Date(NOW.getTime() - daysAgo * DAY) });
 const deps = (over: Partial<RankDeps> = {}): RankDeps => ({
   search: vi.fn(async () => ({ ok: true as const, hits, ownSubs: 1_000 })),

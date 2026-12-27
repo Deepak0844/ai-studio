@@ -190,25 +190,45 @@ describe("chance to rank after research", () => {
     };
     return { deps, calls };
   };
-  const hits = Array.from({ length: 10 }, (_, i) => ({ videoId: `v${i}`, views: 1, ageDays: 1, subs: i < 4 ? 10 : 9e6 }));
+  const hits = Array.from({ length: 10 }, (_, i) => ({ videoId: `v${i}`, title: "t", views: 50_000, ageDays: 1, subs: i < 4 ? 10 : 9e6 }));
 
-  it("research_checks_the_five_best_new_ideas", async () => {
-    const f = rankFake(async () => ({ ok: true, hits, ownSubs: 100 }));
-    const r = await runIdeaResearch(db.pool, seven(), by, { now: NOW, channelId: "UCa", evidence: () => SOURCES, rank: () => f.deps });
-    expect(r.added).toBe(7);
-    expect(await count("select count(*) n from ideas where search_phrase = 'bloom filter'")).toBe(7);
-    expect(f.calls).toEqual(["bloom filter"]); // one phrase: searched once, then reused
-    expect(await count("select count(*) n from audit_log where event = 'ideas.rank_checked'")).toBe(5);
-    expect(await count("select count(*) n from audit_log where event = 'ideas.rank_checked' and detail->>'units' = '102'")).toBe(1);
+  const researchWith = (deps: RankDeps) => runIdeaResearch(db.pool, seven(), by, { now: NOW, channelId: "UCa", evidence: () => SOURCES, rank: () => deps });
+  // Every result is named after what was searched, so each topic finds videos about itself.
+  const about = rankFake.bind(null, async (p) => ({ ok: true, hits: hits.map((h) => ({ ...h, title: p })), ownSubs: 100 }));
+
+  it("research_searches_each_topic_and_saves_its_own_proof", async () => {
+    const f = about();
+    const r = await researchWith(f.deps);
+    expect(r.message).toBe("7 ideas added across 1 channel");
+    expect(new Set(f.calls).size).toBe(7);
+    expect(f.calls).not.toContain("bloom filter"); // the broad phrase the ideas were written from
+    expect(await count("select count(*) n from ideas i join idea_evidence e on e.idea_id = i.id where e.title = i.search_phrase")).toBe(28);
+    expect(await count("select count(*) n from audit_log where event = 'ideas.rank_checked' and detail->>'units' = '102'")).toBe(7);
   });
 
-  it("research_stops_rank_checks_at_the_first_failure", async () => {
+  it("research_drops_topics_nobody_watches", async () => {
+    const f = rankFake(async () => ({ ok: true, hits, ownSubs: 100 }));
+    const r = await researchWith(f.deps);
+    expect(r).toMatchObject({ added: 0, message: expect.stringContaining("7 dropped: no video about the topic has real views") });
+    expect(await one("select detail->>'dropped' d from audit_log where event = 'ideas.researched'")).toEqual({ d: "7" });
+  });
+
+  it("research_keeps_the_paid_ideas_without_proof_when_search_stops", async () => {
     const f = rankFake(async () => ({ ok: false, reason: "The daily search limit is reached." }));
-    const r = await runIdeaResearch(db.pool, seven(), by, { now: NOW, channelId: "UCa", evidence: () => SOURCES, rank: () => f.deps });
+    const r = await researchWith(f.deps);
     expect(r.added).toBe(7);
     expect(f.calls).toHaveLength(1);
-    expect(r.message).toContain("rank check stopped: The daily search limit is reached.");
+    expect(r.message).toContain("7 added without proof: The daily search limit is reached.");
+    expect(await count("select count(*) n from idea_evidence")).toBe(0);
     expect(await count("select count(*) n from audit_log where event = 'ideas.rank_checked'")).toBe(0);
+  });
+
+  it("news_keeps_its_report_as_proof_and_checks_the_five_best", async () => {
+    await db.ownerPool.query("update youtube_channels set channel_type = 'News'");
+    const f = about();
+    expect((await researchWith(f.deps)).added).toBe(7);
+    expect(f.calls).toEqual(["bloom filter"]); // one phrase: searched once, then reused
+    expect(await count("select count(*) n from audit_log where event = 'ideas.rank_checked'")).toBe(5);
   });
 
   it("research_without_rank_deps_is_unchanged", async () => {

@@ -90,6 +90,12 @@ function Detail({ idea }: { idea: IdeaRow }) {
         </div>
       ) : null}
       {idea.why ? <p className="m-0 break-words text-body text-muted"><span className="font-medium">Why:</span> {idea.why}</p> : null}
+      {idea.extra.plan ? (
+        <details className="text-body">
+          <summary className={cn("cursor-pointer font-medium", focusRing)}>Show script plan</summary>
+          <p className="mt-1 mb-0 break-words">{idea.extra.plan}</p>
+        </details>
+      ) : null}
       {idea.extra.answer ? (
         <details className="text-body">
           <summary className={cn("cursor-pointer font-medium", focusRing)}>Show answer</summary>
