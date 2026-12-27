@@ -11,6 +11,7 @@ import { CancelForm } from "../../queue/forms";
 import { LiveFeed } from "../../queue/live-feed";
 import { LIVE_REFRESH_MS } from "@/server/core/upload-progress-text";
 import { ForceRerunForm } from "./controls";
+import { FilmWaiting } from "./film-progress";
 
 const usd = (micro: number) => `$${microToUsd(micro)}`;
 const dt = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
@@ -83,6 +84,7 @@ export function PageHead({ p, cancel }: { p: VideoPage; cancel: boolean }) {
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-small text-faint">
         <span>Started {dt.format(new Date(p.head.createdAt))} IST</span>
         <VersionNotes p={p} />
+        {p.film?.live?.state === "waiting" ? <FilmWaiting live={p.film.live} /> : null}
         <span className="ml-auto"><LiveFeed everyMs={p.uploadStatus === "uploading" ? LIVE_REFRESH_MS : p.film?.live?.state === "running" ? 5000 : undefined} /></span>
       </div>
     </header>

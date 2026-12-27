@@ -5,6 +5,18 @@ import type { FilmLive } from "@/server/db/film-live";
 import { Progress } from "@/ui/primitives/progress";
 
 const EVERY_MS = 2000;
+const roundWords = (x: FilmLive) => (x.step.round > 1 ? `, round ${x.step.round}` : "");
+
+/** A film that waits for the owner: one line in the page head, so the page still fits one laptop screen. */
+export function FilmWaiting({ live: x }: { live: FilmLive }) {
+  return (
+    <section aria-label="Progress now" data-testid="film-running" data-state={x.state} className="flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-x-2 text-muted">
+      <p className="m-0 font-semibold text-text">Whole film <span data-testid="film-percent" className="tabular-nums">{x.percent}%</span></p>
+      <Progress value={x.percent} aria-label="Whole film progress" className="h-2 w-auto min-w-16 flex-1" />
+      <p data-testid="film-now" className="m-0">{x.step.label}{roundWords(x)}: waiting for you</p>
+    </section>
+  );
+}
 
 /** How far the film is, asked again every two seconds while the tab is open. The page itself is not drawn again for it. */
 export function FilmProgress({ videoId, first }: { videoId: string; first: FilmLive }) {
@@ -36,17 +48,7 @@ export function FilmProgress({ videoId, first }: { videoId: string; first: FilmL
 
   // Nothing is asked for while the film waits or is stopped: what the page brought is what holds.
   const x = running ? live : first;
-  const round = x.step.round > 1 ? `, round ${x.step.round}` : "";
-  // One line while it waits: the film page must fit one laptop screen, and what the owner answers comes first.
-  if (x.state === "waiting") {
-    return (
-      <section aria-label="Progress now" data-testid="film-running" data-state={x.state} className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 rounded-card border border-border bg-raised px-3 py-1.5">
-        <p className="m-0 flex items-baseline gap-2 text-body font-semibold">Whole film <span data-testid="film-percent" className="tabular-nums">{x.percent}%</span></p>
-        <Progress value={x.percent} aria-label="Whole film progress" className="h-2 w-auto min-w-24 flex-1 bg-surface" />
-        <p data-testid="film-now" className="m-0 text-small text-muted">{x.step.label}{round}: waiting for you</p>
-      </section>
-    );
-  }
+  const round = roundWords(x);
   return (
     <section aria-label="Progress now" data-testid="film-running" data-state={x.state} className="flex min-w-0 shrink-0 flex-col gap-3 rounded-card border border-border bg-raised p-3">
       <div className="flex min-w-0 flex-col gap-1.5">

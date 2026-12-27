@@ -28,7 +28,7 @@ export function TodoStrip({ p, card, step }: { p: VideoPage; card: QueueItem | u
     <div className="strips flex min-w-0 shrink-0 flex-col gap-3 empty:hidden">
       {card?.kind === "gate" && !(card.content.kind === "publish" && step === "publish") ? <Gate p={p} card={card} /> : null}
       {card?.kind === "decision" ? <div className="todo-tall min-w-0 shrink-0"><DecisionCard item={card} /></div> : null}
-      {film?.live ? <FilmProgress videoId={p.head.id} first={film.live} /> : null}
+      {film?.live && film.live.state !== "waiting" ? <FilmProgress videoId={p.head.id} first={film.live} /> : null}
       {running ? (
         <section aria-label="Progress now" data-testid="stage-running" className={STRIP}>
           <div className="flex w-full min-w-0 flex-col gap-2">
