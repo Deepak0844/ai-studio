@@ -80,7 +80,7 @@ function shotFile(board: Storyboard, shot: Shot, sidesOf: (place: string) => rea
   const move = shot.moves.find((m) => CAMERA_MOVES.has(m));
   if (move) lines.push(`  move: ${js(move)},`);
   lines.push("  still: true,");
-  if (shot.people || shot.parts.includes("person")) todo.push(`${shot.id}: add the person the storyboard asks for, in extra (./app/hero.js)`);
+  if (shot.people || shot.parts.includes("person")) todo.push(`${shot.id}: add the person the storyboard asks for, in extra (./app/hero.js; the main person is always who: "hero", outfit: "everyday")`);
   for (const p of shot.parts) if (p !== "person" && readyParts.includes(p)) todo.push(`${shot.id}: add the ready part ${p}, in extra (app/parts/index.json)`);
   if (drawn.length > 1) todo.push(`${shot.id}: ${drawn.map((o) => o.name).join(" and ")} stand side by side: put each where it is in life (at, turn)`);
   if (!shot.place || shot.place === "plain") todo.push(`${shot.id}: it has no ready place behind it: build its real place`);

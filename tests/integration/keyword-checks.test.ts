@@ -12,7 +12,7 @@ let db: TestDb;
 const ring = makeKeyring(randomBytes(32).toString("base64"));
 const SESSION = "11111111-1111-4111-8111-111111111111";
 const NOW = new Date("2026-12-22T06:00:00Z");
-const hits = Array.from({ length: 10 }, (_, i) => ({ videoId: `v${i}`, views: 1, ageDays: 1, subs: i < 4 ? 10 : 9e6 }));
+const hits = Array.from({ length: 10 }, (_, i) => ({ videoId: `v${i}`, title: "t", views: 1, ageDays: 1, subs: i < 4 ? 10 : 9e6 }));
 
 beforeAll(async () => { db = await withTestDb(); });
 afterAll(async () => { await db?.stop(); });

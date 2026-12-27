@@ -1,6 +1,6 @@
 import type pg from "pg";
 import { typeRules } from "@/server/core/idea-research";
-import { CHECK_UNITS, RECHECK_DAYS, ideaPhrase, phraseKey, rankChance, type RankChance, type RankLabel } from "@/server/core/rank-chance";
+import { CHECK_UNITS, RECHECK_DAYS, ideaPhrase, phraseKey, rankChance, type RankChance, type RankLabel, type TopicHit } from "@/server/core/rank-chance";
 import type { Keyring } from "@/server/core/vault-crypto";
 import { recordAudit } from "./audit";
 import { QUOTA_KEPT_FOR_UPLOADS } from "./idea-evidence";
@@ -20,6 +20,7 @@ export interface RankDeps {
   saved(key: string): Promise<(RankChance & { checkedAt: Date }) | null>;
   save(key: string, r: RankChance, ownSubs: number | null): Promise<void>;
 }
+export type PhraseSearch = { ok: true; check: RankChance; hits: TopicHit[] } | { ok: false; reason: string };
 export type CheckResult = { ok: true; check: RankChance; reused: boolean } | { ok: false; reason: string };
 
 export async function checkRank(deps: RankDeps, phrase: string, now: Date = new Date()): Promise<CheckResult> {
@@ -29,6 +30,14 @@ export async function checkRank(deps: RankDeps, phrase: string, now: Date = new 
   if (old && now.getTime() - old.checkedAt.getTime() < RECHECK_DAYS * DAY_MS) {
     return { ok: true, check: { label: old.label, beatable: old.beatable, results: old.results, reason: old.reason }, reused: true };
   }
+  const r = await searchPhrase(deps, phrase);
+  return r.ok ? { ok: true, check: r.check, reused: false } : r;
+}
+
+/** The search itself, always made: its results, and the chance to rank, saved for the phrase. */
+export async function searchPhrase(deps: RankDeps, phrase: string): Promise<PhraseSearch> {
+  const key = phraseKey(phrase);
+  if (!key) return { ok: false, reason: "there is no search phrase to check" };
   if ((await deps.quotaLeft()) < QUOTA_KEPT_FOR_UPLOADS + CHECK_UNITS) return { ok: false, reason: "the rest of today's quota is kept for uploads" };
   let r: SearchTopResult;
   try {
@@ -39,7 +48,7 @@ export async function checkRank(deps: RankDeps, phrase: string, now: Date = new 
   if (!r.ok) return { ok: false, reason: r.reason };
   const check = rankChance(r.hits, r.ownSubs);
   await deps.save(key, check, r.ownSubs);
-  return { ok: true, check, reused: false };
+  return { ok: true, check, hits: r.hits };
 }
 
 /** The real sources for one channel: `ch.id` is the youtube_channels row, `ch.channelId` the UC id the checks are kept under. */

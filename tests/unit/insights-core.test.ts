@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildReport, isoWeek, learningNotes, optimizerPrompt, parseObservations, parseProposals, retentionByBeat, reviewPrompt, shortBeatDrops,
+  buildReport, heldNotes, isoWeek, learningNotes, optimizerPrompt, parseObservations, parseProposals, retentionByBeat, reviewPrompt, shortBeatDrops,
   type ShortStat,
 } from "@/server/core/insights";
 
@@ -69,6 +69,21 @@ describe("learningNotes", () => {
   });
   it("counts_only_shorts_that_have_a_curve", () => {
     expect(learningNotes([...many(9), stat(10, { beatDrops: {} })])).toEqual([]);
+  });
+});
+
+describe("heldNotes: which of our own films kept their viewers", () => {
+  const film = (i: number, pct: number | null, views = 1300) => stat(i, { topic: `Film ${i}? Start with a box and fix each failure until it works.`, avgViewPct: pct, views });
+  it("names the best and the worst held, best first, without their build plans", () => {
+    const n = heldNotes([film(1, 36), film(2, 66), film(3, 52), film(4, 68), film(5, 40), film(6, 58)]);
+    expect(n).toEqual([
+      "Held our viewers best: Film 4? (68% watched)", "Held our viewers best: Film 2? (66% watched)",
+      "Lost our viewers soonest: Film 1? (36% watched)", "Lost our viewers soonest: Film 5? (40% watched)",
+    ]);
+  });
+  it("counts only films enough people saw, and says nothing under six of them", () => {
+    expect(heldNotes([film(1, 36), film(2, 66), film(3, 52), film(4, 68), film(5, 40)])).toEqual([]);
+    expect(heldNotes([film(1, 36), film(2, 66), film(3, 52), film(4, 68), film(5, 40), film(6, 90, 8), film(7, null)])).toEqual([]);
   });
 });
 

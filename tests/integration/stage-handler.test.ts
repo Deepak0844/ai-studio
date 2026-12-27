@@ -98,7 +98,7 @@ describe("stage handler on Postgres", () => {
       deps(async (ctx) => {
         ctx.progress?.(24, "Checking the sound");
         await waitFor(async () => ((await getStage(db.pool, id))?.result as { percent?: number } | null)?.percent === 24, "percent 24 on the running row");
-        expect((await getStage(db.pool, id))?.result).toEqual({ percent: 24, note: "Checking the sound" });
+        expect((await getStage(db.pool, id))?.result).toEqual({ percent: 24, note: "Checking the sound", at: expect.any(Number) });
         return { done: true };
       }),
       job(id),

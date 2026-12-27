@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { averageProblems, lineProblems } from "@/server/mango/script-lines";
+import { averageProblems, hardWords, ladderNotes, lineProblems } from "@/server/mango/script-lines";
 
 const L = (texts: string[], say?: Record<number, string>) => texts.map((text, i) => ({ id: `n${String(i + 1).padStart(2, "0")}`, text, ...(say?.[i] ? { say: say[i] } : {}) }));
 
@@ -48,17 +48,17 @@ describe("lineProblems for a ladder", () => {
   const w = (n: number, first = "word") => [first, ...Array(n - 1).fill("word")].join(" ");
   const short = Array(9).fill("One two three.");
 
-  it("lets a line run to 20 English or 15 Tamil words", () => {
-    expect(lineProblems(L([w(20), ...short]), "en", true)).toEqual([]);
-    expect(lineProblems(L([w(21), ...short]), "en", true)).toHaveLength(1);
+  it("lets a line run to 18 English or 15 Tamil words", () => {
+    expect(lineProblems(L([w(18), ...short]), "en", true)).toEqual([]);
+    expect(lineProblems(L([w(19), ...short]), "en", true)).toHaveLength(1);
     expect(lineProblems(L([w(15), ...short]), "ta", true)).toEqual([]);
     expect(lineProblems(L([w(16), ...short]), "ta", true)).toHaveLength(1);
-    expect(lineProblems(L([w(20), ...short]), "en")).toHaveLength(1);
+    expect(lineProblems(L([w(18), ...short]), "en")).toHaveLength(1);
   });
 
   it("keeps the average line short in a ladder's own script, not in a language version, whose lines cannot be split", () => {
-    expect(averageProblems(L(Array(10).fill(w(14))), "en")).toEqual([]);
-    expect(averageProblems(L(Array(10).fill(w(15))), "en").join(" ")).toContain("to 13 or fewer");
+    expect(averageProblems(L(Array(10).fill(w(11))), "en")).toEqual([]);
+    expect(averageProblems(L(Array(10).fill(w(12))), "en").join(" ")).toContain("to 10 or fewer");
     expect(averageProblems(L(Array(10).fill(w(11))), "ta")).toEqual([]);
     expect(averageProblems(L(Array(10).fill(w(12))), "ta").join(" ")).toContain("to 10 or fewer");
     expect(lineProblems(L(Array(10).fill(w(17))), "en", true)).toEqual([]);
@@ -74,5 +74,54 @@ describe("lineProblems for a ladder", () => {
 
   it("still refuses a call to action", () => {
     expect(lineProblems(L(["Subscribe for part two."]), "en", true)).toHaveLength(1);
+  });
+});
+
+// Owner, 2026-12-27: the narration sounded like advanced English. The listener is someone in India who learned English at school.
+describe("hardWords", () => {
+  const found = (text: string, topic = "x") => hardWords(L([text]), "en", { topic }).map((f) => `${f.wrong} ${f.show}`).join(" ");
+  it.each([
+    ["The piston shoves the smoke out.", "push"],
+    ["The wheel jams and yanks them tight.", "pull"],
+    ["That tug pulls the wedges tight.", "pull"],
+    ["The cable snaps.", "break"],
+    ["Twirl it, and it flies out.", "spin"],
+  ])("finds the story word in %s", (line, plain) => { expect(found(line)).toContain(plain); });
+  it("finds a sentence said back to front", () => {
+    expect(found("A spark lights it... bang! Down goes the piston.")).toContain("order");
+    expect(found("But if they all break, down it goes.")).toContain("order");
+  });
+  it("lists all of a line's faults in one finding", () => {
+    expect(hardWords(L(["The wheel jams and yanks them tight."]), "en", { topic: "x" })).toHaveLength(1);
+  });
+  it("passes plain lines, part names, and words with another plain meaning", () => {
+    for (const t of ["The other door opens, and the piston pushes the smoke out.", "You are stuck in a traffic jam.", "Add a pinch of salt.", "The piston goes down.", "Go up the stairs."]) expect(found(t)).toBe("");
+  });
+  it("leaves the topic's own word, the owner's opening line and Tamil alone", () => {
+    expect(found("The paper jams again.", "Why does a printer jam?")).toBe("");
+    expect(hardWords(L(["The cable snaps.", "It falls."]), "en", { topic: "lift", hook: "The cable snaps." })).toEqual([]);
+    expect(hardWords(L(["The cable snaps."]), "ta", { topic: "x" })).toEqual([]);
+  });
+});
+
+// Skybridge film 398c78d4 (2026-12-27): 18 clipped lines, and a last line that did not run into the first.
+describe("ladderNotes", () => {
+  const chopped = ["You step onto a bolted skybridge between the Petronas Towers, and it cracks.", "The wind moves the towers apart and together.", "So, you unbolt the bridge and let it slide.", "It's about 58 meters long, held only at the ends.", "But the middle bends down!", "So, two steel legs from 12 floors below hold it up.", "But the legs are fixed tight.", "When the towers move, the legs crack!", "So, you give each foot a ball joint.", "It's a round end that can turn.", "Now the legs just tilt.", "Bolt it, and soon..."];
+  const notes = (lines: string[], o = {}) => ladderNotes(L(lines), "en", o).map((f) => f.wrong).join(" ");
+  const flowing = Array(9).fill("You put a strong spring under the seat, and it holds.");
+
+  it("asks for clipped lines to be joined, and for a last line that line 1 finishes", () => {
+    expect(notes(chopped)).toContain("chopped");
+    expect(notes(chopped)).toContain("does not run into line 1");
+  });
+  it("passes lines that flow and a last line that stops on a joining word", async () => {
+    const { LADDER_EXAMPLE_LINES } = await import("@/server/mango/ladder-packs");
+    expect(notes([...LADDER_EXAMPLE_LINES])).toBe("");
+    expect(notes([...flowing, "It has to slide, because if..."])).toBe("");
+  });
+  it("asks for no join where the last line is a series tease, and leaves Tamil and a very short script alone", () => {
+    expect(notes([...flowing, "Next time, the brakes fail."], { tease: true })).toBe("");
+    expect(ladderNotes(L(["அ.", "ஆ."]), "ta", {})).toEqual([]);
+    expect(notes(["It fails.", "You fix it, until..."])).toBe("");
   });
 });

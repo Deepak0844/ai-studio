@@ -6,9 +6,14 @@ import type { FilmLine } from "./voice";
 
 /** The most spoken words in one line. Tamil words carry more, so its lines hold fewer. */
 export const LINE_MAX_WORDS = { en: 14, ta: 11 } as const;
-/** A ladder tells each turn in whole sentences ("So you drop a steel cone in and give it a quarter turn"), so one line may run longer and the average is held. */
-export const LADDER_LINE_WORDS = { en: 20, ta: 15 } as const;
-export const LADDER_AVERAGE_WORDS = { en: 13, ta: 10 } as const;
+/**
+ * A ladder tells each turn in whole sentences ("So you drop a steel cone in and give it a quarter turn"), so one line may run longer and the
+ * average is held. The owner's skybridge reel runs to 26 words, 13.7 on average; he found that too hard to follow (2026-12-27), so ours stay shorter.
+ */
+export const LADDER_LINE_WORDS = { en: 18, ta: 15 } as const;
+export const LADDER_AVERAGE_WORDS = { en: 10, ta: 10 } as const;
+/** The opening line alone stays short: our openings that held viewers best through 5 seconds say it in 11 to 16 words. */
+export const LADDER_FIRST_WORDS = { en: 16, ta: 12 } as const;
 /** Words over the average asked for that still pass: a film is not lost over a tenth of a word. */
 const AVERAGE_SLACK = 1;
 /** But and So join a ladder's turns, so their share is not held: a long run of them is what reads as a template. */
@@ -36,6 +41,85 @@ const CTA = [
   /ஃபாலோ பண்ணுங்க/u,
   /ஷேர் பண்ணுங்க/u,
 ];
+
+/** Story words the AI likes and a listener who learned English at school may not know, each with the plain word (owner, 2026-12-27). */
+const HARD_WORDS: ReadonlyArray<[RegExp, string]> = [
+  [/\bshov(e|es|ed|ing)\b/i, "push"],
+  [/\byank(s|ed|ing)?\b/i, "pull"],
+  [/\btug(s|ged|ging)?\b(?! of)/i, "pull"],
+  [/\btwirl(s|ed|ing)?\b/i, "spin"],
+  [/\bpinch(es|ed|ing)?\b(?! of)/i, "press or hold"],
+  [/(?<!traffic )\bjam(s|med|ming)?\b/i, "lock, stop or get stuck"],
+  [/\bslam(s|med|ming)?\b/i, "hit"],
+  [/\bsnap(s|ped|ping)?\b/i, "break"],
+  [/\bchok(e|es|ed|ing)\b/i, "block"],
+  [/\bclog(s|ged|ging)?\b/i, "block"],
+  [/\bstiffen(s|ed|ing)?\b/i, "get hard"],
+  [/\b(plunge|plummet)(s|d|ed|ing)?\b/i, "fall"],
+  [/\btoppl(e|es|ed|ing)\b/i, "fall over"],
+  [/\b(hurl|fling)(s|ed|ing)?\b|\bflung\b/i, "throw"],
+  [/\b(hoist|haul)(s|ed|ing)?\b/i, "lift or pull"],
+  [/\bnudg(e|es|ed|ing)\b/i, "push a little"],
+  [/\blurch(es|ed|ing)?\b|\bjolt(s|ed|ing)?\b/i, "shake or move suddenly"],
+  [/\bgush(es|ed|ing)?\b/i, "rush out"],
+  [/\bseep(s|ed|ing)?\b/i, "leak slowly"],
+  [/\b(enormous|immense)\b/i, "very big"],
+  [/\bwithst(and|ands|ood)\b/i, "take"],
+  [/\bsturdy\b/i, "strong"],
+  [/\bflimsy\b/i, "weak"],
+  [/\bhefty\b/i, "heavy"],
+  [/\bpricey\b/i, "costly"],
+  [/\bbeneath\b/i, "under"],
+  [/\brapidly\b/i, "fast"],
+  [/\b(utili[sz]e|utili[sz]es|utili[sz]ed)\b/i, "use"],
+  [/\btherefore\b/i, "so"],
+];
+/** "Down goes the piston", "down it goes": written order, not how a person says it. */
+const BACK_TO_FRONT = /(?:^|[.!?…,]\s*)(?:(?:but|so|and)\s+)?(?:up|down|in|out|off|away|back)\s+(?:(?:it|they|he|she|you)\s+(?:go|goes|come|comes|fall|falls|fly|flies)|(?:goes|comes|falls|flies)\s+(?:the|a|an|your|its))\b/i;
+
+/** Lines a listener with school English may not follow, one finding a line, in the script editor's own form. Only a request for
+ *  that edit, never a failed film. The topic's own word and the owner's opening line stay. */
+export function hardWords(lines: readonly FilmLine[], lang: Lang, o: { topic: string; hook?: string }): Array<{ line: string; wrong: string; show: string }> {
+  if (lang !== "en") return [];
+  const kept = o.hook ? fold(o.hook) : "";
+  return lines.flatMap((l) => {
+    if (kept.includes(fold(l.text))) return [];
+    const said = HARD_WORDS.flatMap(([re, plain]) => { const m = re.exec(l.text); return m && !re.test(o.topic) ? [`"${m[0]}" (say ${plain})`] : []; });
+    const order = BACK_TO_FRONT.test(l.text);
+    if (!said.length && !order) return [];
+    return [{
+      line: l.id,
+      wrong: [...(said.length ? [`hard English for a viewer who learned it at school: ${said.join(", ")}`] : []), ...(order ? ["the words are not in normal order"] : [])].join("; "),
+      show: "the same line in the plainest words, who then does what. A word that is the real name of a part stays",
+    }];
+  });
+}
+
+/** Under this many words a line on average, an English ladder sounds chopped (skybridge film 398c78d4 had 8.1; the example has 10.8). */
+export const LADDER_FLOW_WORDS = 9;
+/** Below this many lines the average says little. */
+const FLOW_MIN_LINES = 8;
+/** The words a last line can stop on so that line 1 finishes the sentence. */
+const JOINING = /\b(when|whenever|if|because|until|while|unless|before|after|once|where|that|as|like|and|but|since|every time)\W*$/i;
+
+/** How an English ladder flows, for the script editor like hardWords: a request for an edit, never a failed film. */
+export function ladderNotes(lines: readonly FilmLine[], lang: Lang, o: { tease?: boolean }): Array<{ line: string; wrong: string; show: string }> {
+  const last = lines.at(-1);
+  if (lang !== "en" || !last) return [];
+  const average = lines.reduce((n, l) => n + wordCount(l.say ?? l.text), 0) / lines.length;
+  return [
+    ...(lines.length >= FLOW_MIN_LINES && average < LADDER_FLOW_WORDS ? [{
+      line: "the whole script",
+      wrong: `it sounds chopped: ${lines.length} lines of ${average.toFixed(1)} words on average`,
+      show: `join a small fact to the line that uses it, until the lines hold about ${LADDER_AVERAGE_WORDS.en} words on average (never over ${LADDER_LINE_WORDS.en}). A problem and its fix stay two lines`,
+    }] : []),
+    ...(!o.tease && !JOINING.test(fold(last.text)) ? [{
+      line: last.id,
+      wrong: "it does not run into line 1 when the film plays again",
+      show: "a short line that stops on a joining word (when, if, because), so that line 1, word for word, finishes its sentence. The answer is said before it",
+    }] : []),
+  ];
+}
 
 /** The first narration line that asks the viewer to subscribe, like or follow, or undefined. */
 export const callToAction = (lines: readonly FilmLine[]): string | undefined => lines.find((l) => CTA.some((re) => re.test(fold(l.text))))?.text;

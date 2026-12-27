@@ -7,6 +7,7 @@ import { Spinner } from "@/ui/primitives/spinner";
 import { DecisionCard } from "../../queue/decision-card";
 import { ageLabel, gateAsk, GateButtons, GateNotes, gateWords } from "../../queue/gate-card";
 import Link from "next/link";
+import { FilmProgress } from "./film-progress";
 import { AllowMoreForm, RerunForm } from "./controls";
 
 const STRIP = "todo flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-card border border-border bg-raised p-3";
@@ -20,26 +21,14 @@ export function TodoStrip({ p, card, step }: { p: VideoPage; card: QueueItem | u
   const film = p.film;
   const again = live ? p.stages.filter((s) => rerunOffered(p.runStatus[s.stage as StageName], p.head.status)) : [];
   // a film being made has its own, fuller strip; a queued step of any video gets this one
-  const running = film?.running ? null : p.stages.find((s) => s.state === "running");
+  const running = film?.live ? null : p.stages.find((s) => s.state === "running");
   const stopped = again.length > 0 || film?.paused || film?.allowMore || p.head.status === "cancelled" || p.head.status === "failed";
   // one box for them all: on a phone it sticks to the bottom, so two strips never cover each other
   return (
     <div className="strips flex min-w-0 shrink-0 flex-col gap-3 empty:hidden">
       {card?.kind === "gate" && !(card.content.kind === "publish" && step === "publish") ? <Gate p={p} card={card} /> : null}
       {card?.kind === "decision" ? <div className="todo-tall min-w-0 shrink-0"><DecisionCard item={card} /></div> : null}
-      {film?.running ? (
-        <section aria-label="Progress now" data-testid="film-running" className={STRIP}>
-          <div className="flex w-full min-w-0 flex-col gap-2">
-            <p className="m-0 flex flex-wrap items-center gap-2 text-body">
-              {film.running.percent === null ? <Spinner /> : null}
-              <span className="font-medium">{film.running.label}</span>
-              <span className="text-muted tabular-nums">{film.running.percent !== null ? `about ${film.running.percent}% · ` : ""}{film.running.eta}</span>
-            </p>
-            {film.running.percent !== null ? <Progress value={film.running.percent} aria-label={`${film.running.label} progress`} /> : null}
-            {film.running.note ? <p data-testid="film-now" className="m-0 text-small text-muted tabular-nums [overflow-wrap:anywhere]">{film.running.note} · updated {film.running.heard}</p> : null}
-          </div>
-        </section>
-      ) : null}
+      {film?.live && film.live.state !== "waiting" ? <FilmProgress videoId={p.head.id} first={film.live} /> : null}
       {running ? (
         <section aria-label="Progress now" data-testid="stage-running" className={STRIP}>
           <div className="flex w-full min-w-0 flex-col gap-2">

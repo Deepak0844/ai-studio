@@ -8,6 +8,8 @@ import { WINNER_LANGS } from "./winners";
 
 export type RankLabel = "easy" | "medium" | "hard";
 export interface SearchHit { videoId: string; views: number; ageDays: number; subs: number | null }
+/** A hit with its title (untrusted text), for telling what the video is about. */
+export interface TopicHit extends SearchHit { title: string }
 export interface RankChance { label: RankLabel; beatable: number; results: number; reason: string }
 
 export const RANK_RULE = { sizeTimes: 5, sizeFloor: 1_000, oldDays: 365, easyAt: 4, mediumAt: 2, fewResults: 5 } as const;

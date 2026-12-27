@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useActionState, startTransition, useRef, useState } from "react";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { defaultLength, type FilmSize, FILM_LANGUAGES, FILM_PACES, FILM_SIZES, FILM_STYLES, GENRES, is3d, lengthsFor, longLook, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, isFlat, isOpen3d, matchesLook, versionOk, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX, type ScriptShape } from "@/server/core/film-form";
+import { defaultLength, type FilmSize, FILM_LANGUAGES, FILM_PACES, FILM_SIZES, FILM_STYLES, GENRES, is3d, lengthsFor, longLook, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, houseLooks, IDEA_HOOK, isFlat, isOpen3d, matchesLook, versionOk, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX, type ScriptShape } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
@@ -53,10 +53,17 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 );
 
 /** `prefill` fills the form in when it was opened from Ideas or a series (`from` says which); nothing starts until Start film is pressed. */
-export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefill = null, from = {}, threeDProblem = null, voices, series = null }: { /** Opened from a series part: 2D tall only, with the series' genre and Part 1's settings. */ series?: { genre: string | null; locked: Locked | null } | null; /** Why 3D cannot be chosen now, or null. */ threeDProblem?: string | null; /** The voice profiles on offer (empty when narration does not come from VoiceStudio or it did not answer). */ voices: VoiceChoices; requestId: string; limitInr: number; /** The Claude model films run on now, or null when they run elsewhere. */ model: "sonnet" | "opus" | null; /** Rupees per dollar. */ rate: number; channels: ReadonlyArray<{ channelId: string; title: string; language?: string }>; prefill?: FilmPrefill | null; from?: Record<string, string> }) {
+export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefill = null, from = {}, threeDProblem = null, voices, series = null }: { /** Opened from a series part: 2D tall only, with the series' genre and Part 1's settings. */ series?: { genre: string | null; locked: Locked | null } | null; /** Why 3D cannot be chosen now, or null. */ threeDProblem?: string | null; /** The voice profiles on offer (empty when narration does not come from VoiceStudio or it did not answer). */ voices: VoiceChoices; requestId: string; limitInr: number; /** The Claude model films run on now, or null when they run elsewhere. */ model: "sonnet" | "opus" | null; /** Rupees per dollar. */ rate: number; channels: ReadonlyArray<{ channelId: string; title: string; language?: string; look?: string | null }>; prefill?: FilmPrefill | null; from?: Record<string, string> }) {
   const [state, run, pending] = useActionState<NewFilmState, FormData>(startFilmAction, {});
   const lock = series?.locked ?? null;
-  const [style, setStyle] = useState<string>(lock?.style ?? FILM_STYLES[0].id);
+  const [shape, setShape] = useState<Shape>(lock?.shape ?? (series?.genre ? "tale" : (prefill?.shape ?? "explain")));
+  const [channelId, setChannelId] = useState(channels.some((c) => c.channelId === prefill?.channelId) ? prefill!.channelId! : "");
+  // The look the channel's films are made in. With no channel chosen yet: the one saved look, unless the channels differ.
+  const savedLooks = channelId ? [channels.find((c) => c.channelId === channelId)?.look] : [...new Set(channels.flatMap((c) => c.look ?? []))];
+  const homeLook = savedLooks.length === 1 ? houseLooks().find((s) => s.id === savedLooks[0] && ((shape !== "tale" && !series) || longLook(s.id))) : undefined;
+  /** null: not picked, so the look follows the channel. */
+  const [pickedStyle, setStyle] = useState<string | null>(null);
+  const style = lock?.style ?? pickedStyle ?? homeLook?.id ?? FILM_STYLES[0].id;
   // Anything in 3D stops at sample pictures unless the owner unticks it.
   const [pickedCheck, setCheckPictures] = useState<boolean | null>(null);
   const checkPictures = pickedCheck ?? isOpen3d(style);
@@ -68,7 +75,6 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
   const styleNote = three || flat;
   const formRef = useRef<HTMLFormElement>(null);
   const [tease, setTease] = useState(false);
-  const [shape, setShape] = useState<Shape>(lock?.shape ?? (series?.genre ? "tale" : (prefill?.shape ?? "explain")));
   const [niche, setNiche] = useState<string>("objects");
   /** Set only by the owner's own pick: until then the length follows the language, script type and look. */
   const [pickedLength, setPickedLength] = useState<string | null>(null);
@@ -77,7 +83,7 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
   const [hooks, setHooks] = useState<HookChoice[]>([]);
   const [hookText, setHookText] = useState(prefill?.hook ?? "");
   const [hookEn, setHookEn] = useState(prefill?.hook ?? "");
-  const [hookFormula, setHookFormula] = useState("");
+  const [hookFormula, setHookFormula] = useState<string>(prefill?.hook ? IDEA_HOOK : "");
   const [hookNote, setHookNote] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -156,7 +162,8 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
   // A story and a series need a 2D look; a later part keeps Part 1's.
   // Blender is hidden from new films for now; films already made in it still run.
   const offered = FILM_STYLES.filter((s) => !isBlender(s.id)).length;
-  const ordered = stylesFor(shape).filter((s) => !isBlender(s.id) && (lock ? s.id === lock.style : (shape !== "tale" && !series) || longLook(s.id)));
+  const ordered = stylesFor(shape).filter((s) => !isBlender(s.id) && (lock ? s.id === lock.style : (shape !== "tale" && !series) || longLook(s.id)))
+    .sort((a, b) => Number(b.id === homeLook?.id) - Number(a.id === homeLook?.id)); // the channel's own look first, so the chosen card is in view
   const shown = ordered.filter((s) => matchesLook(s, search)).length;
   const current = FILM_STYLES.find((s) => s.id === style)!;
   const shapeNow = SHAPES.find((s) => s.id === shape)!;
@@ -178,7 +185,7 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
           <div className="flex flex-col gap-2">
             <div role="radiogroup" aria-label="Script type" className="flex flex-wrap gap-2">
               {SHAPES.filter((s) => !series || (lock ? s.id === (lock.shape ?? "explain") : series.genre ? s.id === "tale" : s.id !== "tale")).map((s) => (
-                <Choice key={s.id} name="shape" value={s.id} checked={shape === s.id} onChange={() => { setShape(s.id); if (s.id === "tale" && !longLook(style)) setStyle(FILM_STYLES[0].id); }} className="items-center px-3.5 py-1.5 font-medium peer-checked:bg-text peer-checked:text-page">
+                <Choice key={s.id} name="shape" value={s.id} checked={shape === s.id} onChange={() => { setShape(s.id); if (s.id === "tale" && !longLook(style)) setStyle(null); }} className="items-center px-3.5 py-1.5 font-medium peer-checked:bg-text peer-checked:text-page">
                   {s.title}
                 </Choice>
               ))}
@@ -273,7 +280,8 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
                 {hooks.length > 0 || hookText ? (
                   <div className="flex flex-col gap-2">
                     <Label htmlFor="film-hook">Opening line (you can edit it)</Label>
-                    <Input id="film-hook" name="hookText" value={hookText} onChange={(e) => { setHookText(e.target.value); setHookEn(lang === "en" ? e.target.value : ""); }} maxLength={200} autoComplete="off" />
+                    <Input id="film-hook" name="hookText" value={hookText} onChange={(e) => { setHookText(e.target.value); setHookEn(lang === "en" ? e.target.value : ""); if (hookFormula === IDEA_HOOK) setHookFormula("other"); }} maxLength={200} autoComplete="off" />
+                    {hookFormula === IDEA_HOOK ? <p data-testid="film-hook-idea" className="m-0 text-small text-muted">This line came with the idea. The writer may reword it so the first thing going wrong comes first. Edit it to keep your own words.</p> : null}
                     <input type="hidden" name="hookTextEn" value={hookEn} />
                     <input type="hidden" name="hookFormula" value={hookFormula || "other"} />
                   </div>
@@ -303,6 +311,12 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
               </Choice>
             ))}
           </div>
+          {homeLook && !lock && style !== homeLook.id ? (
+            <p role="status" data-testid="film-look-differs" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-control bg-pill-warning-bg px-3 py-2 text-small text-pill-warning-ink">
+              <span className="min-w-0 flex-1">This channel&apos;s films use {homeLook.label}. Another look makes the channel harder to recognise.</span>
+              <Button type="button" variant="secondary" onClick={() => setStyle(null)}>Use {homeLook.label}</Button>
+            </p>
+          ) : null}
           {shape !== "explain" && !suitsShape(style, shape) ? <p data-testid="film-style-fit" className="m-0 text-small text-muted">This look is not built for this script type. It still works, but may look odd; the ones marked &quot;suits this script type&quot; are safer.</p> : null}
           {threeDProblem !== null && isBlender(style) ? <p id="film-style-note" data-testid="film-3d-problem" className="m-0 text-small text-muted [overflow-wrap:anywhere]">{threeDProblem}</p> : null}
           {isBlender(style) && threeDProblem === null ? <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">Stops for you at the plan and at test pictures. Rendering takes about 45 to 80 minutes on this Mac.</p> : null}
@@ -439,7 +453,7 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="film-channel">Channel (optional)</Label>
-                <select id="film-channel" name="channel" defaultValue={channels.some((c) => c.channelId === prefill?.channelId) ? prefill!.channelId! : ""} className={selectClass}>
+                <select id="film-channel" name="channel" value={channelId} onChange={(e) => setChannelId(e.target.value)} className={selectClass}>
                   <option value="">Choose later</option>
                   {channels.map((c) => <option key={c.channelId} value={c.channelId}>{c.title || c.channelId}</option>)}
                 </select>

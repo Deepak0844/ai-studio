@@ -1037,6 +1037,25 @@ describe("the script editor", () => {
     expect(s.scriptEdit).toBe("done");
   });
 
+  it("has hard English said simply in the same edit, though the second reader passed the script", async () => {
+    const w = edited((r) => (r.step === "review" ? ok("[]") : undefined));
+    w.files["film/lines.json"] = '[{"id":"n01","text":"The piston shoves the smoke out."}]';
+    await runFilm(w.deps, newFilmState(brief));
+    expect(steps(w.runs)).toEqual(["treatment", "review", "treatment"]);
+    expect(w.runs[2]!.prompt).toContain('"shoves" (say push)');
+  });
+
+  it("has a ladder's weak join put right in the same edit, never an explainer's", async () => {
+    const run = async (shape?: "ladder") => {
+      const w = edited((r) => (r.step === "review" ? ok("[]") : undefined));
+      w.files["film/TURNS.json"] = '{"turns":[]}';
+      await runFilm(w.deps, newFilmState({ ...brief, ...(shape && { shape }) }));
+      return w.runs.map((r) => r.prompt).join("\n");
+    };
+    expect(await run("ladder")).toContain("does not run into line 1");
+    expect(await run()).not.toContain("does not run into line 1");
+  });
+
   it("a ladder's editor also reads the turns, and judges it by the ladder's own checks", async () => {
     const w = edited((r) => (r.step === "review" ? ok("[]") : undefined));
     w.files["film/TURNS.json"] = '{"turns":[]}';

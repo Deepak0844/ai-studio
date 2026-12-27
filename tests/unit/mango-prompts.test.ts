@@ -141,7 +141,7 @@ describe("film styles", () => {
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");
   const brief = { topic: "T", size: "1080x1920" as const, seconds: [60, 90] as [number, number], lang: "en" as const };
   it("isometric prompts are pinned byte for byte", () => {
-    const pinned = ["10d54de8ca7f15ddabe58a5a78de6f23e5cc16cd081a487c6480fe569c29608e", "2d5ebd03af632cefd6e4944042ae2d74625021de852107e2319e1138bf393412", "c75cf7b518449d986ba51596c5c97a05adacd9845bd0b4914bf8183eb8998fa5", "7e894e72a0cc74eeccbd2142c84587fe5a8b32fdc92c73edbda583e8088b1a62", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "bec5ae01d5914829f853adde44b8d491b7a768091ba8c2b38b93298779681e04"];
+    const pinned = ["10d54de8ca7f15ddabe58a5a78de6f23e5cc16cd081a487c6480fe569c29608e", "2d5ebd03af632cefd6e4944042ae2d74625021de852107e2319e1138bf393412", "c75cf7b518449d986ba51596c5c97a05adacd9845bd0b4914bf8183eb8998fa5", "7e894e72a0cc74eeccbd2142c84587fe5a8b32fdc92c73edbda583e8088b1a62", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "58fc7f5bd664936920bfbb3726be538efad1df30eb8500c252f63887aadfba28"];
     for (const style of [undefined, "iso-infographic"] as const) {
       expect([PROMPTS.treatment(), PROMPTS.look(style), PROMPTS.build(true, style), PROMPTS.build(false, style), PROMPTS.fix(), briefText({ ...brief, ...(style && { style }) })].map(hash)).toEqual(pinned);
     }
@@ -173,7 +173,7 @@ describe("ladder shape prompts", () => {
   it("swaps the 'not a problem story' rule for the ladder rules, for every style", () => {
     for (const style of [undefined, "blender-3d", "whiteboard"] as const) {
       const p = PROMPTS.treatment(style, { shape: "ladder", niche: "objects" });
-      for (const need of ["This film is a LADDER", "3 to 6 of them", "film/TURNS.json", "Opening hook", "\"fixLine\"", "\"leaves\"", "about 13 words on average and never over 20", "Never ask to subscribe"]) expect(p).toContain(need);
+      for (const need of ["This film is a LADDER", "3 to 6 of them", "film/TURNS.json", "Opening hook", "\"fixLine\"", "\"leaves\"", "about 10 words on average and never over 18", "Never ask to subscribe"]) expect(p).toContain(need);
       expect(p).not.toContain("Do not turn it into a problem story");
     }
   });
@@ -538,6 +538,7 @@ describe("storyboard film prompts", () => {
     for (const said of ["within the first second and a half", "people: true", "the first shot is the hook"]) expect(board).toContain(said);
     expect(storyboardTask()).not.toContain("second and a half");
     expect(LADDER_CHECK).toContain("a first shot that stays calm");
+    expect(storyboardReviewPrompt).toContain("its line speaks of a thing the picture does not show");
   });
   it("puts the owner's note above the storyboard in every task that reads both", () => {
     const redraw = stillsRedraw([{ line: "s01", wrong: "w", show: "s" }]);

@@ -35,6 +35,15 @@ describe("dropUnused", () => {
     expect(await dropUnused(work)).toEqual([]);
     await expect(syncFilm(work, film)).rejects.toThrow("shots/_fix.js has a name that is not allowed");
   });
+  // Skybridge film 398c78d4: a test file the AI emptied, having no way to delete it, stopped the film.
+  it("removes an unused file of a type the copy refuses, and keeps an allowed or a named one", async () => {
+    put("check_skybridge.mjs", "// Unused scratch file; safe to delete."); put("objects/skybridge.js", "export function make() {}"); put("CREDITS", "c"); put("assets/a.glb", "g");
+    expect(await dropUnused(work, ANYTHING_SYNC)).toEqual(["check_skybridge.mjs"]);
+    expect(await syncFilm(work, film, ANYTHING_SYNC)).toMatchObject({ files: 3 });
+    put("part.mjs", "p"); put("objects/skybridge.js", 'import "../part.mjs";');
+    expect(await dropUnused(work, ANYTHING_SYNC)).toEqual([]);
+    await expect(syncFilm(work, film, ANYTHING_SYNC)).rejects.toThrow("part.mjs has a file type that is not allowed");
+  });
   it("never follows a link or removes a folder", async () => {
     put("_old/a.js", "a"); symlinkSync(path.join(root, "film"), path.join(work, "film", "_link"));
     expect(await dropUnused(work)).toEqual([]);

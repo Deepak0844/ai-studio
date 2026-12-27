@@ -83,9 +83,9 @@ for (const scheme of ["light", "dark"] as const) {
       await writeProgress(db(), claim, 52, "Checking the sound");
       await page.goto(`/videos/${f.videoId}`);
       await expect(page.getByTestId("film-running")).toContainText("Make the film");
-      await expect(page.getByTestId("film-running")).toContainText("about 52%");
+      await expect(page.getByTestId("film-running")).toContainText("52%");
       await expect(page.getByTestId("film-running")).toContainText("IST");
-      await expect(page.getByTestId("film-now")).toContainText(/Checking the sound · updated .*IST/);
+      await expect(page.getByTestId("film-now")).toContainText(/Checking the sound.*last activity \d+ seconds? ago/);
       await expect(page.getByTestId("film-money")).toContainText("₹48 of ₹400");
       await expect(page.getByRole("button", { name: "Allow ₹100 more" })).toHaveCount(0);
       await look(page, `making-${scheme}`);
@@ -160,8 +160,9 @@ for (const scheme of ["light", "dark"] as const) {
       await card.getByText("Ask for changes").click();
       await expect(note).toHaveValue("show the notches closer");
       await card.getByRole("button", { name: `Send back: ${f.topic}` }).click();
-      // new test pictures are made at once: the gate goes and the strip says the step is waiting to start
-      await expect(page.getByTestId("stage-running")).toBeVisible();
+      // new test pictures are made at once: the gate goes and the film's strip says the second round is waiting to start
+      await expect(page.getByTestId("film-running")).toContainText("Test pictures, round 2");
+      await expect(page.getByTestId("film-now")).toContainText("Waiting to start");
       await expect(card).toHaveCount(0);
     });
 

@@ -16,7 +16,7 @@ describe("makeProgressThrottle", () => {
     vi.advanceTimersByTime(2000);
     expect(out).toEqual([[14, "voice line 10 of 11"], [15, "The AI is drawing"]]);
   });
-  it("writes a new line about what is happening even when the percent stays the same", () => {
+  it("writes a new line at the same percent, and the same again later: it says that work goes on", () => {
     const out: Array<[number, string | undefined]> = [];
     let t = 0;
     const p = makeProgressThrottle((n, note) => out.push([n, note]), () => t);
@@ -25,17 +25,19 @@ describe("makeProgressThrottle", () => {
     p(24, "writing 61,000");
     t = 10_000;
     p(24, "writing 61,000");
-    expect(out).toEqual([[24, "writing 60,000"], [24, "writing 61,000"]]);
+    t = 10_500;
+    p(24, "writing 61,000"); // too soon
+    expect(out).toEqual([[24, "writing 60,000"], [24, "writing 61,000"], [24, "writing 61,000"]]);
   });
-  it("writes the first value, skips unchanged and too-soon values", () => {
+  it("writes the first value, skips too-soon values", () => {
     let t = 0;
     const out: number[] = [];
     const p = makeProgressThrottle((n) => out.push(n), () => t);
     p(5); // first: written
     t = 500; p(6); // too soon
-    t = 2000; p(5.4); // same whole percent as last written
+    t = 1000; p(5.4); // the same whole percent, too soon
     t = 2100; p(7); // changed and >= 2 s since last write
-    t = 4100; p(7); // unchanged
+    t = 3000; p(7); // the same, too soon
     t = 4200; p(150); // clamped to 100
     t = 6200; p(Number.NaN); // ignored
     expect(out).toEqual([5, 7, 100]);

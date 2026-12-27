@@ -42,6 +42,7 @@ describe("spokenRule", () => {
   it("asks for simple global English, and only for English", () => {
     expect(SPOKEN_ENGLISH).toContain("simple global English");
     expect(SPOKEN_ENGLISH).toContain("metric units");
+    for (const need of ["learned English at school", "push, not shove", "normal order"]) expect(SPOKEN_ENGLISH).toContain(need);
     expect(SPOKEN_TAMIL).not.toContain("American");
   });
   it("gives each film language its spoken-style rule and nothing for the others", () => {

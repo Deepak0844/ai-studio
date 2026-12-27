@@ -8,6 +8,7 @@ import { advanceVideo } from "@/server/db/pipeline";
 import { approvalReaders } from "@/server/db/approval-readers";
 import { approveGate, liveGateHash } from "@/server/db/approvals";
 import { claimStage, failStage, getStage, writeProgress } from "@/server/db/stages";
+import { loadFilmLive } from "@/server/db/film-live";
 import { loadVideoPage } from "@/server/db/video-page";
 import { withTestDb, type TestDb } from "../support/db";
 import { filmAtPlanGate, filmMade } from "../support/film";
@@ -45,23 +46,29 @@ describe("a film's video page", () => {
     const f = await filmAtPlanGate(db.pool, { spentUsd: 0.5 });
     const p = (await loadVideoPage(db.pool, f.videoId))!;
     expect(p.stages.map((s) => s.label)).toEqual(["Research and plan", "Make the film", "Check"]);
-    expect(p.film).toMatchObject({ limitInr: 400, usedInr: 48, money: "₹48 of ₹400 (list price; your subscription, nothing is billed)", allowMore: false, running: null });
+    expect(p.film).toMatchObject({ limitInr: 400, usedInr: 48, money: "₹48 of ₹400 (list price; your subscription, nothing is billed)", allowMore: false, live: { state: "waiting", percent: 26, note: "Waiting for you", eta: null, activity: null } });
   });
 
   it("while it is made: a time left in IST", async () => {
     const f = await filmAtPlanGate(db.pool);
     await renderRunning(f.videoId);
     const p = (await loadVideoPage(db.pool, f.videoId))!;
-    expect(p.film!.running).toMatchObject({ label: "Make the film", eta: expect.stringMatching(/^about \d+ min left, ready around .* IST$/) });
+    expect(p.film!.live).toMatchObject({ state: "running", step: { label: "Make the film", round: 1, percent: 0 }, eta: expect.stringMatching(/^about (\d+ h )?\d+ min left, ready around .* IST$/) });
     expect(p.stages.find((s) => s.stage === "render")!.timeLeft).toBeNull();
   });
 
-  it("while it is made: what is happening now, and when that was last heard, in IST", async () => {
+  it("while it is made: what is happening now, when that was last heard, and the whole film's percent", async () => {
     const f = await filmAtPlanGate(db.pool);
     const claim = await renderRunning(f.videoId);
-    await writeProgress(db.pool, claim, 24, "The AI is working: about 60,000 characters written so far");
+    await writeProgress(db.pool, claim, 24, "Drawing shot 5 of 20");
     const p = (await loadVideoPage(db.pool, f.videoId))!;
-    expect(p.film!.running).toMatchObject({ percent: 24, note: "The AI is working: about 60,000 characters written so far", heard: expect.stringMatching(/IST/) });
+    expect(p.film!.live).toMatchObject({ step: { percent: 24 }, note: "Drawing shot 5 of 20", activity: { words: expect.stringMatching(/^last activity \d+ seconds? ago$/), quiet: false } });
+    expect(p.film!.live!.percent).toBeGreaterThan(26);
+    expect(await loadFilmLive(db.pool, f.videoId)).toMatchObject({ step: { percent: 24 }, note: "Drawing shot 5 of 20" });
+
+    // The heartbeat keeps a silent step alive: the page must still say that nothing is happening.
+    await db.pool.query("update stage_runs set updated_at = now(), result = jsonb_set(result, '{at}', to_jsonb((extract(epoch from now()) * 1000)::bigint - 200000)) where id = $1", [claim.stageRunId]);
+    expect((await loadFilmLive(db.pool, f.videoId))!.activity).toEqual({ words: "no activity for 3 minutes", quiet: true });
   });
 
   it("offers Allow ₹100 more only on a film its limit stopped, and no longer after the limit is raised", async () => {

@@ -10,9 +10,10 @@ import { instagramPending } from "@/server/db/videos-list";
 import { engineRunsOfVideo, engineUsageByStage } from "@/server/db/engine-runs";
 import { engineRunView, engineTotals, usageLine } from "@/server/engine/usage";
 import { loadInrRate } from "@/server/db/system-settings";
-import { costByStep, FILM_STEP_LABELS, FILM_STEP_VERBS, filmEta, moneyLine, stoppedByLimit } from "@/server/core/film-view";
-import { isEnginePause, istTime } from "@/server/engine/limit";
-import { filmStyle, hasLookGate, is3d, isBlender, isOpen3d } from "@/server/core/film-form";
+import { costByStep, FILM_STEP_LABELS, FILM_STEP_VERBS, moneyLine, stoppedByLimit } from "@/server/core/film-view";
+import { isEnginePause } from "@/server/engine/limit";
+import { filmStyle, hasLookGate, isOpen3d } from "@/server/core/film-form";
+import { filmLive, type FilmLive } from "@/server/db/film-live";
 import { loadFilm, type FilmRow, lastFilmRunEnd } from "@/server/db/films";
 import { loadLiveSubject, needsSubject, type Subject } from "@/server/models/subject";
 import { subjectWords } from "@/server/models/subject-search";
@@ -52,8 +53,8 @@ export interface FilmPanelData {
   usedInr: number;
   money: string;
   steps: Array<{ label: string; inr: number; minutes: number | null }>;
-  /** The step being made now, or null. `percent` is null while it cannot be measured. */
-  running: { label: string; percent: number | null; eta: string; /** what is happening now, and the IST time that was last heard */ note: string | null; heard: string | null } | null;
+  /** How far the film is, or null when it is made, cancelled or not started. */
+  live: FilmLive | null;
   /** Why the film is paused by the Claude usage limit, or null. */
   paused: string | null;
   /** The film's present limit stopped it: raising it is offered. Running the step again stays its own button. */
@@ -169,17 +170,6 @@ async function engineSection(db: pg.Pool, videoId: string): Promise<{ engineRuns
   return { engineRuns: runs.map((r) => engineRunView(r, rate)), engineTotals: engineTotals(runs, rate) };
 }
 
-/** How long this step took on earlier films, newest first. */
-async function pastFilmMs(db: pg.Pool, videoId: string, stage: string, style: string | undefined): Promise<number[]> {
-  // Each 3D look is timed against its own films only; the web-page looks are timed together.
-  const r = await db.query<{ ms: number }>(
-    `select extract(epoch from (s.updated_at - s.created_at)) * 1000 as ms from stage_runs s join films f on f.video_id = s.video_id
-      where s.name = $2 and s.status = 'succeeded' and s.video_id <> $1 and case when f.brief->>'style' in ('blender-3d', 'cartoon-world') then f.brief->>'style' else '' end = $3 order by s.created_at desc limit 20`,
-    [videoId, stage, is3d(style) ? style : ""],
-  );
-  return r.rows.map((x) => Number(x.ms));
-}
-
 const FILM_PAPERS = [["subtitles.srt", "Captions (subtitles.srt)"], ["CREDITS.txt", "Credits (CREDITS.txt)"]] as const;
 
 /** Only a finished film step has papers, and only the ones it saved. */
@@ -213,23 +203,19 @@ async function filmSubject(db: pg.Pool, film: FilmRow, sign: Awaited<ReturnType<
 async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<StageName, RunFact>>, results: ReadonlyMap<string, unknown>, live: boolean): Promise<Omit<FilmPanelData, "downloads" | "objects" | "warnings">> {
   const rate = await loadInrRate(db);
   const usedInr = filmUsedInr(film.liveUsd, film.state.spentUsd, rate);
-  let running: FilmPanelData["running"] = null;
+  const now = await filmLive(db, film);
   let paused: string | null = null;
   let allowMore = false;
   for (const step of ["draft", "look", "render"] as const) {
     const r = facts[step];
     if (!r || !live) continue;
-    if (r.status === "running") {
-      const note = asObj(results.get(step)).note;
-      running = { label: FILM_STEP_LABELS[step], percent: r.percent, eta: filmEta({ step, startedAt: r.createdAt, now: Date.now(), pastMs: await pastFilmMs(db, film.videoId, step, film.brief.style), film3d: isBlender(film.brief.style) }), note: typeof note === "string" ? note : null, heard: typeof note === "string" ? `${istTime(new Date(r.updatedAt), new Date())} IST` : null };
-    }
     if (r.status === "failed" && isEnginePause(results.get(step))) paused = r.error;
     if (r.status === "failed" && stoppedByLimit(r.error, film.limitInr)) allowMore = true;
   }
   const st = film.state;
   const working = st.changing === "drawing" || (st.reviewFrames && st.done.includes("voice") && !st.done.includes("look") && !st.gate);
   const chat = isOpen3d(film.brief.style) ? { messages: st.chat ?? [], pending: working ? st.notes : null } : undefined;
-  return { ...(chat && { chat }), style: filmStyle(film.brief.style)?.label ?? "Unknown", limitInr: film.limitInr, usedInr, money: moneyLine(usedInr, film.limitInr), nextLimitInr: nextFilmLimit(film.limitInr, usedInr + Math.ceil((film.state.reloadUsd ?? 0) * rate), 100), steps: costByStep(film.state.rows, rate, film.liveUsd - film.state.spentUsd, running !== null), running, paused, allowMore, memory: allowMore ? memoryNote(await lastFilmRunEnd(db, film.videoId), new Date(), "Allow more and run again") : null };
+  return { ...(chat && { chat }), style: filmStyle(film.brief.style)?.label ?? "Unknown", limitInr: film.limitInr, usedInr, money: moneyLine(usedInr, film.limitInr), nextLimitInr: nextFilmLimit(film.limitInr, usedInr + Math.ceil((film.state.reloadUsd ?? 0) * rate), 100), steps: costByStep(film.state.rows, rate, film.liveUsd - film.state.spentUsd, now?.state === "running"), live: now, paused, allowMore, memory: allowMore ? memoryNote(await lastFilmRunEnd(db, film.videoId), new Date(), "Allow more and run again") : null };
 }
 
 /** Signed links to the film's cover pictures, in time order; none when the folder is missing. */

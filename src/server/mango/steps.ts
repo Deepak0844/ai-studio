@@ -14,7 +14,7 @@ import { extractLessonsPrompt, formatLessons, PAGE_FAULT, parseLessonRules } fro
 import { ANSWER_FILE, answerProblems, shapeProblems, SIDECAR } from "./shape-check";
 import { parseRiddle } from "./riddle";
 import { lengthProblems } from "./length-check";
-import { lineProblems } from "./script-lines";
+import { hardWords, ladderNotes, lineProblems } from "./script-lines";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
 import { isAnimiStyle } from "@/server/animi/jobs";
 import { boardScales } from "./scale";
@@ -258,6 +258,8 @@ export interface FilmState {
    *  after a second failure Retry draws again (paid). */
   subjectFail?: { step: "look" | "build"; recheck: boolean };
   finalPath: string | null;
+  /** How far the video page's bar was, for the step it belongs to. */
+  bar?: { stage: string; percent: number };
   spentUsd: number;
   /** What reopening the film's saved chat can cost: its size at the last reply, priced as a fresh cache write. */
   reloadUsd?: number;
@@ -991,7 +993,10 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         if (deps.editScript && !animi && s.scriptEdit !== "done" && (!s.brief.shape || s.brief.shape === "explain" || s.brief.shape === "ladder")) {
           if (!Array.isArray(s.scriptEdit)) {
             const read: CheckResult = s.notes ? { status: "skipped", findings: [], message: "the owner's note is applied instead" } : await critique();
-            s.scriptEdit = read.findings.length ? read.findings : "done";
+            const said = parseLines(await need("film/lines.json")), { lang, topic, hook, tease } = s.brief;
+            const own = s.notes ? [] : [...hardWords(said, lang, { topic, ...(hook && { hook: hook.text }) }), ...(s.brief.shape === "ladder" ? ladderNotes(said, lang, { ...(tease && { tease: true }) }) : [])];
+            const edits = [...read.findings, ...own];
+            s.scriptEdit = edits.length ? edits : "done";
             s.scriptCheck = { status: read.status, ...(read.message && { message: read.message }) };
             await deps.save(s);
           }

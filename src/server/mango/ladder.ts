@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { type Lang } from "@/server/core/lang";
+import { wordCount, type Lang } from "@/server/core/lang";
 import type { FilmHook } from "./prompts";
 import type { FilmLine } from "./voice";
 import { spokenSeconds } from "./length-check";
-import { averageProblems, callToAction, lineProblems } from "./script-lines";
+import { averageProblems, callToAction, forLang, LADDER_FIRST_WORDS, lineProblems } from "./script-lines";
 
 export { callToAction };
 
@@ -31,9 +31,9 @@ export const SHORT_TURNS = 2;
 export const minTurnsFor = (maxSeconds: number): number => (maxSeconds <= SHORT_MAX_S ? SHORT_TURNS : MIN_TURNS);
 /**
  * Spoken seconds allowed before the first problem when the owner chose the hook (without one, the first line is the problem). Retention fell hardest during a slow start (the tunnel Short lost a quarter
- * of its viewers in a 16-word setup line); the owner's reference films reach their first problem in 6 to 15 seconds.
+ * of its viewers in a 16-word setup line), and in 12 films most who left were gone in the first 10 to 15 seconds (2026-12-27).
  */
-export const FIRST_PROBLEM_MAX_S = 15;
+export const FIRST_PROBLEM_MAX_S = 5;
 /** The earliest the hook may be answered, as a share of the lines. */
 export const ANSWER_FROM = 0.5;
 const fold = (s: string): string => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
@@ -74,9 +74,15 @@ export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; la
   if (i.hook && !fold(opening).startsWith(fold(i.hook.text))) out.push(`The first narration line must be the chosen hook: "${i.hook.text}".`);
   // Only a hook the owner chose may stand before the first failure (lift film 786e9c19 opened on three calm seconds).
   if (!i.hook && at[0] !== undefined && at[0] > 0) out.push(`The first line (${i.lines[0]!.id}) must already say the first failure, as it happens: the first turn's "line" in film/TURNS.json is "${i.lines[0]!.id}", and what the thing is made of comes after it, in one short line.`);
+  const first = i.lines[0] ? wordCount(i.lines[0].say ?? i.lines[0].text) : 0;
+  const firstMax = forLang(LADDER_FIRST_WORDS, i.lang);
+  if (!i.hook && first > firstMax) out.push(`The first line has ${first} spoken words: say the moment and what goes wrong in ${firstMax} or fewer.`);
   if (i.hook && at[0] !== undefined && at[0] > 0) {
     const seconds = spokenSeconds(i.lines.slice(0, at[0]), i.lang, 0, true);
-    if (seconds > FIRST_PROBLEM_MAX_S) out.push(`The first problem (line "${i.turns.turns[0]!.line}") comes after about ${Math.round(seconds)} spoken seconds: viewers leave during a slow start, so reach it within ${FIRST_PROBLEM_MAX_S} seconds.`);
+    // A chosen hook may itself be longer than that (and be split over lines): then the problem comes straight after it.
+    const hookText = fold(i.hook.text);
+    const hookLines = i.lines.findIndex((_, k) => fold(i.lines.slice(0, k + 1).map((l) => l.text).join(" ")).length >= hookText.length) + 1;
+    if (seconds > FIRST_PROBLEM_MAX_S && at[0] > hookLines) out.push(`The first problem (line "${i.turns.turns[0]!.line}") comes after about ${Math.round(seconds)} spoken seconds: viewers leave during a slow start, so reach it within ${FIRST_PROBLEM_MAX_S} seconds, or straight after a longer hook.`);
   }
   const pos = (id: string | undefined): number => (id ? i.lines.findIndex((l) => l.id === id) : -1);
   const share = (k: number): number => (k + 1) / i.lines.length;

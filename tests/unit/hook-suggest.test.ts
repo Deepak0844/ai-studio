@@ -24,11 +24,12 @@ describe("hookPrompt", () => {
     expect(p).toContain("- invention-ladder:");
     // Floating bridge film e49ea54a opened on a calm chosen hook: every suggestion says the failure.
     expect(p).toContain("every line, whatever its formula, already says the real thing failing");
+    expect(p).toContain("something the viewer does in their own life");
     expect(p).not.toMatch(/trivial/);
   });
   it("keeps a ladder's hook to what one of its lines may hold", () => {
-    expect(hookPrompt({ topic: "t", lang: "en", niche: "objects" }).user).toContain("at most 20 spoken words");
-    expect(hookPrompt({ topic: "t", lang: "ta", niche: "objects" }).user).toContain("at most 15 spoken words");
+    expect(hookPrompt({ topic: "t", lang: "en", niche: "objects" }).user).toContain("at most 14 spoken words");
+    expect(hookPrompt({ topic: "t", lang: "ta", niche: "objects" }).user).toContain("at most 11 spoken words");
     expect(hookPrompt({ topic: "t", lang: "en" }).user).toContain("at most 22 spoken words");
   });
   it("does not warn on a ladder's builder opening, which the scorer cannot judge", () => {
