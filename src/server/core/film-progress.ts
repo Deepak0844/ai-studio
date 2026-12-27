@@ -102,7 +102,9 @@ export function createFilmProgress(a: { phases: readonly Phase[]; from?: number;
   const { phases } = a;
   const now = a.now ?? Date.now;
   const total = phases.reduce((n, p) => n + p.minutes, 0);
-  let last = a.from ?? 0;
+  const from = a.from ?? 0;
+  let last = from;
+  let start: number | null = null; // where this try's own count began
   let cur = -1; // no phase yet
   let heard = now();
   let worked = 0; // ms of work heard in this phase, or in its present item
@@ -118,13 +120,18 @@ export function createFilmProgress(a: { phases: readonly Phase[]; from?: number;
     const usual = phases[cur]!.minutes * 60_000;
     if (exact !== null) return exact;
     if (items) return Math.min(1, (items.done + creep(worked / (usual / items.of))) / items.of);
-    // Not every shot has to be written by the AI, so the count only lifts the bar and never holds it.
-    return Math.max(creep(worked / usual), shots.length ? (0.9 * drawn.size) / shots.length : 0);
+    // Written shots fill half; time fills what is left, as shots are often drawn again (398c78d4: all 16 written in 35 s, then 5 minutes of redrawing).
+    const written = shots.length ? (0.5 * drawn.size) / shots.length : 0;
+    return written + (1 - written) * creep(worked / usual);
   };
   const emit = () => {
     if (cur >= 0) {
       const before = phases.slice(0, cur).reduce((n, p) => n + p.minutes, 0);
-      last = Math.max(last, Math.min(99, Math.floor((100 * (before + phases[cur]!.minutes * part())) / total)));
+      const raw = (100 * (before + phases[cur]!.minutes * part())) / total;
+      start ??= Math.min(raw, 99);
+      // A try that carries on may count from lower than the bar was: what is left to do then fills what is left of the bar.
+      const at = start < from ? from + ((99 - from) * (raw - start)) / (100 - start) : raw;
+      last = Math.max(last, Math.min(99, Math.floor(at)));
     }
     if (note) a.write(last, note);
   };
@@ -154,10 +161,12 @@ export function createFilmProgress(a: { phases: readonly Phase[]; from?: number;
     step(name, o = {}) {
       beat();
       const phase = cur >= 0 ? phases[cur]!.id : null;
-      const id = name === "review" ? (phase && CHECK_AFTER[phase]) : STEP[name]?.[o.again ? 1 : 0];
+      const work = name === "review" ? (phase && CHECK_AFTER[phase]) : STEP[name]?.[o.again ? 1 : 0];
+      // A sent-back round has no part of its own for objects: they count with the pictures, or with the corrections after them.
+      const id = work === "objects" && !phases.some((p) => p.id === "objects") ? (phase === null || phase === "pictures" ? "pictures" : "corrections") : work;
       if (o.shots) shots = o.shots;
       const here = id ? enter(id) : false;
-      say(id ? PHASES[id][1] : note || "The AI is working");
+      say(work ? PHASES[work][1] : note || "The AI is working");
       if (here && id === "objects" && o.of) {
         count(o.done ?? 0, o.of);
         say(`Building object ${Math.min((o.done ?? 0) + 1, o.of)} of ${o.of}`);

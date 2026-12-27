@@ -153,6 +153,72 @@ describe("the last three films, played again", () => {
   }
 });
 
+// Petronas film 398c78d4, run again on 2026-12-27: the bar stood at 41% for 8 minutes and at 66% for 4.7.
+describe("a stopped try, run again", () => {
+  const shots = Array.from({ length: 16 }, (_, i) => `s${i + 1}`);
+  const stills = (out: Array<[number, string, number]>) => {
+    let longest = 0, since = out[0]![2];
+    out.forEach(([n, , t], i) => {
+      if (i && n !== out[i - 1]![0]) since = t;
+      longest = Math.max(longest, t - since);
+    });
+    return longest / MIN;
+  };
+
+  it("moves on from the saved number at once, and keeps moving after every shot is written", () => {
+    const { p, out, wait, work, last } = bar("look", { storyboard: true, voiced: true }, 41);
+    p.step("object", { done: 1, of: 3 });
+    expect(last()[0]).toBe(41);
+    work(4.3);
+    p.step("object", { done: 2, of: 3 });
+    work(3.7);
+    p.step("look", { shots });
+    work(2.8);
+    for (const s of shots) { wait(2000); p.file(`shots/${s}.js`); }
+    work(4.4);
+    p.step("review");
+    work(1);
+    p.step("look", { again: true });
+    work(10.5);
+    const n = out.map((x) => x[0]);
+    expect(stills(out)).toBeLessThanOrEqual(2);
+    expect(n).toEqual([...n].sort((a, b) => a - b));
+    expect(n.at(-1)).toBeGreaterThanOrEqual(85);
+    expect(n.at(-1)).toBeLessThan(100);
+  });
+
+  it("keeps moving while an object is built again after the owner sent the pictures back", () => {
+    const { p, out, work, last } = bar("look", { storyboard: true, voiced: true, redo: true });
+    p.step("look", { shots });
+    work(3.7);
+    p.step("review");
+    work(1.3);
+    p.step("object", { done: 2, of: 3 }); // stood at 45% for 7.8 minutes
+    expect(last()[1]).toBe("Building the objects");
+    work(9.6);
+    expect(stills(out)).toBeLessThanOrEqual(2);
+    expect(last()[0]).toBeGreaterThan(60);
+  });
+
+  it("an object built first in a sent-back round leaves the pictures their part of the bar", () => {
+    const { p, work, last } = bar("look", { storyboard: true, voiced: true, redo: true });
+    p.step("object", { done: 2, of: 3 });
+    work(3);
+    expect(last()[0]).toBeGreaterThan(0);
+    expect(last()[0]).toBeLessThan(41);
+    p.step("look", { shots });
+    expect(last()[1]).toBe("Drawing the pictures");
+  });
+
+  it("keeps moving while the movement of shots already written is improved", () => {
+    const { p, out, work } = bar("render", { storyboard: true, voiced: true });
+    p.step("build", { shots });
+    for (const s of shots) p.file(`shots/${s}.js`);
+    work(20);
+    expect(stills(out)).toBeLessThanOrEqual(4);
+  });
+});
+
 describe("the whole film's percent", () => {
   const plan = ["draft", "look", "render"] as const;
   it("rises from step to step and never goes back when pictures are sent back", () => {
