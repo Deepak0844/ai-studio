@@ -37,6 +37,12 @@ const LIST = ".synced.json";
 
 const refuse = (why: string) => new KnownFailure(`The film folder was not copied: ${why}.`);
 
+/** `types`: allowed beside the usual ones. */
+const typeAllowed = (name: string, types?: readonly string[]): boolean => {
+  const type = path.extname(name).toLowerCase();
+  return NAMED.has(name) || TYPES.has(type) || !!types?.includes(type);
+};
+
 async function listed(root: string, rel: string, depth: number, out: Array<{ rel: string; bytes: number }>, max: Max): Promise<void> {
   for (const e of await readdir(path.join(root, rel), { withFileTypes: true })) {
     const r = rel ? `${rel}/${e.name}` : e.name;
@@ -52,8 +58,7 @@ async function listed(root: string, rel: string, depth: number, out: Array<{ rel
       continue;
     }
     if (!e.isFile()) throw refuse(`${r} is not a plain file`);
-    const type = path.extname(e.name).toLowerCase();
-    if (!NAMED.has(e.name) && !TYPES.has(type) && !max.types?.includes(type)) throw refuse(`${r} has a file type that is not allowed`);
+    if (!typeAllowed(e.name, max.types)) throw refuse(`${r} has a file type that is not allowed`);
     const size = (await lstat(path.join(root, r))).size;
     if (max.maxFileBytes !== undefined && size > max.maxFileBytes) throw refuse(`${r} is too big (over ${Math.round(max.maxFileBytes / 1024 / 1024)} MB)`);
     out.push({ rel: r, bytes: size });
@@ -62,10 +67,10 @@ async function listed(root: string, rel: string, depth: number, out: Array<{ rel
 }
 
 const TEXT = new Set([".html", ".js", ".json", ".css", ".py", ".md", ".txt"]);
-/** Removes the plain files the copy would refuse by name (brake film 2a450fe0's leftover shots/_fix.js) that no film file
- *  names: a drawing run has no tool to delete them, so one left behind stopped the film for good. A file something still
+/** Removes the plain files the copy would refuse by name (brake film 2a450fe0's leftover shots/_fix.js) or type (skybridge film
+ *  398c78d4's emptied check_skybridge.mjs) that no film file names: a drawing run has no tool to delete them, so one left behind stopped the film for good. A file something still
  *  names stays, for the copy to refuse and the AI to move. Links and folders are never touched. Returns what went. */
-export async function dropUnused(workDir: string): Promise<string[]> {
+export async function dropUnused(workDir: string, options: SyncOptions = {}): Promise<string[]> {
   const from = path.join(workDir, "film");
   const bad: string[] = [];
   const texts: string[] = [];
@@ -76,7 +81,7 @@ export async function dropUnused(workDir: string): Promise<string[]> {
       if (e.isDirectory()) {
         if (depth < MAX_DEPTH && SEGMENT.test(e.name)) await walk(r, depth + 1);
       } else if (e.isFile()) {
-        if (!SEGMENT.test(e.name)) bad.push(r);
+        if (!SEGMENT.test(e.name) || !typeAllowed(e.name, options.types)) bad.push(r);
         else if (TEXT.has(path.extname(e.name).toLowerCase())) texts.push(await readFile(path.join(from, r), "utf8"));
       }
     }

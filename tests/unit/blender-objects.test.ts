@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { StageContext } from "@/server/core/stage-handler";
-import { createFilmProgress } from "@/server/core/film-view";
+import { createFilmProgress, phasesFor } from "@/server/core/film-progress";
 import type { BlenderRequest } from "@/server/mango/blender-jobs";
 import { blenderRenderer } from "@/server/mango/blender-renderer";
 import { PROMPTS } from "@/server/mango/prompts";
@@ -118,8 +118,8 @@ describe("the object_check tool", () => {
 
   it("moves the film's progress line", () => {
     const seen: string[] = [];
-    createFilmProgress((_, note) => seen.push(note)).tool("object_check");
-    expect(seen).toEqual(["Checking a new object"]);
+    createFilmProgress({ phases: phasesFor("look", {}), write: (_, note) => seen.push(note) }).tool("object_check");
+    expect(seen).toEqual(["Checking an object"]);
   });
 });
 

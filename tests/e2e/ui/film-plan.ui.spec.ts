@@ -83,9 +83,9 @@ for (const scheme of ["light", "dark"] as const) {
       await writeProgress(db(), claim, 52, "Checking the sound");
       await page.goto(`/videos/${f.videoId}`);
       await expect(page.getByTestId("film-running")).toContainText("Make the film");
-      await expect(page.getByTestId("film-running")).toContainText("about 52%");
+      await expect(page.getByTestId("film-running")).toContainText("52%");
       await expect(page.getByTestId("film-running")).toContainText("IST");
-      await expect(page.getByTestId("film-now")).toContainText(/Checking the sound · updated .*IST/);
+      await expect(page.getByTestId("film-now")).toContainText(/Checking the sound.*last activity \d+ seconds? ago/);
       await expect(page.getByTestId("film-money")).toContainText("₹48 of ₹400");
       await expect(page.getByRole("button", { name: "Allow ₹100 more" })).toHaveCount(0);
       await look(page, `making-${scheme}`);

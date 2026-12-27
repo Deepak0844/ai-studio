@@ -17,7 +17,7 @@ import { anythingRenderer, kitVersionOf, copyRefPhotos, placesIndex } from "./an
 import { checkAssets, rememberHosts } from "./credits";
 import { ANYTHING_SYNC } from "./sync";
 import { filmStyle, frameOf, type FilmStyle, is3d, isBlender, isCartoonWorld, isCutaway3d, isOpen3d, isReal3d, isWide } from "@/server/core/film-form";
-import { createFilmProgress, filmRenderer } from "@/server/core/film-view";
+import { createFilmProgress, filmRenderer, phasesFor, type FilmStage } from "@/server/core/film-progress";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import { loadFilm, recordLiveSpend, saveFilmState, type FilmRow } from "@/server/db/films";
@@ -198,8 +198,27 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     await snapshotKept(root, filmDir);
   }
   const run = (spec: Parameters<typeof runChild>[0]) => runChild(spec, { registry: a.childRegistry });
-  // Only the long "make the film" step has a bar; research and plan cannot be measured, so it shows none.
-  const progress = createFilmProgress((percent, note) => (ctx.stage.name === "render" || ctx.stage.name === "look" ? ctx.progress?.(percent, note) : undefined));
+  const step = ctx.stage.name as FilmStage;
+  // A waiting gate or a finished film means the owner answered: a new round. Any other try carries the bar on.
+  const redo = film.state.gate?.id === step || film.state.done.includes("render");
+  const progress = createFilmProgress({
+    phases: phasesFor(step, { storyboard: film.state.storyboard, flatBoard: film.state.flatBoard, version: !!film.brief.source, voiced: film.state.done.includes("voice"), redo: redo || !!film.state.sentBack, change: film.state.done.includes("render") || !!film.state.changing }),
+    from: !redo && film.state.gate === null && film.state.bar?.stage === step ? film.state.bar.percent : 0,
+    write: (percent, note) => {
+      film.state.bar = { stage: step, percent }; // saved with the film's next save, so a stopped try is not shown from 0 again
+      ctx.progress?.(percent, note);
+    },
+  });
+  /** What the bar needs to know about a starting AI step: is it putting right what was made, and what there is to count. */
+  const barStep = async (name: string) => {
+    const s = film.state, fixing = !!s.review && s.review.stage !== "done";
+    const again = name === "treatment" ? !!s.scriptCheck || !!s.shapeFix : name === "board" ? !!s.boardCheck : fixing;
+    const text = name === "treatment" || name === "board" ? null : await readWork("film/STORYBOARD.json").catch(() => null);
+    const board = parseStoryboard(text) ?? parseFlatBoard(text);
+    const made = [...Object.values(s.objects ?? {}), ...(s.place ? [s.place] : [])].filter((x) => x.stage === "passed").length;
+    const of = board && "objects" in board ? board.objects.length + (board.place ? 1 : 0) : 0;
+    progress.step(name, { again, done: made, of, ...(board && { shots: board.shots.map((x) => x.id) }) });
+  };
   const pieces = () => ({ root, helper: helperFromEnv(process.env), runner: selectRunner(process.env, { storageRoot: root, docker: { runChild: run } }) });
   const ffmpeg = ffmpegRunner(ctx);
   const sync = open ? ANYTHING_SYNC : animi ? ANIMI_SYNC : undefined;
@@ -629,8 +648,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     async copyProblem() {
       try {
         await restoreWork();
-        const gone = await dropUnused(workDir);
-        if (gone.length) ctx.log(`removed unused ${gone.join(", ")}: the copy refuses that name`);
+        const gone = await dropUnused(workDir, sync);
+        if (gone.length) ctx.log(`removed unused ${gone.join(", ")}: the copy refuses that name or type`);
         await syncFilm(workDir, filmDir, sync);
         return null;
       } catch (e) {
@@ -769,7 +788,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       const over = overLimit(state.spentUsd, rate, film.limitInr) ?? (r.fixRound ? noRoomToFix(state.spentUsd, rate, film.limitInr) : null) ?? (r.session.resume ? noRoomToReload(state.spentUsd, state.reloadUsd, rate, film.limitInr) : null);
       if (over) return { ok: false, limit: false, notStarted: true, message: over, usd: 0 };
       ctx.log(`AI: ${r.step}`);
-      progress.step(r.step);
+      await barStep(r.step);
       const scratch = await mkdtemp(path.join(tmpdir(), "mango-seed-"));
       const meter = createMeter({ rate, spentUsd: state.spentUsd, stopInr: film.limitInr });
       // The spend is written down while the run goes. The writes are chained, so none can land after the last one.
@@ -819,7 +838,6 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const tools = (ws: Workspace): McpTool[] => {
           const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => {
             ctx.log(m);
-            progress.milestone(m);
           }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(isCutaway3d(style) && (r.step === "build" || r.step === "fix") && { approvedCameras: true }), ...(open && { sync }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }), ...(maxPictures !== undefined && { maxPictures }), ...(r.step === "object" && { drawObject: (name: string) => lookAtObject(ws.workDir, name) }) });
           // A 3D film has no web fonts: its captions are drawn by the app.
           const mine = new Set(["milestone", "voice_lines", "sound_check", "events"]);
@@ -839,6 +857,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const engine: EngineDeps = { db, config: ctx.config.engine, seeds, tools: judging ? () => [] : tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine, root: judging ? path.join(engineRoot, "review") : engineRoot };
         const res = await runEngine(engine, {
           videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), model: engineModel(ctx.config.engine), ...(isCutaway3d(style) && r.step !== "treatment" && r.step !== "board" && { effort: "medium" as const }), inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
+          onFile: (file) => progress.file(file),
           watch: (m) => {
             if (!m.searches) progress.writing(m.id, m.chars); // moves the bar while the AI writes for minutes with no tool call
             const stop = meter.watch(m);
@@ -872,6 +891,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       }
     },
     async render() {
+      progress.step("render and check", { again: state.fixed });
       let changed = false;
       if (brief.series?.role === "next") {
         await restoreWork();

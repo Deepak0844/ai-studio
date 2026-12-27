@@ -52,7 +52,7 @@ export interface StageContext {
   paid<T>(step: PaidStep, call: (key: string, signal: AbortSignal) => Promise<PaidCallOutput<T>>): Promise<T>;
 }
 
-// Throttle for progress writes: at most one per minMs, and only when the whole percent or the note changed. A value that arrives too soon
+// Throttle for progress writes: at most one per minMs. A value that arrives too soon
 // is not lost: the newest one is written when the wait is over, so the page never stays on an old line. Clock injected.
 export function makeProgressThrottle(write: (percent: number, note?: string) => void, now: () => number = Date.now, minMs = 2000): (percent: number, note?: string) => void {
   let lastPct = -1;
@@ -74,7 +74,8 @@ export function makeProgressThrottle(write: (percent: number, note?: string) => 
   return (percent, note) => {
     if (!Number.isFinite(percent)) return;
     const pct = Math.min(100, Math.max(0, Math.trunc(percent)));
-    if (pct === lastPct && note === lastNote) return clear();
+    // The same again after a while is written too: it says that work is still going on.
+    if (pct === lastPct && note === lastNote && now() - lastAt < minMs) return clear();
     const wait = minMs - (now() - lastAt);
     if (wait > 0) {
       pending = [pct, note];

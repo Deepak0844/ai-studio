@@ -83,7 +83,7 @@ export function PageHead({ p, cancel }: { p: VideoPage; cancel: boolean }) {
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-small text-faint">
         <span>Started {dt.format(new Date(p.head.createdAt))} IST</span>
         <VersionNotes p={p} />
-        <span className="ml-auto"><LiveFeed everyMs={p.uploadStatus === "uploading" ? LIVE_REFRESH_MS : p.film?.running ? 5000 : undefined} /></span>
+        <span className="ml-auto"><LiveFeed everyMs={p.uploadStatus === "uploading" ? LIVE_REFRESH_MS : p.film?.live?.state === "running" ? 5000 : undefined} /></span>
       </div>
     </header>
   );

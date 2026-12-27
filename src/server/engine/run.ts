@@ -53,6 +53,8 @@ export interface EngineRequest {
   keepWork?: boolean;
   /** Sees each reply's usage as it arrives; a sentence back stops the run and is the run's message. */
   watch?(reply: { id: string; model: string; usage: Record<string, unknown>; chars: number; searches?: number }): string | null;
+  /** The AI is writing this file (its own words: only for showing how far it is, never opened). */
+  onFile?(file: string): void;
   /** This run's own read-only files (work/input/<name>): the approved script, word times. */
   inputs?: Record<string, string>;
 }
@@ -77,7 +79,7 @@ function liveUsage(exit: Exit): EngineUsage {
 
 const ENGINE_TOOL = /^mcp__engine__([a-z_]{1,40})$/;
 
-function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, timeoutMs: number, signal: AbortSignal, stageRunId: string, watch?: EngineRequest["watch"]): Promise<Exit> {
+function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, timeoutMs: number, signal: AbortSignal, stageRunId: string, watch?: EngineRequest["watch"], onFile?: EngineRequest["onFile"]): Promise<Exit> {
   return new Promise((resolve) => {
     const cmd = d.command ?? { cmd: "claude", prefix: [] };
     const env = minimalEnv(d.env ?? process.env) as NodeJS.ProcessEnv;
@@ -172,6 +174,8 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
               if ((c as { type?: unknown })?.type !== "tool_use") continue;
               const name = ENGINE_TOOL.exec(String((c as { name?: unknown }).name))?.[1] ?? "other";
               toolCalls[name] = (toolCalls[name] ?? 0) + 1;
+              const { name: tool, input } = c as { name?: unknown; input?: { file_path?: unknown } };
+              if ((tool === "Write" || tool === "Edit") && typeof input?.file_path === "string") onFile?.(input.file_path);
             }
           }
         } catch { /* not a message */ }
@@ -220,7 +224,7 @@ export async function runEngine(d: EngineDeps, req: EngineRequest): Promise<Engi
     }
     const args = engineArgs(req.kind, { maxTurns: d.config.maxTurns, model: req.model, session: req.session, effort: req.effort, search: req.search, ...(host ? { mcpConfigPath: host.mcpConfigPath } : {}) });
     const limitS = req.long ? d.config.longBuildTimeoutS : d.config.buildTimeoutS;
-    const exit = await launch(d, ws, args, req.prompt, limitS * 1000, req.signal, req.stageRunId, req.watch);
+    const exit = await launch(d, ws, args, req.prompt, limitS * 1000, req.signal, req.stageRunId, req.watch, req.onFile);
     const after = await ws.snapshot(); // before the host closes: closing removes its config file from the run folder
     await host?.close();
     host = null;

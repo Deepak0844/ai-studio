@@ -47,7 +47,7 @@ async function Owned({ params, searchParams }: { params: PageProps<"/videos/[id]
   const card = q?.items[0];
   const gate = card?.kind === "gate" ? card : undefined;
   const rate = await loadInrRate(db);
-  const steps = stepsFor({ stages: p.stages, hasVideo: !!p.videoSrc, scriptApproved: !!p.script?.approved, filmRunning: p.film?.running?.label === "Make the film", upload: p.uploadStatus, igPending: p.igPending, uploadPct: p.uploadPct, openGate: p.openGate });
+  const steps = stepsFor({ stages: p.stages, hasVideo: !!p.videoSrc, scriptApproved: !!p.script?.approved, filmRunning: p.film?.live?.state === "running" && p.film.live.step.name === "render", upload: p.uploadStatus, igPending: p.igPending, uploadPct: p.uploadPct, openGate: p.openGate });
   const tab = parseStep(asked, currentStep(steps));
 
   return (
