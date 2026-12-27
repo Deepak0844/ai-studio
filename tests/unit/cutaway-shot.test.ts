@@ -142,6 +142,16 @@ describe.skipIf(!THREE)("shot(): one shot from what the storyboard says of it", 
     expect(at(0).spin).toBeCloseTo(0);
     expect(at(1).spin! % 1).toBeCloseTo(0);
   });
+  it("starts the film's opening failure at once, with its worst still on the word", () => {
+    const { s } = kit(), g = gate();
+    const r = shot({ ...s, wordU: () => 0.8, hookU: () => 0.4 }, said("s01", { objects: { gate: { ...g, state: { lift: [0, 1] } } }, focus: ["gate"], camera: { pos: [0, 1, 5], look: [1, 1, 0] } }));
+    const at = (u: number) => { g.set.mockClear(); r.animate(u); return g.set.mock.calls[0]![1] as number; };
+    expect(at(0)).toBeCloseTo(0);
+    expect(at(0.4)).toBeCloseTo(0.3);
+    expect(at(0.9)).toBeCloseTo(1);
+    const steps = Array.from({ length: 24 }, (_, k) => at((k + 1) / 24) - at(k / 24));
+    expect((steps.indexOf(Math.max(...steps)) + 0.5) / 24).toBeGreaterThan(0.6);
+  });
   it("finds a camera when it is given none, and says which, so the app can write it down", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {

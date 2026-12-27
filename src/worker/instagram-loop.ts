@@ -3,6 +3,7 @@
 // mark publish_sent_at -> publish -> link. publish_sent_at is written BEFORE the publish call, so after a crash a row with it
 // and no media id is never published again: it asks the owner to check Instagram.
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type pg from "pg";
 import { dueDecision, MISSED_AFTER_MS, READY_WAIT_MAX_MS, refreshDue } from "@/server/core/instagram-rules";
@@ -14,7 +15,8 @@ import { claimPost, type ShortFile } from "@/server/db/instagram-posts";
 import { getSecret, putSecret } from "@/server/db/vault";
 import type { MetaHttp } from "@/server/net/meta-http";
 import { notifySafe, type NotifySend } from "@/server/db/notify";
-import { InstagramApiError, type AcctRef, type InstagramClient } from "@/server/providers/instagram/client";
+import { coverMoment } from "@/server/mango/cover-stills";
+import { InstagramApiError, type AcctRef, type InstagramClient, type ReelInput } from "@/server/providers/instagram/client";
 import type { PublicFiles } from "@/server/providers/instagram/tunnel";
 import { startReconcileLoop } from "./reconcile-loop";
 
@@ -205,15 +207,18 @@ async function runOne(deps: PostDeps, p: PostRow, attemptId: string): Promise<vo
     if (linkError && coverAbs) note = r2Error ? `Posted without the custom cover (${r2Error})` : "Posted without the custom cover";
     let videoUrl: string | null = link ? (link as PublicFiles).urls[0]! : null;
     const coverUrl = coverAbs && link ? (link as PublicFiles).urls[1] : undefined;
-    const reel = { caption: p.caption, ...(coverUrl ? { coverUrl } : { thumbOffsetMs: 0 }) };
-    const make = (r: typeof reel) => deps.client.createContainer(acct, videoUrl ? { ...r, videoUrl } : { ...r, upload: "resumable" });
+    // No cover of the owner's: the moment line 1's trouble has happened, never the calm first frame.
+    const events = await readFile(path.join(deps.root, "videos", p.video_id, "mango", "events.json"), "utf8").catch(() => null);
+    const own = { caption: p.caption, thumbOffsetMs: Math.round((coverMoment(events) ?? 0) * 1000) };
+    const reel = coverUrl ? { caption: p.caption, coverUrl } : own;
+    const make = (r: ReelInput) => deps.client.createContainer(acct, videoUrl ? { ...r, videoUrl } : { ...r, upload: "resumable" });
     // Instagram's download from this computer sometimes fails ("Media upload has failed"): a fresh container is the fix it advises.
     let cover = coverUrl;
     let triedLink = !preferDirect;
     for (let attempt = 1; ; attempt++) {
       let c: Awaited<ReturnType<typeof make>>;
       try {
-        c = await make(cover ? reel : { caption: p.caption, thumbOffsetMs: 0 });
+        c = await make(cover ? reel : own);
       } catch (e) {
         // Instagram could not download the cover from the temporary link: post with its own frame instead of failing.
         // A dropped connection while creating: a stray unpublished container is harmless, so make a fresh one.

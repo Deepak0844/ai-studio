@@ -682,7 +682,7 @@ export function textLimits(shots: readonly Shot[], durations: Record<string, num
  *  an object still running then) and what is wrong at a moving shot's start or middle (stage.js, framing.js judgeMoving). The
  *  framing of a shot's end is the stills' to judge: movement starts away from the approved pose. */
 export function motionMeasured(faults: readonly string[], shots: readonly Shot[], objects: readonly ObjectSpec[]): string[] {
-  return faults.filter((f) => /^SHOT s\d{2}: (at the start|in the middle) of the shot /.test(f) || (f.includes(": at the cut from ") && !shots.find((x) => f.startsWith(`SHOT ${x.id}:`))?.jump && !runsThroughCut(f, shots, objects)));
+  return faults.filter((f) => /^SHOT s\d{2}: (at the start of the shot |in the middle of the shot |the opening is calm: )/.test(f) || (f.includes(": at the cut from ") && !shots.find((x) => f.startsWith(`SHOT ${x.id}:`))?.jump && !runsThroughCut(f, shots, objects)));
 }
 
 /** A page's cut fault (stage.js "SHOT s03: at the cut from s02, wheel jumps ...") about an object that was still running (a

@@ -284,6 +284,8 @@ describe("storyboard blueprints: where parts sit, moves that drive moves, and ea
       "SHOT s02: at the cut from s01, wheel jumps (a part moves 30% of its size): start each of its moves where s01 left it", // s02 says time has passed
     ];
     expect(motionMeasured(said, list, [wheel as never])).toEqual([said[0], said[1], said[3]]);
+    const calm = "SHOT s01: the opening is calm: only 0% of what goes on to change has begun by 1.5 s";
+    expect(motionMeasured([calm], list, [wheel as never])).toEqual([calm]);
   });
   it("takes a part of an object as object/part and refuses one it does not have", () => {
     expect(problems([...shots().slice(0, 2), at("s03", "n03", { parts: ["water-tank/lid"], state: { "water-tank": { fill: [0.6, 1] } } })])).toContain('s03 uses the part "water-tank/lid", which is not in objects');

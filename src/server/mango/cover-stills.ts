@@ -1,4 +1,5 @@
-// The Reel cover's pictures: moments of a Mango world film drawn again without captions, so the owner can pick a clean one. Pure: no IO.
+// The Reel cover's pictures: moments of a Mango world film drawn again without captions, so the owner can pick a clean one; and
+// the moment every film's cover starts from. Pure: no IO.
 
 const MAX = 12;
 const GAP_S = 3;
@@ -19,6 +20,15 @@ export function coverTimes(dur: number, lineStarts: number[]): number[] {
   });
   const picked = kept.length <= MAX ? kept : Array.from({ length: MAX }, (_, i) => kept[Math.floor((i * kept.length) / MAX)]!);
   return picked.map(round);
+}
+
+/** The cover's moment when the owner picked none: the end of the first spoken line, where what stops a viewer has just happened.
+ *  From the text of the film's events.json; null when that does not say when the lines start. */
+export function coverMoment(events: string | null): number | null {
+  let lines: unknown;
+  try { lines = (JSON.parse(events ?? "") as { lines?: unknown } | null)?.lines; } catch { return null; }
+  const second = Object.values(lines ?? {}).filter((t): t is number => typeof t === "number" && t >= 0).sort((a, b) => a - b)[1];
+  return second !== undefined && second > 0.5 ? round(second - 0.1) : null;
 }
 
 /** The cover pictures among a folder's file names, in time order. Anything else is left out. */

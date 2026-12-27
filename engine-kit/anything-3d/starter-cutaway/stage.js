@@ -1,6 +1,6 @@
 // One file per shot, one stage: only the current shot's things are on screen.
 //   const render = stage(f, [{ id: "s01", line: "n01", place: s01.place }, ...], starts, DUR);
-// place(s) builds the shot with s = { f, group, far, parts, look, moves, wordU } and returns
+// place(s) builds the shot with s = { f, group, far, parts, look, moves, wordU, hookU } and returns
 // { camera: { pos, look }, headline: "", focus: [the objects the shot is about], objects: [groups
 // that must rest on something], animate(u) {} }. animate is optional; it may return { camera, headline }.
 // A card shot also returns card: { layout, items }, a shot with steps returns steps: [...]: app/cards.js draws both.
@@ -14,7 +14,7 @@ import { openCovers } from "./place-view.js";
 import board from "./board.js";
 import config from "./render-config.js";
 import { cueFaults, measureScale, shownFaults, sizeStatus } from "./scale-check.js";
-import { actionTime, cutFlows, flowDirection, flowEnds, flowInFrame, flowStatus, flowsIn, measureFlow, meshesNamed, wordChecks, wordTime } from "./flow-check.js";
+import { actionTime, cutFlows, flowDirection, flowEnds, flowInFrame, flowStatus, flowsIn, HOOK_BY, hookFaults, measureFlow, meshesNamed, wordChecks, wordTime } from "./flow-check.js";
 
 // The place a shot stands in, as places.js backdrop() marked it; none for a shot that builds its own.
 const placeOf = (b) => b.things.flatMap((o) => o.children ?? []).find((c) => c.userData?.place)?.userData.place;
@@ -92,13 +92,18 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     const { from, each } = shotSpan(shots, starts, dur, i);
     return Math.max(0, Math.min(1, (said - from) / each));
   };
+  /** How far through its shot the trouble must be seen, where the film opens on its failure; null for every other shot. */
+  const hookU = (id) => {
+    const i = shots.findIndex((x) => x.id === id);
+    return i >= 0 && board.shots?.[id]?.hook ? Math.min(1, HOOK_BY / shotSpan(shots, starts, dur, i).each) : null;
+  };
   const built = shots.map((shot) => {
     const group = new f.THREE.Group(), far = new f.THREE.Group();
     f.scene.add(group);
     f.far.add(far);
     // Whatever place() adds is this shot's, wherever it put it: most helpers add to the scene unless told otherwise.
     const before = [f.scene.children.length, f.far.children.length, f.words.length, f.labels.length];
-    const hand = new Map(), said = handMade(f.THREE, hand, () => shot.place({ f, group, far, parts, look, moves, wordU }));
+    const hand = new Map(), said = handMade(f.THREE, hand, () => shot.place({ f, group, far, parts, look, moves, wordU, hookU }));
     const things = [group, far, ...f.scene.children.slice(before[0]), ...f.far.children.slice(before[1])];
     // The front parts of the ready places this shot stands in: their covers open for its camera (app/place-view.js).
     const nears = [];
@@ -238,6 +243,18 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
         const steps = Array.from({ length: 25 }, (_, k) => stateAt(b, k / 24));
         const { from, each } = shotSpan(shots, starts, dur, i);
         actions.push({ id: shots[i].id, at: actionTime(steps.slice(1).map((st, k) => change(steps[k], st)), from, each), lineStart: starts[shots[i].line] ?? 0 });
+      } catch { /* a shot that cannot be posed through its whole move is not measured */ }
+    }
+    for (let i = 0; i < built.length; i++) {
+      const b = built[i], { id } = shots[i], by = hookU(id);
+      if (by === null || b.card || !b.animate) continue;
+      try {
+        const [first, then, end] = [0, by, 1].map((u) => stateAt(b, u));
+        const parts = first.flatMap((o, n) => Object.keys(o.parts).map((k) => {
+          const [p, q, r] = [o, then[n], end[n]].map((x) => x.parts[k]);
+          return p && q && r ? { early: gap(p.c, q.c) + gap(p.s, q.s), late: gap(q.c, r.c) + gap(q.s, r.s) } : { early: 0, late: 0 };
+        }));
+        for (const fault of hookFaults(id, parts, board.shots[id].word)) console.error(`SHOT ${fault}`);
       } catch { /* a shot that cannot be posed through its whole move is not measured */ }
     }
     const { faults, status } = wordChecks(board, actions);

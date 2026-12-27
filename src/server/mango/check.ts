@@ -12,6 +12,7 @@ import { syncFilm } from "./sync";
 import type { Ffmpeg, FilmToolDeps } from "./tools";
 import { approvedProblem, parseLines, type FilmLine } from "./voice";
 import { filmOverlaps } from "./overlap";
+import { coverMoment } from "./cover-stills";
 
 // The app renders the finished film itself and checks it (DIRECTOR.md section 11): length, loudness, black stretches,
 // reading time, the narration as heard on the final mix, and no sign-off. What fails goes to the AI's one fix round.
@@ -168,7 +169,7 @@ export async function renderAndCheck(d: CheckDeps): Promise<{ finalPath: string;
   const fontCredits = await Promise.all((await readdir(path.join(d.filmDir, "fonts")).catch(() => [])).filter((f) => /^CREDITS-[A-Za-z0-9]+\.txt$/.test(f)).sort().map((f) => readPlain(path.join(d.filmDir, "fonts", f))));
   await writeFile(path.join(d.outDir, "CREDITS"), [(await readPlain(path.join(d.filmDir, "CREDITS"))) ?? "", ...fontCredits.filter((c): c is string => !!c), ...(d.credits ?? [])].join("\n").trim() + "\n");
   try {
-    const t = Math.round(dur * 0.35 * 10) / 10;
+    const t = coverMoment(await readPlain(path.join(d.filmDir, "events.json"))) ?? Math.round(dur * 0.35 * 10) / 10;
     const poster = (await job({ kind: "stills", times: [t] })).files[0];
     if (poster && (await lstat(path.join(d.filmDir, poster))).isFile()) await copyFile(path.join(d.filmDir, poster), path.join(d.outDir, "poster.jpg"));
   } catch (e) {

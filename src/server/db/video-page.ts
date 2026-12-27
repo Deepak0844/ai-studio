@@ -1,7 +1,7 @@
 import type { FilmState } from "@/server/mango/steps";
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { coverStillFiles } from "@/server/mango/cover-stills";
+import { coverMoment, coverStillFiles } from "@/server/mango/cover-stills";
 import { filmWarnings, objectNames, filmUsedInr, nextFilmLimit, memoryNote } from "@/server/core/film-view";
 import { listKept } from "@/server/storage/model-library";
 import { storageRoot } from "@/server/storage/paths";
@@ -118,6 +118,8 @@ export interface VideoPage {
   videoSrc: string | null;
   /** Pictures of the film without captions, for the Reel cover (Mango world films only; [] otherwise). */
   coverStills: string[];
+  /** Where the Reel cover starts (seconds); null when the film does not say. */
+  coverAt: number | null;
   posterSrc: string | null;
   audit: AuditItem[];
   log: LogRow[];
@@ -345,6 +347,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
     qa,
     videoSrc: video?.filePath ? (sign?.(video.filePath) ?? null) : null,
     coverStills: sign ? await coverStillUrls(videoId, sign) : [],
+    coverAt: coverMoment(await readFile(path.join(storageRoot(), "videos", videoId, "mango", "events.json"), "utf8").catch(() => null)),
     posterSrc: qa?.stills[0] ?? null,
     audit: auditR.rows.map((r): AuditItem => ({ id: r.id, at: (r.at as Date).toISOString(), event: r.event, detail: asObj(r.detail) })),
     log,
