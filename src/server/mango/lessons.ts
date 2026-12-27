@@ -9,7 +9,8 @@ import { OBJECT_NAME } from "./model-file";
 // `<root>/lessons/<style>.json`. Never modifies source code, Docker flags, auth, or billing.
 
 export const MAX_LESSONS = 20;
-const MAX_RULE_LEN = 240;
+// The AI is asked for 240 and often writes 300. One rule over the limit used to throw the whole answer away, on 8 of 9 send-backs.
+const MAX_RULE_LEN = 500;
 
 const lessonSchema = z.object({
   id: z.string().min(1).max(60),
@@ -127,7 +128,7 @@ export const extractLessonsPrompt = (notes: string, faults: readonly string[]): 
 Notes: ${notes.slice(0, 1200)}
 Faults: ${faults.slice(0, 10).join(" | ").slice(0, 1200)}
 
-Extract at most 2 SHORT, GENERIC, topic-agnostic visual or engineering rules that prevent the SAME class of mistake on FUTURE videos (about completely different topics).
+Extract at most 2 SHORT (at most 240 characters each), GENERIC, topic-agnostic visual or engineering rules that prevent the SAME class of mistake on FUTURE videos (about completely different topics).
 - Good example: "Use 8 to 14 tight parallel runs on coils and radiators, and include a real fan shroud with pitched blades on airflow machines."
 - Bad example: "Add a fan to the fridge." (too specific to one topic)
 Skip one-off typos, taste, or wording edits.
@@ -137,9 +138,9 @@ export function parseLessonRules(text: string | null | undefined): string[] {
   const from = text?.indexOf("[") ?? -1;
   if (!text || from < 0) return [];
   try {
-    const raw = JSON.parse(text.slice(from, text.lastIndexOf("]") + 1));
-    const parsed = z.array(z.string().trim().min(5).max(MAX_RULE_LEN)).safeParse(raw);
-    return parsed.success ? parsed.data.slice(0, 2) : [];
+    const raw: unknown = JSON.parse(text.slice(from, text.lastIndexOf("]") + 1));
+    const rule = z.string().trim().min(5).max(MAX_RULE_LEN);
+    return Array.isArray(raw) ? raw.flatMap((x) => rule.safeParse(x).data ?? []).slice(0, 2) : [];
   } catch {
     return [];
   }

@@ -11,7 +11,7 @@ export const FAULT_KINDS = ["moment", "place", "object", "path", "anatomy", "fol
 export type FaultKind = (typeof FAULT_KINDS)[number];
 /** `was`: in a check of a fixed storyboard, the id of the earlier fault this one repeats (input/earlier.json). `where`: in the
  *  test pictures' check, what is drawn wrong: "shot", "object/NAME" or "place/NAME". */
-export interface Finding { line: string; wrong: string; show: string; kind?: FaultKind; where?: string }
+export interface Finding { line: string; wrong: string; show: string; kind?: FaultKind; where?: string; /** The owner's note says to leave this as it is: told to them, never drawn again. */ keep?: true }
 
 const round = (t: number): number => Math.round(t * 10) / 10;
 
@@ -24,7 +24,8 @@ const short = z.string().min(1).transform((v) => v.slice(0, 300));
 // A kind the prompt does not name is left out, never a failed check: it only helps match two answers.
 const kind = z.unknown().optional().transform((k): FaultKind | undefined => (FAULT_KINDS as readonly unknown[]).includes(k) ? (k as FaultKind) : undefined);
 const where = z.unknown().optional().transform((w): string | undefined => (typeof w === "string" && w ? w.slice(0, 80) : undefined));
-const finding = z.object({ line: short, wrong: short, show: short, kind, where }).transform(({ kind: k, where: w, ...f }): Finding => ({ ...f, ...(k && { kind: k }), ...(w && { where: w }) }));
+const keep = z.unknown().optional().transform((k) => k === true);
+const finding = z.object({ line: short, wrong: short, show: short, kind, where, keep }).transform(({ kind: k, where: w, keep: kept, ...f }): Finding => ({ ...f, ...(k && { kind: k }), ...(w && { where: w }), ...(kept && { keep: true as const }) }));
 
 /** The JSON of an answer: the whole answer, or one ```json block that holds it (the two forms 202 real check answers came
  *  in, 2026-12-22). Never taken out of other words or from among several blocks. */
@@ -162,7 +163,13 @@ export const LOOK_FAULTS = `- A part floats, hangs from its wires, or is not fix
 - The thing being explained is too small to read on a phone.
 - Something that matters is cropped by the frame or hidden behind another part.
 - A label covers the thing, covers another label, or sits where captions go.
-- The place does not fit the topic, such as a table for a thing that is not used on a table.`;
+- The place does not fit the topic, such as a table for a thing that is not used on a table.
+- A one-of-a-kind named thing (a landmark, a known model) does not have the real one's outline, top, ends and main colours.
+- Something that goes on past the picture in life (a tower, a wall, a road, hills, a city, water, the ground) ends inside it: a flat cut top, a hard edge, a step in what is behind.
+- A crack, break or tear is a black or zigzag shape laid on the surface, a line too thin to read on a phone, or has loose spikes round it: it is one real gap with thick broken edges that a viewer sees into.
+- A part is the wrong way up, or open where the real one is closed (a cap that flares outward, a solid with a hollow end).
+- The same thing has another shape, colour or material in another shot or object (an old copy of it, a piece of it beside a close view).
+- A person the shot is about is too small to read, or their head or feet are cut off or hidden, unless the shot is close on a hand or a foot.`;
 
 /** Cutaway 3D is flat bright paint by choice, so the real-material check would fail every picture. */
 const CUTAWAY_LOOK_CHECK = "This film is smooth, plain colours on purpose; that is not a fault. Call it a fault when a line's pictures show: something that takes more than one second to read; a tilted or cluttered picture; a brand logo or name; or no setting behind the subject.";
@@ -285,7 +292,7 @@ export const stillsReviewPrompt = `Read input/storyboard.json, ref/review/lines.
 ref/review/target.jpg shows the look wanted (other subjects). Report too a picture far behind it: a small subject in much empty space, bare shapes with no detail, a plain empty background.
 A card shot (kind "card") is a 2D card over a blurred, darkened scene: judge only that its items are all there, readable and match the storyboard; the blurred scene and the lack of 3D things are intended.
 There is one still picture per shot: sheet-N.jpg is the shot on line N of lines.txt, which names each picture's shot. A SHOT line there is a fault measured from the page: report it under its shot. Motion is added later: never report that nothing moves or that an action has not happened yet.
-ref/review/object-NAME.jpg, where there are any, show each object the film built on its own, several views to a picture: front, side, three-quarter, then three frames (rest, half, done) of each of its moves, then one picture from the camera of each shot that names its parts, in that shot's end state. ref/review/photo-*.jpg, where there are any, are real photos of this film's things: compare shape only, never realism, light or background. Report an object ("where": "object/NAME", "line" the first shot that shows it) when:
+ref/review/object-NAME.jpg, where there are any, show each object the film built on its own, several views to a picture: front, side, three-quarter, then three frames (rest, half, done) of each of its moves; ref/review/object-NAME-close.jpg, where there is one, has one picture from the camera of each shot that names its parts, in that shot's end state, close on those parts. ref/review/photo-*.jpg, where there are any, are real photos of this film's things: compare the outline, the top and the ends, the main parts and their sizes, and for a one-of-a-kind named thing (a landmark, a known model) its main colours too; never realism, light or background. Report an object ("where": "object/NAME", "line" the first shot that shows it) when:
 - a person who was not told its name could not name it from these pictures;
 - a main part named in its "what" or "parts" is missing, the wrong shape, the wrong size against the others, or in the wrong place, or its shape or place does not match the real one in the photos;
 - it is in pieces that are one thing in life, or a tube, pipe or wire of it ends in mid-air;
@@ -298,7 +305,7 @@ ref/review/object-NAME.jpg, where there are any, show each object the film built
 Report a shot when its picture does not show what the storyboard's "shows", "place" and "parts" say, when its place is not where its subject is in life (a machine's part with no machine round it), when a viewer could not name what they see, when flow arrows look like oversized/chunky cones, when coils/pipes are sloppy zig-zags or unseated, when the hero object uses an unrealistic default teal/green colour instead of its real-life colour, when a cutaway block sits over a large empty flat grey slab instead of edge-to-edge ground/strata, when a building or mount sits like a detached box with no foundation pad or slope transition, when an underwater/underground/atmospheric subject sits on a bare flat floor without real medium ambience (rippled seabed/soil, gradient water/sky backdrop, light rays, haze, or bubbles/particles), or for any of these:
 ${SEEN_FAULTS}
 ${LOOK_FAULTS}
-If input/notes.md exists, the owner looked at these pictures and asked for changes after the storyboard was written. Where a note differs from input/storyboard.json, the note wins and the storyboard is out of date there: judge that shot by the note. Report what a note asks for that the picture does not show; never report, or ask for in "show", what a note took out or changed, even when the storyboard or a SHOT line has it.
+If input/notes.md exists, the owner looked at these pictures and asked for changes after the storyboard was written. Where a note differs from input/storyboard.json, the note wins and the storyboard is out of date there: judge that shot by the note. Report what a note asks for that the picture does not show; never report, or ask for in "show", what a note took out or changed, even when the storyboard or a SHOT line has it. Report every other clear fault as well, in what the notes do not speak of too: it is put right now, so the owner need not send the pictures back for it. Only when a note names the very thing or shot of the fault as good, to be kept or to be left alone, add "keep":true to that item: it is told to the owner and not drawn again. A general "keep everything else" names nothing.
 Report only clear faults, never taste.
 Answer with JSON only, at most 12 items: [{"line":"s02","wrong":"what is wrong in the picture","show":"what it should show","where":"shot"}], or [] if every picture is right. "line" is the shot id. "where" is what has to be drawn again to put it right, one only: "object/NAME" when an object of input/storyboard.json is itself drawn wrong and would be from any camera (a part missing, the wrong shape, bare, loose, the wrong colour); "place/NAME" when the storyboard's own new place ("place" beside "objects") is; "shot" for the rest (camera, size in the frame, what stands in front, labels, arrows, light, which way it is open). A shot with faults of two kinds gets an item for each; an object wrong in several shots gets one item, on the shot that shows it best.`;
 

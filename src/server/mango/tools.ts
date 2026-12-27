@@ -37,7 +37,7 @@ export const ffmpegRunner = (ctx: StageContext, registry?: ChildRegistry, timeou
 
 export interface FilmToolDeps {
   /** A Cutaway 3D object built in code (film/objects/<name>.js), drawn alone by the app's own page. */
-  drawObject?(name: string): Promise<{ files: string[]; faults: string[] }>;
+  drawObject?(name: string): Promise<{ files: string[]; close?: string[]; faults: string[] }>;
   ctx: StageContext;
   renderer: {
     run(ctx: StageContext, req: MangoRequest): Promise<Drawn>;
@@ -106,9 +106,11 @@ async function picture(file: string): Promise<McpContent> {
 }
 
 /** One object's frames, three to a row. */
-export async function objectPicture(ffmpeg: Ffmpeg, files: readonly string[], to: string): Promise<void> {
-  const rows = Math.ceil(files.length / 3);
-  await ffmpeg(["-y", "-v", "error", ...files.flatMap((f) => ["-i", f]), "-filter_complex", `${files.map((_, i) => `[${i}]scale=360:-2[v${i}]`).join(";")};${files.map((_, i) => `[v${i}]`).join("")}concat=n=${files.length}:v=1:a=0,tile=3x${rows}:padding=8:color=red`, "-frames:v", "1", "-q:v", "4", to]);
+export async function objectPicture(ffmpeg: Ffmpeg, files: readonly string[], to: string, close = false): Promise<void> {
+  // Wide, never one tall strip: an AI is shown a picture shrunk to fit its longest side (27 frames three to a row came out
+  // 160 px wide each).
+  const across = Math.min(close ? 4 : 6, files.length), rows = Math.ceil(files.length / across);
+  await ffmpeg(["-y", "-v", "error", ...files.flatMap((f) => ["-i", f]), "-filter_complex", `${files.map((_, i) => `[${i}]scale=${close ? 480 : 360}:-2[v${i}]`).join(";")};${files.map((_, i) => `[v${i}]`).join("")}concat=n=${files.length}:v=1:a=0,tile=${across}x${rows}:padding=8:color=red`, "-frames:v", "1", "-q:v", "4", to]);
 }
 
 export function filmTools(d: FilmToolDeps): McpTool[] {
@@ -225,7 +227,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
   const codeObjectTools: McpTool[] = d.drawObject
     ? [{
         name: "object_check",
-        description: "Draw the object in film/objects/<name>.js alone: front, side and three-quarter, then each of its moves at rest, half way and done, with what the app measured as wrong. At most three times for one object.",
+        description: "Draw the object in film/objects/<name>.js alone: front, side and three-quarter, then each of its moves at rest, half way and done, then close on the parts each shot shows, with what the app measured as wrong. At most three times for one object.",
         inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false },
         run: guarded(async (a) => {
           const name = a.name;
@@ -239,7 +241,9 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
           return scratch(async (dir) => {
             const sheet = path.join(dir, "object.jpg");
             await objectPicture(d.ffmpeg, got.files, sheet);
-            return [...say([`${name}: left to right, top to bottom: front, side, three-quarter, then three frames of each move. Pictures left in this run: ${left()}.`, ...got.faults].join("\n")), await picture(sheet)];
+            const near = path.join(dir, "close.jpg");
+            if (got.close?.length) await objectPicture(d.ffmpeg, got.close, near, true);
+            return [...say([`${name}: left to right, top to bottom: front, side, three-quarter, then three frames of each move.${got.close?.length ? " The second picture is close on the parts the shots show, from their cameras: judge the shape, the joins and the cut there." : ""} Pictures left in this run: ${left()}.`, ...got.faults].join("\n")), await picture(sheet), ...(got.close?.length ? [await picture(near)] : [])];
           });
         }),
       }]
