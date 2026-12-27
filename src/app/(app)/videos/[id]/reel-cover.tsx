@@ -51,7 +51,7 @@ function draw(c: HTMLCanvasElement, f: Frame, text: string) {
 }
 
 /** `stills`: pictures of the film without captions (Mango world films). With them the owner picks one; without, a frame of the video. */
-export function ReelCover({ src, title, videoId, canPost = false, stills = [] }: { src: string; title: string; videoId: string; canPost?: boolean; stills?: string[] }) {
+export function ReelCover({ src, title, videoId, canPost = false, stills = [], startAt = null }: { src: string; title: string; videoId: string; canPost?: boolean; stills?: string[]; startAt?: number | null }) {
   const [saved, saveCover, saving] = useActionState<IgState, FormData>(saveReelCoverAction, {});
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -98,7 +98,7 @@ export function ReelCover({ src, title, videoId, canPost = false, stills = [] }:
       {clean ? null : (
         <video
           ref={video} src={src} preload="auto" muted playsInline aria-hidden className="pointer-events-none absolute h-px w-px opacity-0"
-          onLoadedMetadata={(e) => { setLength(e.currentTarget.duration || 0); seek(Math.min(1, (e.currentTarget.duration || 0) / 2)); }}
+          onLoadedMetadata={(e) => { setLength(e.currentTarget.duration || 0); seek(Math.min(startAt ?? 1, (e.currentTarget.duration || 0) / 2)); }}
           onSeeked={() => setReady(true)}
         />
       )}

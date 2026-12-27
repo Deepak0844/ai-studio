@@ -27,6 +27,11 @@ describe("the page's board", () => {
       scales: { objects: { pump: 1 }, places: { home: 1, kitchen: 1 }, shots: { s01: 1, s02: 1, s03: 1 }, real: { pump: 0.5 } },
     });
   });
+  it("marks the first shot as the hook only when the ladder's first failure is on its line", () => {
+    const b = parseStoryboard(JSON.stringify(board));
+    expect(pageBoard(b, words, "n01").shots.s01).toMatchObject({ hook: true });
+    expect(JSON.stringify(pageBoard(b, words, "n02"))).not.toContain("hook");
+  });
   it("no board and no words give empty lists and null words", () => {
     expect(pageBoard(null, null)).toEqual({ processes: [], shots: {}, words: null, scales: { objects: {}, places: {}, shots: {}, real: {} } });
   });
@@ -45,7 +50,9 @@ describe("the board laid beside a cutaway film", () => {
     writeFileSync(path.join(dir, "STORYBOARD.json"), JSON.stringify(board));
     mkdirSync(path.join(dir, "voice"));
     writeFileSync(path.join(dir, "voice", "words.json"), JSON.stringify(words));
+    writeFileSync(path.join(dir, "TURNS.json"), JSON.stringify({ turns: [{ line: "n01", problem: "it leaks", fix: "a seal" }], payoff: "a pump" }));
     await lay(dir, 3, false, true);
+    expect(read().shots.s01.hook).toBe(true);
     expect(read().words.n02[1]).toEqual({ word: "fills,", startS: 0.4 });
     expect(read().shots.s02.word).toBe("fills");
   });

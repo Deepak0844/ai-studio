@@ -300,11 +300,13 @@ export function shot(s, o) {
   if (o.still) return out;
 
   const [from, to] = actionSpan(s.wordU?.(o.id) ?? undefined);
+  // The film's opening failure starts at once and has its worst on the word (stage.js hookU).
+  const hook = s.hookU?.(o.id) ?? null;
   const cameraMove = { "push-in": s.moves?.pushIn, "pull-out": s.moves?.pullOut, orbit: s.moves?.orbit }[o.move];
   const share = cameraMove ? clearShare(THREE, [group, far], camera, cameraMove) : 0;
   const cameraAt = (u) => { const c = cameraMove(camera, u); return { ...c, pos: c.pos.map((v, i) => mix(camera.pos[i], v, share)) }; };
   out.animate = (u) => {
-    const k = ease((u - from) / (to - from));
+    const act = ease((u - from) / (to - from)), k = hook ? 0.3 * ease(u / hook) + 0.7 * act : act;
     for (const [name, spec] of Object.entries(o.objects ?? {})) for (const [move, [a, b]] of Object.entries(spec.state ?? {})) {
       made[name].set(move, spec.runs?.includes(move) ? spinTurns(a, b) * (a * u + ((b - a) * u * u) / 2) : mix(a, b, k));
     }

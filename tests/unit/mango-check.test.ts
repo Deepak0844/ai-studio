@@ -24,7 +24,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const ctx = () => ({ attemptDir: dir("attempt"), signal: new AbortController().signal, claim: { stageRunId: "r1" }, log: () => undefined }) as unknown as StageContext;
-function deps(o: { volume?: string; video?: string; dur?: number; readcheck?: string[]; readcode?: number; heard?: string; drawFails?: string; helperDown?: boolean } = {}): CheckDeps {
+function deps(o: { volume?: string; video?: string; dur?: number; readcheck?: string[]; readcode?: number; heard?: string; lines?: Record<string, number>; drawFails?: string; helperDown?: boolean } = {}): CheckDeps {
   const dur = o.dur ?? 4;
   return {
     ctx: ctx(), videoId: ID, filmDir: dir("film"), workDir: dir("work"), outDir: dir("out"), size: "1080x1920", seconds: [3, 5], lang: "en", ffmpeg: ffmpegRunner(ctx()),
@@ -32,7 +32,7 @@ function deps(o: { volume?: string; video?: string; dur?: number; readcheck?: st
     transcriber: { transcribe: async () => (o.heard ?? "no flame at all here").split(" ").map((word, i) => ({ word, startS: i, endS: i + 1 })) },
     renderer: {
       async run(_c, req) {
-        if (req.job.kind === "events") { writeFileSync(dir("film", "events.json"), JSON.stringify({ dur, ev: [] })); return { where: "gpu", files: ["events.json"], code: 0, lines: [] }; }
+        if (req.job.kind === "events") { writeFileSync(dir("film", "events.json"), JSON.stringify({ dur, ev: [], ...(o.lines && { lines: o.lines }) })); return { where: "gpu", files: ["events.json"], code: 0, lines: [] }; }
         if (req.job.kind === "video") {
           if (o.helperDown) throw new NotProcessedError("The render helper stopped. Press retry.");
           if (o.drawFails) throw new KnownFailure(o.drawFails);
@@ -58,6 +58,10 @@ describe("renderAndCheck", () => {
     expect(r.finalPath).toBe(dir("out", "final.mp4"));
     for (const f of ["final.mp4", "subtitles.srt", "poster.jpg", "TREATMENT.md", "CREDITS"]) expect(existsSync(dir("out", f)), f).toBe(true);
     expect(readFileSync(dir("out", "subtitles.srt"), "utf8")).toBe("1\n00:00:00,500 --> 00:00:02,000\nNo flame at all here\n");
+  }, 60_000);
+  it("takes the poster from the end of the first line, where the trouble has happened", async () => {
+    await renderAndCheck(deps({ lines: { n01: 0.2, n02: 2.6 } }));
+    expect(existsSync(dir("film", "stills", "t_2.5.jpg"))).toBe(true);
   }, 60_000);
   it("reports a quiet mix, a black stretch, a wrong length, unreadable text and words that are not heard", async () => {
     expect((await renderAndCheck(deps({ volume: "volume=-25dB" }))).failures.join()).toMatch(/loudness is -\d+(\.\d)? LUFS/);

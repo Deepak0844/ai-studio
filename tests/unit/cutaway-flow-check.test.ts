@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionTime, cutFlows, flowDirection, flowEnds, flowInFrame, flowStatus, wordChecks, wordFaults, wordTime } from "../../engine-kit/anything-3d/starter-cutaway/flow-check.js";
+import { actionTime, cutFlows, flowDirection, flowEnds, flowInFrame, flowStatus, hookFaults, wordChecks, wordFaults, wordTime } from "../../engine-kit/anything-3d/starter-cutaway/flow-check.js";
 import { shotSpan } from "../../engine-kit/anything-3d/starter-cutaway/layout.js";
 
 // What a storyboard process carries, as stage.js hands it to the checks: the fx.along record plus the process's way.
@@ -108,6 +108,13 @@ describe("word timing", () => {
     expect(wordFaults("s03", { word: "acid", at: 5.64, said: 5.24 })).toEqual([
       's03: its main action happens at 5.6 s but "acid" is said at 5.2 s: time animate(u) so the action happens on the word',
     ]);
+  });
+  it("an opening whose breaking parts have not begun by 1.5 s is calm, however much the setup moved before", () => {
+    const bolts = { early: 6.6, late: 0 };
+    expect(hookFaults("s01", [bolts, { early: 0, late: 2 }], "cracks")[0]).toMatch(/^s01: the opening is calm: only 0% .* land on "cracks"$/);
+    expect(hookFaults("s01", [bolts, { early: 0.6, late: 1.4 }], "cracks")).toEqual([]);
+    expect(hookFaults("s01", [{ early: 2, late: 0.1 }])).toEqual([]); // it has already happened
+    expect(hookFaults("s01", [])).toEqual([]);
   });
   it("a word not in the voice is named", () => {
     expect(wordFaults("s03", { word: "acid", at: 5.6, said: null })).toEqual([

@@ -10,6 +10,7 @@ import { LINE_ID } from "./blender-jobs";
 import { OBJECT_NAME } from "./model-file";
 import { filmDirOf } from "./film-folder";
 import type { MangoRequest } from "./jobs";
+import { parseTurns } from "./ladder";
 import { placeEntrySchema, type PlaceEntry } from "./place-library";
 import { parseStoryboard, processesThrough, type PlaceSpec, type Storyboard } from "./storyboard";
 import { MAX_ASSET_BYTES } from "./sync";
@@ -89,19 +90,20 @@ export async function lay(filmDir: string, version: KitVersion, real = false, cu
 type VoiceWords = Record<string, Array<{ word: string; startS: number; endS?: number }>>;
 export type PageBoard = {
   processes: Array<{ name: string; through: string[] }>;
-  shots: Record<string, { line: string; place?: string; flows?: Record<string, [number, number]>; word?: string; jump?: boolean; into?: string }>;
+  shots: Record<string, { line: string; place?: string; flows?: Record<string, [number, number]>; word?: string; jump?: boolean; into?: string; hook?: boolean }>;
   words: Record<string, Array<{ word: string; startS: number }>> | null;
   /** The size each object, place and shot is built at (scale.ts), and each object's largest real side in metres. */
   scales: BoardScales;
 };
 
 /** What the film page checks against (app/board.js): each process's way, each shot's line, place, flows, word and whether
- *  it says time has passed, the voice's word times, and the build scales. Nothing else of the storyboard goes to the page. */
-export function pageBoard(board: Storyboard | null, words: VoiceWords | null): PageBoard {
+ *  it says time has passed, the voice's word times, and the build scales. Nothing else of the storyboard goes to the page.
+ *  `failsOn`: the line a ladder film's first failure is on; a first shot on it is the film's hook. */
+export function pageBoard(board: Storyboard | null, words: VoiceWords | null, failsOn?: string): PageBoard {
   return {
     processes: (board?.processes ?? []).map((p) => ({ name: p.name, through: [...p.through] })),
-    shots: Object.fromEntries((board?.shots ?? []).map((s) => [s.id, {
-      line: s.line, ...(s.place && { place: s.place }), ...(s.flows && { flows: s.flows }), ...(s.word && { word: s.word }), ...(s.jump && { jump: true }), ...(s.into && { into: s.into }),
+    shots: Object.fromEntries((board?.shots ?? []).map((s, i) => [s.id, {
+      line: s.line, ...(s.place && { place: s.place }), ...(s.flows && { flows: s.flows }), ...(s.word && { word: s.word }), ...(s.jump && { jump: true }), ...(s.into && { into: s.into }), ...(i === 0 && s.line === failsOn && { hook: true }),
     }])),
     words: words ? Object.fromEntries(Object.entries(words).map(([line, list]) => [line, list.map((w) => ({ word: w.word, startS: w.startS }))])) : null,
     scales: boardScales(board),
@@ -119,7 +121,9 @@ async function layBoard(filmDir: string, app: string): Promise<void> {
   if ((await isFile(path.join(voice, "words.json"))) && !(await isFile(path.join(voice, "placeholder")))) {
     try { words = wordsSchema.safeParse(JSON.parse((await readText(path.join(voice, "words.json"))) ?? "")).data ?? null; } catch { words = null; }
   }
-  await writeFile(path.join(app, "board.js"), `export default ${JSON.stringify(pageBoard(board, words))};\n`);
+  const turns = (await isFile(path.join(filmDir, "TURNS.json"))) ? parseTurns((await readText(path.join(filmDir, "TURNS.json"))) ?? "") : null;
+  const failsOn = turns?.ok ? turns.value.turns[0]?.line : undefined;
+  await writeFile(path.join(app, "board.js"), `export default ${JSON.stringify(pageBoard(board, words, failsOn))};\n`);
 }
 
 /** The library places this film's storyboard names, for places.js; a storyboard written before names none of them. */

@@ -100,6 +100,22 @@ describe("posting due Instagram Reels", () => {
     expect(await row(id)).toMatchObject({ state: "posted", permalink: "https://www.instagram.com/reel/M-C1/", media_id: "M-C1" });
     expect(notes).toContain("instagram_posted:instagram.posted");
   });
+  it("with no cover of the owner's, the cover is the end of the first line, or the first frame when that is not known", async () => {
+    const offsets: unknown[] = [];
+    const post = async (events?: string) => {
+      const v = await short();
+      await postNow(v, await account("facebook"));
+      if (events) {
+        mkdirSync(path.join(root, "videos", v, "mango"), { recursive: true });
+        writeFileSync(path.join(root, "videos", v, "mango", "events.json"), events);
+      }
+      const ig = createFakeInstagram();
+      await runDuePosts(deps({ ...ig, createContainer: (a, reel) => { offsets.push(reel.thumbOffsetMs); return ig.createContainer(a, reel); } }));
+    };
+    await post(JSON.stringify({ dur: 46, lines: { n01: 0.2, n02: 4.132 } }));
+    await post();
+    expect(offsets).toEqual([4030, 0]);
+  });
   it("Facebook way, big video: Instagram fetches it by link (no direct upload) and it ends posted", async () => {
     const v = await short();
     const id = await postNow(v, await account("facebook"));

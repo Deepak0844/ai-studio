@@ -104,6 +104,22 @@ export function wordTime(words, line, word, lineStart) {
   return hit ? lineStart + hit.startS : null;
 }
 
+/** A ladder film opens on its failure (board hook). Its word often comes at the end of line 1, after most of those who leave
+ *  have left, so the trouble starts by HOOK_BY seconds and only the worst of it waits for the word. */
+export const HOOK_BY = 1.5, HOOK_SHARE = 0.2;
+
+/** @param {string} id @param {Array<{ early: number, late: number }>} parts how far each part has changed from the first frame to
+ *  HOOK_BY, and from there to the end @param {string} [word] Parts count by how much they change late: bolts that drop in
+ *  first and then rest are the way to the failure, not the failure. Little left to change: it has happened already. */
+export function hookFaults(id, parts, word) {
+  const sum = (f) => parts.reduce((t, p) => t + f(p), 0);
+  const late = sum((p) => p.late);
+  if (!(late > 0.1 * sum((p) => p.early))) return [];
+  const begun = sum((p) => (p.late > 0 ? (p.late * p.early) / (p.early + p.late) : 0)) / late;
+  if (begun >= HOOK_SHARE) return [];
+  return [`${id}: the opening is calm: only ${Math.round(100 * begun)}% of what goes on to change has begun by ${HOOK_BY} s, and many viewers leave by then. Start the trouble itself in the first frame, at least a fifth of it by ${HOOK_BY} s${word ? `, and let the worst of it land on "${word}"` : ""}`];
+}
+
 /** @param {string} id @param {{ word: string, at: number, said: number | null }} m */
 export function wordFaults(id, { word, at, said }) {
   if (said === null) return [`${id}: the storyboard's word "${word}" is not spoken in its line: time the action to the word that names it in the voice`];

@@ -62,7 +62,7 @@ export async function InstagramTabPanel({ p }: { p: VideoPage }) {
       {ig && p.videoSrc ? (
         <section aria-label="Reel cover" className={CARD}>
           <h3 className="m-0 text-section font-semibold text-text">Reel cover</h3>
-          <ReelCover src={p.videoSrc} title={ig.title} videoId={p.head.id} canPost={accounts.length > 0} stills={p.coverStills} />
+          <ReelCover src={p.videoSrc} title={ig.title} videoId={p.head.id} canPost={accounts.length > 0} stills={p.coverStills} startAt={p.coverAt} />
         </section>
       ) : null}
     </div>

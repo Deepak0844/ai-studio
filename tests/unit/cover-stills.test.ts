@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { coverStillFiles, coverTimes } from "@/server/mango/cover-stills";
+import { coverMoment, coverStillFiles, coverTimes } from "@/server/mango/cover-stills";
+
+describe("the moment a cover starts from", () => {
+  it("is the end of the first spoken line", () => expect(coverMoment(JSON.stringify({ dur: 46, lines: { n02: 4.132, n01: 0.2, n03: 7.79 } }))).toBe(4.03));
+  it("is unknown without line times", () => {
+    for (const t of [null, "", "null", "[]", "{", '{"dur":4,"ev":[]}', '{"lines":{"n01":0.2}}', '{"lines":{"n01":0,"n02":0.3}}']) expect(coverMoment(t), String(t)).toBeNull();
+  });
+});
 
 describe("cover moments", () => {
   it("takes the middle of each line, the last ending with the film", () => expect(coverTimes(20, [0, 4, 10, 16])).toEqual([2, 7, 13, 18]));
