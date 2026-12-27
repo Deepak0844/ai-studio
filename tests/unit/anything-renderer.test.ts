@@ -130,10 +130,10 @@ describe("anythingRenderer", () => {
         expect(jobs).toEqual(["events", "stills"]);
       }
     });
-    it("runs the movement checks beside pictures and the video, not where only times or texts are read", async () => {
+    it("runs the movement checks and draws for pictures and the video, not where only times or texts are read", async () => {
       const go = cutaway();
       for (const kind of ["stills", "stills", "readcheck", "video"] as const) await go(kind);
-      const off = "export default { ao: false, checks: false };", on = "export default { ao: false };";
+      const off = "export default { ao: false, checks: false, draw: false };", on = "export default { ao: false };";
       expect(jobs.map((j, i) => [j, configs[i]])).toEqual([["events", off], ["stills", on], ["stills", on], ["events", off], ["readcheck", off], ["events", off], ["video", on]]);
     });
   });

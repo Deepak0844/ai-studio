@@ -245,7 +245,7 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     console.error(`CHECKED word timing: ${status}`);
   };
   return (t) => {
-    // Off where nobody reads what they say (anything-renderer.ts): they pose every shot of the film, seconds each time.
+    // The checks are off where nobody reads what they say (anything-renderer.ts): they take seconds in every opening.
     if (config.checks !== false) { checkCuts(); checkWords(); }
     const { index, u, since = 1, each = 1 } = shotAt(shots, starts, dur, t);
     // A short dissolve at each cut between 3D shots: the shot before, as it ended, fades out over this one.
@@ -265,6 +265,7 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     f.draw();
     f.fade?.(mixing ? 1 - k : 0);
     cards?.show(now.card, now.steps, u);
+    if (config.checks === false) return; // the rest only measures
     // Shots are compared with each other once, before the first still is judged.
     if (!compared) {
       compared = true;

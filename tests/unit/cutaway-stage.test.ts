@@ -7,6 +7,7 @@ import { seedsFor } from "@/server/mango/seeds";
 import { MOVES, shotTimes, type Shot } from "@/server/mango/storyboard";
 import { shotAt } from "../../engine-kit/anything-3d/starter-cutaway/layout.js";
 import * as moves from "../../engine-kit/anything-3d/starter-cutaway/moves.js";
+import config from "../../engine-kit/anything-3d/starter-cutaway/render-config.js";
 import { stage } from "../../engine-kit/anything-3d/starter-cutaway/stage.js";
 
 const PARTS = path.resolve("engine-kit/anything-3d/parts");
@@ -63,6 +64,26 @@ describe("cutaway stage", () => {
     render(1);
     expect(stray.visible).toBe(true);
     expect(f.words.map((w) => w.style.display)).toEqual(["", ""]);
+  });
+
+  it("poses and labels a shot but measures nothing when the app turned the checks off", () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const live = config as { checks?: boolean };
+    try {
+      live.checks = false;
+      const { f, said } = fakeKit();
+      const render = stage({ ...f, THREE: { Group: Node, Raycaster: class {} } }, [
+        { id: "s01", line: "n01", place: () => ({ camera, headline: "One", animate() {} }) },
+        { id: "s02", line: "n02", place: () => ({ camera, headline: "Two" }) },
+      ], starts, 8);
+      for (let t = 0; t <= 8; t += 0.25) render(t);
+      expect(said).toContain("One");
+      expect(said.at(-1)).toBe("Two");
+      expect(err).not.toHaveBeenCalled();
+    } finally {
+      delete live.checks;
+      err.mockRestore();
+    }
   });
 
   it("draws a shot's card and steps, clears them on the next shot, and does not judge a card's framing", () => {
