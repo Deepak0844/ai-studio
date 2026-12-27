@@ -3,7 +3,7 @@
 <script type="module">
 // The app's picture of one object, alone. Made by the app, never by the film's AI.
 // t = 0 front, 1 side, 2 three-quarter; then, for each move, close on its part, three times in a row: at rest, half way, done;
-// then one picture from each camera of each shot that names its parts (spec.views), close on those parts, in the shot's end state.
+// then one picture from each camera of each shot that names its parts (spec.views), close on the smallest of them, in the shot's end state.
 // A housing cut with machine.section turns its cut to every one of these cameras.
 import { createFilm } from "./app/kit.js";
 import { closeUp, judgeObject, measureObject, viewFaults } from "./app/object-check.js";
@@ -46,9 +46,12 @@ try {
       const shot = looks[Math.round(t) - 3 - 3 * moves.length];
       if (shot) {
         for (const [move, u] of Object.entries(shot.v.state ?? {})) made.set?.(move, u);
-        const named = shot.v.parts.map((n) => made.parts?.[n]).filter(Boolean), box = new THREE.Box3();
-        for (const p of named.length ? named : [made.group]) box.union(new THREE.Box3().setFromObject(p));
-        const at = box.getCenter(new THREE.Vector3()), from = away(Math.max(box.getSize(new THREE.Vector3()).length() * 0.9, Math.max(size.x, size.y, size.z) * 0.35));
+        // Close on the smallest part it names, with some of what is round it: framed on all of them, a small joint named beside a
+        // long tube was a few dots wide.
+        const boxes = shot.v.parts.map((n) => made.parts?.[n]).filter(Boolean).map((p) => new THREE.Box3().setFromObject(p)).filter((b) => !b.isEmpty());
+        const long = (b) => b.getSize(new THREE.Vector3()).length();
+        const near = boxes.sort((a, b) => long(a) - long(b))[0] ?? box;
+        const at = near.getCenter(new THREE.Vector3()), from = away(Math.min(long(box), Math.max(long(near) * 1.6, long(box) * 0.04)));
         camera.position.copy(at).addScaledVector(new THREE.Vector3(...shot.d).normalize(), from);
         camera.lookAt(at);
         made.group.traverse((o) => o.userData?.section?.aim(camera.position));

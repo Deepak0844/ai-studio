@@ -403,7 +403,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       if (at.length === 1) {
         // The one AI look judges the objects too: each drawn on its own, beside the real photos.
         await copyFile(TARGET, path.join(reviewDir, "target.jpg"));
-        for (const { name } of objects) await copyFile(path.join(objectSheets, `${name}.jpg`), path.join(reviewDir, `object-${name}.jpg`)).catch(() => undefined);
+        for (const name of objects.flatMap((o) => [o.name, `${o.name}-close`])) await copyFile(path.join(objectSheets, `${name}.jpg`), path.join(reviewDir, `object-${name}.jpg`)).catch(() => undefined);
         await copyRefPhotos(path.join(workDir, "film"), reviewDir, objects[0]?.name ?? "");
       }
       // Only the stills are held to the measured framing of a shot's end: movement starts away from the approved pose. Movement is
@@ -536,6 +536,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           const got = await lookAtObject(workDir, name);
           await mkdir(objectSheets, { recursive: true });
           await objectPicture(ffmpeg, got.files, path.join(objectSheets, `${name}.jpg`));
+          if (got.close.length) await objectPicture(ffmpeg, got.close, path.join(objectSheets, `${name}-close.jpg`), true);
           return { faults: got.faults };
         } catch (e) {
           ctx.signal.throwIfAborted();

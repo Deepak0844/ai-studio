@@ -120,14 +120,18 @@ describe("the views of an object from the shots that show its parts", () => {
     expect(objectTimes(spec, views)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
     expect(objectTimes(spec)).toEqual([0, 1, 2, 3, 4, 5]);
   });
-  it("fills up to 24 pictures with views: only the room the moves leave", () => {
+  it("always has room for close views, those of parts not seen yet first, within one job's 32 pictures", () => {
     const seven = { ...spec, moves: Array.from({ length: 7 }, (_, i) => ({ name: `m${i}`, part: "rim", how: "turn" as const, what: "" })) };
     const views = [{ id: "s02", place: "car-wheel", parts: ["rim"], from: [[0, 0, 1]], state: {} }, { id: "s05", place: "x", parts: ["rim"], from: [[0, 0, 1], [1, 0, 0]], state: {} }];
-    expect(objectTimes(seven, views)).toHaveLength(24); // 3 views + 3 frames of 7 moves: no room left
+    expect(objectTimes(seven, views)).toHaveLength(27); // 3 views + 3 frames of 7 moves + all 3 close pictures
+    const eight = { ...seven, moves: [...seven.moves, { ...seven.moves[0]!, name: "m7" }] };
+    const many = ["rim", "rim", "rim", "rim", "rim", "rim", "hub"].map((p, i) => ({ id: `s0${i + 1}`, place: "x", parts: [p], from: [[0, 0, 1]], state: {} }));
+    expect(objectTimes(eight, many).slice(27)).toEqual([27, 28, 29, 30, 33]); // 5 left: the hub is not the one left out
+    expect(objectTimes(spec, [...many, ...many])).toHaveLength(6 + 12);
     const five = { ...seven, moves: seven.moves.slice(0, 5) };
     expect(objectTimes(five, views)).toHaveLength(21); // 18 + all 3 view pictures
     const six = { ...seven, moves: seven.moves.slice(0, 6) };
-    expect(objectTimes(six, views)).toHaveLength(24); // 21 + the first 3 of them
+    expect(objectTimes(six, views)).toHaveLength(24); // 21 + all 3
   });
   it("asks for times a drawing job accepts, with all its moves and views", () => {
     const seven = { ...spec, moves: Array.from({ length: 7 }, (_, i) => ({ name: `m${i}`, part: "rim", how: "turn" as const, what: "" })) };
@@ -137,11 +141,12 @@ describe("the views of an object from the shots that show its parts", () => {
   it("gives the page the views in object.json, and asks for their pictures", async () => {
     const views = [{ id: "s02", place: "car-wheel", parts: ["rim"], from: [[0, 0, 1]], state: {} }];
     let asked: number[] = [];
-    await drawObject({ filmDir: film, dir, spec, views, draw: async (at, times) => {
+    const got = await drawObject({ filmDir: film, dir, spec, views, draw: async (at, times) => {
       asked = times;
       expect(JSON.parse(readFileSync(path.join(at, "object.json"), "utf8")).views).toEqual(views);
       return { files: times.map((t) => `t_${t}.jpg`), lines: [] };
     } });
     expect(asked).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(got).toMatchObject({ files: [0, 1, 2, 3, 4, 5].map((t) => `t_${t}.jpg`), close: ["t_6.jpg"] });
   });
 });

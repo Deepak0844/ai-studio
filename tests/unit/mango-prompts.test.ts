@@ -1,4 +1,4 @@
-import { animateDrafts, animateTask, draftedTask, objectTask, placeFix, placeTask, stillsNote, stillsTask, storyboardFix, storyboardTask } from "@/server/mango/prompts";
+import { animateDrafts, animateTask, draftedTask, objectFix, objectTask, placeFix, placeTask, stillsNote, stillsTask, storyboardFix, storyboardTask } from "@/server/mango/prompts";
 import { LADDER_CHECK, LOOK_FAULTS, motionRedraw, SEEN_FAULTS, scriptReviewPrompt, stillsRedraw, stillsReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { reviewPrompt } from "@/server/mango/review";
@@ -540,6 +540,22 @@ describe("storyboard film prompts", () => {
     expect(LADDER_CHECK).toContain("a first shot that stays calm");
     expect(storyboardReviewPrompt).toContain("its line speaks of a thing the picture does not show");
   });
+  // Skybridge film 398c78d4: four send-backs, each for faults these texts now name (on any topic).
+  it("asks for the real look of a named thing, and nothing that ends in view", () => {
+    const board = storyboardTask();
+    for (const said of ["a night, dim or hazy one does not count", "find two of it", "goes on past the picture's edge as it does in life", "the same shape, materials and hex colours in both"]) expect(board).toContain(said);
+    for (const said of ["the real one's outline, top, ends and main colours", "ends inside it", "one real gap with thick broken edges", "the wrong way up", "(an old copy of it", "head or feet are cut off"]) expect(LOOK_FAULTS).toContain(said);
+    expect(stillsReviewPrompt).not.toContain("compare shape only");
+    expect(placeTask({ name: "p", about: "p", mounts: ["wall"], covers: [], context: [], anchors: [], size: [1, 1, 1] })).toContain("no end or hard edge of it is ever seen");
+  });
+  it("changes a thing everywhere it is drawn, and nothing else", () => {
+    expect(stillsNote([])).toContain("Change it everywhere it is drawn");
+    expect(objectFix({ name: "x", what: "x", size: [1, 1, 1], parts: [{ name: "a", on: "ground", shape: "disc" }], moves: [] }, [])).toContain("every other part keeps its shape");
+  });
+  it("has the check report every clear fault after a note, and mark what the note keeps", () => {
+    expect(stillsReviewPrompt).toContain("Report every other clear fault as well");
+    expect(stillsReviewPrompt).toContain('add "keep":true');
+  });
   it("puts the owner's note above the storyboard in every task that reads both", () => {
     const redraw = stillsRedraw([{ line: "s01", wrong: "w", show: "s" }]);
     for (const [name, p] of Object.entries({ stillsReviewPrompt, redraw, note: stillsNote([]), animate: animateTask(), drafts: animateDrafts() })) {
@@ -622,7 +638,7 @@ describe("storyboard film prompts", () => {
     const spec = { name: "x", what: "x", size: [0.2, 0.2, 0.2] as [number, number, number], parts: [{ name: "a", on: "ground", shape: "disc" }], moves: [] };
     expect(objectTask(spec)).toContain("To show what is inside a closed housing, cut the housing with machine.section(f, housing): the cut turns to face each shot's camera, and the parts inside stay whole and round");
     expect(objectTask(spec)).toContain("The app also looks at the object from the camera of each shot that names one of its parts (\"object/part\"), and a named part it cannot see there is a fault");
-    expect(stillsReviewPrompt).toContain("then one picture from the camera of each shot that names its parts, in that shot's end state");
+    expect(stillsReviewPrompt).toContain("has one picture from the camera of each shot that names its parts, in that shot's end state, close on those parts");
     expect(stillsReviewPrompt).toContain("a part a shot names cannot be seen in that shot's picture");
     expect(readFileSync("engine-kit/anything-3d/GUIDE-cutaway.md", "utf8")).toContain("A closed housing is cut with `machine.section(f, housing)`");
   });

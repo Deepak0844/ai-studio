@@ -1552,11 +1552,11 @@ describe("storyboard films: stills, then movement", () => {
     expect(w.runs[0]!.inputs["notes.md"]).toBeUndefined();
   });
 
-  describe("a send-back redraws only what the note changed", () => {
+  describe("a send-back redraws what is wrong and leaves what the note keeps", () => {
     const at = (line: string, where: string) => ({ line, wrong: `wrong in ${line}`, show: "fix it", where });
     /** The film on show with an object and three shots; the note's run then changes `changes`, and the check after it finds `found`. */
-    const sentBack = async (changes: string[], found: object[], open: object[] = []) => {
-      const w = make({ stills: ["[]", JSON.stringify(found)] });
+    const sentBack = async (changes: string[], found: object[], open: object[] = [], again: object[] = []) => {
+      const w = make({ stills: ["[]", JSON.stringify(found), JSON.stringify(again)] });
       const files = ["common.js", "look.js", "index.html", "objects/pump.js", "shots/s01.js", "shots/s02.js", "shots/s03.js"];
       for (const f of files) w.files[`film/${f}`] = "first";
       const { s } = await toStills(w);
@@ -1577,8 +1577,10 @@ describe("storyboard films: stills, then movement", () => {
       return { w, s, drawn: run(w).filter((x) => x !== "review") };
     };
 
-    it("looks at the changed shot only, and leaves an object the note did not change", async () => {
-      const { w, s, drawn } = await sentBack(["shots/s02.js"], [at("s02", "object/pump")]);
+    const kept = (line: string, where: string) => ({ ...at(line, where), keep: true });
+
+    it("looks at the changed shot only, and leaves an object the note says to keep", async () => {
+      const { w, s, drawn } = await sentBack(["shots/s02.js"], [kept("s02", "object/pump")]);
       expect(drawn).toEqual(["look", "stills-check"]);
       expect(w.seen.stills).toEqual([["s02"]]);
       expect(s.review).toMatchObject({ stage: "done", open: [{ line: "s02", where: "object/pump" }] });
@@ -1586,18 +1588,36 @@ describe("storyboard films: stills, then movement", () => {
     });
 
     it("still draws a fault of the changed shot again", async () => {
-      const { w, s, drawn } = await sentBack(["shots/s02.js"], [at("s02", "shot"), at("s02", "object/pump")]);
+      const { w, s, drawn } = await sentBack(["shots/s02.js"], [at("s02", "shot"), kept("s02", "object/pump")]);
       expect(drawn).toEqual(["look", "stills-check", "look"]);
       expect(w.runs.at(-1)!.prompt).toContain("wrong in s02");
       expect(s.review!.redrawn).toEqual([at("s02", "shot")]);
-      expect(s.review!.open).toEqual([at("s02", "object/pump")]);
+      expect(s.review!.open).toEqual([kept("s02", "object/pump")]);
     });
 
-    it("draws an object again when the note's run changed it, and only reports the shots it did not", async () => {
+    // Skybridge film 398c78d4: the check found five faults outside the note and left them, so the owner had to send it back again.
+    it("puts right every fault it finds, in what the note did not change too, and looks at a new object once more", async () => {
       const { w, s, drawn } = await sentBack(["objects/pump.js"], [at("s01", "object/pump"), at("s03", "shot")]);
-      expect(drawn).toEqual(["look", "stills-check", "object"]);
+      expect(drawn).toEqual(["look", "stills-check", "object", "look", "stills-check"]);
       expect(w.seen.stills[0]).toBeUndefined(); // the object is in other shots too
-      expect(s.review!.open).toEqual([at("s03", "shot")]);
+      expect(s.review!.open).toEqual([]);
+    });
+
+    it("fixes an object that came back wrong once more, never a third time, and tells the owner what was drawn again", async () => {
+      const still = { ...at("s02", "object/pump"), wrong: "still wrong" };
+      const { s, drawn } = await sentBack(["objects/pump.js"], [at("s01", "object/pump")], [], [still, kept("s03", "shot")]);
+      expect(drawn).toEqual(["look", "stills-check", "object", "stills-check", "object"]);
+      expect(s.review!.redrawn).toEqual([at("s01", "object/pump"), still]);
+      expect(s.review!.open).toEqual([kept("s03", "shot")]);
+    });
+
+    it("never buys the second look twice after a restart", async () => {
+      const { w, s } = await sentBack(["objects/pump.js"], [at("s01", "object/pump")]);
+      s.gate = null; s.lookTimes = undefined;
+      s.review = { stage: "rechecking", checked: false, open: [at("s01", "object/pump")], round: 1, looked: true };
+      w.runs.length = 0;
+      await runFilm(w.deps, s);
+      expect(run(w)).not.toContain("stills-check");
     });
 
     it("may correct every shot when only a shared file changed", async () => {
@@ -1937,7 +1957,7 @@ describe("storyboard films: every object is built and passed before any picture"
     const w = withCode({ ai: answers([inWheel]) });
     const s = newFilmState(cutaway);
     expect(await w.toStills(s)).toMatchObject({ status: "waiting", gate: "look" });
-    expect(w.log.slice(4)).toEqual(["look", "review", "build wheel", "sheet wheel"]);
+    expect(w.log.slice(4)).toEqual(["look", "review", "build wheel", "sheet wheel", "review"]);
     const fix = w.runs.filter((r) => r.step === "object").at(-1)!;
     expect(fix.prompt).toContain("Your task now: fix one object, film/objects/wheel.js");
     expect(fix.prompt).toContain("the wheel is a flat plate");
@@ -1950,7 +1970,7 @@ describe("storyboard films: every object is built and passed before any picture"
     const w = withCode({ ai: answers([both]) });
     const s = newFilmState(cutaway);
     await w.toStills(s);
-    expect(w.log.slice(4)).toEqual(["look", "review", "build wheel", "sheet wheel", "look"]);
+    expect(w.log.slice(4)).toEqual(["look", "review", "build wheel", "sheet wheel", "look", "review"]);
     const redraw = w.runs.filter((r) => r.step === "look").at(-1)!;
     expect(redraw.prompt).toContain("the label covers the rim");
     expect(redraw.prompt).not.toContain("flat plate");
@@ -1990,7 +2010,7 @@ describe("storyboard films: every object is built and passed before any picture"
     const again = structuredClone(w.saved.at(-1)!);
     w.log.length = 0;
     expect(await runFilm(w.deps, again)).toMatchObject({ status: "waiting", gate: "look" });
-    expect(w.log).toEqual(["build wheel", "sheet wheel"]);
+    expect(w.log).toEqual(["build wheel", "sheet wheel", "review"]);
   });
 
   it("a film left at the old 'redraw' stop does one redraw and then opens the stills gate", async () => {
@@ -2297,7 +2317,7 @@ describe("storyboard films: the new place is built and checked before the object
     Object.assign(w.deps, { ai: async (r: AiRequest) => { const out = await ai(r); return r.prompt.includes("one still picture per shot") ? { ...out, ok: true, text: stills.shift() ?? "[]" } : out; } });
     const s = newFilmState(cutaway);
     expect(await w.toStills(s)).toMatchObject({ status: "waiting", gate: "look" });
-    expect(w.log.slice(4)).toEqual(["look", "review", "fix place", "sheet lift-shaft"]);
+    expect(w.log.slice(4)).toEqual(["look", "review", "fix place", "sheet lift-shaft", "review"]);
     expect(w.runs.find((r) => fixed(r.prompt))!.prompt).toContain("the rails are bare sticks");
     expect(s.review).toMatchObject({ stage: "done", open: [] });
   });

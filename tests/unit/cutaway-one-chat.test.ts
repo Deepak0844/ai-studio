@@ -115,12 +115,12 @@ describe("one AI look and one fix", () => {
     expect(w.sheets.filter((x) => x === "object wheel")).toHaveLength(2);
     expect(w.s.objects?.wheel).toMatchObject({ stage: "passed", faults: [] });
   });
-  it("sends measured and seen faults back together, once, then only measures", async () => {
-    let n = 0;
-    const w = make({ stills: () => (++n === 1 ? [float] : []), ai: (r) => (isLook(r) ? ok(seen) : undefined) });
+  it("sends measured and seen faults back together, once, then looks once more as an object was drawn again", async () => {
+    let n = 0, looks = 0;
+    const w = make({ stills: () => (++n === 1 ? [float] : []), ai: (r) => (isLook(r) ? ok(++looks === 1 ? seen : "[]") : undefined) });
     w.files["film/objects/wheel.js"] = "good";
     expect(await w.toStills()).toMatchObject({ status: "waiting", gate: "look" });
-    expect(w.runs.filter(isLook)).toHaveLength(1);
+    expect(w.runs.filter(isLook)).toHaveLength(2);
     expect(w.runs.filter((r) => r.fixRound).map((r) => r.step)).toEqual(["object", "look"]);
     expect(w.s.review).toMatchObject({ stage: "done", checked: true, open: [], measured: "clear", picture: "found", redrawn: [{ line: "s02", wrong: "the wheel is a plate" }] });
   });

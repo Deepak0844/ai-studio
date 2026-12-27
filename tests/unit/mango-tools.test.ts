@@ -239,6 +239,13 @@ describe("object_check of an object built in code (Cutaway 3D)", () => {
     expect(out.filter((c) => c.type === "image")).toHaveLength(1);
     expect(JSON.stringify(out)).toContain("rim does not touch ground");
   });
+  it("adds a second, larger picture of the close views", async () => {
+    const near = path.join(root, "attempt", "near.jpg");
+    const t = tools({ drawObject: async () => { const got = await drawn().drawObject(); pic(near); return { ...got, close: [near] }; } });
+    const out = (await check(t, "wheel")) as McpContent[];
+    expect(out.filter((c) => c.type === "image")).toHaveLength(2);
+    expect(JSON.stringify(out)).toContain("close on the parts the shots show");
+  });
   it("refuses a fourth look at one object and a name that is a path", async () => {
     const t = tools(drawn());
     for (let i = 0; i < 3; i++) await check(t, "wheel");

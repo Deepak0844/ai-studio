@@ -52,6 +52,9 @@ describe("lesson formatting and parsing", () => {
   it("parses at most two lesson rules from model JSON output", () => {
     expect(parseLessonRules('Here you go: ["Keep coils dense", "Use real-world colours", "Ignored third"]')).toEqual(["Keep coils dense", "Use real-world colours"]);
     expect(parseLessonRules("no json")).toEqual([]);
+    // Eight of nine send-backs lost both rules because one was over 240 characters.
+    expect(parseLessonRules(JSON.stringify(["a".repeat(336), "b".repeat(286)]))).toHaveLength(2);
+    expect(parseLessonRules(JSON.stringify(["a".repeat(900), "Keep coils dense"]))).toEqual(["Keep coils dense"]);
   });
 
   it("parses SHOT and MOTION measured fault lines from review/lines.txt", () => {

@@ -248,9 +248,9 @@ export interface FilmState {
    *  check that measures). picture: what the AI picture check did, said apart: it never reads as passed when it did not run.
    *  redrawn (the list): what the AI look found and was then drawn again; only measured since, so the owner looks at those.
    *  Stage redrawn: the redraw ran and was saved, and what follows it has not started, so a Retry does not draw again. */
-  review?: { stage: "checking" | "redraw" | "redrawn" | "rechecking" | "done"; checked: boolean; open: Finding[]; round?: number; unfixed?: string; sourced?: true; measured?: "clear" | "found"; picture?: PictureStatus; redrawn?: Finding[]; checks?: PageCheck[] };
+  review?: { stage: "checking" | "redraw" | "redrawn" | "rechecking" | "done"; checked: boolean; open: Finding[]; round?: number; unfixed?: string; sourced?: true; looked?: true; measured?: "clear" | "found"; picture?: PictureStatus; redrawn?: Finding[]; checks?: PageCheck[] };
   /** The owner's note on the test pictures: what each file was before its drawing run, then what that run changed (a shot's id,
-   *  "object/NAME", "place/NAME" or "shared"). Only that may be drawn again by the check; open is what is wrong in the rest. */
+   *  "object/NAME", "place/NAME" or "shared"); open is what is wrong and is told to the owner, not drawn again. */
   sentBack?: { open: Finding[]; before?: Record<string, string>; changed?: string[] };
   /** This step's drawing is saved as made but the app cannot copy it: Retry has it repaired first, it is not drawn again. */
   uncopied?: AiStep;
@@ -816,8 +816,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     ];
     return Object.fromEntries(await Promise.all(files.map(async ([key, f]) => [key, createHash("sha256").update((await deps.readWork(`film/${f}`)) ?? "").digest("hex")])));
   };
-  /** Heart film b1a82089: a note on three shots had the check draw an object again that the note said to leave, and it came back
-   *  worse. After a note the check may draw again only what the note's own run changed; the rest is told to the owner. */
+  /** Heart film b1a82089: the check drew an object again that the note said to leave, and it came back worse: what the note
+   *  keeps (keep, said by the check, which reads the notes) is only told to the owner. Skybridge film 398c78d4: everything
+   *  outside the note was left as well, so the owner had to send back five faults the check had found itself: those are fixed. */
   const noteLimits = () => {
     const changed = s.sentBack?.changed;
     if (!changed) return null;
@@ -826,15 +827,16 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       nothing: !changed.length,
       // A changed object, place or shared file is in other shots too: then every picture is looked at.
       only: shots.length === changed.length && shots.length ? shots : undefined,
-      mine: (f: Finding) => { const source = sourceOf(f); return source ? changed.includes(source) : shots.length ? shots.includes(f.line) : changed.includes("shared"); },
+      mine: (f: Finding) => !f.keep,
+      touched: (f: Finding) => { const source = sourceOf(f); return source ? changed.includes(source) : shots.length ? shots.includes(f.line) : changed.includes("shared"); },
     };
   };
   /** What is left wrong, with what the owner's note left alone, each once. */
   const withLeftAlone = (open: Finding[]): Finding[] => [...open, ...(s.sentBack?.changed ? s.sentBack.open : [])].filter((f, i, all) => all.findIndex((o) => o.line === f.line && o.wrong === f.wrong) === i);
   /** What a picture check looks at, how it asks, and how often it may send a drawing back. */
   const lineCheck = (): PictureCheck => ({ ready: !!deps.reviewSheet, sheet: (only) => deps.reviewSheet!(s.voice!.durations, only), prompt: reviewPrompt(s.brief.topic, s.brief.style), rounds: roundsFor(s.brief.style), redraw: redrawPrompt });
-  const stillsCheck = (): PictureCheck => ({ ready: !!deps.stillsSheet, sheet: (only) => deps.stillsSheet!(only), prompt: stillsReviewPrompt, rounds: 1, redraw: stillsRedraw, measured: "stills" });
-  const flatCheck = (): PictureCheck => ({ ...stillsCheck(), prompt: flatPicturesReview(s.brief.shape), redraw: flatPicturesFix });
+  const stillsCheck = (): PictureCheck => ({ ready: !!deps.stillsSheet, sheet: (only) => deps.stillsSheet!(only), prompt: stillsReviewPrompt, rounds: 2, redraw: stillsRedraw, measured: "stills" });
+  const flatCheck = (): PictureCheck => ({ ...stillsCheck(), rounds: 1, prompt: flatPicturesReview(s.brief.shape), redraw: flatPicturesFix });
   const motionCheck = (): PictureCheck => ({ ready: !!deps.motionSheet, sheet: (only) => deps.motionSheet!(only), rounds: 1, redraw: motionRedraw, measured: "motion" });
   /** A drawing run, then the director check with at most check.rounds redraws, each followed by another look. The stage is saved before each
    *  run, so a restart never repeats a check, and a paused redraw carries on without drawing the film again. */
@@ -843,7 +845,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     if (s.sentBack?.before && !s.sentBack.changed) {
       const before = s.sentBack.before, now = await drawnFiles(Object.keys(before).filter((k) => !/[/ ]/.test(k)).map((id) => ({ id })));
       s.sentBack.changed = [...new Set(Object.keys(now).filter((k) => now[k] !== before[k]).map((k) => k.split(" ")[0]!))];
-      s.sentBack.open = s.sentBack.open.filter((f) => !noteLimits()!.mine(f));
+      s.sentBack.open = s.sentBack.open.filter((f) => !noteLimits()!.touched(f));
       delete s.sentBack.before;
       await deps.save(s);
     }
@@ -855,8 +857,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       await deps.save(s);
     };
     // A stop on the way keeps what the last look did, so a run that carries on after a restart still reports it.
-    const at = async (stage: "checking" | "redraw" | "redrawn" | "rechecking", open: Finding[], round = s.review?.round) => {
-      s.review = { stage, checked: false, open, ...(round && { round }), ...(stage !== "checking" && seen.measured && { measured: seen.measured }), ...(stage !== "checking" && { picture: seen.picture }), ...(stage !== "checking" && seen.saw && { redrawn: seen.saw }), ...(stage !== "checking" && seen.checks && { checks: seen.checks }) };
+    const at = async (stage: "checking" | "redraw" | "redrawn" | "rechecking", open: Finding[], round = s.review?.round, looked = s.review?.looked) => {
+      s.review = { stage, checked: false, open, ...(round && { round }), ...(looked && { looked }), ...(stage !== "checking" && seen.measured && { measured: seen.measured }), ...(stage !== "checking" && { picture: seen.picture }), ...(stage !== "checking" && seen.saw && { redrawn: seen.saw }), ...(stage !== "checking" && seen.checks && { checks: seen.checks }) };
       await deps.save(s);
     };
     seen = { ...(s.review?.measured && { measured: s.review.measured }), picture: s.review?.picture ?? "unseen", ...(s.review?.redrawn && { saw: s.review.redrawn }), ...(s.review?.checks && { checks: s.review.checks }) };
@@ -903,10 +905,23 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         const failed = await ai(step, check.redraw(shots, round > 1), { optional: true, fixRound: true, saved: () => { s.review = { stage: "redrawn", checked: false, open: found, round, picture: before.picture, ...(before.saw && { redrawn: before.saw }) }; } });
         if (failed !== undefined) return done(found, failed, before); // not fixed: the owner is told why, and no second look is paid for
       }
-      await at("rechecking", found);
+      // An object or place is drawn again by a run that never sees it in its shots (skybridge film 398c78d4: a cup went to the
+      // owner wrong four times), so those pictures get one more look, and one more fix. looked: a restart never buys it twice.
+      const lookAgain = check.measured === "stills" && sourced && round < check.rounds && !s.review!.looked;
+      await at("rechecking", found, round, lookAgain || s.review!.looked);
       const again = found.some((f) => f.line === "kit") && deps.kitBypass ? await deps.kitBypass() : null;
       const lines = [...new Set(found.filter((f) => f.line !== "kit").map((f) => f.line))];
-      const left = await judge(check, lines.length && !sourced ? lines : undefined, !check.measured); // a changed object is in other shots too; always look at the pictures, including after a kit redraw
+      const left = await judge(check, lines.length && !sourced ? lines : undefined, !check.measured || lookAgain); // a changed object is in other shots too; always look at the pictures, including after a kit redraw
+      if (lookAgain && left && seen.picture === "found") {
+        const limits = noteLimits(), more = left.filter((f) => !limits || limits.mine(f));
+        if (limits) s.sentBack!.open = [...left.filter((f) => !limits.mine(f)), ...s.sentBack!.open];
+        if (more.length) {
+          seen.saw = [...(before.saw ?? []), ...(seen.saw ?? []).filter((f) => !f.keep)];
+          await at("redraw", more, round + 1);
+          continue;
+        }
+        return done([], undefined, { ...seen, picture: before.picture, ...(before.saw && { saw: before.saw }) });
+      }
       if (check.measured) return done([...(again ? [again] : []), ...(left ?? found)], undefined, { ...seen, picture: before.picture, ...(left && before.saw && { saw: before.saw }) });
       const open = [...(again ? [again] : []), ...(left ?? found.filter((f) => f.line !== "kit"))];
       // A second round only for faults a look really saw; no look means no more paid redraws.

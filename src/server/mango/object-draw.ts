@@ -40,17 +40,26 @@ export async function filmPlaces(filmDir: string, own: string | undefined, ready
   return "entry" in said ? { ...ready, [own]: { ...said.entry, ready: true } } : ready;
 }
 
-/** Up to this many pictures, shot views are added to an object's own. */
-const WITH_VIEWS = 24;
-/** Three views, three frames of each move, then one picture from each camera of each shot view, as many as fit
- *  in WITH_VIEWS (object-page.html reads the times so). The page measures every view whether or not its picture fits. */
+/** The most pictures one drawing job takes (jobs.ts), and the most close pictures that stay large on one sheet. */
+const MAX_PICTURES = 32, MAX_CLOSE = 12;
+/** Three views, three frames of each move, then one close picture from each camera of each shot view (object-page.html reads
+ *  the times so). When they do not all fit, those that show a part no picture before them shows come first: skybridge film
+ *  398c78d4 had 8 moves and so no close picture at all, and its cup was drawn wrong four times by an AI that could not see
+ *  it. The page measures every view whether or not its picture fits. */
+const ownPictures = (spec: ObjectSpec): number => 3 + 3 * spec.moves.length;
 export const objectTimes = (spec: ObjectSpec, views: readonly ObjectView[] = []): number[] => {
-  const base = 3 + 3 * spec.moves.length, looks = views.reduce((n, v) => n + v.from.length, 0);
-  return Array.from({ length: base + Math.min(looks, Math.max(0, WITH_VIEWS - base)) }, (_, i) => i);
+  const base = ownPictures(spec), shown = new Set<string>();
+  const looks = views.flatMap((v) => v.from.map(() => v.parts)).map((parts, i) => {
+    const fresh = parts.some((p) => !shown.has(p));
+    for (const p of parts) shown.add(p);
+    return { t: base + i, fresh };
+  });
+  const close = [...looks.filter((l) => l.fresh), ...looks.filter((l) => !l.fresh)].slice(0, Math.min(MAX_CLOSE, MAX_PICTURES - base));
+  return [...Array.from({ length: base }, (_, i) => i), ...close.map((l) => l.t).sort((a, b) => a - b)];
 };
 
 /** One object drawn alone by the app's page: its pictures and the faults the page measured. */
-export async function drawObject(a: { filmDir: string; dir: string; spec: ObjectSpec; views?: ObjectView[]; cutawayAo?: boolean; draw: (dir: string, times: number[]) => Promise<{ files: string[]; lines: string[] }> }): Promise<{ files: string[]; faults: string[] }> {
+export async function drawObject(a: { filmDir: string; dir: string; spec: ObjectSpec; views?: ObjectView[]; cutawayAo?: boolean; draw: (dir: string, times: number[]) => Promise<{ files: string[]; lines: string[] }> }): Promise<{ files: string[]; close: string[]; faults: string[] }> {
   if (!OBJECT_NAME.test(a.spec.name)) throw new KnownFailure("The object name is not allowed.");
   const file = `objects/${a.spec.name}.js`;
   if (!(await lstat(path.join(a.filmDir, file)).catch(() => null))) throw new KnownFailure(`Write film/${file} first.`);
@@ -58,5 +67,6 @@ export async function drawObject(a: { filmDir: string; dir: string; spec: Object
   const times = objectTimes(a.spec, a.views);
   const { files, lines } = await a.draw(a.dir, times);
   if (files.length < times.length) throw new KnownFailure("The object's pictures were not all made.");
-  return { files, faults: [...new Set(lines.flatMap((l) => /OBJECT [a-z0-9-]+: .*/.exec(l)?.[0] ?? []))] };
+  const own = ownPictures(a.spec);
+  return { files: files.slice(0, own), close: files.slice(own), faults: [...new Set(lines.flatMap((l) => /OBJECT [a-z0-9-]+: .*/.exec(l)?.[0] ?? []))] };
 }
