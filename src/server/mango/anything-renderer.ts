@@ -44,7 +44,8 @@ const LABEL_ID = /^[a-z0-9_-]{1,40}$/;
 
 type Drawer = Pick<ReturnType<typeof mangoRenderer>, "run" | "finish">;
 
-const renderConfig = (ao: boolean, checks = true): string => `export default { ao: ${ao}${checks ? "" : ", checks: false"} };\n`;
+/** `pictures` off: the page is opened only to be read, so it neither measures its shots nor draws them (stage.js, kit.js). */
+const renderConfig = (ao: boolean, pictures = true): string => `export default { ao: ${ao}${pictures ? "" : ", checks: false, draw: false"} };\n`;
 
 /** Writes app/ anew beside the page. The AI's reading copy is made by the same code (seedsFor), so the two never differ. */
 export async function lay(filmDir: string, version: KitVersion, real = false, cutaway = false, codeOnly = false, hideCaptions = false, cutawayAo = false): Promise<void> {
@@ -315,16 +316,16 @@ export function anythingRenderer(deps: { root: string; helper: Helper | null; ru
         if (drawn.lines.includes(`TIMING ${made.timing}`)) return drawn;
       }
       made = null;
-      // The movement checks speak only beside pictures: what they say in the openings for times and texts is read by no one.
-      const checks = async (on: boolean) => { if (deps.cutaway) await writeFile(path.join(filmDir, "app", "render-config.js"), renderConfig(!!deps.cutawayAo, on)); };
-      await checks(false);
+      // The openings for times and texts only read the page: nobody sees its pictures there, or reads what its checks say.
+      const pictures = async (on: boolean) => { if (deps.cutaway) await writeFile(path.join(filmDir, "app", "render-config.js"), renderConfig(!!deps.cutawayAo, on)); };
+      await pictures(false);
       // the page reads it as it opens: an earlier version's words must not be in it
       await rm(path.join(filmDir, "words.json"), { recursive: true, force: true });
       const events = await inner.run(ctx, { ...req, job: { kind: "events" } });
       const timing = createHash("sha256").update(await describe(filmDir)).digest("hex").slice(0, 16); // as still.mjs names it (page.mjs timingOf)
       made = { files: await captionFiles(filmDir), timing };
       if (req.job.kind === "events") return events;
-      if (req.job.kind !== "readcheck") await checks(true);
+      if (req.job.kind !== "readcheck") await pictures(true);
       return inner.run(ctx, req);
     },
     async finish(ctx: StageContext, videoId: string, o: { fps: 24 | 30; grain: number }) {

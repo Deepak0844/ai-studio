@@ -476,6 +476,11 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
   function draw() {
     camera.updateMatrixWorld();
     for (const fn of drawHooks) fn();
+    if (renderConfig?.draw === false) { // the page is only read (the text check): everything in its place, no picture made
+      scene.updateMatrixWorld();
+      placeLabels();
+      return;
+    }
     const shade = g.createLinearGradient(0, 0, 0, H);
     shade.addColorStop(0, sky[0]);
     shade.addColorStop(1, sky[1]);
