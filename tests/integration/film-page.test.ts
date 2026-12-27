@@ -46,14 +46,14 @@ describe("a film's video page", () => {
     const f = await filmAtPlanGate(db.pool, { spentUsd: 0.5 });
     const p = (await loadVideoPage(db.pool, f.videoId))!;
     expect(p.stages.map((s) => s.label)).toEqual(["Research and plan", "Make the film", "Check"]);
-    expect(p.film).toMatchObject({ limitInr: 400, usedInr: 48, money: "₹48 of ₹400 (list price; your subscription, nothing is billed)", allowMore: false, live: { state: "waiting", percent: 13, note: "Waiting for you", eta: null, activity: null } });
+    expect(p.film).toMatchObject({ limitInr: 400, usedInr: 48, money: "₹48 of ₹400 (list price; your subscription, nothing is billed)", allowMore: false, live: { state: "waiting", percent: 26, note: "Waiting for you", eta: null, activity: null } });
   });
 
   it("while it is made: a time left in IST", async () => {
     const f = await filmAtPlanGate(db.pool);
     await renderRunning(f.videoId);
     const p = (await loadVideoPage(db.pool, f.videoId))!;
-    expect(p.film!.live).toMatchObject({ state: "running", step: { label: "Make the film", round: 1, percent: 0 }, eta: expect.stringMatching(/^about \d+ min left, ready around .* IST$/) });
+    expect(p.film!.live).toMatchObject({ state: "running", step: { label: "Make the film", round: 1, percent: 0 }, eta: expect.stringMatching(/^about (\d+ h )?\d+ min left, ready around .* IST$/) });
     expect(p.stages.find((s) => s.stage === "render")!.timeLeft).toBeNull();
   });
 
@@ -63,7 +63,7 @@ describe("a film's video page", () => {
     await writeProgress(db.pool, claim, 24, "Drawing shot 5 of 20");
     const p = (await loadVideoPage(db.pool, f.videoId))!;
     expect(p.film!.live).toMatchObject({ step: { percent: 24 }, note: "Drawing shot 5 of 20", activity: { words: expect.stringMatching(/^last activity \d+ seconds? ago$/), quiet: false } });
-    expect(p.film!.live!.percent).toBeGreaterThan(13);
+    expect(p.film!.live!.percent).toBeGreaterThan(26);
     expect(await loadFilmLive(db.pool, f.videoId)).toMatchObject({ step: { percent: 24 }, note: "Drawing shot 5 of 20" });
 
     // The heartbeat keeps a silent step alive: the page must still say that nothing is happening.

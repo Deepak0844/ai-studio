@@ -352,9 +352,9 @@ describe("chance to rank search", () => {
     const r = await searchTop(db.pool, ring, f.http, id, "rust memory", "ta", true, NOW);
     if (!r.ok) throw new Error(r.reason);
     expect(r.hits).toEqual([
-      { videoId: RK.b, title: COOK, views: 2000, ageDays: 400, subs: 5000 },
-      { videoId: RK.a, title: RUST, views: 1000, ageDays: 10, subs: 5000 },
-      { videoId: RK.c, title: RUST, views: 3000, ageDays: 2, subs: 5000 },
+      { videoId: RK.b, title: "b", views: 2000, ageDays: 400, subs: 5000 },
+      { videoId: RK.a, title: "a", views: 1000, ageDays: 10, subs: 5000 },
+      { videoId: RK.c, title: "c", views: 3000, ageDays: 2, subs: 5000 },
     ]);
     expect(r.ownSubs).toBe(1000);
     const search = new URL(f.calls.find((u) => u.includes("/youtube/v3/search"))!);

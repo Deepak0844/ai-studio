@@ -160,8 +160,9 @@ for (const scheme of ["light", "dark"] as const) {
       await card.getByText("Ask for changes").click();
       await expect(note).toHaveValue("show the notches closer");
       await card.getByRole("button", { name: `Send back: ${f.topic}` }).click();
-      // new test pictures are made at once: the gate goes and the strip says the step is waiting to start
-      await expect(page.getByTestId("stage-running")).toBeVisible();
+      // new test pictures are made at once: the gate goes and the film's strip says the second round is waiting to start
+      await expect(page.getByTestId("film-running")).toContainText("Test pictures, round 2");
+      await expect(page.getByTestId("film-now")).toContainText("Waiting to start");
       await expect(card).toHaveCount(0);
     });
 

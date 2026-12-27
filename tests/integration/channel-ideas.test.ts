@@ -130,7 +130,7 @@ describe("research per channel", () => {
     expect(b).not.toMatch(/[\u0007‮]/);
     expect(b).not.toContain("<script>");
     expect(b.match(/<<</g)).toHaveLength(b.match(/>>>/g)!.length);
-    expect(b.length).toBeLessThan(6000);
+    expect(b.length).toBeLessThan(7000); // the 4,800 character description is cut
   });
 
   it("refreshes_an_empty_or_old_description_and_uses_the_new_text_but_leaves_a_fresh_one", async () => {

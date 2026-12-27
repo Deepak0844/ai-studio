@@ -56,8 +56,14 @@ describe("runIdeaResearch", () => {
     expect(await one("select detail->>'videos' v, detail->>'pages' p from audit_log where event = 'ideas.researched'")).toEqual({ v: "1", p: "1" });
   });
 
+  // An idea cites at least two items, so without pages there must be two videos.
+  const twoVideos: EvidenceDeps["youtube"] = async (...a) => {
+    const r = await SOURCES.youtube(...a);
+    return r.ok ? { ...r, videos: [...r.videos, { ...r.videos[0]!, videoId: "abd", title: "Another found short" }] } : r;
+  };
+
   it("goes_on_without_web_search_and_says_so", async () => {
-    const r = await research(fake(ideaJson(["How a bloom filter says maybe"])), { ...SOURCES, web: async () => { throw new Error("down"); } });
+    const r = await research(fake(ideaJson(["How a bloom filter says maybe"])), { ...SOURCES, youtube: twoVideos, web: async () => { throw new Error("down"); } });
     expect(r.added).toBe(1);
     expect(r.message).toContain("web search is not available");
   });
