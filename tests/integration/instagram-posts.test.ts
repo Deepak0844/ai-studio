@@ -102,9 +102,10 @@ describe("posting due Instagram Reels", () => {
   });
   it("with no cover of the owner's, the cover is the end of the first line, or the first frame when that is not known", async () => {
     const offsets: unknown[] = [];
+    const acct = await account("facebook");
     const post = async (events?: string) => {
       const v = await short();
-      await postNow(v, await account("facebook"));
+      await postNow(v, acct);
       if (events) {
         mkdirSync(path.join(root, "videos", v, "mango"), { recursive: true });
         writeFileSync(path.join(root, "videos", v, "mango", "events.json"), events);
