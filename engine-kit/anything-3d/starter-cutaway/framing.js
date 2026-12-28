@@ -10,7 +10,8 @@ export function judge(id, m) {
   const { x0, y0, x1, y1 } = m.box, w = x1 - x0, h = y1 - y0;
   if (w < 0.45 && h < 0.3) out.push(`${id}: the focus is too small to read on a phone (${pct(w)} of the width, ${pct(h)} of the height): move the camera closer until it is at least 45% of the width or 30% of the height`);
   if (x0 < -0.02 || y0 < -0.02 || x1 > 1.02 || y1 > 1.02) out.push(`${id}: the focus is cut off by the frame`);
-  if (m.seen < 0.6) out.push(`${id}: only ${pct(m.seen)} of the focus can be seen, the rest is behind other things: turn the camera, or cut away or remove what covers it, never what holds the subject`);
+  if (m.seen < 0.6) out.push(`${id}: only ${pct(m.seen)} of the focus can be seen, the rest is behind ${m.behindPerson ? "the person: stand them beside it, or turn the camera, so only the hand or foot that works it is in front" : "other things: turn the camera, or cut away or remove what covers it, never what holds the subject"}`);
+  if (m.headCut) out.push(`${id}: the frame cuts the person's head: keep the whole head in the picture, or come close on the hand or foot with no head in it`);
   for (const name of m.floating ?? []) out.push(`${id}: ${name} floats: it touches nothing; stand it on the ground or fix it to what holds it`);
   out.push(...flatBackdrop(id, m.backdrop));
   if (m.sky > 0.25) out.push(`${id}: ${pct(m.sky)} of the picture is empty sky: the shot must stand in its place, not in front of nothing: turn or lower the camera so the place fills the picture behind the subject, or bring the camera in; at most a quarter may be sky`);
@@ -254,6 +255,26 @@ function skyShare(THREE, camera, things, far, objects, cols = 12, rows = 20) {
   return sky / (cols * rows);
 }
 
+const personOf = (o) => { for (let p = o; p; p = p.parent) if (p.userData?.person) return p; return null; };
+
+/** Whether the frame's edge runs through a person's head: some of a head-sized ball round the head bone is in the picture and
+ *  some is not. A person whose head is wholly outside (a close view of their hand) is no fault. */
+function headCut(THREE, camera, things) {
+  const people = new Set();
+  for (const t of things) t.traverse?.((o) => { if (o.userData?.person && o.visible) people.add(o); });
+  return [...people].some((person) => {
+    const head = person.getObjectByName?.("head");
+    if (!head) return false;
+    // Measured on the kit people: the head's middle is 0.19 m above its bone and it is 0.38 m high and wide; a little hair may go.
+    const size = person.getWorldScale(new THREE.Vector3()).y, r = 0.16 * size;
+    const mid = head.getWorldPosition(new THREE.Vector3()).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion())), 0.19 * size);
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    const ends = [[r, 0], [-r, 0], [0, r], [0, -r]].map(([x, y]) => mid.clone().addScaledVector(right, x).addScaledVector(up, y).project(camera));
+    const inside = ends.filter((n) => Math.abs(n.x) <= 1 && Math.abs(n.y) <= 1 && n.z < 1).length;
+    return inside > 0 && inside < 4;
+  });
+}
+
 export function measure(THREE, camera, things, focus, labels, objects = [], far = null, words = []) {
   const mine = focus?.length ? meshes(THREE, focus) : [];
   if (!mine.length) return null;
@@ -284,7 +305,9 @@ export function measure(THREE, camera, things, focus, labels, objects = [], far 
   for (const p of surfacePoints(THREE, mine)) pushPoint(p);
   if (!points.length) return null;
   const sample = points.filter((_, i) => i % Math.max(1, Math.floor(points.length / 120)) === 0);
-  const seen = sample.filter((p) => { const hit = before(p); return !hit || own.has(hit); }).length / sample.length;
+  const covers = sample.map(before).filter((hit) => hit && !own.has(hit));
+  const seen = 1 - covers.length / sample.length;
+  const behindPerson = covers.filter((o) => personOf(o)).length > covers.length / 2;
   const inPicture = (p) => { const n = p.clone().project(camera); return Math.abs(n.x) <= 1 && Math.abs(n.y) <= 1 && n.z < 1; };
   const inFrame = sample.filter(inPicture).length / sample.length;
   const shownLabels = labels.filter((l) => l.el.style.display !== "none");
@@ -307,7 +330,7 @@ export function measure(THREE, camera, things, focus, labels, objects = [], far 
     const inside = pts.filter((p) => { const n = p.clone().project(camera); return Math.abs(n.x) <= 1.04 && Math.abs(n.y) <= 1.04; }).length;
     return inside < pts.length * 0.4 ? [object.name || `object ${i + 1}`] : [];
   });
-  return { box, seen, inFrame, offFrame, hidden, hiddenObjects, cutObjects, backdrop: backdropOf(THREE, camera, far), sky: skyShare(THREE, camera, things, far, objects), floating: floating(THREE, things, objects, far), overlaps: textOverlaps(words), labelCount: shownLabels.length };
+  return { box, seen, behindPerson, headCut: headCut(THREE, camera, things), inFrame, offFrame, hidden, hiddenObjects, cutObjects, backdrop: backdropOf(THREE, camera, far), sky: skyShare(THREE, camera, things, far, objects), floating: floating(THREE, things, objects, far), overlaps: textOverlaps(words), labelCount: shownLabels.length };
 }
 
 /** Where each part of an object is at a cut, as stage.js measures it: { size, parts: { key: { c, s, on, label } } } with each

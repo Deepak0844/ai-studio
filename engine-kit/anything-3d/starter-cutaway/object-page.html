@@ -8,7 +8,7 @@
 // A housing cut with machine.section turns its cut to every one of these cameras.
 import { createFilm } from "./app/kit.js";
 import { statesOf } from "./app/algo.js";
-import { actFaults, closeUp, judgeObject, measureObject, viewFaults } from "./app/object-check.js";
+import { actFaults, cardLines, closeUp, judgeObject, measureObject, viewFaults } from "./app/object-check.js";
 import { pathFaults } from "./app/paths.js";
 import look from "./look.js";
 
@@ -31,6 +31,7 @@ try {
   const rest = () => { if (made.step) made.step(states[0], states[0], 0); };
   if (spec.run) rest();
   for (const fault of pathFaults(THREE, made, spec)) console.error(`OBJECT ${fault}`);
+  for (const line of cardLines(measured)) console.error(`OBJECT ${spec.name}: built ${line}`); // after the faults: only so many lines are kept
   // Each path the object gives, as a thin bright line over everything, so its pictures show where what passes runs.
   for (const [name, points] of Object.entries(made.paths ?? {})) {
     if (!Array.isArray(points) || points.length < 2) continue;

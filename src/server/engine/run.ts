@@ -82,7 +82,9 @@ const ENGINE_TOOL = /^mcp__engine__([a-z_]{1,40})$/;
 function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, timeoutMs: number, signal: AbortSignal, stageRunId: string, watch?: EngineRequest["watch"], onFile?: EngineRequest["onFile"]): Promise<Exit> {
   return new Promise((resolve) => {
     const cmd = d.command ?? { cmd: "claude", prefix: [] };
-    const env = minimalEnv(d.env ?? process.env) as NodeJS.ProcessEnv;
+    // Claude Code keeps a subscription's chats in the 1-hour cache, which costs $4 a million to write against $2.50 for the
+    // 5-minute one. Of 1,513 replies of 7 films (2026-12-28) only 19 came later than that: 17% less for the same work.
+    const env = { ...minimalEnv(d.env ?? process.env), FORCE_PROMPT_CACHING_5M: "1" } as unknown as NodeJS.ProcessEnv;
     const child = spawn(cmd.cmd, [...cmd.prefix, ...args], { cwd: ws.workDir, env, shell: false, detached: true, stdio: ["pipe", "pipe", "ignore"] as const });
     const started = Date.now();
     let timedOut = false;

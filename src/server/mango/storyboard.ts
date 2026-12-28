@@ -296,6 +296,15 @@ export function parseStoryboard(text: string | null): Storyboard | null {
   return "board" in r ? r.board : null;
 }
 
+/** The storyboard of these shots only: them and the shot on each side of them, with the objects they show, for a run that
+ *  corrects a few shots. Whole, it was read again about 14 times a film, at 12,000 tokens each (2026-12-28). */
+export function boardFor(board: Storyboard, ids: readonly string[]): Storyboard {
+  const at = new Set(board.shots.flatMap((x, i) => (ids.includes(x.id) ? [i - 1, i, i + 1] : [])));
+  const shots = board.shots.filter((_, i) => at.has(i));
+  const used = new Set(shots.flatMap((x) => [...x.parts.map((p) => p.split("/")[0]!), ...Object.keys(x.state ?? {})]));
+  return { ...board, faults: undefined, objects: board.objects.filter((o) => used.has(o.name)), shots };
+}
+
 /** What storyboardProblems asks of a shot though its schema lets it be left out, so that it can say which is missing. */
 const SHOT_ASKED = ["kind", "startState", "action", "endState"] as const;
 

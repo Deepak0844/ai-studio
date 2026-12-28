@@ -3,7 +3,7 @@ import path from "node:path";
 import { isCartoonWorld, checksItsLook, isCutaway3d, isFlat, isOpen3d } from "@/server/core/film-form";
 import { factProofPrompt, type FactProof, judgeProof, proofInput, proofSources } from "./fact-proof";
 import type { ReadPage } from "@/server/net/read-page";
-import { answered, checkResult, type CheckResult, LADDER_CHECK, algoReviewPrompt, ladderReviewPrompt, dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw } from "./review";
+import { answered, checkResult, sourcesReviewPrompt, type CheckResult, LADDER_CHECK, algoReviewPrompt, ladderReviewPrompt, dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor, parseTurns, type Turns } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
@@ -28,7 +28,7 @@ import { boardScales } from "./scale";
 import { briefText, PROMPTS as MANGO_PROMPTS, animateDrafts, animateTask, draftedTask, stillsTask, stillsNote, storyboardFix, objectAddTask, objectFix, objectTask, placeFix, placeTask, storyboardTask, type FilmBrief } from "./prompts";
 import { placeFits, type SavedPlace } from "./place-library";
 import type { PageCheck } from "./tools";
-import { keepShotFields, objectSchema, parseStoryboard, processesThrough, type ObjectSpec, type PlaceChoice, type PlaceSpec, placeLayers, type Storyboard, storyboardProblems, textLimits, turnNotes } from "./storyboard";
+import { boardFor, keepShotFields, objectSchema, parseStoryboard, processesThrough, type ObjectSpec, type PlaceChoice, type PlaceSpec, placeLayers, type Storyboard, storyboardProblems, textLimits, turnNotes } from "./storyboard";
 import type { FilmSeed } from "@/server/db/films";
 import { parseLabels, translationProblems } from "./translation-check";
 import { parseLines, readLines, type FilmLine, type Voiced } from "./voice";
@@ -123,6 +123,8 @@ export interface FilmDeps {
   useSavedPlace?(name: string): Promise<PlaceSpec | null>;
   /** Saves the film's new place for later ones. */
   keepPlace?(name: string): Promise<void>;
+  /** The pictures of these objects and of the new place, drawn alone, for a checker; false: there are none. */
+  sourcesSheet?(objects: string[], place?: string): Promise<boolean>;
   /** Free deterministic faults (`SHOT` / `MOTION`) from the last sheet; non-empty skips the paid Vision Judge. */
   measuredFaults?(gate: "stills" | "motion"): Promise<Finding[]>;
   /** What the page's own checks (flows, word timing) said on the sheet just drawn. */
@@ -163,10 +165,12 @@ export interface FilmDeps {
   newId(): string;
 }
 
-/** The price (US dollars) of writing a saved chat into the cache again, over which a drawing run starts a new session. About 100k tokens. */
-export const BIG_CHAT_USD = 0.4;
-/** A storyboard film's drawing chat goes on (the next object, a fix) while it is no bigger than this and still in Claude's cache
- *  (kept 1 h). Replayed on 20 films (2026-12-25): the price of a new chat for each run, with the work remembered; one chat for
+/** The price (US dollars) of writing a saved chat into the cache again, over which a drawing run starts a new session. About 100k tokens
+ *  at the 5-minute cache's price. */
+export const BIG_CHAT_USD = 0.25;
+/** A storyboard film's drawing chat goes on (the next object, a fix) while it is no bigger than this and no older than
+ *  CHAT_WARM_MS. The 5-minute cache can be gone by then and the chat is written again (at most $0.20): the 17% saving
+ *  measured on 7 films (run.ts) counts those. Replayed on 20 films (2026-12-25): the price of a new chat for each run, with the work remembered; one chat for
  *  the whole film would have cost 42% more, as every reply reads all of it again. */
 export const BIG_CHAT_TOKENS = 80_000;
 export const CHAT_WARM_MS = 55 * 60_000;
@@ -219,6 +223,9 @@ export interface FilmState {
   /** The film's one new place (STORYBOARD.json "place"): checked free by the app's page, never by a paid look. `saved`: brought
    *  from the library; `kept`: still has faults after its fix; `before`: the drawing before the fix, while it is checked. */
   place?: { name: string; stage: "building" | "fixing" | "checking" | "passed"; round: number; faults: string[]; hash?: string; saved?: true; kept?: true; before?: { code: string; entry: string | null; faults: string[] }; fromLook?: true };
+  /** The one look at the new objects and place before any shot is made with them. Left at checking: its end was never seen,
+   *  and it is not bought again. */
+  sourceCheck?: "checking" | "done";
   /** The moments of the approved stills. */
   lookTimes?: number[];
   /** The app wrote the shots of this film: what it measured in them and left to the AI. */
@@ -401,7 +408,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     const from = deps.now();
     // A new session after the plan (the old one was lost) has not read how this app works: it is told first.
     // A storyboard run (Cutaway or 2D) gets its step's own header, which says what this step reads and uses and nothing else.
-    const header = resume ? null : s.storyboard && isCutawayStep(step) ? cutawayHere(step) : s.flatBoard && step !== "treatment" ? flatHere(step, s.brief.style) : null;
+    const header = resume ? null : s.storyboard && isCutawayStep(step) ? cutawayHere(step, !!o.files?.["shots.json"]) : s.flatBoard && step !== "treatment" ? flatHere(step, s.brief.style) : null;
     const asked = header !== null ? `${header}\n\n${interrupted ? `${CUT_OFF}\n\n` : ""}${task}`
       : !resume && step !== "treatment" ? `${animi ? ANIMI_PROMPTS.here() : MANGO_PROMPTS.here(s.brief.style, deps.kit ?? s.kit, deps.subject)}\n\n${s.storyboard ? "" : `${PROMPTS.reread}\n\n`}${fresh ? `${MANGO_PROMPTS.handoff}\n\n` : ""}${task}` : resume && short ? `${SAME_CHAT}\n\n${task}` : task;
     // Only the film's first run starts from an empty folder: every later one needs the files the earlier runs wrote.
@@ -505,10 +512,10 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     return looked === null && !free.length ? null : [...free, ...(looked ?? [])];
   };
   /** One paid AI look at the sheet just drawn. null: no answer. */
-  const look = async (prompt: string): Promise<Finding[] | null> => {
+  const look = async (prompt: string, board?: string): Promise<Finding[] | null> => {
     const lessons = (await deps.lessons?.()) ?? [], notes = everyNote();
     const from = deps.now();
-    const r = await deps.ai({ step: "review", prompt: prompt + formatLessons(lessons), session: { id: deps.newId(), resume: false }, seed: "review", search: false, inputs: { ...(notes && { "notes.md": notes }), ...((s.storyboard || s.flatBoard) && { "storyboard.json": await need("film/STORYBOARD.json") }) }, keepWork: false });
+    const r = await deps.ai({ step: "review", prompt: prompt + formatLessons(lessons), session: { id: deps.newId(), resume: false }, seed: "review", search: false, inputs: { ...(notes && { "notes.md": notes }), ...((s.storyboard || s.flatBoard) && { "storyboard.json": board ?? await need("film/STORYBOARD.json") }) }, keepWork: false });
     s.spentUsd += r.usd;
     const u = r.usage;
     if (r.usd || u) s.rows.push({ step: "review", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
@@ -866,9 +873,24 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         delete o.saved;
       }
     }
-    s.review!.sourced = true; // in the same write, so a restart carries these fixes on and never asks for them twice
+    if (s.review) s.review.sourced = true; // in the same write, so a restart carries these fixes on and never asks for them twice
     await deps.save(s);
     return (await buildPlace()) ?? (await buildObjects());
+  };
+  /** What was built new for this film is looked at once by a fresh AI before any shot is made with it, and put right then. One
+   *  found wrong only in the shots is drawn again, and so are they. Not for a film whose pictures were begun. */
+  const checkSources = async () => {
+    if (!deps.sourcesSheet || s.sourceCheck || s.drafted || s.review || s.lookTimes || (await deps.readWork("film/index.html")) !== null) return;
+    const objects = Object.entries(s.objects ?? {}).filter(([, o]) => !o.saved).map(([n]) => n), place = s.place && !s.place.saved ? s.place.name : undefined;
+    if ((!objects.length && !place) || !(await deps.sourcesSheet(objects, place))) return;
+    s.sourceCheck = "checking";
+    await deps.save(s);
+    const board = parseStoryboard(await need("film/STORYBOARD.json"));
+    // Only what the things are: the shots are most of the storyboard, and none is made yet.
+    const found = (await look(sourcesReviewPrompt, board ? JSON.stringify({ topic: board.topic, objects: board.objects.filter((o) => objects.includes(o.name)), ...(place && { place: board.place }) }) : undefined))?.filter(sourceOf) ?? [];
+    s.sourceCheck = "done";
+    if (found.length) await fixSources(found); // saves both in one write
+    else await deps.save(s);
   };
   /** The fingerprint of every file the owner's note can change, by what it draws. */
   const drawnFiles = async (shots: ReadonlyArray<{ id: string }>): Promise<Record<string, string>> => {
@@ -966,7 +988,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       }
       const sourced = found.some(sourceOf), shots = sourced ? found.filter((f) => !sourceOf(f)) : found;
       if (s.review!.stage !== "redrawn" && shots.length) {
-        const failed = await ai(step, check.redraw(shots, round > 1), { optional: true, fixRound: true, saved: () => { s.review = { stage: "redrawn", checked: false, open: found, round, picture: before.picture, ...(before.saw && { redrawn: before.saw }) }; } });
+        const board = s.storyboard && check.measured === "stills" ? parseStoryboard(await need("film/STORYBOARD.json")) : null, few = board && boardFor(board, shots.map((f) => f.line));
+        const failed = await ai(step, check.redraw(shots, round > 1), { optional: true, fixRound: true, ...(few?.shots.length && { files: { "shots.json": JSON.stringify(few) } }), saved: () => { s.review = { stage: "redrawn", checked: false, open: found, round, picture: before.picture, ...(before.saw && { redrawn: before.saw }) }; } });
         if (failed !== undefined) return done(found, failed, before); // not fixed: the owner is told why, and no second look is paid for
       }
       // An object or place is drawn again by a run that never sees it in its shots (skybridge film 398c78d4: a cup went to the
@@ -1144,6 +1167,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     }
     if (s.storyboard && deps.placeSheet && !s.done.includes("look")) await buildPlace();
     if (s.storyboard && deps.objectSheet && !s.done.includes("look")) await buildObjects();
+    if (s.storyboard && !s.done.includes("look")) await checkSources();
     if (s.reviewFrames && !animi && !version && !s.done.includes("look")) {
       await drawingSession("look");
       if (s.storyboard) {

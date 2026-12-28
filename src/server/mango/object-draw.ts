@@ -58,8 +58,8 @@ export const objectTimes = (spec: ObjectSpec, views: readonly ObjectView[] = [])
   return [...Array.from({ length: base }, (_, i) => i), ...close.map((l) => l.t).sort((a, b) => a - b)];
 };
 
-/** One object drawn alone by the app's page: its pictures and the faults the page measured. */
-export async function drawObject(a: { filmDir: string; dir: string; spec: ObjectSpec; views?: ObjectView[]; cutawayAo?: boolean; draw: (dir: string, times: number[]) => Promise<{ files: string[]; lines: string[] }> }): Promise<{ files: string[]; close: string[]; faults: string[] }> {
+/** One object drawn alone by the app's page: its pictures, the faults the page measured, and where its parts are as built. */
+export async function drawObject(a: { filmDir: string; dir: string; spec: ObjectSpec; views?: ObjectView[]; cutawayAo?: boolean; draw: (dir: string, times: number[]) => Promise<{ files: string[]; lines: string[] }> }): Promise<{ files: string[]; close: string[]; faults: string[]; built: string[] }> {
   if (!OBJECT_NAME.test(a.spec.name)) throw new KnownFailure("The object name is not allowed.");
   const file = `objects/${a.spec.name}.js`;
   if (!(await lstat(path.join(a.filmDir, file)).catch(() => null))) throw new KnownFailure(`Write film/${file} first.`);
@@ -68,5 +68,6 @@ export async function drawObject(a: { filmDir: string; dir: string; spec: Object
   const { files, lines } = await a.draw(a.dir, times);
   if (files.length < times.length) throw new KnownFailure("The object's pictures were not all made.");
   const own = ownPictures(a.spec);
-  return { files: files.slice(0, own), close: files.slice(own), faults: [...new Set(lines.flatMap((l) => /OBJECT [a-z0-9-]+: .*/.exec(l)?.[0] ?? []))] };
+  const said = [...new Set(lines.flatMap((l) => /OBJECT [a-z0-9-]+: .*/.exec(l)?.[0] ?? []))], card = `OBJECT ${a.spec.name}: built `;
+  return { files: files.slice(0, own), close: files.slice(own), faults: said.filter((l) => !l.startsWith(card)), built: said.flatMap((l) => (l.startsWith(card) ? l.slice(card.length).split("; ") : [])) };
 }

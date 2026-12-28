@@ -124,6 +124,14 @@ describe("one AI look and one fix", () => {
     expect(w.runs.filter((r) => r.fixRound).map((r) => r.step)).toEqual(["object", "look"]);
     expect(w.s.review).toMatchObject({ stage: "done", checked: true, open: [], measured: "clear", picture: "found", redrawn: [{ line: "s02", wrong: "the wheel is a plate" }] });
   });
+  it("gives a fix of the pictures the storyboard of its shots only", async () => {
+    let n = 0;
+    const w = make({ stills: () => (++n === 1 ? [float] : []) });
+    await w.toStills();
+    const fix = w.runs.find((r) => r.step === "look" && r.fixRound)!;
+    expect(JSON.parse(fix.inputs["shots.json"]!).shots.map((x: { id: string }) => x.id)).toEqual(["s01", "s02"]);
+    expect(w.runs.find((r) => r.step === "look" && !r.fixRound)!.inputs).not.toHaveProperty(["shots.json"]);
+  });
   it("shows the owner what still measures wrong after the fix", async () => {
     const w = make({ stills: () => [float] });
     await w.toStills();
@@ -151,6 +159,57 @@ describe("one AI look and one fix", () => {
     expect(w.runs.filter((r) => r.step === "board")).toHaveLength(2);
     expect(w.s.boardOpen).toEqual([wrong[0]]);
     expect(w.s.boardFacts).toEqual([wrong[1]]);
+  });
+});
+
+describe("the new objects are looked at before any shot is made with them", () => {
+  const isEarly = (r: AiRequest) => r.prompt.includes("no shot is made with them yet");
+  const plate = '[{"line":"wheel","wrong":"the wheel is a plate","show":"spokes","where":"object/wheel"},{"line":"s01","wrong":"too dark","show":"light","where":"shot"}]';
+  const early = (o: Parameters<typeof make>[0] = {}) => {
+    const w = make(o), asked: string[][] = [];
+    w.files["film/objects/wheel.js"] = "good";
+    w.deps.sourcesSheet = async (objects, place) => { asked.push([...objects, ...(place ? [place] : [])]); return true; };
+    return { ...w, asked };
+  };
+  it("puts a wrong object right first, then draws the shots; what is no object's or place's is left to the shots", async () => {
+    const w = early({ ai: (r) => (isEarly(r) ? ok(plate) : undefined) });
+    expect(await w.toStills()).toMatchObject({ status: "waiting", gate: "look" });
+    expect(w.asked).toEqual([["wheel", "axle"]]);
+    expect(w.runs.map((r) => `${r.step}${r.fixRound ? " fix" : ""}`)).toEqual(["object", "object", "review", "object fix", "look", "review"]);
+    expect(w.runs[3]!.prompt).toContain("the wheel is a plate");
+    expect(w.runs[3]!.prompt).not.toContain("too dark");
+    expect(JSON.parse(w.runs[2]!.inputs["storyboard.json"]!)).not.toHaveProperty("shots");
+    expect(w.s.sourceCheck).toBe("done");
+  });
+  it("goes on to the shots when nothing is wrong or the look gives no answer", async () => {
+    for (const said of ["[]", "sorry"]) {
+      const w = early({ ai: (r) => (isEarly(r) ? ok(said) : undefined) });
+      expect(await w.toStills()).toMatchObject({ status: "waiting", gate: "look" });
+      expect(w.runs.filter((r) => r.fixRound)).toEqual([]);
+    }
+  });
+  it("is bought once: not after the owner's note, nor on a run that goes on after a restart in the middle of it", async () => {
+    const w = early();
+    await w.toStills();
+    await runFilm(w.deps, w.s, { notes: "Make the wheel red." });
+    expect(w.runs.filter(isEarly)).toHaveLength(1);
+    const cut = early({ ai: (r) => { if (isEarly(r)) throw new Error("the worker stopped"); return undefined; } });
+    await expect(cut.toStills()).rejects.toThrow("the worker stopped");
+    expect(cut.s.sourceCheck).toBe("checking");
+    await runFilm(cut.deps, cut.s);
+    expect(cut.runs.filter(isEarly)).toHaveLength(1);
+    expect(cut.runs.some((r) => r.step === "look")).toBe(true);
+  });
+  it("looks at nothing that came from the library, and never starts on a film whose pictures were begun", async () => {
+    const w = early();
+    w.deps.savedObjects = async () => [object("wheel"), object("axle")] as never;
+    w.deps.useSaved = async (name) => object(name) as never;
+    await w.toStills();
+    expect(w.asked).toEqual([]);
+    const begun = early();
+    begun.files["film/index.html"] = "<html>";
+    await begun.toStills();
+    expect(begun.asked).toEqual([]);
   });
 });
 

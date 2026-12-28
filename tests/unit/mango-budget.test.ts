@@ -10,6 +10,13 @@ describe("usdOf", () => {
   it("matches Claude Code's own figure for the first in-app film's look run: $1.569", () => {
     expect(usdOf("claude-sonnet-5-5", U({ input_tokens: 30, output_tokens: 71_851, cache_read_input_tokens: 1_538_130, cache_creation_input_tokens: 174_153 }))).toBeCloseTo(1.568995, 5);
   });
+  it("prices 5-minute cache writes at 1.25 times the input, and writes of unknown life at the dearer 1-hour rate", () => {
+    const write = (cache_creation?: Record<string, number>) => usdOf("claude-sonnet-5-6", U({ cache_creation_input_tokens: 1_000_000, ...(cache_creation && { cache_creation }) }));
+    expect(write({ ephemeral_5m_input_tokens: 1_000_000, ephemeral_1h_input_tokens: 0 })).toBeCloseTo(2.5, 6);
+    expect(write({ ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 1_000_000 })).toBeCloseTo(4, 6);
+    expect(write({ ephemeral_5m_input_tokens: 400_000, ephemeral_1h_input_tokens: 600_000 })).toBeCloseTo(3.4, 6);
+    expect(write()).toBeCloseTo(4, 6);
+  });
   it("knows no price for another model, and haiku's long-prompt rate", () => {
     expect(usdOf("claude-unknown-9", U({ output_tokens: 1 }))).toBeNull();
     expect(usdOf("claude-haiku-5-5", U({ input_tokens: 200_000 }))).toBeCloseTo(0.1, 6);
@@ -75,6 +82,12 @@ describe("reloading a film's chat", () => {
     expect(m.reloadUsd()).toBeCloseTo(1.384, 3); // 346,000 tokens at $4 a million
   });
 
+  it("prices the reload as the run's own cache writes are priced", () => {
+    const m = createMeter({ rate: 95.05, spentUsd: 0, stopInr: 5000 });
+    m.watch({ id: "a", model: "claude-sonnet-5-6", usage: { cache_creation_input_tokens: 100_000, cache_creation: { ephemeral_5m_input_tokens: 100_000 } }, chars: 0 });
+    m.watch({ id: "b", model: "claude-sonnet-5-6", usage: { cache_read_input_tokens: 100_000 }, chars: 0 });
+    expect(m.reloadUsd()).toBeCloseTo(0.25, 6);
+  });
   it("refuses a run when the room left is smaller than the reload (the ₹130 restart that drew nothing)", () => {
     expect(noRoomToReload(505 / 95.05, 1.384, 95.05, 605)).toContain("over its ₹605 limit");
     expect(noRoomToReload(505 / 95.05, 1.384, 95.05, 737)).toContain("Allow more first"); // doubled estimate (₹263) + ₹40 work room
