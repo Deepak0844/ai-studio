@@ -17,6 +17,8 @@ export const CODE_WIDTH = 34;
 /** A step of the trick is seen to land in no less than this many seconds. */
 export const STEP_SECONDS = 0.6;
 const USUAL_WORDS = 8;
+/** The 2D scenes the app can draw (engine-kit/algo/flat/flat.js). */
+export const SCENES = ["lockers", "train", "pipes"] as const;
 
 const text = z.string().trim().min(1).max(300);
 const lineId = z.string().trim().min(1).max(40);
@@ -34,6 +36,10 @@ const algoSchema = z.object({
   answer: lineId,
   /** The algorithm's name as the lines say it. An older film has none. */
   name: z.string().trim().min(1).max(60).optional(),
+  /** An app-drawn film: the 2D scene its items stand in (algo-flat.ts). Absent: plain cards. */
+  scene: z.enum(SCENES).optional(),
+  /** An app-drawn film: the few words over the picture from each of these lines on. */
+  heads: z.record(lineId, z.string().trim().min(1).max(32)).optional(),
   /** What the counter counts, in the film's language ("doors opened"). */
   unit: z.string().trim().min(1).max(24),
   /** Which rule of the algorithm each part of the object stands for. */
@@ -118,6 +124,8 @@ export function algoProblems(i: { algo: Algo; run: AlgoRun; code: string; lines:
   if (!i.ownHook && lines[0]?.text.includes("?")) out.push(`Line ${lines[0].id} opens with a question: say what is going wrong on the real thing at this moment, and what it costs the viewer.`);
   if (algo.name) {
     const name = algo.name.toLowerCase(), said = lines.filter((l) => l.text.toLowerCase().includes(name)), early = said.filter((l) => at(l.id) <= answer);
+    const shown = Object.entries(algo.heads ?? {}).filter(([id, words]) => at(id) <= answer && words.toLowerCase().includes(name));
+    if (shown.length) out.push(`${ALGO_FILE} heads: ${shown.map(([id]) => id).join(" and ")} shows "${algo.name}" on screen before the trick is done: say what is going on with the thing instead.`);
     if (early.length) out.push(`Line ${early.map((l) => l.id).join(" and ")} says "${algo.name}" before the trick is done: name it once, after ${algo.answer}.`);
     else if (!said.length) out.push(`${ALGO_FILE} name is "${algo.name}", but no line says it: name the algorithm once, after ${algo.answer}, in these words.`);
   }

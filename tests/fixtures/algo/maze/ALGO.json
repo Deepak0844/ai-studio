@@ -10,6 +10,8 @@
  },
  "answer": "n08",
  "name": "breadth-first search",
+ "scene": "pipes",
+ "heads": {"n01": "No water!", "n02": "One pipe at a time?", "n04": "Water goes every way", "n05": "Number each joint", "n09": "Water is here", "n10": "65 checks, or 12", "n12": "Each joint once"},
  "unit": "joints checked",
  "rules": [
   {
