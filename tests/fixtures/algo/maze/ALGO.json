@@ -9,6 +9,7 @@
   "size": "n11"
  },
  "answer": "n08",
+ "name": "breadth-first search",
  "unit": "joints checked",
  "rules": [
   {

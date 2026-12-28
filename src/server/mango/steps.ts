@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { isCartoonWorld, checksItsLook, isCutaway3d, isFlat, isOpen3d } from "@/server/core/film-form";
+import { factProofPrompt, type FactProof, judgeProof, proofInput, proofSources } from "./fact-proof";
+import type { ReadPage } from "@/server/net/read-page";
 import { answered, checkResult, type CheckResult, LADDER_CHECK, BOARD_NOTE_CHECK, algoReviewPrompt, ladderReviewPrompt, dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor, parseTurns, type Turns } from "./ladder";
@@ -18,6 +20,7 @@ import { ANSWER_FILE, answerProblems, shapeProblems, SIDECAR } from "./shape-che
 import { parseRiddle } from "./riddle";
 import { lengthProblems, spokenSeconds } from "./length-check";
 import { hardWords, ladderNotes, lineProblems } from "./script-lines";
+import { alikeNotes, type PastScript } from "./script-alike";
 import { tamilNotes } from "./tamil-lines";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
 import { isAnimiStyle } from "@/server/animi/jobs";
@@ -28,7 +31,7 @@ import type { PageCheck } from "./tools";
 import { keepShotFields, objectSchema, parseStoryboard, processesThrough, type ObjectSpec, type PlaceChoice, type PlaceSpec, placeLayers, type Storyboard, storyboardProblems, textLimits, turnNotes } from "./storyboard";
 import type { FilmSeed } from "@/server/db/films";
 import { parseLabels, translationProblems } from "./translation-check";
-import { parseLines, type FilmLine, type Voiced } from "./voice";
+import { parseLines, readLines, type FilmLine, type Voiced } from "./voice";
 import type { Subject } from "@/server/models/subject";
 
 /** The longest a language version may be spoken: under the final check's 180 s, with room for the pictures' own pauses. */
@@ -76,6 +79,10 @@ export interface FilmDeps {
   ai(r: AiRequest): Promise<AiOutcome>;
   /** A fresh AI edits the script before the owner sees it. */
   editScript?: boolean;
+  /** Opens a source page. With it, the film's sourced facts are checked against their pages before the owner approves. */
+  readPage?: ReadPage;
+  /** The scripts of the films made just before this one. */
+  pastScripts?(): Promise<PastScript[]>;
   /** A file the AI wrote (path relative to its work folder), or null. */
   readWork(rel: string): Promise<string | null>;
   /** An algorithm film: runs its code in the sealed box (the same code is run once). Throws a KnownFailure when the box does not answer. */
@@ -237,6 +244,8 @@ export interface FilmState {
   boardFacts?: Finding[];
   /** How the script check went (absent: not run). One with no answer is told to the owner (ownerWarnings). */
   scriptCheck?: Pick<CheckResult, "status" | "message">;
+  /** The fact check, and the facts file it read: a changed file is checked again. */
+  factProof?: { of: string; rows: FactProof[] };
   /** The script editor, once a film: the edits still to be applied, or done. */
   scriptEdit?: Finding[] | "done";
   /** The plan is written but could not be checked (the box was down): the next try checks it and does not research again. */
@@ -560,6 +569,25 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     if (r.usd || u) s.rows.push({ step: "script check", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
     if (!r.ok && r.limit) throw new Stop({ status: "paused", until: r.resumeAt });
     return checkResult(r, 8);
+  };
+  /** Each sourced fact against the pages it names, read by a fresh AI. A check that fails leaves the facts marked unchecked,
+   *  never a failed film, and is not repeated for the same facts. */
+  const proveFacts = async (read: ReadPage) => {
+    const facts = await need("film/FACTS.md");
+    if (s.factProof?.of === facts) return;
+    const from = deps.now();
+    const sources = await proofSources(facts, read);
+    let said: string | undefined;
+    if (sources.pages.size) {
+      const r = await deps.ai({ step: "review", prompt: factProofPrompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs: { "pages.md": proofInput(sources) }, keepWork: false });
+      s.spentUsd += r.usd;
+      const u = r.usage;
+      if (r.usd || u) s.rows.push({ step: "fact check", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
+      if (!r.ok && r.limit) throw new Stop({ status: "paused", until: r.resumeAt });
+      if (r.ok) said = r.text;
+    }
+    s.factProof = { of: facts, rows: judgeProof(sources, said) };
+    await deps.save(s);
   };
   /** The storyboard of a flagged film, after its lines are final: written, read as a silent film by a fresh AI, and repaired
    *  once a try. The stage is saved with each run, so a restart or a Retry never buys one twice. */
@@ -1050,7 +1078,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
             const read: CheckResult = s.notes ? { status: "skipped", findings: [], message: "the owner's note is applied instead" } : await critique();
             const said = parseLines(await need("film/lines.json")), { lang, topic, hook, tease } = s.brief;
             const turns = s.brief.shape === "ladder" ? parseTurns((await deps.readWork(SIDECAR.ladder)) ?? "") : null;
-            const own = s.notes ? [] : [...hardWords(said, lang, { topic, ...(hook && { hook: hook.text }) }), ...(s.brief.shape === "ladder" ? ladderNotes(said, lang, { ...(tease && { tease: true }), ...(turns?.ok && turns.value.start && { start: true }) }) : [])];
+            const own = s.notes ? [] : [...hardWords(said, lang, { topic, ...(hook && { hook: hook.text }) }), ...(s.brief.shape === "ladder" ? [...ladderNotes(said, lang, { ...(tease && { tease: true }), ...(turns?.ok && turns.value.start && { start: true }) }), ...alikeNotes(said, lang, (await deps.pastScripts?.()) ?? [])] : [])];
             const edits = [...read.findings, ...own];
             s.scriptEdit = edits.length ? edits : "done";
             s.scriptCheck = { status: read.status, ...(read.message && { message: read.message }) };
@@ -1068,9 +1096,11 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       // The script is checked for its shape (when it has one) and for its length, whatever the shape: one repair round fixes both.
       {
         const check = async (): Promise<string[]> => {
-          const lines = parseLines(await need("film/lines.json"));
+          const { lines, problem } = readLines(await need("film/lines.json"));
+          if (!lines) return [problem!];
           const algo = shape === "algorithm" ? { result: await algorithm(), code: (await deps.readWork(ALGO_CODE)) ?? "", facts: await need("film/FACTS.md") } : null;
           return [
+            ...(problem ? [problem] : []),
             ...(shape
               ? shapeProblems(shape, await deps.readWork(SIDECAR[shape]), lines, { lang: s.brief.lang, ...(s.brief.hook && { hook: s.brief.hook }), minTurns: minTurnsFor(s.brief.seconds[1]), ...(algo && { algo }), ...(s.brief.tease && { tease: true }) })
               : [...lineProblems(lines, s.brief.lang), ...(animi ? [] : answerProblems(await deps.readWork(ANSWER_FILE), lines))]),
@@ -1082,6 +1112,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         let problems = s.shapeFix && s.open === "treatment" ? s.shapeFix : await check();
         if (problems.length) {
           s.shapeFix = problems;
+          // The repair may change the code and so its steps: the storyboard that shares them out is planned anew.
+          if (shape === "algorithm") { delete s.board; delete s.boardCheck; delete s.boardOpen; delete s.boardFacts; }
           await deps.save(s);
           await ai("treatment", keeping(PROMPTS.shapeFix(problems, shape ? SIDECAR[shape] : animi ? null : ANSWER_FILE)));
           problems = await check();
@@ -1095,6 +1127,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         if (shape === "algorithm") files.push(ALGO_CODE);
         if (s.storyboard || s.flatBoard) await storyboard(check);
       }
+      if (deps.readPage && !animi) await proveFacts(deps.readPage);
       await wait("treatment", files);
     }
     // A film drawn to the test tone is spoken once the app has its voice on, before its pictures are drawn again. Not after they

@@ -152,7 +152,10 @@ export const SEEN_FAULTS = `- Things that fit or touch (a nozzle in a tank, a ha
 - Liquid never looks like a flame or a loose blob.
 - Open water (a river, a lake, the sea) reads as water from every side, from above too: one sheet with its own colour and ripples, never clear enough to pass for wet ground, with no dry strip, seam or ragged patch of the bed in it; only its cut face at the front may be clearer, to show what is in it. What lies on the bottom is seen through the water, tinted by it, with no ripple or ring round it, never as if it floats on top.
 - Hands and people are never bare sticks or pegs.
-- No shot has bare ground, an empty sky or a plain backdrop where the place should be.`;
+- No shot has bare ground, an empty sky or a plain backdrop where the place should be.
+- What a viewer could copy (hands, arms, posture, direction, where a thing is put) is shown the right way and plainly: a wrong or unclear way teaches it wrong.
+- Two ways being compared do not look the same in still pictures.
+- A label's line crosses a face.`;
 
 /** The look faults only the styles that check their look (up to 3 rounds) are held to; drawer and checker both read them. */
 export const LOOK_FAULTS = `- A part floats, hangs from its wires, or is not fixed to anything.
@@ -216,8 +219,8 @@ const LADDER_ITEMS = {
 };
 /** An algorithm film is held by one job on one real thing; its counts come from code that ran (input/run.md). */
 const ALGO_ITEMS = {
-  1: `1. The opening: does line 1 already show the job on the real thing going wrong, for somebody, in at most ${LINE_MAX_WORDS.en} words (${LINE_MAX_WORDS.ta} in Tamil)? A first line that greets, defines, names the algorithm or speaks of code is replaced by that moment.`,
-  2: `2. The trick, step by step. Could a viewer who has never written code say after each line what was looked at, what that told, and what is now ruled out or settled? The one fact about the thing that makes the trick possible is said before the first step that uses it. A term of programming said before the viewer has seen what it means is taken out or put later. The parts of the thing obey the rules in input/algo.json by themselves: a rule that has to be explained is a fault. The lines about the slow way are few: the trick is about half of the film.`,
+  1: `1. The opening: does line 1 already show the job on the real thing going wrong at this moment, for somebody, and what it costs, in at most ${LINE_MAX_WORDS.en} words (${LINE_MAX_WORDS.ta} in Tamil)? A first line that greets, defines, asks a question, names the algorithm, speaks of code, or only says that the job is slow, hard or tiring is replaced by that moment. An Opening hook given in the brief stays as it is.`,
+  2: `2. The trick, step by step. Could a viewer who has never written code say after each line what was looked at, what that told, and what is now ruled out or settled? The one fact about the thing that makes the trick possible is said before the first step that uses it. A term of programming said before the viewer has seen what it means is taken out or put later. The parts of the thing obey the rules in input/algo.json by themselves: a rule that has to be explained is a fault. A line that speaks of a result no line before it has made (a group, a size, a place) gets the missing step in the line before. The lines about the slow way are few: the trick is about half of the film.`,
   5: `5. The ending: the code gets one line and is never the end. After it comes one true fact about how it grows, back on the real thing, and the job done. A quiz question, a recap or a call to follow is replaced.`,
   10: HOOK_ITEMS[10],
 };

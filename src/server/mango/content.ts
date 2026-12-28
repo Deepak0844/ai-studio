@@ -3,6 +3,7 @@ import type { Claim } from "@/server/core/script-contract";
 import { type FlatBoard, parseFlatBoard } from "./flat-board";
 import { parseStoryboard, type Storyboard } from "./storyboard";
 import type { FilmLine } from "./voice";
+import type { FactProof } from "./fact-proof";
 
 // A film's plan in the studio's own shapes: the script the owner approves (with the treatment and facts beside it), its
 // beats, and the claims of the facts screen. Pure: no IO.
@@ -85,7 +86,7 @@ export type AlgoCounts = z.infer<typeof countsSchema>;
 export const algoCounts = (v: unknown): AlgoCounts | null => countsSchema.safeParse(v).data ?? null;
 
 /** The script content of a film. `revision` is the send-back it answers, so a new plan never has an old plan's hash. */
-export function filmScript(topic: string, lines: FilmLine[], treatment: string, facts: string, revision: string | null, storyboard?: Storyboard | FlatBoard | null, factFixes?: Array<{ wrong: string; show: string }>, boardOpen?: Array<{ line: string; wrong: string; show: string }>, algo?: AlgoCounts | null) {
+export function filmScript(topic: string, lines: FilmLine[], treatment: string, facts: string, revision: string | null, storyboard?: Storyboard | FlatBoard | null, factFixes?: Array<{ wrong: string; show: string }>, boardOpen?: Array<{ line: string; wrong: string; show: string }>, algo?: AlgoCounts | null, factProof?: FactProof[]) {
   const clean = lines.map((l) => ({ ...l, text: plain(l.text), ...(l.say !== undefined && { say: plain(l.say) }), ...(l.asr !== undefined && { asr: plain(l.asr) }), ...(l.headline !== undefined && { headline: plain(l.headline) }) }));
   const { claims, skipped } = factClaims(plain(facts));
   return {
@@ -100,6 +101,7 @@ export function filmScript(topic: string, lines: FilmLine[], treatment: string, 
     ...(factFixes?.length && { factFixes: factFixes.map((f) => ({ wrong: plain(f.wrong), show: plain(f.show) })) }),
     ...(boardOpen?.length && { boardOpen: boardOpen.map((f) => ({ line: plain(f.line), wrong: plain(f.wrong), show: plain(f.show) })) }),
     ...(algo && { algo: { ...algo, unit: plain(algo.unit) } }),
+    ...(factProof?.length && { factProof: factProof.map((f) => ({ ...f, claim: plain(f.claim), ...(f.quote !== undefined && { quote: plain(f.quote) }) })) }),
     skippedFacts: skipped,
     revision,
   };

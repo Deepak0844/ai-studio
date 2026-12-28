@@ -7,6 +7,7 @@ import { atomic, type Claim, type Db } from "@/server/db/stages";
 import { loadInrRate } from "@/server/db/system-settings";
 import type { AlsoLang } from "@/server/core/film-form";
 import type { FilmBrief } from "@/server/mango/prompts";
+import { PAST_SCRIPTS, type PastScript } from "@/server/mango/script-alike";
 import { newFilmState, type FilmState } from "@/server/mango/steps";
 
 // A film's own row (migration 0118): what was asked for, how far it is, and what it has used. Only the New video form
@@ -61,6 +62,17 @@ export async function saveFilmState(db: Db, claim: Claim, videoId: string, state
 export async function recordLiveSpend(db: Db, videoId: string, usd: number): Promise<void> {
   if (!Number.isFinite(usd) || usd < 0) throw new RangeError("the film's spend must be a number of dollars");
   await db.query("update films set live_usd = greatest(live_usd, $2::numeric), updated_at = now() where video_id = $1", [videoId, usd]);
+}
+
+/** The scripts of the films started just before this one in its language, newest first. The same topic made again is not counted. */
+export async function pastScripts(db: Db, videoId: string): Promise<PastScript[]> {
+  const { rows } = await db.query<{ topic: string; lines: unknown }>(
+    `select p.topic, c.lines from videos v
+       join videos p on p.language = v.language and p.created_at < v.created_at and lower(p.topic) <> lower(v.topic)
+       join films f on f.video_id = p.id and f.source_video_id is null
+       join lateral (select body->'lines' as lines from video_content where video_id = p.id and kind = 'script' order by version desc limit 1) c on jsonb_typeof(c.lines) = 'array'
+      where v.id = $1 order by p.created_at desc limit $2`, [videoId, PAST_SCRIPTS]);
+  return rows.map((r) => ({ topic: r.topic, lines: (r.lines as Array<{ text?: unknown } | null>).flatMap((l) => (typeof l?.text === "string" ? [{ text: l.text }] : [])) }));
 }
 
 /** When the film's last AI run ended, or null. */

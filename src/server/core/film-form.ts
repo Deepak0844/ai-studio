@@ -19,6 +19,9 @@ export const frameOf = (size: FilmSize): { width: number; height: number } => {
 export const is720 = (size: FilmSize): boolean => Math.min(...Object.values(frameOf(size))) === 720;
 /** A wide film is a long video; a tall one is a Short. */
 export const isWide = (size: FilmSize): boolean => frameOf(size).width > frameOf(size).height;
+/** The moments, in seconds, a hook's picture plan names. */
+export const SEEN_AT = [0, 0.5, 1.2, 3] as const;
+
 /** The lengths on offer. The studio's final Check stops at 180 s, so the longest ends well under it. */
 export const FILM_LENGTHS = [
   { id: "30-60", label: "30 to 60 seconds", seconds: [30, 60] },
@@ -211,7 +214,7 @@ export const filmRequestSchema = z.object({
   pictureBudgetInr: z.number().int("Give the picture budget in whole rupees.").min(PICTURE_BUDGET_INR.min, `The picture budget is at least ₹${PICTURE_BUDGET_INR.min}.`).max(PICTURE_BUDGET_INR.max, `The picture budget is at most ₹${PICTURE_BUDGET_INR.max}.`).optional(),
   /** One other language the same film is also made in, started when the owner approves this film. */
   also: z.array(z.object({ lang: z.enum(["en", "ta"], "Pick English or Tamil."), channelId: z.string().max(200).nullable(), voice: z.string().trim().min(1).max(VOICE_NAME_MAX, "That voice name is too long.").optional() })).max(1, "Only one extra language for now.").optional(),
-  hook: z.object({ text: z.string().trim().min(1, "The hook cannot be empty.").max(200, "Keep the hook to 200 characters or fewer."), textEn: z.string().trim().min(1).max(200, "Keep the English hook to 200 characters or fewer.").optional(), formula: z.string().trim().min(1, "Pick a hook from the list.").max(60) }).optional(),
+  hook: z.object({ text: z.string().trim().min(1, "The hook cannot be empty.").max(200, "Keep the hook to 200 characters or fewer."), textEn: z.string().trim().min(1).max(200, "Keep the English hook to 200 characters or fewer.").optional(), formula: z.string().trim().min(1, "Pick a hook from the list.").max(60), seen: z.array(z.string().trim().min(1).max(200)).length(SEEN_AT.length, "The hook's pictures did not arrive. Reload the page and try again.").optional() }).optional(),
 }).refine((f) => !(is3d(f.style) || isOpen3d(f.style)) || !isWide(f.size), "A 3D film is tall only.")
   .refine((f) => !isAnimiStyle(f.style) || f.pictureBudgetInr !== undefined, "A stop-motion film needs a picture budget: the most it may spend on pictures.")
   .refine((f) => isAnimiStyle(f.style) || f.pictureBudgetInr === undefined, "Only a stop-motion film has a picture budget.")
@@ -255,8 +258,9 @@ export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } 
     }
   }
   const hook = g("hookText").trim();
+  const seen = form.getAll("hookSeen").filter((v): v is string => typeof v === "string");
   // Not the owner's choice, so it may not stand calmly before the first failure as a chosen hook may: the writer gets it as a note.
   const fromIdea = hook !== "" && g("hookFormula") === IDEA_HOOK;
   const notes = fromIdea ? [`Opening suggested with the idea (use it only if it puts a home thing to work as the machine or already says the first thing going wrong, else reword it so it does): ${hook}`, g("notes")].filter(Boolean).join("\n").slice(0, NOTES_MAX) : g("notes");
-  return parseFilmRequest({ also, topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, checkPictures: g("checkPictures") ? true : undefined, tease: g("tease") ? true : undefined, hideCaptions: g("hideCaptions") ? true : undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, pictureBudgetInr: g("pictureBudgetInr") ? Number(g("pictureBudgetInr")) : undefined, notes: notes || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, genre: g("genre") || undefined, voice: g("voice") || undefined, hook: hook && !fromIdea ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
+  return parseFilmRequest({ also, topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, checkPictures: g("checkPictures") ? true : undefined, tease: g("tease") ? true : undefined, hideCaptions: g("hideCaptions") ? true : undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, pictureBudgetInr: g("pictureBudgetInr") ? Number(g("pictureBudgetInr")) : undefined, notes: notes || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, genre: g("genre") || undefined, voice: g("voice") || undefined, hook: hook && !fromIdea ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula"), ...(seen.length ? { seen } : {}) } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
 }

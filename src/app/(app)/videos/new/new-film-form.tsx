@@ -3,14 +3,14 @@
 import Image from "next/image";
 import { useActionState, startTransition, useRef, useState } from "react";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { defaultLength, type FilmSize, FILM_LANGUAGES, FILM_PACES, FILM_SIZES, FILM_STYLES, GENRES, is3d, lengthsFor, longLook, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, isHiddenLook, houseLooks, IDEA_HOOK, isFlat, isOpen3d, matchesLook, versionOk, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX, type ScriptShape } from "@/server/core/film-form";
+import { defaultLength, type FilmSize, FILM_LANGUAGES, FILM_PACES, FILM_SIZES, FILM_STYLES, GENRES, is3d, lengthsFor, longLook, PICTURE_BUDGET_INR, SEEN_AT, isBlender, isCartoonWorld, isHiddenLook, houseLooks, IDEA_HOOK, isFlat, isOpen3d, matchesLook, versionOk, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX, type ScriptShape } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import type { FilmPrefill } from "@/server/db/ideas";
 import { costWarning } from "@/server/core/film-cost";
-import type { HookChoice } from "@/server/core/hook-suggest";
+import type { HookChoice, HookKind } from "@/server/core/hook-suggest";
 import type { StoryIdea } from "@/server/core/story-ideas";
 import { autoVoice, voiceFits } from "@/server/core/voice-profiles";
 import type { VoiceChoices } from "@/server/db/voice-profiles";
@@ -42,6 +42,8 @@ function Choice({ name, value, checked, onChange, disabled, hidden, className, c
     </label>
   );
 }
+
+const HOOK_KINDS: Record<HookKind, string> = { home: "Home thing at work", trouble: "Trouble in the line", calm: "Calm line, look again" };
 
 const Section = ({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) => (
   <section className="flex min-w-0 flex-col gap-2.5 rounded-card border border-border bg-surface p-pad">
@@ -85,6 +87,8 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
   const [hookText, setHookText] = useState(prefill?.hook ?? "");
   const [hookEn, setHookEn] = useState(prefill?.hook ?? "");
   const [hookFormula, setHookFormula] = useState<string>(prefill?.hook ? IDEA_HOOK : "");
+  /** The pictures that came with the picked line; they go when its words change. */
+  const [hookSeen, setHookSeen] = useState<string[]>([]);
   const [hookNote, setHookNote] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -112,7 +116,7 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
   const [askingIdeas, setAskingIdeas] = useState(false);
   const [ideaAttempt, setIdeaAttempt] = useState(0);
   // Hooks are written for one topic and language: a change of either makes them stale.
-  const clearHooks = () => { setHooks([]); setHookText(""); setHookEn(""); setHookFormula(""); setHookNote(null); };
+  const clearHooks = () => { setHooks([]); setHookText(""); setHookEn(""); setHookFormula(""); setHookSeen([]); setHookNote(null); };
   const suggest = async () => {
     if (!formRef.current) return;
     if (attempt >= MAX_ATTEMPTS) { setHookNote("That is enough tries for this form. Reload the page to ask again."); return; }
@@ -146,7 +150,7 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
     setTopic(i.title.slice(0, TOPIC_MAX));
     setNotes((i.source === "fable" ? `Retell this public-domain fable in our own words; do not copy a published translation: ${i.line}` : `An original story: ${i.line}`).slice(0, NOTES_MAX));
   };
-  const pick = (h: HookChoice) => { setHookText(h.text); setHookEn(h.textEn); setHookFormula(h.formula); };
+  const pick = (h: HookChoice) => { setHookText(h.text); setHookEn(h.textEn); setHookFormula(h.formula); setHookSeen(h.seen); };
   // Submitted by hand: a form `action` is cleared when it returns, and a refusal must not wipe the topic and notes.
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -267,12 +271,12 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
                 {hooks.length > 0 ? (
                   <div role="radiogroup" aria-label="Suggested hooks" className="flex min-w-0 flex-col gap-2">
                     {hooks.map((h) => (
-                      <Choice key={h.text} name="hookChoice" value={h.text} checked={hookText === h.text} onChange={() => pick(h)} className="items-start justify-between gap-3 p-3 text-left">
+                      <Choice key={h.text} name="hookChoice" value={h.text} checked={hookText === h.text} onChange={() => pick(h)} className="flex-col items-start justify-between gap-2 p-3 text-left sm:flex-row sm:gap-3">
                         <span className="min-w-0 [overflow-wrap:anywhere]">
                           <span className="block text-body">{h.text}</span>
-                          <span className="block text-small text-muted">{h.formulaName}</span>
+                          {h.seen[0] ? <span className="block text-small text-muted">First picture: {h.seen[0]}</span> : null}
                         </span>
-                        <span className={cn("shrink-0 rounded-full px-2 text-small font-medium", h.belowFloor ? "bg-pill-warning-bg text-pill-warning-ink" : "bg-pill-info-bg text-pill-info-ink")}>score {h.score}{h.belowFloor ? ", look again" : ""}</span>
+                        <span className={cn("shrink-0 rounded-full px-2 text-small font-medium", h.kind === "calm" ? "bg-pill-warning-bg text-pill-warning-ink" : "bg-pill-info-bg text-pill-info-ink")}>{HOOK_KINDS[h.kind]}</span>
                       </Choice>
                     ))}
                   </div>
@@ -280,8 +284,18 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
                 {hooks.length > 0 || hookText ? (
                   <div className="flex flex-col gap-2">
                     <Label htmlFor="film-hook">Opening line (you can edit it)</Label>
-                    <Input id="film-hook" name="hookText" value={hookText} onChange={(e) => { setHookText(e.target.value); setHookEn(lang === "en" ? e.target.value : ""); if (hookFormula === IDEA_HOOK) setHookFormula("other"); }} maxLength={200} autoComplete="off" />
+                    <Input id="film-hook" name="hookText" value={hookText} onChange={(e) => { setHookText(e.target.value); setHookEn(lang === "en" ? e.target.value : ""); setHookSeen([]); if (hookFormula === IDEA_HOOK) setHookFormula("other"); }} maxLength={200} autoComplete="off" />
                     {hookFormula === IDEA_HOOK ? <p data-testid="film-hook-idea" className="m-0 text-small text-muted">This line came with the idea. The writer may reword it so the first thing going wrong comes first. Edit it to keep your own words.</p> : null}
+                    {hookSeen.length ? (
+                      <div data-testid="film-hook-seen" className="flex flex-col gap-1 rounded-control bg-raised p-3">
+                        <p className="m-0 text-small font-medium">Pictures for the first {SEEN_AT.at(-1)} seconds</p>
+                        <ol className="m-0 flex list-none flex-col gap-1 p-0 text-small">
+                          {hookSeen.map((s, i) => <li key={i} className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-2"><span className="tabular-nums text-muted">{SEEN_AT[i]} s</span><span className="[overflow-wrap:anywhere]">{s}</span></li>)}
+                        </ol>
+                        <p className="m-0 text-small text-muted">If you change the line, these pictures are dropped and the app plans new ones.</p>
+                        {hookSeen.map((s, i) => <input key={i} type="hidden" name="hookSeen" value={s} />)}
+                      </div>
+                    ) : null}
                     <input type="hidden" name="hookTextEn" value={hookEn} />
                     <input type="hidden" name="hookFormula" value={hookFormula || "other"} />
                   </div>

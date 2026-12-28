@@ -20,7 +20,7 @@ import { filmStyle, frameOf, type FilmStyle, is3d, isBlender, isCartoonWorld, is
 import { createFilmProgress, filmRenderer, phasesFor, type FilmStage } from "@/server/core/film-progress";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
-import { loadFilm, recordLiveSpend, saveFilmState, type FilmRow } from "@/server/db/films";
+import { loadFilm, pastScripts, recordLiveSpend, saveFilmState, type FilmRow } from "@/server/db/films";
 import { loadKeyring } from "@/server/db/master-key";
 import { loadCutawayAo, loadInrRate } from "@/server/db/system-settings";
 import { loadWatermarkForVideo } from "@/server/db/watermark";
@@ -28,6 +28,7 @@ import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
 import type { McpTool } from "@/server/engine/mcp/protocol";
 import { agyEngineRoot } from "@/server/engine/agy-run";
 import { runEngine, type EngineDeps } from "@/server/engine/run";
+import { readPage } from "@/server/net/read-page";
 import { engineModel } from "@/server/core/engine-config";
 import { defaultEngineRoot, type Workspace } from "@/server/engine/workspace";
 import { selectRunner } from "@/server/providers/renderer/container-runner";
@@ -794,6 +795,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       }
     },
     editScript: true,
+    readPage,
+    pastScripts: () => pastScripts(db, film.videoId),
     async ai(r) {
       const over = overLimit(state.spentUsd, rate, film.limitInr) ?? (r.fixRound ? noRoomToFix(state.spentUsd, rate, film.limitInr) : null) ?? (r.session.resume ? noRoomToReload(state.spentUsd, state.reloadUsd, rate, film.limitInr) : null);
       if (over) return { ok: false, limit: false, notStarted: true, message: over, usd: 0 };

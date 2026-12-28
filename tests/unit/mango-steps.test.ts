@@ -1075,6 +1075,20 @@ describe("the script editor", () => {
     expect(await run()).not.toContain("does not run into line 1");
   });
 
+  it("has a ladder told like an earlier film told another way in the same edit, never an explainer", async () => {
+    const lines = ["If you pull a rope, you have a lift.", "But it slips.", "So, you add a hook.", "Now it stays.", "But it swings.", "So, you add a rail.", "Now it stands.", "But it drops."].map((text, i) => ({ id: `n0${i + 1}`, text }));
+    const run = async (shape?: "ladder") => {
+      const w = edited((r) => (r.step === "review" ? ok("[]") : undefined));
+      w.files["film/TURNS.json"] = '{"turns":[]}';
+      w.files["film/lines.json"] = JSON.stringify(lines);
+      w.deps.pastScripts = async () => [{ topic: "The mixer truck", lines }];
+      await runFilm(w.deps, newFilmState({ ...brief, ...(shape && { shape }) }));
+      return w.runs.map((r) => r.prompt).join("\n");
+    };
+    expect(await run("ladder")).toContain("an earlier film's (The mixer truck)");
+    expect(await run()).not.toContain("The mixer truck");
+  });
+
   it("a ladder's editor also reads the turns, and judges it by the ladder's own checks", async () => {
     const w = edited((r) => (r.step === "review" ? ok("[]") : undefined));
     w.files["film/TURNS.json"] = '{"turns":[]}';
@@ -2561,9 +2575,53 @@ describe("runFilm: algorithm shape", () => {
       expect(asked[1]!.prompt).toMatch(/5 of its 6 steps/);
       expect(asked[1]!.prompt).toContain("film/ALGO.json agreeing");
     });
+    it("a fix that makes a line too long to read is repaired by Run again, with a new storyboard for the new code (merge sort film 7ceee264)", async () => {
+      const { w, s } = film(board(5));
+      const long = JSON.parse(said(6)) as Array<{ id: string; text: string }>;
+      long[5]!.text = "Check the two top papers. ".repeat(14).trim();
+      let healed = false;
+      const inner = w.deps.ai;
+      w.deps.ai = async (r) => {
+        const out = await inner(r);
+        if (r.step === "board" && !healed && w.runs.filter((x) => x.step === "board").length === 2) w.files["film/lines.json"] = JSON.stringify(long);
+        if (r.step === "treatment" && w.runs.filter((x) => x.step === "treatment").length === 2) { healed = true; Object.assign(w.files, { "film/lines.json": said(6), "film/ALGO.py": `${code}# fewer`, "film/STORYBOARD.json": board() }); }
+        return out;
+      };
+      expect(await runFilm(w.deps, s)).toMatchObject({ status: "failed", message: expect.stringMatching(/lines\.json is not right/) });
+      const bought = w.runs.length;
+      expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+      const next = w.runs.slice(bought);
+      expect(next[0]).toMatchObject({ step: "treatment" });
+      expect(next[0]!.prompt).toMatch(/lines\.json is not right/);
+      expect(next[1]!.step).toBe("board"); // planned anew: the old shots play the old steps
+    });
   });
   it("a film with no box to run code in is stopped, never passed unchecked", async () => {
     const w = world({ files: files() });
     expect(await runFilm(w.deps, newFilmState(algoBrief))).toMatchObject({ status: "failed", message: expect.stringContaining("sealed box") });
+  });
+});
+
+describe("the fact check", () => {
+  const answer = { ok: true as const, usd: 0.1, usage: { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheCreationTokens: 4, costUsdEquiv: 0.1 }, turns: 1, text: '[{"n":1,"verdict":"yes","quote":"Water molecules turn in the field."}]' };
+  const page = async () => ({ title: "", text: "Water molecules turn in the field." });
+
+  it("opens the source pages and checks each sourced fact before the owner sees the plan", async () => {
+    const w = world({ ai: (r) => (r.step === "review" ? answer : undefined) });
+    w.deps.readPage = page;
+    const s = newFilmState(brief);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(steps(w.runs)).toEqual(["treatment", "review"]);
+    expect(w.runs[1]!.inputs["pages.md"]).toContain("Water molecules");
+    expect(s.factProof?.rows).toEqual([{ claim: "fact", status: "confirmed", url: "https://x", quote: "Water molecules turn in the field." }]);
+  });
+
+  it("buys no check when no page can be read", async () => {
+    const w = world();
+    w.deps.readPage = async () => null;
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    expect(steps(w.runs)).toEqual(["treatment"]);
+    expect(s.factProof?.rows).toEqual([{ claim: "fact", status: "unreadable" }]);
   });
 });
