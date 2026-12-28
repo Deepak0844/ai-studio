@@ -1,0 +1,360 @@
+{
+ "topic": "the shortest way through a maze",
+ "world": {
+  "who": "a boy with a dry shower",
+  "start": "locker-room",
+  "end": "locker-room",
+  "places": "locker-room"
+ },
+ "objects": [
+  {
+   "name": "pipe-wall",
+   "what": "an open wall of clear glass joints and copper pipes on a wooden frame, a red valve at the bottom left and a shower head at the top right",
+   "size": [
+    1.9,
+    2.5,
+    0.4
+   ],
+   "acts": true,
+   "parts": [
+    {
+     "name": "frame",
+     "on": "ground",
+     "shape": "two wooden posts with cross bars",
+     "material": "wood",
+     "color": "#a8743f"
+    },
+    {
+     "name": "joints",
+     "on": "frame",
+     "at": "in front of the bars, in rows",
+     "shape": "round glass joints with a number, with short pipes between neighbours",
+     "material": "glass and copper",
+     "color": "#c77b45"
+    }
+   ],
+   "moves": []
+  }
+ ],
+ "processes": [],
+ "shots": [
+  {
+   "id": "s01",
+   "line": "n01",
+   "kind": "subject",
+   "framing": "wide",
+   "shows": "the pipe maze and a worried boy",
+   "startState": "all dry",
+   "action": "he follows one pipe",
+   "endState": "a few joints were tried",
+   "moves": [
+    "none"
+   ],
+   "causes": "he follows one pipe",
+   "headline": "Which way is shortest?",
+   "labels": [],
+   "learns": "there are many ways",
+   "run": {
+    "way": "plain",
+    "from": 0,
+    "to": 6
+   },
+   "people": true,
+   "place": "locker-room",
+   "parts": [
+    "pipe-wall"
+   ]
+  },
+  {
+   "id": "s02",
+   "line": "n02",
+   "kind": "subject",
+   "framing": "medium",
+   "shows": "one pipe at a time",
+   "startState": "a few were tried",
+   "action": "dead ends and back again",
+   "endState": "many were tried",
+   "moves": [
+    "none"
+   ],
+   "causes": "dead ends and back again",
+   "headline": "One pipe at a time",
+   "labels": [],
+   "learns": "one way at a time is slow",
+   "run": {
+    "way": "plain",
+    "from": 6,
+    "to": 30
+   },
+   "place": "locker-room",
+   "parts": [
+    "pipe-wall"
+   ]
+  },
+  {
+   "id": "s03",
+   "line": "n03",
+   "kind": "subject",
+   "framing": "wide",
+   "shows": "all the ways, one after another",
+   "startState": "many were tried",
+   "action": "every way is tried",
+   "endState": "the best way is lit",
+   "moves": [
+    "none"
+   ],
+   "causes": "every way is tried",
+   "headline": "",
+   "labels": [],
+   "learns": "it takes very long",
+   "run": {
+    "way": "plain",
+    "from": 30,
+    "to": 66
+   },
+   "place": "locker-room",
+   "parts": [
+    "pipe-wall"
+   ]
+  },
+  {
+   "id": "s04",
+   "line": "n04",
+   "kind": "subject",
+   "framing": "medium",
+   "shows": "the dry pipes",
+   "startState": "all dry",
+   "action": "the valve waits",
+   "endState": "all dry",
+   "moves": [
+    "none"
+   ],
+   "causes": "the valve waits",
+   "headline": "Water takes every way",
+   "labels": [],
+   "learns": "water goes everywhere",
+   "run": {
+    "way": "fast",
+    "from": 0,
+    "to": 0
+   },
+   "place": "locker-room",
+   "parts": [
+    "pipe-wall"
+   ],
+   "people": true
+  },
+  {
+   "id": "s05",
+   "line": "n05",
+   "kind": "subject",
+   "framing": "medium",
+   "shows": "the first joints fill",
+   "startState": "all dry",
+   "action": "water fills joint after joint",
+   "endState": "the first are full",
+   "moves": [
+    "none"
+   ],
+   "causes": "water fills joint after joint",
+   "headline": "",
+   "labels": [],
+   "learns": "numbers grow with distance",
+   "run": {
+    "way": "fast",
+    "from": 0,
+    "to": 3
+   },
+   "people": true,
+   "place": "locker-room",
+   "parts": [
+    "pipe-wall"
+   ]
+  },
+  {
+   "id": "s06",
+   "line": "n06",
+   "kind": "subject",
+   "framing": "close-up",
+   "shows": "the next joints fill",
+   "startState": "the first are full",
+   "action": "water moves on",
+   "endState": "half are full",
+   "moves": [
+    "none"
+   ],
+   "causes": "water moves on",
+   "headline": "",
+   "labels": [],
+   "learns": "one more each time",
+   "run": {
+    "way": "fast",
+    "from": 3,
+    "to": 6
+   },
+   "place": "locker-room",
+   "parts": [
+    "pipe-wall"
+   ]
+  },
+  {
+   "id": "s07",
+   "line": "n07",
+   "kind": "subject",
+   "framing": "medium",
+   "shows": "a dead end stops",
+   "startState": "half are full",
+   "action": "the rest moves on",
+   "endState": "nearly there",
+   "moves": [
+    "none"
+   ],
+   "causes": "the rest moves on",
+   "headline": "",
+   "labels": [],
+   "learns": "dead ends do not matter",
+   "run": {
+    "way": "fast",
+    "from": 6,
+    "to": 9
+   },
+   "place": "locker-room",
+   "parts": [
+    "pipe-wall"
+   ]
+  },
+  {
+   "id": "s08",
+   "line": "n08",
+   "kind": "subject",
+   "framing": "wide",
+   "shows": "the water reaches the shower",
+   "startState": "nearly there",
+   "action": "the shortest way lights up",
+   "endState": "the way is gold",
+   "moves": [
+    "none"
+   ],
+   "causes": "the shortest way lights up",
+   "headline": "The shortest way",
+   "labels": [],
+   "learns": "first there is shortest",
+   "run": {
+    "way": "fast",
+    "from": 9,
+    "to": 13
+   },
+   "place": "locker-room",
+   "parts": [
+    "pipe-wall"
+   ],
+   "people": true
+  },
+  {
+   "id": "s09",
+   "line": "n09",
+   "kind": "subject",
+   "framing": "wide",
+   "shows": "two pipe walls race",
+   "startState": "both dry",
+   "action": "both check joints at one speed",
+   "endState": "the water is long there",
+   "moves": [
+    "none"
+   ],
+   "causes": "both check joints at one speed",
+   "headline": "",
+   "labels": [
+    "One pipe",
+    "All ways"
+   ],
+   "learns": "all ways at once wins",
+   "run": {
+    "way": "both",
+    "from": 0,
+    "to": 0
+   },
+   "place": "locker-room",
+   "parts": [
+    "pipe-wall"
+   ]
+  },
+  {
+   "id": "s10",
+   "line": "n10",
+   "kind": "card",
+   "framing": "medium",
+   "shows": "the code",
+   "startState": "the code is up",
+   "action": "its lines light in turn",
+   "endState": "all lines were lit",
+   "moves": [
+    "none"
+   ],
+   "causes": "its lines light in turn",
+   "headline": "",
+   "labels": [],
+   "learns": "four lines do it",
+   "parts": [],
+   "card": {
+    "layout": "code",
+    "items": [
+     "code"
+    ]
+   }
+  },
+  {
+   "id": "s11",
+   "line": "n11",
+   "kind": "subject",
+   "framing": "medium",
+   "shows": "the full pipes",
+   "startState": "the way is gold",
+   "action": "it stays",
+   "endState": "the way is gold",
+   "moves": [
+    "none"
+   ],
+   "causes": "it stays",
+   "headline": "",
+   "labels": [],
+   "learns": "each joint once",
+   "run": {
+    "way": "fast",
+    "from": 13,
+    "to": 13
+   },
+   "place": "locker-room",
+   "parts": [
+    "pipe-wall"
+   ]
+  },
+  {
+   "id": "s12",
+   "line": "n12",
+   "kind": "subject",
+   "framing": "wide",
+   "shows": "the working shower and a happy boy",
+   "startState": "the way is gold",
+   "action": "he cheers",
+   "endState": "the way is gold",
+   "moves": [
+    "none"
+   ],
+   "causes": "he cheers",
+   "headline": "",
+   "labels": [],
+   "learns": "the job is done",
+   "run": {
+    "way": "fast",
+    "from": 13,
+    "to": 13
+   },
+   "people": true,
+   "place": "locker-room",
+   "parts": [
+    "pipe-wall"
+   ]
+  }
+ ]
+}

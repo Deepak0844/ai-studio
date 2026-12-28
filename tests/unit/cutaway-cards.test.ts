@@ -69,3 +69,26 @@ describe("cutaway cards", () => {
     expect(lit(0.9)).toEqual(["mic", "chip", "speaker"]);
   });
 });
+
+describe("the code card", () => {
+  const code = (n: number, wide = false) => ({ layout: "code", items: ["code"], lines: Array.from({ length: n }, (_, i) => (wide && i === 0 ? "x".repeat(34) : `${" ".repeat(4 * (i % 3))}line${i}`)), light: Array.from({ length: n }, (_, i) => i), note: "Half goes each time" });
+  it("draws the code as written, with its indentation, in the frame", () => {
+    for (const card of [code(1), code(8), code(8, true)]) {
+      const c = fakeContext();
+      drawCard(c.g, card, 0.9, colours);
+      for (const l of card.lines) expect(c.texts.map((t) => t.text)).toContain(l);
+      expect(c.words()).toContain("Half goes each time");
+      for (const t of c.texts) { expect(t.width).toBeLessThanOrEqual(900); expect(inside(t), t.text).toBe(true); }
+    }
+  });
+  it("lights one line at a time, in the order they run", () => {
+    const card = { ...code(3), light: [0, 2, 1, 2] };
+    const lit = (u: number) => {
+      const c = fakeContext(), colour: string[] = [], fill = c.g.fillText.bind(c.g);
+      c.g.fillText = (text: string, x: number, y: number, max?: number) => { if (c.g.fillStyle === "#10201f") colour.push(text.trim()); fill(text, x, y, max); };
+      drawCard(c.g, card, u, colours);
+      return colour;
+    };
+    expect([0.12, 0.35, 0.5, 0.7, 0.95].map(lit)).toEqual([["line0"], ["line2"], ["line1"], ["line2"], ["line2"]]);
+  });
+});

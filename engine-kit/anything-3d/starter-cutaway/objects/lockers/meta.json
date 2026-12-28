@@ -1,0 +1,11 @@
+{
+ "name": "lockers",
+ "what": "a rack of small yellow parcel lockers in blue shells on a steel frame, one for each item in the film's run, each with a number behind its door",
+ "size": [2.5, 3.1, 0.95],
+ "acts": true,
+ "parts": [
+  { "name": "rack", "on": "ground", "shape": "a dark steel frame: posts, rails and three feet", "material": "steel" },
+  { "name": "lockers", "on": "rack", "at": "on its front, in rows", "shape": "square blue shells, each with a yellow door, a handle and a number inside", "material": "painted steel", "color": "#ffb81f" }
+ ],
+ "moves": []
+}

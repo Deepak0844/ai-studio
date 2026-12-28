@@ -80,7 +80,7 @@ describe("library places of a cutaway film", () => {
   it("gives every place built in code its file, a stand point and a camera", () => {
     const index = JSON.parse(readFileSync("engine-kit/anything-3d/starter-cutaway/places/index.json", "utf8")) as Record<string, { ready?: boolean; camera?: { pos: number[]; look: number[] } }>;
     const ready = Object.entries(index).filter(([, p]) => p.ready);
-    expect(ready.map(([n]) => n).sort()).toEqual(["bathroom", "car-footwell", "car-wheel", "kitchen", "rooftop"]);
+    expect(ready.map(([n]) => n).sort()).toEqual(["bathroom", "car-footwell", "car-wheel", "kitchen", "locker-room", "rooftop"]);
     for (const [name, p] of ready) {
       expect(p.camera?.pos).toHaveLength(3);
       expect(p.camera?.look).toHaveLength(3);

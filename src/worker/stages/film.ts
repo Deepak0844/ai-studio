@@ -11,6 +11,7 @@ import { EngineLimitError } from "@/server/engine/limit";
 import { safeWorkPath } from "@/server/engine/mcp/work-paths";
 import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import type { ChildRegistry } from "@/server/render/child";
+import { ALGO_FILE, countsOf } from "@/server/mango/algo";
 import { filmScript } from "@/server/mango/content";
 import { flatLineStarts, parseFlatBoard } from "@/server/mango/flat-board";
 import { parseStoryboard } from "@/server/mango/storyboard";
@@ -90,7 +91,7 @@ export function filmDraftAttempt(deps: FilmStageDeps): AttemptHandler {
     const treatment = labels ? `${await read("film/TREATMENT.md")}\n\n${labelsSection(labels)}` : await read("film/TREATMENT.md");
     const rawBoard = await wiring.readWork("film/STORYBOARD.json");
     const storyboard = rawBoard ? (parseStoryboard(rawBoard) ?? parseFlatBoard(rawBoard)) : null;
-    const script = filmScript(film.brief.topic, lines, treatment, await read("film/FACTS.md"), state.appliedSendBack ?? null, storyboard, state.boardFacts?.map(({ wrong, show }) => ({ wrong, show })), state.boardOpen);
+    const script = filmScript(film.brief.topic, lines, treatment, await read("film/FACTS.md"), state.appliedSendBack ?? null, storyboard, state.boardFacts?.map(({ wrong, show }) => ({ wrong, show })), state.boardOpen, wiring.algorithm ? countsOf(await wiring.readWork(ALGO_FILE), await wiring.algorithm()) : null);
     return {
       files: [],
       content: [

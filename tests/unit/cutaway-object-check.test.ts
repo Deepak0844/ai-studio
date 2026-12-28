@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { closeUp, judgeObject, measureObject, plainParts, tealParts } from "../../engine-kit/anything-3d/starter-cutaway/object-check.js";
+import { actFaults, closeUp, judgeObject, measureObject, plainParts, tealParts } from "../../engine-kit/anything-3d/starter-cutaway/object-check.js";
 
 const box = (x0: number, y0: number, x1: number, y1: number) => ({ min: [x0, y0, 0], max: [x1, y1, 0.1] });
 const lamp = { name: "lamp", size: [0.4, 1, 0.1], parts: [{ name: "base", on: "ground" }, { name: "pole", on: "base" }], moves: [{ name: "tip", part: "pole" }] };
@@ -498,5 +498,32 @@ describe.skipIf(!THREE)("moves that change a shape or a colour", async () => {
     const { group, body } = thing(), g = fx.gradient(f, body, { from: "#0000ff", to: "#ff0000", axis: "y" });
     const made = { group, parts: { body }, set: (_m: string, u: number) => g.set(u) };
     expect(judgeObject(spec("warm"), measureObject(THREE, made, spec("warm"))).join()).not.toContain("changes nothing");
+  });
+});
+
+describe.skipIf(!existsSync(path.resolve("engine-kit/mango/node_modules/three/build/three.module.js")))("a thing that acts out an algorithm", async () => {
+  const file = path.resolve("engine-kit/mango/node_modules/three/build/three.module.js");
+  const THREE = existsSync(file) ? await import(/* @vite-ignore */ file) : null;
+  const run = { start: { items: ["a", "b", "c"], link: {}, value: {}, at: {} }, steps: [{ look: ["a"], count: 1 }, { look: ["b"], out: ["a"], count: 1 }, { look: ["c"], done: ["c"], count: 1 }] };
+  type State = { look: Set<string>; out: Set<string>; done: Set<string> };
+  /** A row of blocks: what is looked at rises, what is out goes away. */
+  const row = (o: { step?: (blocks: Array<{ position: { y: number }; visible: boolean }>, a: State, b: State, k: number) => void; spot?: unknown } = {}) => {
+    const group = new THREE.Group(), blocks = run.start.items.map((_, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshBasicMaterial()); m.position.set(i, 0, 0); group.add(m); return m; });
+    const step = (a: State, b: State, k: number) => run.start.items.forEach((id, i) => { const y = (s: State) => (s.look.has(id) || s.done.has(id) ? 1 : 0); blocks[i].position.y = y(a) + (y(b) - y(a)) * k; blocks[i].visible = !(b.out.has(id) && k >= 1) && !a.out.has(id); });
+    return { group, parts: {}, step: o.step ? (a: State, b: State, k: number) => o.step!(blocks, a, b, k) : step, spot: "spot" in o ? o.spot : (id: string) => blocks[run.start.items.indexOf(id)].getWorldPosition(new THREE.Vector3()) };
+  };
+  const said = (made: object) => actFaults(THREE, made, "row", run).join(" | ");
+  it("passes one that draws each step from its two states", () => { expect(said(row())).toBe(""); });
+  it("names a missing step() and a missing spot()", () => {
+    expect(said({ ...row(), step: undefined })).toMatch(/no step\(a, b, k\)/);
+    expect(said(row({ spot: undefined }))).toMatch(/no spot\(id\)/);
+  });
+  it("names a step that changes nothing, a jump between two steps, and a picture that depends on what was drawn before", () => {
+    expect(said(row({ step: () => undefined }))).toMatch(/step 1 changes nothing/);
+    expect(said(row({ step: (b, _a, s, k) => { b[0]!.position.y = k * (s.look.has("a") ? 1 : 2); } }))).toMatch(/jumps between step 1 and step 2/);
+    expect(said(row({ step: (b, _a, _b, k) => { b[0]!.position.y += k; } }))).toMatch(/drawn another way after other steps/);
+  });
+  it("names items whose spot is nowhere near the thing", () => {
+    expect(said(row({ spot: (id: string) => (id === "b" ? { x: 90, y: 0, z: 0 } : { x: 0, y: 0, z: 0 }) }))).toMatch(/no point on the thing for b/);
   });
 });

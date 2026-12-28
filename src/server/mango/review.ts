@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { checksItsLook, isCutaway3d, isOpen3d, type FilmStyle } from "@/server/core/film-form";
-import { LADDER_LINE_WORDS, LADDER_OPENER_RUN } from "./script-lines";
+import { LADDER_LINE_WORDS, LADDER_OPENER_RUN, LINE_MAX_WORDS } from "./script-lines";
 import { SHOT_RULES } from "./storyboard";
 
 // The director check: a fresh AI that never saw the plan or the code looks at two pictures of every spoken line and says
@@ -214,9 +214,17 @@ const LADDER_ITEMS = {
   5: `5. The ending. Where input/turns.json has a "start", the last line says what the home thing has become ("And your wet cloth is a room cooler."), and needs no join to line 1. With no "start": it turns the first picture round (what failed at the start now holds), and then the last line runs straight into line 1 when the film plays again. That line stops on a joining word ("when...", "because if..."), and the answer is said before it: read it aloud with line 1 as one sentence, rewrite it if the two do not make one, and never report it as unfinished. A quiz question, a recap of the parts or a call to follow is replaced. A closing fact or number the film never built up to is cut. If the brief asks for a Series tease, the last line is that tease; if not, there is none.`,
   10: `10. Lines run on from each other as one person would say them: a row of clipped facts is joined into whole sentences (at most ${LADDER_LINE_WORDS.en} words a line in English, ${LADDER_LINE_WORDS.ta} in Tamil). If more than ${LADDER_OPENER_RUN} lines in a row start with But or So, start one of them another way.`,
 };
-const scriptReview = (ladder: boolean): string => {
-  const items = ladder ? LADDER_ITEMS : HOOK_ITEMS;
-  return `Read input/brief.md, input/lines.json, ${ladder ? "input/turns.json, " : ""}input/treatment.md and input/facts.md. Write no file.
+/** An algorithm film is held by one job on one real thing; its counts come from code that ran (input/run.md). */
+const ALGO_ITEMS = {
+  1: `1. The opening: does line 1 already show the job on the real thing going wrong, for somebody, in at most ${LINE_MAX_WORDS.en} words (${LINE_MAX_WORDS.ta} in Tamil)? A first line that greets, defines, names the algorithm or speaks of code is replaced by that moment.`,
+  2: `2. The trick, step by step. Could a viewer who has never written code say after each line what was looked at, what that told, and what is now ruled out or settled? The one fact about the thing that makes the trick possible is said before the first step that uses it. A term of programming said before the viewer has seen what it means is taken out or put later. The parts of the thing obey the rules in input/algo.json by themselves: a rule that has to be explained is a fault. The lines about the slow way are few: the trick is about half of the film.`,
+  5: `5. The ending: the code gets one line and is never the end. After it comes one true fact about how it grows, back on the real thing, and the job done. A quiz question, a recap or a call to follow is replaced.`,
+  10: HOOK_ITEMS[10],
+};
+const scriptReview = (kind: "explain" | "ladder" | "algorithm"): string => {
+  const ladder = kind === "ladder", algo = kind === "algorithm";
+  const items = ladder ? LADDER_ITEMS : algo ? ALGO_ITEMS : HOOK_ITEMS;
+  return `Read input/brief.md, input/lines.json, ${ladder ? "input/turns.json, " : algo ? "input/algo.json, input/run.md (what really happened when the app ran the film's code), " : ""}input/treatment.md and input/facts.md. Write no file.
 You edit scripts for YouTube Shorts and Instagram Reels. Someone else wrote this one. The owner will approve it as it is, without fixing anything, so what you pass is what gets made. Read it as a person scrolling on a phone who did not ask for this video and hears each line once.
 Check all of these:
 ${items[1]}
@@ -230,11 +238,12 @@ ${items[5]}
 9. Every spoken claim: is it true as said? A line that says never, always, only, nobody, "doesn't" or "isn't" about something that sometimes does (a chatbot "isn't looking anything up", when many can search the web), or says more than facts.md supports (including anything facts.md lists under Gaps as having no source), gets corrected to what is true, in a line just as short and as strong. facts.md can be too narrow itself: where you know a fix or a rule it states often does not hold in real homes and devices, say "tries to" or "usually", and what happens when it does not, adding no number, name or event. A line that answers the hook with only one of the things it depends on is made to name them. "All", "every", "highest" or "most" where it holds for only some is false too, and so is a line a later line contradicts ("all the vapours rush out", then heavy oil stays below). A step only part of the material goes through is not told as what happens to all of it. A figure true for one country or maker says whose, or is cut. Line 1 is checked too: a hook does not excuse a false claim.
 ${items[10]}
 11. A line that brings a problem says what goes wrong for the person or the thing they use, not only what happens inside ("thick oil is left" needs "no bike can burn it").
-Rules for your replacements: use only what facts.md supports and invent no fact, number or event. Keep the topic, the person, the place and the language. Where the owner's notes in the brief ask for something, the notes win. Do not rewrite a line that already works: a good script gets an empty list.
+Rules for your replacements: ${algo ? "every count of the run stays in digits exactly as input/run.md has it, and the line that says it is not cut without a new line that says it; for the rest " : ""}use only what facts.md supports and invent no fact, number or event. Keep the topic, the person, the place and the language. Where the owner's notes in the brief ask for something, the notes win. Do not rewrite a line that already works: a good script gets an empty list.
 Answer with JSON only, at most 8 items, the most important first: [{"line":"n02","wrong":"why a viewer leaves or is misled","show":"the replacement line in full, or: cut, or for the treatment what to draw instead"}], or [] if the script is ready.`;
 };
-export const scriptReviewPrompt = scriptReview(false);
-export const ladderReviewPrompt = scriptReview(true);
+export const scriptReviewPrompt = scriptReview("explain");
+export const ladderReviewPrompt = scriptReview("ladder");
+export const algoReviewPrompt = scriptReview("algorithm");
 
 /** After the build: the owner approved six pictures; the finished page is drawn at the same moments and checked against them. */
 export const keptLookPrompt = (topic: string): string => `Read ref/review/lines.txt and every picture ref/review/sheet-*.jpg. Write no file.

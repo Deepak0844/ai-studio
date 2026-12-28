@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { isCartoonWorld, checksItsLook, isCutaway3d, isFlat, isOpen3d } from "@/server/core/film-form";
-import { answered, checkResult, type CheckResult, LADDER_CHECK, ladderReviewPrompt, dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw } from "./review";
+import { answered, checkResult, type CheckResult, LADDER_CHECK, algoReviewPrompt, ladderReviewPrompt, dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor, parseTurns, type Turns } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
@@ -11,9 +11,12 @@ import { cutawayHere, isCutawayStep } from "./cutaway-prompts";
 import { flatLimits, flatNotes, flatProblems, parseFlatBoard } from "./flat-board";
 import { flatBoardFix, flatBoardReview, flatBoardTask, flatHere, flatLookNote, flatLookTask, flatMotionTask, flatPicturesFix, flatPicturesReview } from "./flat-prompts";
 import { extractLessonsPrompt, formatLessons, PAGE_FAULT, parseLessonRules } from "./lessons";
+import { type Algo, ALGO_CODE, ALGO_FILE, ALGO_KEEP, parseAlgo } from "./algo";
+import { ALGO_CHECK, ALGO_SHOTS, algoBoardNotes, algoBoardProblems } from "./algo-board";
+import { type AlgoResult, type AlgoRun, runReport } from "./algo-run";
 import { ANSWER_FILE, answerProblems, shapeProblems, SIDECAR } from "./shape-check";
 import { parseRiddle } from "./riddle";
-import { lengthProblems } from "./length-check";
+import { lengthProblems, spokenSeconds } from "./length-check";
 import { hardWords, ladderNotes, lineProblems } from "./script-lines";
 import { tamilNotes } from "./tamil-lines";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
@@ -22,7 +25,7 @@ import { boardScales } from "./scale";
 import { briefText, PROMPTS as MANGO_PROMPTS, animateDrafts, animateTask, draftedTask, stillsTask, stillsNote, storyboardFix, objectAddTask, objectFix, objectTask, placeFix, placeTask, storyboardTask, type FilmBrief } from "./prompts";
 import { placeFits, type SavedPlace } from "./place-library";
 import type { PageCheck } from "./tools";
-import { keepShotFields, objectSchema, parseStoryboard, processesThrough, type ObjectSpec, type PlaceChoice, type PlaceSpec, placeLayers, storyboardProblems, textLimits, turnNotes } from "./storyboard";
+import { keepShotFields, objectSchema, parseStoryboard, processesThrough, type ObjectSpec, type PlaceChoice, type PlaceSpec, placeLayers, type Storyboard, storyboardProblems, textLimits, turnNotes } from "./storyboard";
 import type { FilmSeed } from "@/server/db/films";
 import { parseLabels, translationProblems } from "./translation-check";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
@@ -75,6 +78,8 @@ export interface FilmDeps {
   editScript?: boolean;
   /** A file the AI wrote (path relative to its work folder), or null. */
   readWork(rel: string): Promise<string | null>;
+  /** An algorithm film: runs its code in the sealed box (the same code is run once). Throws a KnownFailure when the box does not answer. */
+  algorithm?(): Promise<AlgoResult>;
   /** Copies the AI's film folder as every later step does; null when it copies, else the app's reason it cannot. */
   copyProblem?(): Promise<string | null>;
   /** Puts a file back in the AI's work folder (an object's earlier drawing, when its fix made it worse). */
@@ -234,6 +239,8 @@ export interface FilmState {
   scriptCheck?: Pick<CheckResult, "status" | "message">;
   /** The script editor, once a film: the edits still to be applied, or done. */
   scriptEdit?: Finding[] | "done";
+  /** The plan is written but could not be checked (the box was down): the next try checks it and does not research again. */
+  written?: true;
   fixed: boolean;
   /** What the owner should check before publishing (a downloaded file with an unclear source). */
   warnings?: string[];
@@ -524,13 +531,30 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     else delete s.lookDrift;
     await deps.save(s);
   };
+  /** The film's code, really run. A box that does not answer stops the film with the plan kept as written: nothing is bought twice. */
+  const algorithm = async (): Promise<AlgoResult> => {
+    if (!deps.algorithm) throw new Stop({ status: "failed", message: "This film's code needs the sealed box, and this look has none." });
+    return deps.algorithm().catch(async (e: unknown) => {
+      if (e instanceof KnownFailure) { s.written = true; await deps.save(s); }
+      throw e;
+    });
+  };
+  /** An algorithm film's sheet and run, once its script has passed its check; null for any other film. */
+  const ranAlgo = async (): Promise<{ algo: Algo; run: AlgoRun; raw: string; report: string } | null> => {
+    if (s.brief.shape !== "algorithm") return null;
+    const raw = await need(ALGO_FILE), sheet = parseAlgo(raw), ran = await algorithm();
+    if (!sheet.ok || !ran.ok) throw new Stop({ status: "failed", message: sheet.ok ? (ran.ok ? "" : ran.problem) : sheet.problem });
+    return { algo: sheet.value, run: ran.run, raw, report: runReport(ran) };
+  };
+  /** A script task, with what an algorithm film's other files need kept in step. */
+  const keeping = (task: string): string => (s.brief.shape === "algorithm" ? `${task}\n${ALGO_KEEP}` : task);
   /** One read of the script by a fresh AI, outside the film's session. Anything that goes wrong means no edits, never a failed
    *  film: the result says so, and the owner is told. */
   const critique = async (): Promise<CheckResult> => {
-    const ladder = s.brief.shape === "ladder";
+    const ladder = s.brief.shape === "ladder", ran = s.brief.shape === "algorithm" ? await algorithm() : null;
     const from = deps.now();
-    const inputs = { "brief.md": briefText(s.brief), "lines.json": await need("film/lines.json"), "treatment.md": await need("film/TREATMENT.md"), "facts.md": await need("film/FACTS.md"), ...(ladder && { "turns.json": (await deps.readWork(SIDECAR.ladder)) ?? "" }) };
-    const r = await deps.ai({ step: "review", prompt: ladder ? ladderReviewPrompt : scriptReviewPrompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
+    const inputs = { "brief.md": briefText(s.brief), "lines.json": await need("film/lines.json"), "treatment.md": await need("film/TREATMENT.md"), "facts.md": await need("film/FACTS.md"), ...(ladder && { "turns.json": (await deps.readWork(SIDECAR.ladder)) ?? "" }), ...(ran && { "algo.json": (await deps.readWork(ALGO_FILE)) ?? "", "run.md": runReport(ran) }) };
+    const r = await deps.ai({ step: "review", prompt: ladder ? ladderReviewPrompt : ran ? algoReviewPrompt : scriptReviewPrompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
     s.spentUsd += r.usd;
     const u = r.usage;
     if (r.usd || u) s.rows.push({ step: "script check", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
@@ -550,6 +574,14 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       return read?.ok ? read.value : null;
     };
     const { flatBoard: flat, brief: { shape } } = s;
+    const ran = await ranAlgo(), runFile = ran && { files: { "run.md": ran.report } };
+    /** An algorithm film's storyboard against the run; its sheet is read again, since the fix may change the lines. */
+    const actsProblems = async (board: Storyboard | null, soft: boolean): Promise<string[]> => {
+      const now = ran && board && (await ranAlgo());
+      if (!now) return [];
+      const spoken = new Map((await lines()).map((l) => [l.id, spokenSeconds([l], s.brief.lang, s.brief.slowerPct)]));
+      return [...algoBoardProblems(board, now.algo, now.run), ...(soft ? algoBoardNotes(board, now.algo, (id) => spoken.get(id) ?? 0) : [])].map((n) => `film/STORYBOARD.json: ${n}`);
+    };
     const codeProblems = async (soft = true) => {
       if (flat) {
         const text = await deps.readWork("film/STORYBOARD.json"), said = await lines(), board = parseFlatBoard(text);
@@ -563,12 +595,12 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const text = await deps.readWork("film/STORYBOARD.json");
       const board = parseStoryboard(text), turns = soft ? await ladderTurns() : null;
       const seen = board && turns ? turnNotes(board, turns).map((n) => `film/STORYBOARD.json: ${n}`) : [];
-      return [...storyboardProblems(text, (await lines()).map((l) => l.id), deps.partNames ?? [], ((await deps.savedObjects?.()) ?? []).map((o) => o.name), soft, names, parts, kept.map((p) => p.name)), ...seen];
+      return [...storyboardProblems(text, (await lines()).map((l) => l.id), deps.partNames ?? [], ((await deps.savedObjects?.()) ?? []).map((o) => o.name), soft, names, parts, kept.map((p) => p.name)), ...seen, ...(await actsProblems(board, soft))];
     };
     if (s.board !== "checking") {
       s.board = "writing";
       await deps.save(s);
-      await ai("board", flat ? flatBoardTask(shape) : storyboardTask(await deps.savedObjects?.(), deps.places, await keptPlaces(), !!(await ladderTurns())), { saved: () => { s.board = "checking"; } });
+      await ai("board", flat ? flatBoardTask(shape) : storyboardTask(await deps.savedObjects?.(), deps.places, await keptPlaces(), !!(await ladderTurns()), !!ran), { ...runFile, saved: () => { s.board = "checking"; } });
     }
     // An older film kept only the first check's faults: they are its first answer (a [] may also be one already fixed).
     if (s.boardFound && !s.boardCheck) s.boardCheck = { first: { status: s.boardFound.length ? "found" : "passed", findings: s.boardFound } };
@@ -580,8 +612,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const turns = await ladderTurns();
       // The script type's own file (which line breaks, which gives the answer, who the story is about).
       const own = flat && shape && shape !== "explain" ? SIDECAR[shape] : null, side = own && (await deps.readWork(own));
-      const inputs = { "lines.json": await need("film/lines.json"), "storyboard.json": await need("film/STORYBOARD.json"), "facts.md": await need("film/FACTS.md"), ...(flat ? { "brief.md": briefText(s.brief), ...(side && { [path.basename(own).toLowerCase()]: side }) } : { "refs.md": (await deps.readWork("film/REFS.md")) ?? "", ...(turns && { "turns.json": JSON.stringify(turns) }) }) };
-      const r = await deps.ai({ step: "review", prompt: flat ? flatBoardReview(shape) : storyboardReviewPrompt + (turns ? LADDER_CHECK : ""), session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
+      const inputs = { "lines.json": await need("film/lines.json"), "storyboard.json": await need("film/STORYBOARD.json"), "facts.md": await need("film/FACTS.md"), ...(flat ? { "brief.md": briefText(s.brief), ...(side && { [path.basename(own).toLowerCase()]: side }) } : { "refs.md": (await deps.readWork("film/REFS.md")) ?? "", ...(turns && { "turns.json": JSON.stringify(turns) }), ...(ran && { "algo.json": await need(ALGO_FILE), "run.md": ran.report }) }) };
+      const r = await deps.ai({ step: "review", prompt: flat ? flatBoardReview(shape) : storyboardReviewPrompt + (turns ? LADDER_CHECK : ran ? ALGO_CHECK : ""), session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
       s.spentUsd += r.usd;
       const u = r.usage;
       if (r.usd || u) s.rows.push({ step: "storyboard check", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
@@ -603,7 +635,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const asked = first.findings;
       const notes = await codeProblems();
       c.before ??= (await deps.readWork("film/STORYBOARD.json")) ?? undefined; // a fix cut off part way keeps the first one
-      if (notes.length || asked.length) await ai("board", flat ? flatBoardFix(asked, notes, shape) : storyboardFix(asked, notes, !!(await ladderTurns())), { saved: () => { c.fix = asked; } });
+      if (notes.length || asked.length) await ai("board", flat ? flatBoardFix(asked, notes, shape) : storyboardFix(asked, notes, !!(await ladderTurns()), !!ran), { ...runFile, saved: () => { c.fix = asked; } });
       c.fix = asked;
       await deps.save(s);
       return asked;
@@ -703,6 +735,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     let why: string | undefined;
     const board = parseStoryboard(await need("film/STORYBOARD.json"));
     if (!board) throw new Stop({ status: "failed", message: "film/STORYBOARD.json cannot be read." });
+    const start = board.objects.some((o) => o.acts) ? (await ranAlgo())?.run.start : undefined;
     for (const listed of board.objects) {
       let spec = listed;
       const all = (s.objects ??= {});
@@ -744,9 +777,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         if (o.stage === "building" || o.stage === "fixing") {
           const whole = { ...spec, processes: processesThrough(board, spec.name) };
           const like = o.stage === "building" && !o.adds ? await deps.exampleFor?.(spec) : null;
-          const built = (rules: string[]) => (o.adds ? objectAddTask(whole, o.adds, rules) : objectTask(whole, rules, like?.what));
+          const built = (rules: string[]) => (o.adds ? objectAddTask(whole, o.adds, rules, start) : objectTask(whole, rules, like?.what, start));
           const rules = o.stage === "building" ? ((await deps.lessons?.()) ?? []) : [];
-          const failed = await ai("object", o.stage === "building" ? built(rules) : objectFix(spec, o.faults), { ...(like && { files: { "example-object.js.txt": like.code } }), ...(o.stage === "fixing" && { fixRound: true }), ...(o.fromLook && { optional: true }), saved: () => { o.stage = "checking"; } });
+          const failed = await ai("object", o.stage === "building" ? built(rules) : objectFix(spec, o.faults, start), { ...(like && { files: { "example-object.js.txt": like.code } }), ...(o.stage === "fixing" && { fixRound: true }), ...(o.fromLook && { optional: true }), saved: () => { o.stage = "checking"; } });
           if (failed !== undefined) {
             await deps.writeWork?.(`film/objects/${spec.name}.js`, o.before!.code); // a cut-off run may have left half a change
             o.faults = o.before!.faults; o.stage = "passed"; delete o.before; delete o.fromLook;
@@ -973,6 +1006,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
 
   /** What a series part's drawing runs are also told. */
   const cast = s.brief.series ? castTask(s.brief.series.role) : "";
+  const algoShots = s.brief.shape === "algorithm" ? ALGO_SHOTS : "";
 
   try {
     if (s.uncopied && deps.copyProblem) await copied(s.uncopied, true);
@@ -1002,15 +1036,15 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       // repair per try, and never researches again.
       if (!s.shapeFix && !s.board) {
         // Edits waiting to be applied mean the plan is already written: a Retry or a pause does not research again.
-        if (!Array.isArray(s.scriptEdit)) {
+        if (!Array.isArray(s.scriptEdit) && !s.written) {
           // A note on a script already written goes to its own task (stop-motion keeps its own words).
-          await ai("treatment", s.notes && s.session && !animi ? MANGO_PROMPTS.scriptSentBack : PROMPTS.treatment(s.brief.style, s.brief));
+          await ai("treatment", s.notes && s.session && !animi ? keeping(MANGO_PROMPTS.scriptSentBack) : PROMPTS.treatment(s.brief.style, s.brief));
           await need("film/FACTS.md");
           await need("film/TREATMENT.md");
           parseLines(await need("film/lines.json"));
         }
         // Explainers and ladders only (a riddle, story or tale has its own form), and never over the owner's own send-back.
-        if (deps.editScript && !animi && s.scriptEdit !== "done" && (!s.brief.shape || s.brief.shape === "explain" || s.brief.shape === "ladder")) {
+        if (deps.editScript && !animi && s.scriptEdit !== "done" && (!s.brief.shape || s.brief.shape === "explain" || s.brief.shape === "ladder" || s.brief.shape === "algorithm")) {
           if (!Array.isArray(s.scriptEdit)) {
             const read: CheckResult = s.notes ? { status: "skipped", findings: [], message: "the owner's note is applied instead" } : await critique();
             const said = parseLines(await need("film/lines.json")), { lang, topic, hook, tease } = s.brief;
@@ -1022,7 +1056,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
             await deps.save(s);
           }
           if (Array.isArray(s.scriptEdit)) {
-            await ai("treatment", MANGO_PROMPTS.scriptEdit(s.scriptEdit), { search: false, optional: true, saved: () => { s.scriptEdit = "done"; } });
+            await ai("treatment", keeping(MANGO_PROMPTS.scriptEdit(s.scriptEdit)), { search: false, optional: true, saved: () => { s.scriptEdit = "done"; } });
             s.scriptEdit = "done";
             await deps.save(s);
           }
@@ -1034,9 +1068,10 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       {
         const check = async (): Promise<string[]> => {
           const lines = parseLines(await need("film/lines.json"));
+          const algo = shape === "algorithm" ? { result: await algorithm(), code: (await deps.readWork(ALGO_CODE)) ?? "", facts: await need("film/FACTS.md") } : null;
           return [
             ...(shape
-              ? shapeProblems(shape, await deps.readWork(SIDECAR[shape]), lines, { lang: s.brief.lang, ...(s.brief.hook && { hook: s.brief.hook }), minTurns: minTurnsFor(s.brief.seconds[1]), ...(s.brief.tease && { tease: true }) })
+              ? shapeProblems(shape, await deps.readWork(SIDECAR[shape]), lines, { lang: s.brief.lang, ...(s.brief.hook && { hook: s.brief.hook }), minTurns: minTurnsFor(s.brief.seconds[1]), ...(algo && { algo }), ...(s.brief.tease && { tease: true }) })
               : [...lineProblems(lines, s.brief.lang), ...(animi ? [] : answerProblems(await deps.readWork(ANSWER_FILE), lines))]),
             ...lengthProblems({ lines, seconds: s.brief.seconds, lang: s.brief.lang, ladder: shape === "ladder", ...(s.brief.slowerPct && { slowerPct: s.brief.slowerPct }) }),
           ];
@@ -1047,14 +1082,16 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         if (problems.length) {
           s.shapeFix = problems;
           await deps.save(s);
-          await ai("treatment", PROMPTS.shapeFix(problems, shape ? SIDECAR[shape] : animi ? null : ANSWER_FILE));
+          await ai("treatment", keeping(PROMPTS.shapeFix(problems, shape ? SIDECAR[shape] : animi ? null : ANSWER_FILE)));
           problems = await check();
         }
         if (problems.length) s.shapeFix = problems;
         else delete s.shapeFix;
+        delete s.written;
         await deps.save(s);
         if (problems.length) throw new Stop({ status: "failed", message: problems.join(" ") });
         if (shape) files.push(SIDECAR[shape]);
+        if (shape === "algorithm") files.push(ALGO_CODE);
         if (s.storyboard || s.flatBoard) await storyboard(check);
       }
       await wait("treatment", files);
@@ -1090,7 +1127,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         const lessons = (await deps.lessons?.()) ?? [], scales = boardScales(board);
         if (s.sentBack && drawn && !s.sentBack.before && !s.sentBack.changed) { s.sentBack.before = await drawnFiles(board.shots); await deps.save(s); }
         const task = s.notes && drawn ? stillsNote(limits) : s.drafted ? draftedTask(limits, s.drafted, lessons, scales) : stillsTask(limits, lessons, scales);
-        if (!recheckOnly("look")) await drawAndReview("look", task + cast, stillsCheck());
+        if (!recheckOnly("look")) await drawAndReview("look", task + cast + algoShots, stillsCheck());
         await checkSubject("look");
         if (deps.objectSheet) {
           const before = new Map(Object.entries(s.objects ?? {}).map(([n, o]) => [n, o.hash]));
@@ -1135,7 +1172,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       } else if (s.storyboard) {
         // The movement is added once, compared with the approved stills, then measured.
         const moving = !s.motion && s.drafted ? ((await deps.startMoving?.()) ?? 0) : 0;
-        if (!s.motion) await ai("build", (moving ? animateDrafts() : animateTask()) + cast, { saved: () => { s.motion = "drawn"; delete s.review; } });
+        if (!s.motion) await ai("build", (moving ? animateDrafts() : animateTask()) + cast + algoShots, { saved: () => { s.motion = "drawn"; delete s.review; } });
         if (s.motion === "drawn") {
           if (deps.builtLook) await keepApprovedLook();
           s.motion = "kept";

@@ -1,0 +1,1 @@
+- Reversing a linked list visits each item once | textbook | - | 

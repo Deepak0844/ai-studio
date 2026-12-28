@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { startsAgain } from "./algo-board";
 import { FLAT_SHOT } from "./flat-board";
 import type { Turns } from "./ladder";
 import { OBJECT_NAME } from "./model-file";
@@ -52,6 +53,8 @@ const u = z.number().min(0).max(1); // tidy() leaves out a value outside 0 to 1,
 /** One object the app builds in code: what a viewer must recognise, what its parts are joined to, and how it moves. */
 export const objectSchema = z.object({
   name, what: words, size: z.tuple([side, side, side]), free: z.boolean().optional(),
+  /** An algorithm film's thing that draws the run's steps: its code returns step(a, b, k) and spot(id). */
+  acts: z.boolean().optional(),
   // at: where on its holder the part sits ("over the top rim at the back"), so the builder does not guess.
   parts: z.array(z.object({ name, on: name, at: z.string().trim().max(2000).optional(), shape: words, material: z.string().trim().max(2000).optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), build: z.enum(PART_BUILDS).optional(), held: z.enum(PART_HOLDS).optional() })).min(1).max(30),
   // runs: a move that keeps going (a wheel spinning): its state is its speed, 0 stopped to 1 full, not where it stands.
@@ -67,7 +70,7 @@ const shotSchema = z.object({
   kind: z.enum(SHOT_KINDS).optional(),
   people: z.boolean().optional(),
   steps: z.array(words).max(10).optional(), // 2 or 3: checked in code, which can say so
-  card: z.object({ layout: z.enum(CARD_LAYOUTS), items: z.array(z.string().trim().min(1).max(60)).min(1).max(6) }).optional(),
+  card: z.object({ layout: z.enum([...CARD_LAYOUTS, "code"]), items: z.array(z.string().trim().min(1).max(60)).min(1).max(6) }).optional(),
   framing: z.enum(FRAMINGS).optional(),
   place: words.optional(), shows: words, // v2: a place of the index or plain, and none on a card
   startState: z.string().trim().max(2000).optional(),
@@ -78,6 +81,8 @@ const shotSchema = z.object({
   state: z.record(z.string(), z.record(z.string(), z.tuple([u, u]))).optional(),
   /** How much of each process passes at the shot's start and end ({"supply": [0, 1]}), 0 nothing to 1 full. */
   flows: z.record(z.string(), z.tuple([u, u])).optional(),
+  /** An algorithm film: which steps of the run the acting object takes here, from the first `from` done to the first `to` done. */
+  run: z.object({ way: z.enum(["fast", "plain", "both"]), from: z.number().int().min(0).default(0), to: z.number().int().min(0).default(0) }).optional(),
   /** Why this shot starts an object somewhere other than where the shot before left it (time has passed). */
   jump: z.string().trim().max(2000).optional(),
   /** The one word of the shot's line that names its main action: the page times that action to when the voice says it. */
@@ -682,7 +687,7 @@ export function textLimits(shots: readonly Shot[], durations: Record<string, num
  *  an object still running then) and what is wrong at a moving shot's start or middle (stage.js, framing.js judgeMoving). The
  *  framing of a shot's end is the stills' to judge: movement starts away from the approved pose. */
 export function motionMeasured(faults: readonly string[], shots: readonly Shot[], objects: readonly ObjectSpec[]): string[] {
-  return faults.filter((f) => /^SHOT s\d{2}: (at the start of the shot |in the middle of the shot |the opening is calm: )/.test(f) || (f.includes(": at the cut from ") && !shots.find((x) => f.startsWith(`SHOT ${x.id}:`))?.jump && !runsThroughCut(f, shots, objects)));
+  return faults.filter((f) => /^SHOT s\d{2}: (at the start of the shot |in the middle of the shot |the opening is calm: )/.test(f) || (f.includes(": at the cut from ") && !shots.find((x) => f.startsWith(`SHOT ${x.id}:`) && (x.jump || startsAgain(shots, x.id))) && !runsThroughCut(f, shots, objects)));
 }
 
 /** A page's cut fault (stage.js "SHOT s03: at the cut from s02, wheel jumps ...") about an object that was still running (a

@@ -1,0 +1,59 @@
+{
+ "parts": {
+  "hook": "n01",
+  "slow": "n02",
+  "clue": "n04",
+  "trick": "n05",
+  "race": "n09",
+  "code": "n10",
+  "size": "n11"
+ },
+ "answer": "n08",
+ "unit": "joints checked",
+ "rules": [
+  {
+   "part": "a joint",
+   "stands": "one place"
+  },
+  {
+   "part": "an open pipe",
+   "stands": "a way between two places"
+  }
+ ],
+ "counts": [
+  {
+   "line": "n03",
+   "way": "plain"
+  },
+  {
+   "line": "n08",
+   "way": "fast"
+  },
+  {
+   "line": "n09",
+   "way": "plain"
+  },
+  {
+   "line": "n09",
+   "way": "fast"
+  }
+ ],
+ "code": {
+  "lines": [
+   "at = line.pop(0)",
+   "for n in ways[at]:",
+   "    if n not in far:",
+   "        far[n] = far[at] + 1",
+   "        came[n] = at",
+   "        line.append(n)"
+  ],
+  "light": [
+   0,
+   1,
+   2,
+   3,
+   5
+  ],
+  "note": "One step further, in every direction"
+ }
+}

@@ -22,6 +22,7 @@
 //       dx, dy: where the label sits from the point, in pixels of a 1080-wide frame. It is kept in frame, above the captions.
 //   f.headline("Why it turns")                            // big white words at the top, up to 5; "" hides them
 //   const g = f.gauge("Heat"); g.set(0.8); g.show(true)      // right, under the headline, 0 to 1
+//   const n = f.counter("doors opened"); n.set(3); n.show(true)   // a number over what it counts; shot({ run }) makes it for you
 //   const fly = f.shots([{ t: 0, pos: [0, 2, 24], look: [0, 0, 0] }, ...]);
 //   window.render = (t) => { fly(t); ...move things from t alone...; f.draw(); drawCaption(t); };
 // window.CLASHES() lists labels that cover each other: fix every one.
@@ -424,6 +425,18 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
     set(0);
     return { set, show: (on) => { el.style.display = on ? "" : "none"; } };
   }
+  /** A number over the word for what it counts, at the gauge's place, or with its middle at `at` in pixels of a 1080-wide frame. */
+  function counter(word, { name = "", at = [885, 486] } = {}) {
+    const el = layer("div", "");
+    el.style.cssText = `position:fixed;z-index:2;left:${at[0] * px}px;top:${at[1] * px}px;transform:translate(-50%,-50%);box-sizing:border-box;${name ? "width:max-content;" : ""}min-width:${190 * px}px;max-width:${310 * px}px;text-align:center;color:#fff;background:#0f3d3a;border:${4 * px}px solid #d8b25a;border-radius:${42 * px}px;padding:${14 * px}px ${22 * px}px;box-shadow:0 ${8 * px}px ${22 * px}px rgba(0,0,0,.4);line-height:1.1`;
+    const line = (size, weight, text) => { const d = el.appendChild(document.createElement("div")); d.style.cssText = `font-size:${size * px}px;font-weight:${weight}`; d.textContent = text; return d; };
+    if (name) line(32, 700, name);
+    const number = line(84, 800, "0");
+    number.style.fontVariantNumeric = "tabular-nums";
+    line(32, 600, word);
+    words.push(el);
+    return { set: (n) => { number.textContent = String(n); }, show: (on) => { el.style.display = on ? "" : "none"; } };
+  }
   window.TEXTS = () => words.flatMap((el, i) => {
     if (el.style.display === "none" || !el.textContent) return [];
     const r = el.getBoundingClientRect();
@@ -534,5 +547,5 @@ export function createFilm({ fov = 30, sky = ["#bfe0ea", "#e8d9ae"], blur = 3, a
   }
   const fade = (k) => { mix.style.opacity = String(k); };
 
-  return { THREE, scene, camera, renderer, far, mats, box, cyl, disc, ring, ball, tube, serpentine, coil, hexBolt, liquid, gear, screw, arrow, outline, headline, label, gauge, shots, draw, snap, fade, words, labels, fit, cutCaps, onDraw, MarchingCubes, light: (name) => lightPreset({ scene, hemi, sun, rim }, name), RoundedBoxGeometry, makeCanvas: (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h }) };
+  return { THREE, scene, camera, renderer, far, mats, box, cyl, disc, ring, ball, tube, serpentine, coil, hexBolt, liquid, gear, screw, arrow, outline, headline, label, gauge, counter, shots, draw, snap, fade, words, labels, fit, cutCaps, onDraw, MarchingCubes, light: (name) => lightPreset({ scene, hemi, sun, rim }, name), RoundedBoxGeometry, makeCanvas: (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h }) };
 }

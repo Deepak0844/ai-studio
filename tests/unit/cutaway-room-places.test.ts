@@ -32,14 +32,14 @@ describe.skipIf(!THREE)("a room is closed at its sides, so no shot looks out of 
     cam.position.set(at[0]! + from[0]!, at[1]! + from[1]!, at[2]! + from[2]!); cam.lookAt(...(at as [number, number, number])); cam.updateMatrixWorld(true);
     return measure(THREE, cam, [built.near, subject] as never, [subject], [], [], built.far as never, [])!;
   };
-  it.each([["kitchen", [0, 1.05, 0]], ["bathroom", [0, 1.2, 0]]] as const)("%s, seen from the side", async (name, at) => {
+  it.each([["kitchen", [0, 1.05, 0]], ["bathroom", [0, 1.2, 0]], ["locker-room", [0, 1.5, 0]]] as const)("%s, seen from the side", async (name, at) => {
     const built = await place(name);
     for (const deg of [-75, -55, 55, 75]) {
       const a = (deg * Math.PI) / 180;
       expect(look(built, [...at], [1.3 * Math.sin(a), 0.2, 1.3 * Math.cos(a)]).sky, `${deg}`).toBeLessThan(0.05);
     }
   });
-  it.each(["kitchen", "bathroom"])("%s keeps its own camera's view: the near wall is not seen from outside", async (name) => {
+  it.each(["kitchen", "bathroom", "locker-room"])("%s keeps its own camera's view: the near wall is not seen from outside", async (name) => {
     const built = await place(name), { pos, look: to } = index[name].camera as { pos: number[]; look: number[] };
     const at = [to[0]!, to[1]! + 0.1, 0];
     expect(look(built, at, pos.map((v, i) => v - at[i]!)).seen).toBeGreaterThan(0.95);

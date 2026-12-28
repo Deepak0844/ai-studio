@@ -97,13 +97,15 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     const i = shots.findIndex((x) => x.id === id);
     return i >= 0 && board.shots?.[id]?.hook ? Math.min(1, HOOK_BY / shotSpan(shots, starts, dur, i).each) : null;
   };
+  /** How long a shot lasts. */
+  const seconds = (id) => shotSpan(shots, starts, dur, shots.findIndex((x) => x.id === id)).each;
   const built = shots.map((shot) => {
     const group = new f.THREE.Group(), far = new f.THREE.Group();
     f.scene.add(group);
     f.far.add(far);
     // Whatever place() adds is this shot's, wherever it put it: most helpers add to the scene unless told otherwise.
     const before = [f.scene.children.length, f.far.children.length, f.words.length, f.labels.length];
-    const hand = new Map(), said = handMade(f.THREE, hand, () => shot.place({ f, group, far, parts, look, moves, wordU, hookU }));
+    const hand = new Map(), said = handMade(f.THREE, hand, () => shot.place({ f, group, far, parts, look, moves, wordU, hookU, seconds }));
     const things = [group, far, ...f.scene.children.slice(before[0]), ...f.far.children.slice(before[1])];
     // The front parts of the ready places this shot stands in: their covers open for its camera (app/place-view.js).
     const nears = [];
@@ -238,7 +240,8 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     }, 0), 0);
     if (named) for (let i = 0; i < built.length; i++) {
       const b = built[i];
-      if (b.card || !b.animate || !board.shots?.[shots[i].id]?.word) continue;
+      // Steps that ran land on the word by themselves (shot.js runSpan), and the biggest of them need not be the last.
+      if (b.card || b.run || !b.animate || !board.shots?.[shots[i].id]?.word) continue;
       try {
         const steps = Array.from({ length: 25 }, (_, k) => stateAt(b, k / 24));
         const { from, each } = shotSpan(shots, starts, dur, i);

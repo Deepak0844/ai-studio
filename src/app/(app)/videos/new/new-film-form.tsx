@@ -23,6 +23,7 @@ type Shape = ScriptShape;
 const SHAPES: ReadonlyArray<{ id: Shape; title: string; line: string; best: string }> = [
   { id: "explain", title: "Explainer", line: "Step-by-step breakdown.", best: "Default structure" },
   { id: "ladder", title: "Ladder", line: "You build it: each fix leads to the next problem.", best: "Great for retention" },
+  { id: "algorithm", title: "Algorithm", line: "A real thing acts out the code, step by step.", best: "Coding and DSA topics" },
   { id: "riddle", title: "Riddle", line: "Question, pause, then reveal.", best: "Comment-friendly" },
   { id: "tale", title: "Story", line: "Narrative: mystery, comedy, folk, drama.", best: "2D looks only" },
   { id: "story", title: "Kids story", line: "Character fable with a moral.", best: "Character look" },
@@ -63,7 +64,7 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
   const homeLook = savedLooks.length === 1 ? houseLooks().find((s) => s.id === savedLooks[0] && ((shape !== "tale" && !series) || longLook(s.id))) : undefined;
   /** null: not picked, so the look follows the channel. */
   const [pickedStyle, setStyle] = useState<string | null>(null);
-  const style = lock?.style ?? pickedStyle ?? homeLook?.id ?? FILM_STYLES[0].id;
+  const style = lock?.style ?? (shape === "algorithm" ? "cutaway-3d" : pickedStyle) ?? homeLook?.id ?? FILM_STYLES[0].id;
   // A free-form 3D look stops at sample pictures unless the owner unticks it.
   const [pickedCheck, setCheckPictures] = useState<boolean | null>(null);
   const checkPictures = pickedCheck ?? isOpen3d(style);
@@ -161,7 +162,7 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
   const overCost = costWarning({ style, seconds: lengths.find((l) => l.id === lengthNow)!.seconds, model, rate, limitInr });
   // A story and a series need a 2D look; a later part keeps Part 1's.
   const offered = FILM_STYLES.filter((s) => !isHiddenLook(s.id)).length;
-  const ordered = stylesFor(shape).filter((s) => !isHiddenLook(s.id) && (lock ? s.id === lock.style : (shape !== "tale" && !series) || longLook(s.id)))
+  const ordered = stylesFor(shape).filter((s) => !isHiddenLook(s.id) && (lock ? s.id === lock.style : shape === "algorithm" ? s.suits : (shape !== "tale" && !series) || longLook(s.id)))
     .sort((a, b) => Number(b.id === homeLook?.id) - Number(a.id === homeLook?.id)); // the channel's own look first, so the chosen card is in view
   const shown = ordered.filter((s) => matchesLook(s, search)).length;
   const current = FILM_STYLES.find((s) => s.id === style)!;
@@ -183,7 +184,7 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
         <Section title="1 · Topic & script shape">
           <div className="flex flex-col gap-2">
             <div role="radiogroup" aria-label="Script type" className="flex flex-wrap gap-2">
-              {SHAPES.filter((s) => !series || (lock ? s.id === (lock.shape ?? "explain") : series.genre ? s.id === "tale" : s.id !== "tale")).map((s) => (
+              {SHAPES.filter((s) => !series || (lock ? s.id === (lock.shape ?? "explain") : series.genre ? s.id === "tale" : s.id !== "tale" && s.id !== "algorithm")).map((s) => (
                 <Choice key={s.id} name="shape" value={s.id} checked={shape === s.id} onChange={() => { setShape(s.id); if (s.id === "tale" && !longLook(style)) setStyle(null); }} className="items-center px-3.5 py-1.5 font-medium peer-checked:bg-text peer-checked:text-page">
                   {s.title}
                 </Choice>

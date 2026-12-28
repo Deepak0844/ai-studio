@@ -71,3 +71,15 @@ describe("an opening line that came from an idea", () => {
     expect(r.ok && r.value.hook?.text).toBe("A real highway bridge floats on the water.");
   });
 });
+
+describe("an algorithm film in the form", () => {
+  it("is offered, and is made in Cutaway 3D whatever the channel's look is", () => {
+    expect(page([TECH])).toContain('value="algorithm"');
+    const html = page([{ ...TECH, look: "whiteboard" } as never], { ...idea("UCt"), shape: "algorithm" });
+    expect(picked(html)).toBe("cutaway-3d");
+    expect(html).not.toContain('value="whiteboard"');
+  });
+  it("is not offered for a series", () => {
+    expect(page([UTH], null, { genre: null, locked: null })).not.toContain('value="algorithm"');
+  });
+});

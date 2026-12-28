@@ -13,7 +13,9 @@ import { objectPageFault, placePageFault } from "@/server/mango/lessons";
 import { WORK_WRITABLE } from "@/server/mango/deps";
 import { SHOT_RULES } from "@/server/mango/storyboard";
 import { INPUT_NAME } from "@/server/engine/workspace";
-import { type Finding, LADDER_CHECK, ladderReviewPrompt, scriptReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
+import { ALGO_BOARD, ALGO_CHECK } from "@/server/mango/algo-board";
+import type { AlgoResult } from "@/server/mango/algo-run";
+import { algoReviewPrompt, type Finding, LADDER_CHECK, ladderReviewPrompt, scriptReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 
 // The order of a film's steps, what each AI run may see, the two approval stops, pauses and the single fix round.
 const brief: FilmBrief = { topic: "How a microwave heats food", size: "1080x1920", seconds: [60, 90], lang: "en" };
@@ -2444,5 +2446,104 @@ describe("what a step may write back into the work folder", () => {
   it("an object's file, and a place's own two files; nothing else", () => {
     for (const ok of ["film/objects/germ-fake.js", "film/places/chest.js", "film/places/chest.json"]) expect(WORK_WRITABLE.test(ok), ok).toBe(true);
     for (const no of ["film/places/../x.js", "film/index.html", "film/objects/a.json", "film/places/chest.html", "film/app/kit.js"]) expect(WORK_WRITABLE.test(no), no).toBe(false);
+  });
+});
+
+describe("runFilm: algorithm shape", () => {
+  const algoBrief: FilmBrief = { ...brief, topic: "Binary search", shape: "algorithm", seconds: [30, 60] };
+  const code = "def fast(nums, rec):\n    while lo <= hi:\n        mid = (lo + hi) // 2\n";
+  const stepsOf = (n: number) => Array.from({ length: n }, (_, i) => ({ look: [String(i)], count: 1 as const }));
+  const result = (fast = 6): AlgoResult => ({ ok: true, run: { sha: "x", start: { items: Array.from({ length: 64 }, (_, i) => String(i)), link: {}, at: {}, value: { "46": 733 } }, fast: { steps: stepsOf(fast), count: fast, answer: 46 }, plain: { steps: stepsOf(47), count: 47, answer: 46 }, cases: { n: 20, wrong: [], fastAvg: 5.6, plainAvg: 32.5 } } });
+  const said = (count: number) => JSON.stringify(["One of 64 doors hides box 733, and the bus is leaving.", "Open them one by one?", "You open door after door, and time runs out.", "Now look at the numbers. They are in order.", "Open the middle one.", "Too small, so half the doors are out.", `And there it is, in ${count} doors.`, "Race them. One by one needs 47.", "In code, it is one small loop.", "Twice the doors need just one more look.", "And you still catch the bus."].map((text, i) => ({ id: `n${String(i + 1).padStart(2, "0")}`, text })));
+  const algoJson = JSON.stringify({ parts: { hook: "n01", slow: "n02", clue: "n04", trick: "n05", race: "n08", code: "n09", size: "n10" }, answer: "n07", unit: "doors opened", rules: [{ part: "door", stands: "a place in the list" }], counts: [{ line: "n07", way: "fast" }, { line: "n08", way: "plain" }], code: { lines: ["while lo <= hi:", "    mid = (lo + hi) // 2"], light: [0, 1], note: "Half goes each time" } });
+  const files = (count = 6) => ({ "film/ALGO.py": code, "film/ALGO.json": algoJson, "film/lines.json": said(count) });
+
+  it("waits for approval with the code and its sheet among the files", async () => {
+    const w = world({ files: files() });
+    w.deps.algorithm = async () => result();
+    expect(await runFilm(w.deps, newFilmState(algoBrief))).toEqual({ status: "waiting", gate: "treatment", files: ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json", "film/ALGO.json", "film/ALGO.py"] });
+    expect(steps(w.runs)).toEqual(["treatment"]);
+  });
+  it("gives one repair round with the real counts, then stops", async () => {
+    const w = world({ files: files(7) });
+    w.deps.algorithm = async () => result();
+    const res = await runFilm(w.deps, newFilmState(algoBrief));
+    expect(steps(w.runs)).toEqual(["treatment", "treatment"]);
+    expect(w.runs[1]!.prompt).toMatch(/n07 says 7, but in the real run it was 6/);
+    expect(w.runs[1]!.prompt).toContain("run_algorithm");
+    expect(res).toMatchObject({ status: "failed", message: expect.stringMatching(/says 7/) });
+  });
+  it("has code that does not run repaired once", async () => {
+    let broken = true;
+    const w = world({ files: files(), ai: (_r, n) => { if (n === 2) broken = false; return undefined; } });
+    w.deps.algorithm = async () => (broken ? { ok: false, problem: "film/ALGO.py stopped at line 4: NameError" } : result());
+    expect(await runFilm(w.deps, newFilmState(algoBrief))).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(w.runs[1]!.prompt).toContain("NameError");
+  });
+  it("runs again after the owner sends the script back, so an old count is refused", async () => {
+    const w = world({ files: files() });
+    let fast = 6;
+    w.deps.algorithm = async () => result(fast);
+    const s = newFilmState(algoBrief);
+    await runFilm(w.deps, s);
+    fast = 5; // the note had it write other data
+    expect(await runFilm(w.deps, s, { notes: "Use other numbers" })).toMatchObject({ status: "failed", message: expect.stringMatching(/says 6, but in the real run it was 5/) });
+    expect(w.runs[1]!.prompt).toContain("film/ALGO.py");
+  });
+  it("a box that does not answer stops the film before a repair is bought, and Run again does not research twice", async () => {
+    const w = world({ files: files() });
+    let up = false;
+    w.deps.algorithm = async () => { if (!up) throw new KnownFailure("The algorithm could not be checked, so the film stopped: Docker is not running."); return result(); };
+    w.deps.editScript = true;
+    const s = newFilmState(algoBrief);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "failed", message: expect.stringContaining("Docker is not running") });
+    expect(steps(w.runs)).toEqual(["treatment"]);
+    up = true;
+    const again = JSON.parse(JSON.stringify(s)) as FilmState; // as a restart reads it
+    expect(await runFilm(w.deps, again)).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(steps(w.runs)).toEqual(["treatment", "review"]);
+  });
+  it("its editor reads the run and the sheet, and judges it as an algorithm film", async () => {
+    const w = world({ files: files() });
+    w.deps.algorithm = async () => result();
+    w.deps.editScript = true;
+    await runFilm(w.deps, newFilmState(algoBrief));
+    expect(w.runs[1]).toMatchObject({ step: "review", prompt: algoReviewPrompt, inputs: { "algo.json": algoJson } });
+    expect(w.runs[1]!.inputs["run.md"]).toMatch(/fast: 6/);
+  });
+  describe("its storyboard", () => {
+    const rack = { name: "rack", what: "a rack", size: [2, 2, 1], acts: true, parts: [{ name: "doors", on: "ground", shape: "doors" }], moves: [] };
+    const go = (way: string, from = 0, to = 0) => ({ kind: "subject", place: "hall", parts: ["rack"], run: { way, from, to } });
+    const shots = (last = 6) => [go("plain", 0, 1), go("plain", 1, 4), go("plain", 4, 9), go("fast"), go("fast", 0, 1), go("fast", 1, 3), go("fast", 3, last), { ...go("both"), labels: ["One by one", "Halving"] }, { kind: "card", card: { layout: "code", items: ["code"] }, parts: [] }, go("fast", last, last), go("fast", last, last)]
+      .map((o, i) => ({ id: `s${String(i + 1).padStart(2, "0")}`, line: `n${String(i + 1).padStart(2, "0")}`, framing: ["wide", "medium"][i % 2], shows: "the rack", startState: "a", action: "b", endState: "c", moves: ["none"], causes: "d", headline: "", labels: [], learns: "e", ...o }));
+    const board = (last?: number) => JSON.stringify({ topic: "doors", world: { who: "a", start: "b", end: "c", places: "d" }, objects: [rack], shots: shots(last) });
+    const film = (text: string) => {
+      const w = world({ files: { ...files(), "film/STORYBOARD.json": text }, ai: (r) => (r.inputs["storyboard.json"] ? { ok: true as const, usd: 0.1, turns: 1, text: "[]" } as never : undefined) });
+      w.deps.algorithm = async () => result();
+      w.deps.partNames = [];
+      return { w, s: newFilmState({ ...algoBrief, style: "cutaway-3d" }) };
+    };
+    it("is written, checked and passed with the run at hand", async () => {
+      const { w, s } = film(board());
+      expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+      const [task, check] = [w.runs.find((r) => r.step === "board")!, w.runs.find((r) => r.inputs["storyboard.json"])!];
+      expect(task.prompt).toContain(ALGO_BOARD);
+      expect(task.inputs["run.md"]).toMatch(/fast: 6/);
+      expect(check.prompt).toContain(ALGO_CHECK);
+      expect(check.inputs["algo.json"]).toBe(algoJson);
+      expect(check.inputs["run.md"]).toMatch(/fast: 6/);
+    });
+    it("goes back once when its steps stop short of the answer, then the film stops", async () => {
+      const { w, s } = film(board(5));
+      expect(await runFilm(w.deps, s)).toMatchObject({ status: "failed", message: expect.stringMatching(/5 of its 6 steps/) });
+      const asked = w.runs.filter((r) => r.step === "board");
+      expect(asked).toHaveLength(2);
+      expect(asked[1]!.prompt).toMatch(/5 of its 6 steps/);
+      expect(asked[1]!.prompt).toContain("film/ALGO.json agreeing");
+    });
+  });
+  it("a film with no box to run code in is stopped, never passed unchecked", async () => {
+    const w = world({ files: files() });
+    expect(await runFilm(w.deps, newFilmState(algoBrief))).toMatchObject({ status: "failed", message: expect.stringContaining("sealed box") });
   });
 });

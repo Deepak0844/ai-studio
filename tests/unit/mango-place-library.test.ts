@@ -7,7 +7,7 @@ import type { PlaceSpec } from "@/server/mango/storyboard";
 
 const lift: PlaceSpec = { name: "lift-shaft", about: "a lift shaft", mounts: ["car-rails"], covers: ["front-wall"], context: ["pit"], anchors: ["car-top"], size: [1.4, 2.2, 1.4] };
 const entry = { stand: [0, 0, 0], camera: { pos: [0, 1.5, 5], look: [0, 1, 0] }, about: "a lift shaft", anchors: { "car-top": [0, 2.2, 0] }, layers: { "car-rails": "mount", "front-wall": "cover", pit: "context" } };
-const BUILT_IN = ["rooftop", "kitchen", "car-wheel", "car-footwell", "bathroom"];
+const BUILT_IN = ["rooftop", "kitchen", "car-wheel", "car-footwell", "bathroom", "locker-room"];
 let root: string, film: string;
 const write = (name: string, code: string, e: unknown = entry) => {
   writeFileSync(path.join(film, "places", `${name}.js`), code);

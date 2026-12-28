@@ -1,0 +1,331 @@
+{
+ "topic": "turning the links of a chain round",
+ "world": {
+  "who": "a guard",
+  "start": "village",
+  "end": "village",
+  "places": "village"
+ },
+ "objects": [
+  {
+   "name": "hill-train",
+   "what": "four small coaches of a hill railway on a steep stone bank, each with a big hook on its roof that points to the coach it is joined to",
+   "size": [
+    4.2,
+    3.3,
+    1.3
+   ],
+   "acts": true,
+   "parts": [
+    {
+     "name": "bank",
+     "on": "ground",
+     "shape": "a stone bank with a sloping top, sleepers and two rails",
+     "material": "stone",
+     "color": "#9a8f7d"
+    },
+    {
+     "name": "coaches",
+     "on": "bank",
+     "at": "on the rails, one behind the other up the slope",
+     "shape": "four wooden coaches with windows, wheels and a number board",
+     "material": "painted wood",
+     "color": "#c8402f"
+    }
+   ],
+   "moves": []
+  }
+ ],
+ "processes": [],
+ "shots": [
+  {
+   "id": "s01",
+   "line": "n01",
+   "kind": "subject",
+   "framing": "wide",
+   "shows": "the train on the hill, all hooks up",
+   "startState": "hooks point up",
+   "action": "the guard walks the coaches",
+   "endState": "two are checked",
+   "moves": [
+    "none"
+   ],
+   "causes": "the guard walks the coaches",
+   "headline": "Every hook points up",
+   "labels": [],
+   "learns": "all links point one way",
+   "run": {
+    "way": "plain",
+    "from": 0,
+    "to": 2
+   },
+   "people": true,
+   "place": "village",
+   "parts": [
+    "hill-train"
+   ]
+  },
+  {
+   "id": "s02",
+   "line": "n02",
+   "kind": "subject",
+   "framing": "medium",
+   "shows": "the walk to the last coach, again",
+   "startState": "two are checked",
+   "action": "the last hook turns, the walk starts again",
+   "endState": "six are checked",
+   "moves": [
+    "none"
+   ],
+   "causes": "the last hook turns, the walk starts again",
+   "headline": "Back to the start",
+   "labels": [],
+   "learns": "walking back is slow",
+   "run": {
+    "way": "plain",
+    "from": 2,
+    "to": 6
+   },
+   "place": "village",
+   "parts": [
+    "hill-train"
+   ]
+  },
+  {
+   "id": "s03",
+   "line": "n03",
+   "kind": "subject",
+   "framing": "wide",
+   "shows": "the long way to the end",
+   "startState": "six are checked",
+   "action": "the rest of the hooks turn",
+   "endState": "all turned, ten checks",
+   "moves": [
+    "none"
+   ],
+   "causes": "the rest of the hooks turn",
+   "headline": "",
+   "labels": [],
+   "learns": "it is a lot of walking",
+   "run": {
+    "way": "plain",
+    "from": 6,
+    "to": 10
+   },
+   "place": "village",
+   "parts": [
+    "hill-train"
+   ]
+  },
+  {
+   "id": "s04",
+   "line": "n04",
+   "kind": "subject",
+   "framing": "medium",
+   "shows": "the train as it was",
+   "startState": "hooks point up",
+   "action": "the train waits",
+   "endState": "hooks point up",
+   "moves": [
+    "none"
+   ],
+   "causes": "the train waits",
+   "headline": "Who came before?",
+   "labels": [],
+   "learns": "one link each",
+   "run": {
+    "way": "fast",
+    "from": 0,
+    "to": 0
+   },
+   "place": "village",
+   "parts": [
+    "hill-train"
+   ],
+   "people": true
+  },
+  {
+   "id": "s05",
+   "line": "n05",
+   "kind": "subject",
+   "framing": "close-up",
+   "shows": "the first coach",
+   "startState": "hooks point up",
+   "action": "its hook turns",
+   "endState": "one is turned",
+   "moves": [
+    "none"
+   ],
+   "causes": "its hook turns",
+   "headline": "",
+   "labels": [],
+   "learns": "turn one link",
+   "run": {
+    "way": "fast",
+    "from": 0,
+    "to": 1
+   },
+   "place": "village",
+   "parts": [
+    "hill-train"
+   ]
+  },
+  {
+   "id": "s06",
+   "line": "n06",
+   "kind": "subject",
+   "framing": "medium",
+   "shows": "the second coach",
+   "startState": "one is turned",
+   "action": "its hook turns back",
+   "endState": "two are turned",
+   "moves": [
+    "none"
+   ],
+   "causes": "its hook turns back",
+   "headline": "",
+   "labels": [],
+   "learns": "the same again",
+   "run": {
+    "way": "fast",
+    "from": 1,
+    "to": 2
+   },
+   "people": true,
+   "place": "village",
+   "parts": [
+    "hill-train"
+   ]
+  },
+  {
+   "id": "s07",
+   "line": "n07",
+   "kind": "subject",
+   "framing": "close-up",
+   "shows": "the third coach",
+   "startState": "two are turned",
+   "action": "its hook turns back",
+   "endState": "three are turned",
+   "moves": [
+    "none"
+   ],
+   "causes": "its hook turns back",
+   "headline": "",
+   "labels": [],
+   "learns": "nothing is lost",
+   "run": {
+    "way": "fast",
+    "from": 2,
+    "to": 3
+   },
+   "place": "village",
+   "parts": [
+    "hill-train"
+   ]
+  },
+  {
+   "id": "s08",
+   "line": "n08",
+   "kind": "subject",
+   "framing": "medium",
+   "shows": "the last coach",
+   "startState": "three are turned",
+   "action": "its hook turns back",
+   "endState": "all point down",
+   "moves": [
+    "none"
+   ],
+   "causes": "its hook turns back",
+   "headline": "The last is now the front",
+   "labels": [],
+   "learns": "the last is the front",
+   "run": {
+    "way": "fast",
+    "from": 3,
+    "to": 4
+   },
+   "place": "village",
+   "parts": [
+    "hill-train"
+   ],
+   "people": true
+  },
+  {
+   "id": "s09",
+   "line": "n09",
+   "kind": "card",
+   "framing": "medium",
+   "shows": "the code",
+   "startState": "the code is up",
+   "action": "its lines light in turn",
+   "endState": "all lines were lit",
+   "moves": [
+    "none"
+   ],
+   "causes": "its lines light in turn",
+   "headline": "",
+   "labels": [],
+   "learns": "three lines do it",
+   "parts": [],
+   "card": {
+    "layout": "code",
+    "items": [
+     "code"
+    ]
+   }
+  },
+  {
+   "id": "s10",
+   "line": "n10",
+   "kind": "subject",
+   "framing": "wide",
+   "shows": "the turned train",
+   "startState": "all point down",
+   "action": "it stands",
+   "endState": "all point down",
+   "moves": [
+    "none"
+   ],
+   "causes": "it stands",
+   "headline": "",
+   "labels": [],
+   "learns": "it grows evenly",
+   "run": {
+    "way": "fast",
+    "from": 4,
+    "to": 4
+   },
+   "place": "village",
+   "parts": [
+    "hill-train"
+   ]
+  },
+  {
+   "id": "s11",
+   "line": "n11",
+   "kind": "subject",
+   "framing": "wide",
+   "shows": "the turned train and the happy guard",
+   "startState": "all point down",
+   "action": "he cheers",
+   "endState": "all point down",
+   "moves": [
+    "none"
+   ],
+   "causes": "he cheers",
+   "headline": "",
+   "labels": [],
+   "learns": "the job is done",
+   "run": {
+    "way": "fast",
+    "from": 4,
+    "to": 4
+   },
+   "people": true,
+   "place": "village",
+   "parts": [
+    "hill-train"
+   ]
+  }
+ ]
+}

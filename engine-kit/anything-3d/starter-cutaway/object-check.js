@@ -1,5 +1,6 @@
 // Measures one object on its own (the app's check page), so a loose, missing or wrongly sized part is found by numbers.
 // The object module: make(f, parent) -> { group, parts: { name: Object3D }, set(move, u) }; u runs 0 to 1, 0 is rest.
+import { statesOf } from "./algo.js";
 import { cast, firstSolid } from "./place-view.js";
 import { realLabel } from "./scale.js";
 
@@ -199,11 +200,11 @@ export function openCuts(made, names) {
   return out;
 }
 
-/** Everything about the object that a move can change, as text: places, shapes (soft.js), colours (fx.gradient). */
-function state(group) {
+/** Everything about the object that a move can change, as text: places, shapes (soft.js), colours (fx.gradient). seen: only of what shows. */
+function state(group, seen = false) {
   group.updateWorldMatrix(true, true);
   const out = [];
-  group.traverse((o) => {
+  group[seen ? "traverseVisible" : "traverse"]((o) => {
     out.push(o.visible, ...o.matrixWorld.elements.map((v) => v.toFixed(4)));
     const at = o.geometry?.attributes.position;
     if (at) for (let i = 0; i < at.count; i += Math.max(1, Math.floor(at.count / 20))) out.push(at.getX(i).toFixed(4), at.getY(i).toFixed(4), at.getZ(i).toFixed(4));
@@ -214,6 +215,41 @@ function state(group) {
     if (o.isInstancedMesh) out.push(o.count, ...o.instanceMatrix.array.slice(0, 320));
   });
   return out.join();
+}
+
+/** An algorithm film's thing: every way its step(a, b, k) and spot(id) can fail the shots, seen at the first, middle and last step. */
+export function actFaults(THREE, made, name, { start, steps }) {
+  const say = (why) => `${name}: ${why}`, out = [];
+  if (typeof made.step !== "function") return [say("it acts, but make() returns no step(a, b, k): the app draws the run with it")];
+  if (typeof made.spot !== "function") out.push(say("it acts, but make() returns no spot(id): the boy points at what it gives"));
+  const states = statesOf(start, steps), last = steps.length - 1;
+  let paint = 0; // a value painted on a canvas shows only as a new picture
+  const drawn = (i, k) => {
+    made.step(states[i], states[i + 1], k);
+    const all = [state(made.group, true)]; // what is hidden may stand anywhere
+    paint = 0;
+    made.group.traverseVisible((o) => {
+      if (o.isInstancedMesh) all.push(...Array.from(o.instanceMatrix.array, (v) => v.toFixed(3)), ...Array.from(o.instanceColor?.array ?? [], (v) => v.toFixed(3)));
+      for (const m of [o.material].flat().filter(Boolean)) paint += m.map?.version ?? 0;
+    });
+    return all.join();
+  };
+  const changes = (s) => ["look", "out", "done"].some((k) => s[k]?.length) || ["link", "value", "at"].some((k) => Object.keys(s[k] ?? {}).length);
+  for (const i of new Set([0, Math.floor(last / 2), last])) {
+    const before = drawn(i, 0), was = paint, after = drawn(i, 1), n = `step ${i + 1}`;
+    if (changes(steps[i]) && before === after && was === paint) out.push(say(`${n} changes nothing that is seen: step(a, b, k) must show ${JSON.stringify(steps[i]).slice(0, 160)}`));
+    if (i < last && drawn(i + 1, 0) !== after) out.push(say(`it jumps between ${n} and step ${i + 2}: step(b, c, 0) must draw what step(a, b, 1) drew`));
+    drawn(i === last ? 0 : last, 1);
+    if (drawn(i, 1) !== after) out.push(say(`${n} is drawn another way after other steps: step(a, b, k) must follow from a, b and k alone, and keep nothing between calls`));
+  }
+  if (typeof made.spot === "function") {
+    made.step(states[0], states[0], 0);
+    made.group.updateWorldMatrix(true, true);
+    const box = new THREE.Box3().setFromObject(made.group), size = box.getSize(new THREE.Vector3()).length();
+    const off = start.items.filter((id) => { const p = made.spot(id); return !p || ![p.x, p.y, p.z].every(Number.isFinite) || box.distanceToPoint(p) > size * 0.1; });
+    if (off.length) out.push(say(`spot(id) gives no point on the thing for ${off.slice(0, 5).join(", ")}${off.length > 5 ? ` and ${off.length - 5} others` : ""}: it is the world position of the front of that item's piece`));
+  }
+  return out;
 }
 
 export function measureObject(THREE, made, spec) {

@@ -10,9 +10,12 @@ import { LINE_ID } from "./blender-jobs";
 import { OBJECT_NAME } from "./model-file";
 import { filmDirOf } from "./film-folder";
 import type { MangoRequest } from "./jobs";
+import { type Algo, parseAlgo } from "./algo";
+import { stepsOf } from "./algo-board";
+import { type AlgoRun, type AlgoStep, parseRun } from "./algo-run";
 import { parseTurns } from "./ladder";
 import { placeEntrySchema, type PlaceEntry } from "./place-library";
-import { parseStoryboard, processesThrough, type PlaceSpec, type Storyboard } from "./storyboard";
+import { parseStoryboard, processesThrough, type PlaceSpec, type Shot, type Storyboard } from "./storyboard";
 import { MAX_ASSET_BYTES } from "./sync";
 import { mangoRenderer, type Drawn, type Helper } from "./renderer";
 import { spokenCaptions } from "./spoken-captions";
@@ -31,7 +34,7 @@ export const REAL_PEOPLE = ["woman1", "woman2", "man1", "man2"];
  * Kits 1 and 2 are frozen: films made with them keep their look when redrawn or fixed. */
 export type KitVersion = 1 | 2 | 3;
 /** The Cutaway kit files every storyboard film gets in film/app/. */
-export const CUTAWAY_KIT: readonly string[] = ["kit.js", "layout.js", "stage.js", "moves.js", "framing.js", "cards.js", "machine.js", "effects.js", "place-view.js", "reveal.js", "builds.js", "board.js", "paths.js", "soft.js", "flow-check.js", "scale.js", "scale-check.js", "shape.js", "noise.js", "paint.js", "blob.js", "screen.js", "looks.js", "shot.js"];
+export const CUTAWAY_KIT: readonly string[] = ["algo.js", "kit.js", "layout.js", "stage.js", "moves.js", "framing.js", "cards.js", "machine.js", "effects.js", "place-view.js", "reveal.js", "builds.js", "board.js", "paths.js", "soft.js", "flow-check.js", "scale.js", "scale-check.js", "shape.js", "noise.js", "paint.js", "blob.js", "screen.js", "looks.js", "shot.js"];
 export const kitDirs = (version: KitVersion, real = false): { kit: string; guide: string } =>
   version === 3 ? { kit: path.join(OPEN, "kit"), guide: path.join(OPEN, real ? "GUIDE-real.md" : "GUIDE-free.md") } : version === 1 ? { kit: path.join(OPEN, "kit-v1"), guide: path.join(OPEN, "GUIDE-v1.md") } : { kit: path.join(OPEN, "kit"), guide: path.join(OPEN, "GUIDE.md") };
 /** A film's kit version: a language version follows its main film; a film saved before versions existed is kit 1. */
@@ -74,6 +77,11 @@ export async function lay(filmDir: string, version: KitVersion, real = false, cu
       await writeFile(path.join(app, "render-config.js"), renderConfig(cutawayAo));
       const parts = path.join(OPEN, "parts");
       await cp(parts, path.join(app, "parts"), { recursive: true, filter: (from) => from === parts || from.endsWith(".js") || path.basename(from) === "index.json" });
+      // An algorithm film alone gets its boy: his code, his model and its licence.
+      if ((await lstat(path.join(filmDir, "ALGO.json")).catch(() => null))?.isFile()) {
+        await cp(path.join(OPEN, "starter-cutaway", "coder.js"), path.join(app, "coder.js"));
+        if (!codeOnly) await cp(path.join(OPEN, "starter-cutaway", "people"), path.join(app, "people"), { recursive: true });
+      }
       await layPlaces(filmDir, app, codeOnly);
       await layBoard(filmDir, app);
     }
@@ -94,12 +102,14 @@ export type PageBoard = {
   words: Record<string, Array<{ word: string; startS: number }>> | null;
   /** The size each object, place and shot is built at (scale.ts), and each object's largest real side in metres. */
   scales: BoardScales;
+  /** An algorithm film only: the steps its code really took, and the code a card shows (algo.js draws them). */
+  algo?: { start: AlgoRun["start"]; fast: AlgoStep[]; plain: AlgoStep[]; unit: string; code: Algo["code"]; /** The steps each shot shows: what the storyboard says stands above the shot's own file. */ runs: Record<string, NonNullable<Shot["run"]>>; /** a shot shows the film's boy (coder.js) */ hero?: true };
 };
 
 /** What the film page checks against (app/board.js): each process's way, each shot's line, place, flows, word and whether
  *  it says time has passed, the voice's word times, and the build scales. Nothing else of the storyboard goes to the page.
  *  `opensOn`: the line a ladder film's first failure is on, or line 1 where a home thing is put to work; a first shot on it is the film's hook. */
-export function pageBoard(board: Storyboard | null, words: VoiceWords | null, opensOn?: string): PageBoard {
+export function pageBoard(board: Storyboard | null, words: VoiceWords | null, opensOn?: string, algo?: { run: AlgoRun; unit: string; code: Algo["code"] } | null): PageBoard {
   return {
     processes: (board?.processes ?? []).map((p) => ({ name: p.name, through: [...p.through] })),
     shots: Object.fromEntries((board?.shots ?? []).map((s, i) => [s.id, {
@@ -107,10 +117,19 @@ export function pageBoard(board: Storyboard | null, words: VoiceWords | null, op
     }])),
     words: words ? Object.fromEntries(Object.entries(words).map(([line, list]) => [line, list.map((w) => ({ word: w.word, startS: w.startS }))])) : null,
     scales: boardScales(board),
+    ...(algo && { algo: { start: algo.run.start, fast: algo.run.fast.steps, plain: algo.run.plain.steps, unit: algo.unit, code: algo.code, runs: Object.fromEntries((board?.shots ?? []).flatMap((s) => { const r = stepsOf(board!, s, algo.run); return r ? [[s.id, r]] : []; })), ...(board?.shots.some((s) => s.people) && { hero: true as const }) } }),
   };
 }
 
 const wordsSchema = z.record(z.string(), z.array(z.object({ word: z.string(), startS: z.number(), endS: z.number().optional() })));
+
+/** An algorithm film's run and what its sheet says of it; null for any other film. */
+async function ranFilm(filmDir: string): Promise<{ run: AlgoRun; unit: string; code: Algo["code"] } | null> {
+  const read = async (name: string) => { const file = path.join(filmDir, name); return (await lstat(file).catch(() => null))?.isFile() ? ((await readText(file)) ?? "") : null; };
+  const [sheet, saved] = [await read("ALGO.json"), await read("RUN.json")];
+  const said = sheet !== null && saved !== null ? parseAlgo(sheet) : null, ran = said?.ok ? parseRun(saved!) : null;
+  return said?.ok && ran?.ok ? { run: ran.run, unit: said.value.unit, code: said.value.code } : null;
+}
 
 /** app/board.js for this film: its storyboard and voice; a test voice's even word times are left out (voice/placeholder). */
 async function layBoard(filmDir: string, app: string): Promise<void> {
@@ -123,7 +142,8 @@ async function layBoard(filmDir: string, app: string): Promise<void> {
   }
   const turns = (await isFile(path.join(filmDir, "TURNS.json"))) ? parseTurns((await readText(path.join(filmDir, "TURNS.json"))) ?? "") : null;
   const opensOn = turns?.ok ? (turns.value.start ? board?.shots[0]?.line : turns.value.turns[0]?.line) : undefined;
-  await writeFile(path.join(app, "board.js"), `export default ${JSON.stringify(pageBoard(board, words, opensOn))};\n`);
+  const algo = await ranFilm(filmDir);
+  await writeFile(path.join(app, "board.js"), `export default ${JSON.stringify(pageBoard(board, words, opensOn, algo))};\n`);
 }
 
 /** The library places this film's storyboard names, for places.js; a storyboard written before names none of them. */
@@ -256,7 +276,8 @@ export async function layObjectPage(dir: string, filmDir: string, spec: { name: 
   }
   // Built at scale (scale.ts): the page measures it back in real metres.
   const scale = board?.objects.find((o) => o.name === spec.name) ? filmScales(board).objects[spec.name]! : 1;
-  await writeFile(path.join(dir, "object.json"), JSON.stringify({ ...spec, ...(processes.length && { processes }), ...(scale !== 1 && { scale }) }));
+  const acts = board?.objects.find((o) => o.name === spec.name)?.acts ? await ranFilm(filmDir) : null;
+  await writeFile(path.join(dir, "object.json"), JSON.stringify({ ...spec, ...(acts && { run: { start: acts.run.start, steps: acts.run.fast.steps } }), ...(processes.length && { processes }), ...(scale !== 1 && { scale }) }));
 }
 
 async function write(filmDir: string, name: string, body: unknown): Promise<void> {

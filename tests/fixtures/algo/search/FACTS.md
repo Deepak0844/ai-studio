@@ -1,0 +1,1 @@
+- 1,000,000 lockers in order need at most 20 looks | calculated | - | 2^20 is 1,048,576

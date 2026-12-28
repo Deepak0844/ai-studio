@@ -38,7 +38,8 @@ const metaIn = async (dir: string): Promise<ObjectSpec | null> => {
   }
 };
 
-export async function savedObjects(root: string): Promise<ObjectSpec[]> {
+/** The objects a film may reuse. One that acts out a run's steps is of use to an algorithm film only: `acts` asks for those too. */
+export async function savedObjects(root: string, { acts = false } = {}): Promise<ObjectSpec[]> {
   const shipped = await Promise.all((await readdir(BUILT_IN)).filter((n) => OBJECT_NAME.test(n)).map((n) => metaIn(path.join(BUILT_IN, n))));
   const names = (await readdir(path.join(root, "objects-kept")).catch(() => [])).filter((n) => OBJECT_NAME.test(n));
   const withTime = await Promise.all(names.map(async (n) => {
@@ -46,7 +47,7 @@ export async function savedObjects(root: string): Promise<ObjectSpec[]> {
     return spec && st ? { spec, mtimeMs: st.mtimeMs } : null;
   }));
   const kept = withTime.filter((x): x is { spec: ObjectSpec; mtimeMs: number } => x !== null).sort((a, b) => a.mtimeMs - b.mtimeMs).slice(-MAX_OFFERED).map((x) => x.spec);
-  return [...shipped.filter((s): s is ObjectSpec => s !== null), ...kept];
+  return [...shipped.filter((s): s is ObjectSpec => s !== null).sort((a, b) => a.name.localeCompare(b.name)), ...kept].filter((s) => acts || !s.acts);
 }
 
 /** Saves each object of the film; a different object under a taken name gets the name with -2, -3 ... */

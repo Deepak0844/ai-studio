@@ -1,3 +1,6 @@
+import type { Algo } from "./algo";
+import { actorOf, moodOf, stepsOf } from "./algo-board";
+import type { AlgoRun } from "./algo-run";
 import type { ObjectSpec, Shot, Storyboard } from "./storyboard";
 
 // The first version of a storyboard film's shots, written by the app: the storyboard already says each shot's place, objects,
@@ -41,13 +44,13 @@ function labelParts(shot: Shot, objects: readonly ObjectSpec[], processes: Story
 const CAMERA_MOVES = new Set(["push-in", "pull-out", "orbit"]);
 
 /** One shot's file, and what the storyboard asks of it that a file made without looking cannot give. */
-function shotFile(board: Storyboard, shot: Shot, sidesOf: (place: string) => readonly string[], readyParts: readonly string[]): { text: string; todo: string[] } {
+function shotFile(board: Storyboard, shot: Shot, sidesOf: (place: string) => readonly string[], readyParts: readonly string[], ran?: { algo: Algo; run: AlgoRun }): { text: string; todo: string[] } {
   const i = board.shots.indexOf(shot), todo: string[] = [];
   const head = "// Written by the app from the storyboard; ../app/shot.js lists every option.\n";
   if (shot.card) {
     // Behind a card stands the place of the shot before it, or of the first one after.
     const place = [...board.shots.slice(0, i).reverse(), ...board.shots.slice(i)].find((x) => x.place && !x.card)?.place;
-    return { text: `${head}import { shot } from "../app/shot.js";\n\nexport const place = (s) => shot(s, ${js({ id: shot.id, ...(place && { place }), card: shot.card })});\n`, todo };
+    return { text: `${head}import { shot } from "../app/shot.js";\n\nexport const place = (s) => shot(s, ${js({ id: shot.id, ...(place && { place }), card: shot.card.layout === "code" ? { layout: "code" } : shot.card })});\n`, todo };
   }
   const owners = new Set([...shot.parts.map((p) => p.split("/")[0]!), ...Object.keys(shot.state ?? {})]);
   const objects = board.objects.filter((o) => owners.has(o.name));
@@ -71,16 +74,22 @@ function shotFile(board: Storyboard, shot: Shot, sidesOf: (place: string) => rea
   const side = shot.place ? sidesOf(shot.place).find((x) => new RegExp(`\\b${x}\\b`, "i").test(`${shot.shows} ${shot.action ?? ""}`)) : undefined;
   if (side) lines.push(`  side: ${js(side)},`);
   lines.push(`  headline: ${js(shot.headline)},`);
+  const steps = ran ? stepsOf(board, shot, ran.run) : null;
+  if (steps) lines.push(`  run: ${js(steps)},`);
+  // Between the two copies of a race too, once he is in the film's opening: the app's own choice, no line of the storyboard.
+  if (ran && (shot.people || (steps?.way === "both" && board.shots[0]?.people))) lines.push(`  hero: ${js({ mood: moodOf(board, shot, ran.algo) })},`);
   if (shot.steps?.length) lines.push(`  steps: ${js(shot.steps)},`);
   if (shot.labels.length) {
-    const to = labelParts(shot, drawn, board.processes);
+    // The race names its two copies of the thing: the plain way first.
+    const actor = steps?.way === "both" && shot.labels.length === 2 ? actorOf(board)?.name : undefined;
+    const to = actor ? Object.fromEntries(shot.labels.map((l, n) => [l, `${actor}/${n ? "fast" : "plain"}`])) : labelParts(shot, drawn, board.processes);
     for (const [l, part] of Object.entries(to)) if (!part) todo.push(`${shot.id}: the label "${l}" names no part, so it points at the middle: point it at what it names`);
     lines.push(`  labels: ${js(to)},`);
   }
   const move = shot.moves.find((m) => CAMERA_MOVES.has(m));
   if (move) lines.push(`  move: ${js(move)},`);
   lines.push("  still: true,");
-  if (shot.people || shot.parts.includes("person")) todo.push(`${shot.id}: add the person the storyboard asks for, in extra (./app/hero.js; the main person is always who: "hero", outfit: "everyday")`);
+  if (!ran && (shot.people || shot.parts.includes("person"))) todo.push(`${shot.id}: add the person the storyboard asks for, in extra (./app/hero.js; the main person is always who: "hero", outfit: "everyday")`);
   for (const p of shot.parts) if (p !== "person" && readyParts.includes(p)) todo.push(`${shot.id}: add the ready part ${p}, in extra (app/parts/index.json)`);
   if (drawn.length > 1) todo.push(`${shot.id}: ${drawn.map((o) => o.name).join(" and ")} stand side by side: put each where it is in life (at, turn)`);
   if (!shot.place || shot.place === "plain") todo.push(`${shot.id}: it has no ready place behind it: build its real place`);
@@ -149,8 +158,8 @@ export type ShotDrafts = { files: Record<string, string>; todo: string[] };
 
 /** The film's page, look and shots as the storyboard says them, by their path in the work folder, and what is left to do by
  *  eye. durations: each spoken line's seconds, in the order they are said. */
-export function draftShots(board: Storyboard, durations: Record<string, number>, o: { sides?: Record<string, readonly string[]>; readyParts?: readonly string[] } = {}): ShotDrafts {
-  const made = board.shots.map((s) => ({ id: s.id, ...shotFile(board, s, (p) => o.sides?.[p] ?? [], o.readyParts ?? []) }));
+export function draftShots(board: Storyboard, durations: Record<string, number>, o: { sides?: Record<string, readonly string[]>; readyParts?: readonly string[]; algo?: { algo: Algo; run: AlgoRun } } = {}): ShotDrafts {
+  const made = board.shots.map((s) => ({ id: s.id, ...shotFile(board, s, (p) => o.sides?.[p] ?? [], o.readyParts ?? [], o.algo) }));
   return {
     files: { "film/look.js": lookFile(board), ...Object.fromEntries(made.map((m) => [`film/shots/${m.id}.js`, m.text])), "film/index.html": indexPage(board.shots, durations) },
     todo: made.flatMap((m) => m.todo),

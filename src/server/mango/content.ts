@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { Claim } from "@/server/core/script-contract";
 import { type FlatBoard, parseFlatBoard } from "./flat-board";
 import { parseStoryboard, type Storyboard } from "./storyboard";
@@ -78,8 +79,13 @@ export const storedBoard = (v: unknown): Storyboard | FlatBoard | null => {
   return parseStoryboard(text) ?? parseFlatBoard(text);
 };
 
+const countsSchema = z.object({ unit: z.string().min(1), race: z.boolean(), fast: z.number(), plain: z.number(), fastAvg: z.number(), plainAvg: z.number(), n: z.number() });
+/** An algorithm film's real counts beside the average of its other tries: whether its data flatters the trick is the owner's to see. */
+export type AlgoCounts = z.infer<typeof countsSchema>;
+export const algoCounts = (v: unknown): AlgoCounts | null => countsSchema.safeParse(v).data ?? null;
+
 /** The script content of a film. `revision` is the send-back it answers, so a new plan never has an old plan's hash. */
-export function filmScript(topic: string, lines: FilmLine[], treatment: string, facts: string, revision: string | null, storyboard?: Storyboard | FlatBoard | null, factFixes?: Array<{ wrong: string; show: string }>, boardOpen?: Array<{ line: string; wrong: string; show: string }>) {
+export function filmScript(topic: string, lines: FilmLine[], treatment: string, facts: string, revision: string | null, storyboard?: Storyboard | FlatBoard | null, factFixes?: Array<{ wrong: string; show: string }>, boardOpen?: Array<{ line: string; wrong: string; show: string }>, algo?: AlgoCounts | null) {
   const clean = lines.map((l) => ({ ...l, text: plain(l.text), ...(l.say !== undefined && { say: plain(l.say) }), ...(l.asr !== undefined && { asr: plain(l.asr) }), ...(l.headline !== undefined && { headline: plain(l.headline) }) }));
   const { claims, skipped } = factClaims(plain(facts));
   return {
@@ -93,6 +99,7 @@ export function filmScript(topic: string, lines: FilmLine[], treatment: string, 
     ...(storyboard && { storyboard }),
     ...(factFixes?.length && { factFixes: factFixes.map((f) => ({ wrong: plain(f.wrong), show: plain(f.show) })) }),
     ...(boardOpen?.length && { boardOpen: boardOpen.map((f) => ({ line: plain(f.line), wrong: plain(f.wrong), show: plain(f.show) })) }),
+    ...(algo && { algo: { ...algo, unit: plain(algo.unit) } }),
     skippedFacts: skipped,
     revision,
   };

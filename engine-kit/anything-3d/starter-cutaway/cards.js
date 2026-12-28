@@ -4,6 +4,7 @@
 import { makeCard } from "./card.js";
 
 const FONT = "system-ui,'Noto Sans Tamil',sans-serif";
+const CODE_FONT = "ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace"; // from the system: nothing is loaded
 const INK = "#10201f", PAPER = "#ffffff", DIM = "rgba(255,255,255,.22)";
 const clamp = (x) => Math.max(0, Math.min(1, x));
 /** How far item i of n has appeared: one after another, all in by u = 0.75 (the still is taken at 0.9). */
@@ -117,7 +118,27 @@ const layouts = {
   },
 };
 
+/** The code that ran, as it is written, with the line that runs now lit (light: the lines in the order they run). */
+function drawCode(g, { lines, light, note }, u, c) {
+  const long = lines.reduce((a, b) => (b.length > a.length ? b : a)), left = 110, h = Math.min(96, 860 / lines.length), top = 800 - (lines.length * h) / 2;
+  let size = 52;
+  while (size > 16 && ((g.font = `600 ${size}px ${CODE_FONT}`), g.measureText(long).width > 860)) size -= 2;
+  const lit = light[Math.max(0, Math.min(light.length - 1, Math.floor(((u - 0.1) / 0.7) * light.length)))];
+  panel(g, 60, top - 50, 960, lines.length * h + 100, "#0b1f22");
+  lines.forEach((text, i) => {
+    const y = top + i * h;
+    if (i === lit) panel(g, 78, y + 4, 924, h - 8, c.accent);
+    g.font = `600 ${size}px ${CODE_FONT}`;
+    g.textAlign = "left";
+    g.textBaseline = "middle";
+    g.fillStyle = i === lit ? INK : PAPER;
+    g.fillText(text, left, y + h / 2);
+  });
+  words(g, note, 540, top + lines.length * h + 130, 840, { colour: PAPER, max: 2, size: 52 });
+}
+
 export function drawCard(g, card, u, colours) {
+  if (card.layout === "code" && card.lines) return drawCode(g, card, u, colours);
   (layouts[card.layout] ?? layouts.steps)(g, card.items.slice(0, 6), u, colours);
 }
 

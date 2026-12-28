@@ -3,26 +3,33 @@
 <script type="module">
 // The app's picture of one object, alone. Made by the app, never by the film's AI.
 // t = 0 front, 1 side, 2 three-quarter; then, for each move, close on its part, three times in a row: at rest, half way, done;
+// then, for a thing that acts out an algorithm (spec.run), its first, middle and last step, done;
 // then one picture from each camera of each shot that names its parts (spec.views), close on the smallest of them, in the shot's end state.
 // A housing cut with machine.section turns its cut to every one of these cameras.
 import { createFilm } from "./app/kit.js";
-import { closeUp, judgeObject, measureObject, viewFaults } from "./app/object-check.js";
+import { statesOf } from "./app/algo.js";
+import { actFaults, closeUp, judgeObject, measureObject, viewFaults } from "./app/object-check.js";
 import { pathFaults } from "./app/paths.js";
 import look from "./look.js";
 
 const spec = await (await fetch("./object.json")).json();
 const moves = spec.moves ?? [];
 const looks = (spec.views ?? []).flatMap((v) => v.from.map((d) => ({ v, d })));
-window.DUR = 3 + 3 * moves.length + looks.length;
+const states = spec.run ? statesOf(spec.run.start, spec.run.steps) : [], acts = states.length ? [0, Math.floor((states.length - 2) / 2), states.length - 2] : [];
+const own = 3 + 3 * moves.length;
+window.DUR = own + acts.length + looks.length;
 window.EV = [{ type: "line", id: "l1", t: 0 }];
 const f = createFilm({ fov: 30, sky: look.sky });
 const { THREE, scene, camera } = f;
 try {
   const module = await import(`./objects/${spec.name}.js`);
-  const made = module.make(f, scene);
+  const made = spec.run ? module.make(f, scene, spec.run.start) : module.make(f, scene);
   const measured = measureObject(THREE, made, spec);
   for (const fault of judgeObject(spec, measured)) console.error(`OBJECT ${fault}`);
   for (const fault of viewFaults(THREE, made, spec, spec.views ?? [])) console.error(`OBJECT ${fault}`);
+  if (spec.run) for (const fault of actFaults(THREE, made, spec.name, spec.run)) console.error(`OBJECT ${fault}`);
+  const rest = () => { if (made.step) made.step(states[0], states[0], 0); };
+  if (spec.run) rest();
   for (const fault of pathFaults(THREE, made, spec)) console.error(`OBJECT ${fault}`);
   // Each path the object gives, as a thin bright line over everything, so its pictures show where what passes runs.
   for (const [name, points] of Object.entries(made.paths ?? {})) {
@@ -43,7 +50,8 @@ try {
     try {
       const view = t < 3 ? Math.round(t) : 2, i = Math.floor((t - 3) / 3);
       for (const m of moves) made.set?.(m.name, 0);
-      const shot = looks[Math.round(t) - 3 - 3 * moves.length];
+      const act = acts[Math.round(t) - own], shot = looks[Math.round(t) - own - acts.length];
+      if (spec.run && made.step) { if (act === undefined) rest(); else made.step(states[act], states[act + 1], 1); }
       if (shot) {
         for (const [move, u] of Object.entries(shot.v.state ?? {})) made.set?.(move, u);
         // Close on the smallest part it names, with some of what is round it: framed on all of them, a small joint named beside a
