@@ -1,6 +1,6 @@
 import { RETENTION_DAYS } from "@/server/core/research";
 import type { ResearchView } from "@/server/db/research";
-import { AddChannelForm, DecideButtons, FindButtons, FindWinners, RemoveWatch } from "./channel-forms";
+import { AddChannelForm, DecideButtons, FindButtons, FindWinners, OpeningPairForm, RemoveWatch } from "./channel-forms";
 
 // "Channels I learn from". Everything from YouTube is untrusted text: shown through React's escaping and never acted on.
 const card = "flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-pad";
@@ -116,6 +116,14 @@ export function ChannelsTab({ channel, v }: { channel: { id: string; channelId: 
           </div>
         )}
       </section>
+
+      {v.pairs[0] ? (
+        <section aria-labelledby="open-h" className={`${card} xl:col-span-2`}>
+          <h2 id="open-h" className="text-title font-semibold">Compare two openings <span className="text-body font-normal text-muted">· {v.noted} noted</span></h2>
+          <p className="m-0 max-w-prose text-body text-muted">Two Shorts from {v.pairs[0].channel}: one did very well, one did not. Watch the first 3 seconds of each and write what you see. Suggest hooks learns from your newest notes.</p>
+          <OpeningPairForm row={channel.id} pair={v.pairs[0]} />
+        </section>
+      ) : null}
 
       <section aria-labelledby="win-h" className={`${card} xl:col-span-2`}>
         <h2 id="win-h" className="text-title font-semibold">Check a niche and find winners</h2>

@@ -5,7 +5,7 @@ import { makeKeyring } from "@/server/core/vault-crypto";
 import { GOOGLE_SCOPES } from "@/server/core/youtube-oauth";
 import { saveOwnGoogleApp } from "@/server/db/google-app";
 import {
-  addByHandle, decideCandidate, discoverCompetitors, findWinners, loadResearch, purgeStaleResearch, refreshTrends, refreshWatched, removeWatched, reserveSearch, runCompetitorsJob, searchesToday, searchTop,
+  addByHandle, decideCandidate, discoverCompetitors, findWinners, loadResearch, purgeStaleResearch, recentOpenings, refreshTrends, refreshWatched, removeWatched, reserveSearch, runCompetitorsJob, saveOpenings, searchesToday, searchTop,
 } from "@/server/db/research";
 import { completeConnect, confirmChannel, listAccounts, startConnect, type GoogleHttp } from "@/server/db/youtube-channels";
 import { withTestDb, type TestDb } from "../support/db";
@@ -224,6 +224,18 @@ describe("trends", () => {
     const f = fake();
     const bad: GoogleHttp = async (url, init) => (url.includes("wikimedia.org") ? reply({}, 503) : f.http(url, init));
     expect(await refreshTrends(db.pool, bad, { kind: "worker" }, { now: NOW })).toMatchObject({ hackernews: 2, wikimedia: 0, failed: ["wikimedia"] });
+  });
+});
+
+describe("the owner's notes on openings", () => {
+  it("saves both sides, keeps the newest words, and gives the hook writer strong ones first", async () => {
+    const id = await connect(fake());
+    const save = (s: string, w: string) => saveOpenings(db.pool, id, { strong: { videoId: "hit", note: s }, weak: { videoId: "flop", note: w } });
+    expect(await save("a chair slides", "a calm street")).toBe(true);
+    expect(await save("a chair slides on a rope", "a calm street")).toBe(true);
+    expect(await recentOpenings(db.pool)).toEqual([{ note: "a chair slides on a rope", strong: true }, { note: "a calm street", strong: false }]);
+    expect((await loadResearch(db.pool, ME, NOW)).noted).toBe(2);
+    expect(await saveOpenings(db.pool, SESSION, { strong: { videoId: "x", note: "x" }, weak: { videoId: "y", note: "y" } })).toBe(false);
   });
 });
 

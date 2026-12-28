@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { assertActionOrigin } from "@/lib/auth/action-origin";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { parseFilmForm, STORY_THEMES, TOPIC_MAX, type StoryTheme } from "@/server/core/film-form";
-import { chooseHooks, HOOKS_MIN_USABLE, hookPrompt, type HookChoice } from "@/server/core/hook-suggest";
+import { recentOpenings } from "@/server/db/research";
+import { chooseHooks, HOOKS_MAX_OUTPUT_TOKENS, HOOKS_MIN_USABLE, hookPrompt, type HookChoice } from "@/server/core/hook-suggest";
 import { parseStoryIdeas, STORY_IDEAS_MIN_USABLE, storyIdeasPrompt, type StoryIdea } from "@/server/core/story-ideas";
 import { createInsightsModel } from "@/server/db/insights-model";
 import { ModelUnavailable } from "@/server/db/insights";
@@ -56,11 +57,11 @@ export async function suggestHooksAction(form: FormData): Promise<SuggestHooksRe
   if (lang !== "en" && lang !== "ta") return { ok: false, message: "Pick English or Tamil." };
   if (!/^[0-9a-f-]{36}$/.test(request) || !ATTEMPT.test(attempt)) return { ok: false, message: "Reload the page and try again." };
   const niche = (["objects", "tech", "science-history", "money"] as const).find((n) => n === g("niche"));
-  const p = hookPrompt({ topic: g("topic"), lang, ...(niche ? { niche } : {}), ...(g("notes") ? { notes: g("notes").slice(0, 1000) } : {}) });
   try {
     const db = getPool();
-    const out = await createInsightsModel(db, () => defaultModelDeps(db, loadKeyring)).run({ kind: "hooks", prompt: p.user, system: p.system, maxUsd: HOOKS_CAP_USD, period: `${request}:${attempt}` });
-    const hooks = chooseHooks(out.text, g("topic"), !!niche);
+    const p = hookPrompt({ topic: g("topic"), lang, ...(niche ? { niche } : {}), ...(g("notes") ? { notes: g("notes").slice(0, 1000) } : {}), openings: await recentOpenings(db) });
+    const out = await createInsightsModel(db, () => defaultModelDeps(db, loadKeyring)).run({ kind: "hooks", prompt: p.user, system: p.system, maxUsd: HOOKS_CAP_USD, maxOutputTokens: HOOKS_MAX_OUTPUT_TOKENS, period: `${request}:${attempt}` });
+    const hooks = chooseHooks(out.text, g("topic"));
     return hooks.length >= HOOKS_MIN_USABLE ? { ok: true, hooks } : { ok: false, message: "The model gave fewer than two usable hooks. Press Suggest hooks again." };
   } catch (e) {
     return { ok: false, message: e instanceof ModelUnavailable ? `Hooks are not available: ${e.message}.` : "Writing hooks failed. Try again." };

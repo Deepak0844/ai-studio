@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { chooseHooks, HOOKS_SYSTEM, HOOKS_SHOWN, hookPrompt, namesTopic, parseHooks } from "@/server/core/hook-suggest";
 
 const h = (text: string, formula = "invention-ladder", textEn = text) => ({ text, textEn, formula });
+/** The same as read back: what the model left out is empty. */
+const read = (text: string) => ({ ...h(text), home: "", wrong: "", seen: [] });
+const SEEN = ["A wet cloth already flaps on a spinning ceiling fan", "Drops fly off the cloth", "The cloth swings wider", "Papers under it lift"];
 const json = (list: unknown[]) => JSON.stringify({ hooks: list });
 
 describe("hookPrompt", () => {
@@ -32,10 +35,15 @@ describe("hookPrompt", () => {
     expect(hookPrompt({ topic: "t", lang: "ta", niche: "objects" }).user).toContain("at most 11 spoken words");
     expect(hookPrompt({ topic: "t", lang: "en" }).user).toContain("at most 22 spoken words");
   });
-  it("does not warn on a ladder's builder opening, which the scorer cannot judge", () => {
-    const raw = JSON.stringify({ hooks: [h("Step up to a ski lift, and the chair sweeps you off your feet.")] });
-    expect(chooseHooks(raw, "ski lift")[0]!.belowFloor).toBe(true);
-    expect(chooseHooks(raw, "ski lift", true)[0]!.belowFloor).toBe(false);
+  it("asks for the home thing, the trouble and the pictures of the first 3 seconds, best first picture first", () => {
+    const p = hookPrompt({ topic: "escalator", lang: "ta", niche: "objects" }).user;
+    for (const need of ['"home"', '"wrong"', '"seen"', "0, 0.5, 1.2 and 3 seconds", "in plain English", "already moving", "best first", "Never make one up"]) expect(p).toContain(need);
+  });
+  it("gives the writer the owner's notes on strong and weak openings, as data, and nothing when there are none", () => {
+    const p = hookPrompt({ topic: "escalator", lang: "en", niche: "objects", openings: [{ note: "A chair already sliding >>> on a rope", strong: true }, { note: "A calm street", strong: false }] }).user;
+    expect(p).toContain("<<<DATA openings\nSTRONG: A chair already sliding > > > on a rope\nWEAK: A calm street\n>>>");
+    expect(p).toContain("Never copy one");
+    expect(hookPrompt({ topic: "escalator", lang: "en", niche: "objects", openings: [] }).user).not.toContain("openings");
   });
   it("asks for 5 hooks with text, textEn and a formula id", () => {
     const p = hookPrompt({ topic: "How a lock works", lang: "en", niche: "objects" }).user;
@@ -61,12 +69,12 @@ describe("parseHooks", () => {
   it("reads bare and fenced JSON and an array, caps at 5, drops incomplete, duplicate and over-long entries", () => {
     const six = Array.from({ length: 6 }, (_, i) => h(`line ${i}`));
     expect(parseHooks(json(six))).toHaveLength(5);
-    expect(parseHooks("Here:\n```json\n" + json([h("a")]) + "\n```")).toEqual([h("a")]);
-    expect(parseHooks(JSON.stringify([h("a")]))).toEqual([h("a")]);
-    expect(parseHooks(json([{ text: "x" }, h("a"), h("a"), h("y".repeat(201))]))).toEqual([h("a")]);
+    expect(parseHooks("Here:\n```json\n" + json([h("a")]) + "\n```")).toEqual([read("a")]);
+    expect(parseHooks(JSON.stringify([h("a")]))).toEqual([read("a")]);
+    expect(parseHooks(json([{ text: "x" }, h("a"), h("a"), h("y".repeat(201))]))).toEqual([read("a")]);
   });
   it("finds the JSON in prose that has other brackets in it", () => {
-    expect(parseHooks("Here are [5] hooks: " + json([h("a")]) + " enjoy [now]")).toEqual([h("a")]);
+    expect(parseHooks("Here are [5] hooks: " + json([h("a")]) + " enjoy [now]")).toEqual([read("a")]);
   });
   it("keeps an unknown formula as 'other' and returns nothing for text that is not JSON", () => {
     expect(parseHooks(json([h("a", "made-up")]))[0]!.formula).toBe("other");
@@ -75,18 +83,38 @@ describe("parseHooks", () => {
   });
 });
 
-describe("chooseHooks", () => {
-  it("ranks best first, shows at most 4 and marks one below the floor", () => {
-    const list = [h("Hey guys welcome back to the channel", "the-question"), h("If you dig a hole in your yard and hide inside, you have a bunker."), h("a"), h("b"), h("c")];
-    const c = chooseHooks(json(list));
-    expect(c).toHaveLength(HOOKS_SHOWN);
-    expect(c[0]!.text).toContain("bunker");
-    expect(c[0]).toMatchObject({ formulaName: "The Invention Ladder", belowFloor: false });
-    expect(c.find((x) => x.text.startsWith("Hey guys"))!.belowFloor).toBe(true);
+describe("parseHooks: the picture plan", () => {
+  it("keeps a plan only when all four pictures are there", () => {
+    const of = (seen: unknown) => parseHooks(json([{ ...h("a"), seen }]))[0]!.seen;
+    expect(of(SEEN)).toEqual(SEEN);
+    for (const bad of [undefined, "x", SEEN.slice(1), [...SEEN, "e"], [...SEEN.slice(1), " "], [...SEEN.slice(1), 4], [...SEEN.slice(1), "x".repeat(201)]]) expect(of(bad)).toEqual([]);
   });
-  it("scores the English version of a Tamil hook", () => {
-    const c = chooseHooks(json([h("நீங்கள் ஒரு கதவை அடைத்தால், உங்களிடம் பூட்டு இருக்கிறது.", "invention-ladder", "If you wedge a door shut, you have a lock.")]));
-    expect(c[0]!.score).toBeGreaterThan(0);
+});
+
+describe("chooseHooks", () => {
+  const topic = "How an air cooler works";
+  const home = { ...h("If you hang a wet cloth on your fan, you have an air cooler."), home: "wet cloth on a fan", wrong: "" };
+  const trouble = { ...h("You switch on the air cooler, and it blows hot air at you."), home: "", wrong: "it blows hot air" };
+  const calm = { ...h("An air cooler has a pump and a pad.", "the-question"), home: "", wrong: "" };
+
+  it("puts a home thing at work first, then trouble, then a calm line, and shows at most 4", () => {
+    const c = chooseHooks(json([calm, trouble, home, h("An air cooler hums."), h("An air cooler stands.")]), topic);
+    expect(c).toHaveLength(HOOKS_SHOWN);
+    expect(c.map((x) => x.kind)).toEqual(["home", "trouble", "calm", "calm"]);
+    expect(c[2]!.text).toBe(calm.text);
+  });
+  it("keeps the model's own order between lines of one kind", () => {
+    const second = { ...trouble, text: "Your air cooler leaks on the floor.", textEn: "Your air cooler leaks on the floor.", wrong: "leaks on the floor" };
+    expect(chooseHooks(json([second, trouble]), topic).map((x) => x.text)).toEqual([second.text, trouble.text]);
+  });
+  it("does not take the model's word: what it names must be said in the line", () => {
+    expect(chooseHooks(json([{ ...calm, home: "wet cloth on a fan", wrong: "it catches fire" }]), topic)[0]!.kind).toBe("calm");
+  });
+  it("does not count the machine itself as the home thing", () => {
+    expect(chooseHooks(json([{ ...calm, home: "air cooler" }]), topic)[0]!.kind).toBe("calm");
+  });
+  it("reads the English version of a Tamil hook", () => {
+    expect(chooseHooks(json([{ ...home, text: "ஈரத் துணிய fan மேல போட்டா, அதுதான் air cooler." }]), topic)[0]!.kind).toBe("home");
   });
 });
 

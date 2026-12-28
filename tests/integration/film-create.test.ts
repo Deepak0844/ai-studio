@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { parseFilmForm, parseFilmRequest, type FilmRequest } from "@/server/core/film-form";
 import { startFilm, type FilmChecks } from "@/server/db/film-create";
-import { loadFilm } from "@/server/db/films";
+import { loadFilm, pastScripts } from "@/server/db/films";
 import { saveFilm3dCheck } from "@/server/db/worker-film3d";
 import { setSetting } from "@/server/db/settings";
 import { randomBytes } from "node:crypto";
@@ -162,6 +162,22 @@ describe("startFilm", () => {
     expect(await startFilm(db.pool, queue(), OWNER, asked, ready)).toEqual(r);
     expect(await startFilm(db.pool, queue(), OWNER, { ...asked, hook: { ...hook, text: "If you wedge a door shut, you have a lock." } }, ready)).toMatchObject({ ok: false, message: expect.stringContaining("already used") });
     expect(await startFilm(db.pool, queue(), OWNER, { ...asked, hook: { ...hook, formula: "the-question" } }, ready)).toMatchObject({ ok: false, message: expect.stringContaining("already used") });
+  });
+
+  it("finds the scripts made just before a film: its language, newest first, the last version, never its own topic", async () => {
+    const make = async (topic: string, over: Partial<FilmRequest> = {}, texts: string[] = [topic]) => {
+      const r = await startFilm(db.pool, queue(), OWNER, request({ topic, shape: "ladder", ...over }), ready);
+      if (!r.ok) throw new Error(r.message);
+      for (const [i, text] of texts.entries()) await db.pool.query("insert into video_content (video_id, kind, version, sha256, body) values ($1, 'script', $2, $3, $4)", [r.videoId, i + 1, String(i).repeat(64), JSON.stringify({ lines: [{ id: "n01", text }] })]);
+      return r.videoId;
+    };
+    await make("Lift", {}, ["old words", "new words"]);
+    await make("Tamil film", { lang: "ta" });
+    await make("Crane");
+    await make("Bridge");
+    const now = await make("bridge");
+    await make("Later film");
+    expect(await pastScripts(db.pool, now)).toEqual([{ topic: "Crane", lines: [{ text: "Crane" }] }, { topic: "Lift", lines: [{ text: "new words" }] }]);
   });
 
   it("the same form with Series changed is a different request", async () => {

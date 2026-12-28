@@ -1,6 +1,6 @@
 import type pg from "pg";
 import {
-  HN_TOP_URL, MIN_SCORE, QUOTA_KEPT_FOR_UPLOADS, RETENTION_DAYS, SEARCH_DAILY_MAX, SEARCH_DAILY_SHOWN, hnItemUrl, outliers as findOutliers, parseChannelRef, parseChannels, parseHnItem, parseHnTopIds,
+  HN_TOP_URL, MIN_SCORE, QUOTA_KEPT_FOR_UPLOADS, RETENTION_DAYS, SEARCH_DAILY_MAX, SEARCH_DAILY_SHOWN, hnItemUrl, openingPairs, type OpeningPair, outliers as findOutliers, parseChannelRef, parseChannels, parseHnItem, parseHnTopIds,
   parsePlaylistVideoIds, parseSearchChannelIds, parseVideos, parseWikimediaTop, profileFrom, queriesFrom, scoreCandidate, uploadsPlaylistId, wikimediaUrl, words,
   type ChannelInfo, type Outlier, type TrendItem, type VideoInfo,
 } from "@/server/core/research";
@@ -512,6 +512,25 @@ export function throttledResearchPurge(db: pg.Pool, everyMs = 6 * 3600_000): () 
   };
 }
 
+// ---- what the owner saw in the openings of strong and weak Shorts ----
+export interface OpeningNote { note: string; strong: boolean }
+
+/** Both sides of a pair in one save. A video noted before gets the new words. False: that channel is not connected. */
+export async function saveOpenings(db: pg.Pool, rowId: string, notes: { strong: { videoId: string; note: string }; weak: { videoId: string; note: string } }): Promise<boolean> {
+  const r = await db.query(
+    `insert into opening_notes (owner_channel_id, video_id, strong, note)
+       select c.channel_id, n.video_id, n.strong, n.note from youtube_channels c, unnest($2::text[], $3::boolean[], $4::text[]) as n (video_id, strong, note)
+        where c.id = $1 on conflict (owner_channel_id, video_id) do update set strong = excluded.strong, note = excluded.note, created_at = now()`,
+    [rowId, [notes.strong.videoId, notes.weak.videoId], [true, false], [notes.strong.note, notes.weak.note]]);
+  return r.rowCount === 2;
+}
+
+/** The newest strong and weak openings, for the hook writer. */
+export async function recentOpenings(db: Pick<pg.Pool, "query">, each = 4): Promise<OpeningNote[]> {
+  const { rows } = await db.query<OpeningNote>("select note, strong from (select note, strong, created_at, row_number() over (partition by strong order by created_at desc) as n from opening_notes) t where n <= $1 order by strong desc, created_at desc", [each]);
+  return rows;
+}
+
 // ---- the daily job ----
 const IST_OFFSET_MS = 5.5 * 3600_000;
 
@@ -556,12 +575,16 @@ export interface ResearchView {
   suggestions: Array<{ competitorId: string; title: string; score: number; reason: string; subs: number }>;
   watching: Array<{ competitorId: string; title: string; videos: number; refreshedAtIst: string }>;
   outliers: Array<Outlier & { channel: string }>;
+  /** A strong and a weak Short of the same channel, for the owner to compare. */
+  pairs: Array<OpeningPair & { channel: string }>;
+  /** How many openings the owner has noted. */
+  noted: number;
   trends: { hackernews: Array<{ topic: string; signal: number; url: string }>; wikimedia: Array<{ topic: string; signal: number; url: string }> };
 }
 
 export async function loadResearch(db: Pick<pg.Pool, "query">, ownerChannelId: string | null, now: Date = new Date()): Promise<ResearchView> {
   const owner = ownerChannelId ?? "";
-  const [chans, used, sug, watch, vids, trends] = await Promise.all([
+  const [chans, used, sug, watch, vids, trends, notes] = await Promise.all([
     db.query<{ id: string; channel_id: string; title: string; use_trends: boolean }>("select id, channel_id, title, use_trends from youtube_channels where status = 'connected' order by created_at, id"),
     searchesToday(db, now),
     db.query<{ competitor_id: string; title: string; score: string; reason: string; subs: string }>(
@@ -570,11 +593,13 @@ export async function loadResearch(db: Pick<pg.Pool, "query">, ownerChannelId: s
       `select w.competitor_id, w.title, (select count(*) from research_videos v where v.owner_channel_id = w.owner_channel_id and v.competitor_id = w.competitor_id)::text as videos,
               to_char(w.refreshed_at at time zone 'Asia/Kolkata', 'DD Mon YYYY, HH24:MI') as ist
          from research_watch w where w.owner_channel_id = $1 order by w.added_at`, [owner]),
-    db.query<{ video_id: string; competitor_id: string; title: string; published_at: Date | null; views: string }>(
-      "select video_id, competitor_id, title, published_at, views::text from research_videos where owner_channel_id = $1", [owner]),
+    db.query<{ video_id: string; competitor_id: string; title: string; published_at: Date | null; views: string; duration_s: number }>(
+      "select video_id, competitor_id, title, published_at, views::text, duration_s from research_videos where owner_channel_id = $1", [owner]),
     db.query<{ source: "hackernews" | "wikimedia"; topic: string; signal: string; url: string }>("select source, topic, signal::text, url from research_trends order by signal desc"),
+    db.query<{ video_id: string }>("select video_id from opening_notes where owner_channel_id = $1", [owner]),
   ]);
   const names = new Map(watch.rows.map((w) => [w.competitor_id, w.title]));
+  const stored = vids.rows.map((r) => ({ videoId: r.video_id, competitorId: r.competitor_id, title: r.title, publishedAt: r.published_at, views: Number(r.views), durationS: r.duration_s }));
   return {
     channels: chans.rows.map((c) => ({ id: c.id, channelId: c.channel_id, title: c.title || c.channel_id })),
     searchesToday: used,
@@ -583,8 +608,10 @@ export async function loadResearch(db: Pick<pg.Pool, "query">, ownerChannelId: s
     useTrends: chans.rows.find((c) => c.channel_id === owner)?.use_trends ?? false,
     suggestions: sug.rows.map((r) => ({ competitorId: r.competitor_id, title: r.title, score: Number(r.score), reason: r.reason, subs: Number(r.subs) })),
     watching: watch.rows.map((r) => ({ competitorId: r.competitor_id, title: r.title, videos: Number(r.videos), refreshedAtIst: r.ist })),
-    outliers: findOutliers(vids.rows.map((r) => ({ videoId: r.video_id, competitorId: r.competitor_id, title: r.title, publishedAt: r.published_at, views: Number(r.views) })), now)
+    outliers: findOutliers(stored, now)
       .map((o) => ({ ...o, channel: names.get(o.competitorId) ?? o.competitorId })),
+    pairs: openingPairs(stored, new Set(notes.rows.map((n) => n.video_id)), now).map((p) => ({ ...p, channel: names.get(p.competitorId) ?? p.competitorId })),
+    noted: notes.rows.length,
     trends: {
       hackernews: trends.rows.filter((t) => t.source === "hackernews").map((t) => ({ topic: t.topic, signal: Number(t.signal), url: t.url })),
       wikimedia: trends.rows.filter((t) => t.source === "wikimedia").map((t) => ({ topic: t.topic, signal: Number(t.signal), url: t.url })),

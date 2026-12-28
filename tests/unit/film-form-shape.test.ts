@@ -39,6 +39,16 @@ describe("film form fields for the hook", () => {
     expect(parseFilmForm(form({ shape: "ladder", niche: "objects", hookText: hook.text, hookFormula: hook.formula, hookTextEn: "English" }))).toMatchObject({ ok: true, value: { hook: { ...hook, textEn: "English" } } });
     expect(parseFilmForm(form({ hookText: "   ", hookFormula: "x" }))).toMatchObject({ ok: true });
   });
+  it("carries the hook's four pictures into the brief, and refuses a plan with one missing", () => {
+    const seen = ["A cloth flaps on a fan", "Drops fly off", "It swings wider", "Papers lift"];
+    const f = form({ shape: "ladder", hookText: hook.text, hookFormula: hook.formula });
+    for (const s of seen) f.append("hookSeen", s);
+    const r = parseFilmForm(f);
+    expect(r).toMatchObject({ ok: true, value: { hook: { ...hook, seen } } });
+    if (r.ok) expect(briefText(r.value)).toContain("at 0 s, A cloth flaps on a fan; at 0.5 s, Drops fly off; at 1.2 s, It swings wider; at 3 s, Papers lift");
+    f.append("hookSeen", "one too many");
+    expect(parseFilmForm(f)).toMatchObject({ ok: false });
+  });
   it("says what is wrong when the hook has no formula", () => {
     expect(parseFilmForm(form({ shape: "ladder", hookText: hook.text, hookFormula: "" }))).toEqual({ ok: false, message: "Pick a hook from the list." });
   });

@@ -163,6 +163,25 @@ export function outliers(videos: StoredVideo[], now: Date, multiple = OUTLIER_MU
 }
 
 // ---- trend sources: Hacker News (Firebase API) and Wikimedia most-read. No Reddit. ----
+export interface OpeningPair { competitorId: string; strong: { videoId: string; title: string; views: number }; weak: { videoId: string; title: string; views: number } }
+const SHORT_S = 180;
+/** Views still climb fast in the first days, so a new video is neither strong nor weak yet. */
+const SETTLED_DAYS = 7;
+
+/** For each channel its strongest and weakest Short not noted yet, from its top and bottom third and at least 3x apart. The same channel
+ * on both sides, so what differs is the video. The widest gap first. */
+export function openingPairs(videos: ReadonlyArray<StoredVideo & { durationS: number }>, noted: ReadonlySet<string>, now: Date): OpeningPair[] {
+  const by = new Map<string, StoredVideo[]>();
+  for (const v of videos) if (v.durationS > 0 && v.durationS <= SHORT_S && v.publishedAt && now.getTime() - v.publishedAt.getTime() >= SETTLED_DAYS * DAY_MS) by.set(v.competitorId, [...(by.get(v.competitorId) ?? []), v]);
+  const of = ({ videoId, title, views }: StoredVideo) => ({ videoId, title, views });
+  return [...by].flatMap(([competitorId, rows]) => {
+    if (rows.length < OUTLIER_MIN_VIDEOS) return [];
+    const best = rows.sort((a, b) => b.views - a.views), third = Math.floor(rows.length / 3);
+    const strong = best.slice(0, third).find((v) => !noted.has(v.videoId)), weak = best.slice(-third).findLast((v) => !noted.has(v.videoId));
+    return strong && weak && strong.views >= OUTLIER_MULTIPLE * Math.max(1, weak.views) ? [{ competitorId, strong: of(strong), weak: of(weak) }] : [];
+  }).sort((a, b) => b.strong.views / Math.max(1, b.weak.views) - a.strong.views / Math.max(1, a.weak.views));
+}
+
 export interface TrendItem { source: "hackernews" | "wikimedia"; itemKey: string; topic: string; signal: number; url: string }
 
 export const HN_TOP_URL = "https://hacker-news.firebaseio.com/v0/topstories.json";
