@@ -19,8 +19,13 @@
 //                                           may return a function of u, called as the shot moves
 //     still: true,                          for the stills: everything at its end, nothing moves. The app takes it out later
 //   });
+// An algorithm film's shots also have these, which the app writes and holds to the storyboard:
+//     run: { way: "fast", from: 0, to: 3 }, which steps of the code that ran this shot shows ("plain" is the simple way; "both"
+//                                           races two copies, whose labels point at "gate/plain" and "gate/fast")
+//     hero: { mood: "calm" },               the boy stands by the thing, points at what the steps look at and cheers at the end
 // Without still, every move goes from its start to its end around the storyboard's word, and holds from 0.85 on.
 import { backdrop } from "./places.js";
+import { raceAt, racePlaces, statesOf, stepAt } from "./algo.js";
 import board from "./board.js";
 import * as fx from "./effects.js";
 import { worldPath } from "./paths.js";
@@ -28,8 +33,13 @@ import * as scale from "./scale.js";
 import { judge, measure, repeatedCameras } from "./framing.js";
 import { cast, cutAway, firstSolid, openCovers } from "./place-view.js";
 
+/** The boy: loaded only by an algorithm film that shows him, so no other film waits for him. */
+const boy = board.algo?.hero ? await import("./coder.js").then(async (m) => ({ ...m, ...(await m.loadCoder()) })) : null;
+
 const FILL = { wide: [0.62, 0.36], medium: [0.72, 0.42], "close-up": [0.8, 0.48], macro: [0.84, 0.52], "cutaway-close": [0.82, 0.5] };
+const RACE = [0.93, 0.38]; // two copies, with room over them for their counters
 const MIDDLE = 0.47; // of the frame's height: between the headline and the captions
+const UNDER = { middle: 0.52, h: 0.4 }; // a thing whose steps are counted stays under its counter
 const COLORS = ["#ffb03a", "#4fc3f7", "#ff6b5e", "#8be36b", "#d59bff", "#ffffff"];
 const HOLD = 0.85;
 
@@ -40,8 +50,8 @@ const ease = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 -
 const mix = (a, b, k) => a + (b - a) * k;
 
 /** The camera, looking from the side `dir` (from the thing towards the camera), whose frame these points fill: w of its width
- *  or h of its height, whichever comes first, round MIDDLE. */
-export function fitPose(points, dir, { fov = 30, aspect = 9 / 16, w = 0.8, h = 0.48 } = {}) {
+ *  or h of its height, whichever comes first, round `middle` of its height. */
+export function fitPose(points, dir, { fov = 30, aspect = 9 / 16, w = 0.8, h = 0.48, middle = MIDDLE } = {}) {
   const z = unit(dir), x = unit(Math.abs(z[1]) > 0.999 ? [1, 0, 0] : cross([0, 1, 0], z)), y = cross(z, x);
   const mid = [0, 1, 2].map((i) => (Math.min(...points.map((p) => p[i])) + Math.max(...points.map((p) => p[i]))) / 2);
   const flat = points.map((p) => { const d = minus(p, mid); return [dot(d, x), dot(d, y), dot(d, z)]; });
@@ -62,7 +72,7 @@ export function fitPose(points, dir, { fov = 30, aspect = 9 / 16, w = 0.8, h = 0
     }
     const m = boxAt(d, ox, oy);
     ox += ((m.x0 + m.x1) / 2) * d * t * aspect;
-    oy += ((m.y0 + m.y1) / 2 - (1 - 2 * MIDDLE)) * d * t;
+    oy += ((m.y0 + m.y1) / 2 - (1 - 2 * middle)) * d * t;
   }
   const look = mid.map((v, i) => v + x[i] * ox + y[i] * oy);
   return { pos: look.map((v, i) => v + z[i] * d), look };
@@ -73,6 +83,9 @@ export function actionSpan(word = 0.45) {
   const mid = Math.max(0.08, Math.min(HOLD - 0.08, word)), half = Math.min(0.2, mid, HOLD - mid);
   return [mid - half, mid + half];
 }
+
+/** When a shot's steps run: from its start (at once in the film's first shot) until the word, where the last one lands. */
+const runSpan = (id, word) => [Object.keys(board.shots ?? {})[0] === id ? 0 : 0.05, Math.max(0.3, Math.min(HOLD, word ?? 0.75))];
 
 /** How many turns a running move of speed a to b makes at full speed, so that it ends the shot on a whole turn. */
 export function spinTurns(a, b) {
@@ -132,10 +145,12 @@ function findCamera(s, o, { focus, objects, start }) {
   if (!pointsOf(THREE, focus).length) return start;
   const nears = [], cuts = [];
   for (const root of [group, far]) root.traverse((x) => { if (x.userData?.near) nears.push(x); if (x.userData?.section) cuts.push(x.userData.section); });
-  const [w, h] = FILL[o.framing] ?? FILL.medium, last = before.get(f);
+  const [w, h] = o.run?.way === "both" ? RACE : (FILL[o.framing] ?? FILL.medium), last = before.get(f);
+  const counted = o.run && o.run.way !== "both";
   const own = minus(start.pos, start.look);
   const front = objects.length ? new THREE.Vector3(0, 0, 1).transformDirection(objects[0].matrixWorld).toArray() : own;
-  const first = NEAR.has(o.framing) && objects.length ? turned(front, 0.2, 0.15) : own;
+  // A race is seen from the front and a little above, so neither copy hides the other.
+  const first = o.run?.way === "both" ? turned(front, 0, 0.12) : NEAR.has(o.framing) && objects.length ? turned(front, 0.2, 0.15) : own;
   let best = null;
   for (const [yaw, up] of TURNS) {
     const dir = turned(first, yaw, up);
@@ -145,14 +160,15 @@ function findCamera(s, o, { focus, objects, start }) {
     for (const cut of cuts) cut.aim(c.map((v, i) => v + unit(dir)[i] * size * 3));
     const points = pointsOf(THREE, focus);
     if (!points.length) continue;
-    const pose = fitPose(points, dir, { fov: f.camera.fov, aspect: f.camera.aspect, w, h });
+    const pose = fitPose(points, dir, { fov: f.camera.fov, aspect: f.camera.aspect, w, h: counted ? Math.min(h, UNDER.h) : h, ...(counted && { middle: UNDER.middle }) });
     aim(f, pose);
     for (const cut of cuts) cut.aim(pose.pos);
     const blocked = nears.length ? openCovers(THREE, f.camera, nears, focus).blocked.length : 0;
     const m = measure(THREE, f.camera, [group, far], focus, [], objects, far);
     const same = last ? repeatedCameras([last, { id: o.id, camera: pose, place: o.place }]).length : 0;
     // What a viewer cannot see counts most; then each thing the check would say; then how far the camera turned away.
-    const cost = judge(o.id, m).length + blocked + 1.5 * same + 3 * (1 - (m?.seen ?? 0)) + 0.6 * (Math.abs(yaw) + Math.abs(up));
+    // Steps are followed from the front: there, going to one side comes long before looking down.
+    const cost = judge(o.id, m).length + blocked + 1.5 * same + 3 * (1 - (m?.seen ?? 0)) + 0.6 * Math.abs(yaw) + (o.run ? 2 : 0.6) * Math.abs(up);
     if (!best || cost < best.cost) best = { cost, pose };
     if (cost < 0.6) break;
   }
@@ -203,8 +219,8 @@ function clearShare(THREE, roots, camera, move) {
 
 /** Where each label sits, in pixels of a 1080 by 1920 frame: near the point (x, y) it names, off the other labels and their
  *  points, and between the headline and the steps or the captions. */
-export function placeTags(marks, { steps = false } = {}) {
-  const top = 0.2 * 1920, bottom = (steps ? 0.655 : 0.77) * 1920, done = [];
+export function placeTags(marks, { steps = false, keep = [] } = {}) {
+  const top = 0.2 * 1920, bottom = (steps ? 0.655 : 0.77) * 1920, done = [...keep];
   return marks.map((m) => {
     const w = Math.min(900, m.text.length * 23 + 56), h = 78;
     let best = null;
@@ -221,17 +237,119 @@ export function placeTags(marks, { steps = false } = {}) {
   });
 }
 
-export function shot(s, o) {
+/** The counter's place (its middle and size), in pixels of a 1080 by 1920 frame: right, under the headline. */
+const COUNTER = { x: 885, y: 486, w: 310, h: 190 };
+
+/** The steps this shot runs: the thing that acts as it is after each one, and what was counted by then. A race has a second copy. */
+function running(s, o, made, objects, at) {
+  const { f, group } = s, { THREE } = f, { algo } = board, both = o.run.way === "both";
+  if (!algo) throw new Error(`Shot ${o.id} runs steps, but this film has no run.`);
+  const [name, thing] = Object.entries(made).find(([, w]) => typeof w.step === "function") ?? [];
+  if (!thing) throw new Error(`Shot ${o.id} runs steps, but none of its objects has step(a, b, k): the object that acts returns it.`);
+  const span = runSpan(o.id, s.wordU?.(o.id));
+  /** The world point of what step i looks at, as the thing stands just before it. */
+  const spotIn = (t, i) => {
+    const id = t.states[i]?.look.values().next().value;
+    if (id === undefined || typeof t.w.spot !== "function") return null;
+    t.w.step(t.states[i - 1], t.states[i], 0);
+    t.w.group.updateMatrixWorld(true);
+    const p = t.w.spot(id);
+    return p ? [p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]] : null;
+  };
+  const raceEnd = ([plain, fast]) => span[0] + ((span[1] - span[0]) * fast.n) / Math.max(fast.n, plain.n);
+  const track = (way, w) => ({ w, states: statesOf(algo.start, algo[way]), n: algo[way].length, counter: null });
+  const draw = (t, { i, k }) => {
+    const a = t.states[Math.min(i, t.n)], b = t.states[Math.min(i + 1, t.n)];
+    t.w.step(a, b, k);
+    t.counter?.set(k >= 0.5 ? b.count : a.count);
+  };
+  if (!both) {
+    const t = track(o.run.way, thing), to = Math.min(o.run.to, t.n), from = Math.min(o.run.from, to);
+    draw(t, { i: from, k: 0 });
+    return { name, states: t.states, from, to, span, spot: (i) => spotIn(t, i), count: () => { if (t.states[to].count) t.counter = f.counter(algo.unit, {}); }, show: (u) => draw(t, stepAt(u, { from, to, span })) };
+  }
+  const spec = o.objects[name], twin = spec.make(f, group, algo.start), g = twin.group;
+  g.name = `${name}-plain`;
+  g.position.copy(thing.group.position);
+  g.quaternion.copy(thing.group.quaternion);
+  g.scale.copy(thing.group.scale);
+  const tracks = [track("plain", twin), track("fast", thing)];
+  for (const t of tracks) draw(t, { i: 0, k: 0 });
+  const size = new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3()).toArray();
+  racePlaces(size).forEach((by, i) => { const p = tracks[i].w.group.position; p.set(p.x + by[0], p.y + by[1], p.z + by[2]); });
+  objects.splice(objects.indexOf(thing.group), 1, g, thing.group);
+  const copies = { plain: g, fast: thing.group };
+  return {
+    name, copies, states: tracks[1].states, from: 0, to: tracks[1].n, span: [span[0], raceEnd(tracks)], spot: (i) => spotIn(tracks[1], i),
+    // The boy follows the fast one, and is glad when it is there, while the other goes on.
+    hero: [span[0], span[0] + (raceEnd(tracks) - span[0]) * Math.min(1, tracks[1].n / Math.max(1, tracks[0].n))],
+    others: () => tracks[0].states.map((_, i) => spotIn(tracks[0], i)),
+    // Each counter stands over its own copy, with the name the storyboard gives that way.
+    count: (_f, labels = {}) => {
+      const spots = tracks.map((t) => {
+        const p = pointsOf(THREE, [t.w.group]).map((q) => new THREE.Vector3(...q).project(f.camera));
+        const xs = p.map((q) => ((q.x + 1) / 2) * 1080), top = Math.min(...p.map((q) => ((1 - q.y) / 2) * 1920));
+        return [(Math.min(...xs) + Math.max(...xs)) / 2, top - COUNTER.h / 2 - 16];
+      });
+      // One behind the other: their middles are the same, so the counters stand on the two sides.
+      if (Math.abs(spots[0][0] - spots[1][0]) < COUNTER.w + 20) { spots[0][0] = 195; spots[1][0] = 885; }
+      tracks.forEach((t, i) => {
+        const way = i ? "fast" : "plain", said = Object.entries(labels).find(([, to]) => to === `${name}/${way}`)?.[0];
+        const [x, y] = spots[i];
+        t.counter = f.counter(algo.unit, { name: said, at: [Math.max(195, Math.min(885, x)), Math.max(COUNTER.y, Math.min(1300, y))].map(Math.round) });
+      });
+    },
+    show: (u) => { const r = raceAt(u, { fast: tracks[1].n, plain: tracks[0].n, span }); draw(tracks[0], r.plain); draw(tracks[1], r.fast); },
+  };
+}
+
+/** The boy of an algorithm film, by the thing: he points at what each step looks at, and cheers only when the trick has worked. */
+function standing(s, o, { steps, objects, floor }) {
+  const { f, group } = s, { THREE } = f, seconds = s.seconds?.(o.id) ?? 4;
+  const states = steps?.states ?? statesOf(board.algo.start, board.algo.fast), last = states.length - 1;
+  const run = steps ?? { from: last, to: last, span: [0, 1], spot: () => null };
+  const spots = new Map(Array.from({ length: run.to - run.from }, (_, i) => [run.from + i + 1, run.spot(run.from + i + 1)]).filter(([, p]) => p));
+  // Never before what is found either, nor before what the other copy of a race looks at.
+  const clear = [...spots.values(), ...(steps?.others?.() ?? []), ...(spots.size || !steps ? [] : [run.spot(run.to)])].filter(Boolean), happy = o.hero.mood === "happy";
+  steps?.show(0);
+  const b = new THREE.Box3();
+  for (const x of objects) b.expandByObject(x);
+  if (b.isEmpty()) b.set(new THREE.Vector3(0, floor, 0), new THREE.Vector3(0, floor + 1, 0));
+  const box = { min: [b.min.x, floor, b.min.z], max: b.max.toArray() };
+  const me = boy.makeCoder(group);
+  me.root.userData.kitLayer = true;
+  let keys = [];
+  return {
+    root: me.root,
+    stand(camera) {
+      const { at, turn, side } = boy.heroSpot(box, clear, camera, { fov: f.camera.fov, aspect: f.camera.aspect, race: Boolean(steps?.copies), ...(happy && { height: 1.85, tall: 0.85 }) });
+      me.place({ at, turn, arm: side > 0 ? "L" : "R" });
+      const eye = camera.pos;
+      keys = boy.heroKeys(states, { ...run, span: run.hero ?? run.span, dur: seconds, mood: o.hero.mood ?? "calm", turn, side, eye }, (i) => spots.get(i) ?? null);
+      me.play(keys, 0);
+    },
+    inView(camera) {
+      aim(f, camera);
+      const h = new THREE.Vector3(), [x, y, z] = me.root.position.toArray();
+      const arms = o.hero.mood === "happy" ? 0.55 : 0.3, top = o.hero.mood === "happy" ? 1.85 : 1.62; // he cheers with both arms up
+      return [[-0.3, 0], [0.3, 0], [-arms, top], [arms, top]].every(([dx, dy]) => { h.set(x + dx, y + dy, z).project(f.camera); return Math.abs(h.x) < 0.97 && h.y > -0.8 && h.y < 0.75; });
+    },
+    show: (u) => me.play(keys, u * seconds),
+  };
+}
+
+export function shot(s, given) {
+  const run = board.algo?.runs?.[given.id], o = run && !given.card ? { ...given, run } : given;
   const { f, group, far, look = {} } = s, { THREE } = f;
   const at = board.scales?.shots?.[o.id] ?? 1, inPlace = o.place ? at / (board.scales?.places?.[o.place] ?? 1) : 1;
   const place = o.place && o.place !== "plain" ? backdrop(o.place, far, { at: [0, 0, 0], size: inPlace, near: group }) : null;
   const start = (o.side && place?.side ? place.side(o.side) : place?.camera) ?? { pos: [1.6, 1.4, 4], look: [0, 0.5, 0] };
-  if (o.card) return { card: o.card, camera: o.camera ?? start };
+  if (o.card) return { card: o.card.layout === "code" ? { ...o.card, ...board.algo?.code } : o.card, camera: o.camera ?? start };
 
   // The objects, each at its shot's size, where its real place is.
   const made = {}, objects = [];
   for (const [name, spec] of Object.entries(o.objects ?? {})) {
-    const w = (made[name] = spec.make(f, group));
+    const w = (made[name] = board.algo ? spec.make(f, group, board.algo.start) : spec.make(f, group));
     w.group.name = name;
     for (const [part, thing] of Object.entries(w.parts ?? {})) if (thing?.isObject3D && !thing.name) thing.name = part;
     const own = board.scales?.objects?.[name] ?? 1;
@@ -247,12 +365,15 @@ export function shot(s, o) {
     }
     objects.push(w.group);
   }
+  const steps = o.run ? running(s, o, made, objects, at) : null;
   const thingOf = (name) => {
     const [owner, part] = name.split("/");
+    if (steps?.copies?.[part] && owner === steps.name) return steps.copies[part];
     if (made[owner]) return part ? made[owner].parts?.[part] : made[owner].group;
     return owner === o.place && part ? place?.near?.getObjectByName(part) : null;
   };
-  const named = (o.focus ?? []).map(thingOf).filter((x) => x?.isObject3D);
+  // A race is about both copies, whichever part of the thing the storyboard names.
+  const named = (o.focus ?? []).flatMap((n) => (steps?.copies && n.split("/")[0] === steps.name ? Object.values(steps.copies) : [thingOf(n)])).filter((x) => x?.isObject3D);
   const focus = named.length ? named : objects.length ? objects : place?.near ? [place.near] : [];
 
   const real = o.objects && Math.max(...Object.keys(o.objects).map((n) => board.scales?.real?.[n] ?? 0));
@@ -260,11 +381,21 @@ export function shot(s, o) {
     const b = new THREE.Box3().setFromObject(objects[0]);
     scale.sizeCue(f, group, { real, scale: at, at: [b.min.x, b.min.y, b.max.z], kind: "bar" });
   }
-  const more = o.extra?.({ place, objects: made }, s);
+  const gauge = f.gauge;
+  if (steps) f.gauge = () => { throw new Error(`Shot ${o.id} has a counter (run), so it has no gauge.`); };
+  let more;
+  try { more = o.extra?.({ place, objects: made }, s); } finally { if (steps) f.gauge = gauge; }
   if (typeof more === "function") more(HOLD);
 
   // A shot of the place alone has the place's own camera.
-  const camera = o.camera ?? (named.length || objects.length ? findCamera(s, o, { focus, objects, start }) : start);
+  const find = (on) => (named.length || objects.length ? findCamera(s, o, { focus: on, objects, start }) : start);
+  let camera = o.camera ?? find(focus);
+  const hero = boy && o.hero && at === 1 ? standing(s, o, { steps, objects, floor: place?.floor ?? 0 }) : null;
+  if (hero) {
+    hero.stand(camera);
+    // He is part of the picture: where he is not whole in it, the camera takes him in too, and he takes his place in that view.
+    if (!o.camera && !hero.inView(camera)) { camera = find([...focus, hero.root]); hero.stand(camera); }
+  }
   if (!o.camera) console.error(`SHOT ${o.id}: camera found ${JSON.stringify(camera)}`);
   before.set(f, { id: o.id, camera, place: o.place });
 
@@ -284,26 +415,29 @@ export function shot(s, o) {
 
   // The labels, each on its own point that the camera sees.
   aim(f, camera);
-  const taken = [], marks = Object.entries(o.labels ?? {}).map(([text, to], i) => {
+  const taken = [], marks = Object.entries(o.labels ?? {}).filter(([, to]) => !steps?.copies?.[String(to).split("/")[1]]).map(([text, to], i) => {
     const own = typeof to === "string" ? { on: to } : (to ?? {}), thing = own.on ? thingOf(own.on) : null;
     const point = own.at ? new THREE.Vector3(...own.at) : seenPoint(THREE, f.camera, [group], thing?.isObject3D ? thing : (focus[i] ?? focus[0] ?? group), taken);
     taken.push(point);
     const p = point.clone().project(f.camera);
     return { text, point, own, x: ((p.x + 1) / 2) * 1080, y: ((1 - p.y) / 2) * 1920 };
   });
-  placeTags(marks, { steps: !!o.steps }).forEach((tag, i) => {
+  placeTags(marks, { steps: !!o.steps, keep: steps && !steps.copies ? [COUNTER] : [] }).forEach((tag, i) => {
     const { text, point, own, x, y } = marks[i];
     f.label(text, point, { dx: own.dx ?? Math.round(tag.x - x), dy: own.dy ?? Math.round(tag.y - y) });
   });
+  steps?.count(f, o.labels);
 
-  const out = { camera, headline: o.headline ?? "", focus, objects, ...(o.steps && { steps: o.steps }) };
+  const out = { camera, headline: o.headline ?? "", focus, objects, ...(o.steps && { steps: o.steps }), ...(steps && { run: true }) };
+  steps?.show(o.still ? 1 : 0);
+  hero?.show(o.still ? 0.9 : 0);
   if (o.still) return out;
 
   const [from, to] = actionSpan(s.wordU?.(o.id) ?? undefined);
   // The film's opening failure starts at once and has its worst on the word (stage.js hookU).
   const hook = s.hookU?.(o.id) ?? null;
   // A push-in starts 1.4 times further away: on the film's first shot that hides what must stop the swipe, so the camera goes round it.
-  const cameraMove = { "push-in": s.moves?.pushIn, "pull-out": s.moves?.pullOut, orbit: s.moves?.orbit }[hook && o.move === "push-in" ? "orbit" : o.move];
+  const cameraMove = steps?.copies ? undefined : { "push-in": s.moves?.pushIn, "pull-out": s.moves?.pullOut, orbit: s.moves?.orbit }[hook && o.move === "push-in" ? "orbit" : o.move];
   const share = cameraMove ? clearShare(THREE, [group, far], camera, cameraMove) : 0;
   const cameraAt = (u) => { const c = cameraMove(camera, u); return { ...c, pos: c.pos.map((v, i) => mix(camera.pos[i], v, share)) }; };
   out.animate = (u) => {
@@ -312,6 +446,8 @@ export function shot(s, o) {
       made[name].set(move, spec.runs?.includes(move) ? spinTurns(a, b) * (a * u + ((b - a) * u * u) / 2) : mix(a, b, k));
     }
     for (const { flow, amount: [a, b] } of flows) flow.set(u * 1.5, mix(a, b, k));
+    steps?.show(u);
+    hero?.show(u);
     if (typeof more === "function") more(u);
     return share ? { camera: cameraAt(u) } : undefined;
   };

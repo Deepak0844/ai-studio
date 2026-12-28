@@ -42,11 +42,11 @@ export async function filmPlaces(filmDir: string, own: string | undefined, ready
 
 /** The most pictures one drawing job takes (jobs.ts), and the most close pictures that stay large on one sheet. */
 const MAX_PICTURES = 32, MAX_CLOSE = 12;
-/** Three views, three frames of each move, then one close picture from each camera of each shot view (object-page.html reads
+/** Three views, three frames of each move, the first, middle and last step of one that acts out a run, then one close picture from each camera of each shot view (object-page.html reads
  *  the times so). When they do not all fit, those that show a part no picture before them shows come first: skybridge film
  *  398c78d4 had 8 moves and so no close picture at all, and its cup was drawn wrong four times by an AI that could not see
  *  it. The page measures every view whether or not its picture fits. */
-const ownPictures = (spec: ObjectSpec): number => 3 + 3 * spec.moves.length;
+const ownPictures = (spec: ObjectSpec): number => 3 + 3 * spec.moves.length + (spec.acts ? 3 : 0);
 export const objectTimes = (spec: ObjectSpec, views: readonly ObjectView[] = []): number[] => {
   const base = ownPictures(spec), shown = new Set<string>();
   const looks = views.flatMap((v) => v.from.map(() => v.parts)).map((parts, i) => {

@@ -1,0 +1,46 @@
+[
+ {
+  "id": "n01",
+  "text": "Your bus is leaving, and your bag is behind number 602."
+ },
+ {
+  "id": "n02",
+  "text": "The numbers are inside, so you open 47 doors, one by one."
+ },
+ {
+  "id": "n03",
+  "text": "But look at the first row. The numbers go up in order."
+ },
+ {
+  "id": "n04",
+  "text": "So open the middle one. Too small, so half of them go."
+ },
+ {
+  "id": "n05",
+  "text": "Open the middle of the rest. Now it's too big."
+ },
+ {
+  "id": "n06",
+  "text": "Again and again, half of what is left goes away."
+ },
+ {
+  "id": "n07",
+  "text": "And after 6 doors, there is your bag."
+ },
+ {
+  "id": "n08",
+  "text": "One by one takes 47 doors. The middle way takes 6."
+ },
+ {
+  "id": "n09",
+  "text": "This is binary search, and all of it is this small loop."
+ },
+ {
+  "id": "n10",
+  "text": "Even with 1,000,000 lockers, about 20 doors are enough."
+ },
+ {
+  "id": "n11",
+  "text": "You take your bag, and you catch the bus."
+ }
+]

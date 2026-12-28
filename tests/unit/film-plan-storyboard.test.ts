@@ -91,3 +91,15 @@ describe("a finished film's warnings", () => {
     expect(renderToStaticMarkup(createElement(FilmWarnings, { warnings: [] }))).toBe("");
   });
 });
+
+describe("an algorithm film's counts on the plan card", () => {
+  const algo = { unit: "doors opened", race: true, fast: 6, plain: 47, fastAvg: 5.6, plainAvg: 32.5, n: 20 };
+  const html = (more: object) => renderToStaticMarkup(createElement(FilmPlan, { c: { lines: [{ id: "n01", text: "Hi." }], facts: [], skipped: [], treatment: "T", ...more } as never, lang: "en" }));
+  it("shows the race beside the average", () => {
+    expect(html({ algo })).toContain("This film: 47 against 6 doors opened. Average over 20 other tries: 32.5 against 5.6.");
+  });
+  it("shows only its own count when there is no race, and nothing for other films", () => {
+    expect(html({ algo: { ...algo, race: false } })).toContain("This film: 6 doors opened. Average over 20 other tries: 5.6.");
+    expect(html({})).not.toContain("This film:");
+  });
+});

@@ -65,7 +65,7 @@ export async function copy(from: string, to: string, name: string): Promise<void
 }
 
 /** Runs a film's box tools one at a time, whichever tool asks: a command thaws the box, so no copy may run beside it. */
-export const queuedFor = (videoId: string) => (fn: (a: unknown) => Promise<McpContent[]>) => (args: unknown) => {
+export const queuedFor = <T = McpContent[]>(videoId: string) => (fn: (a: unknown) => Promise<T>) => (args: unknown): Promise<T> => {
   const turn = (turns.get(videoId) ?? Promise.resolve()).then(() => fn(args));
   const tail = turn.catch(() => undefined).then(() => { if (turns.get(videoId) === tail) turns.delete(videoId); });
   turns.set(videoId, tail);

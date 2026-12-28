@@ -1,0 +1,46 @@
+[
+ {
+  "id": "n01",
+  "text": "This hill train must go back down, but every hook points up."
+ },
+ {
+  "id": "n02",
+  "text": "Turn only the last hook, and you walk back to start again."
+ },
+ {
+  "id": "n03",
+  "text": "For 4 coaches, you check 10 of them."
+ },
+ {
+  "id": "n04",
+  "text": "But each coach needs just one thing: who came before it."
+ },
+ {
+  "id": "n05",
+  "text": "So remember the coach before, and turn this hook to it."
+ },
+ {
+  "id": "n06",
+  "text": "Move up one coach. Remember, then turn."
+ },
+ {
+  "id": "n07",
+  "text": "Do it again, and no coach rolls away."
+ },
+ {
+  "id": "n08",
+  "text": "4 coaches, 4 turns, and the last one is now the front."
+ },
+ {
+  "id": "n09",
+  "text": "This is how you reverse a linked list, in one short loop."
+ },
+ {
+  "id": "n10",
+  "text": "With twice the coaches, it takes just twice the turns."
+ },
+ {
+  "id": "n11",
+  "text": "And now every hook points back down the hill."
+ }
+]

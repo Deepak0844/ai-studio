@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { claimsOf, parseClaims } from "@/server/core/evidence-edit";
 import { scriptSchema } from "@/server/core/script-contract";
-import { boardOpenRows, factClaims, factFixRows, factRows, filmScript } from "@/server/mango/content";
+import { algoCounts, boardOpenRows, factClaims, factFixRows, factRows, filmScript } from "@/server/mango/content";
 import { PROMPTS } from "@/server/mango/prompts";
 
 // A film's plan becomes the studio's script, beats and facts. Nothing in the facts may vanish without the owner seeing it.
@@ -106,5 +106,18 @@ describe("factRows (the table the owner approves)", () => {
       ],
       skipped: [],
     });
+  });
+});
+
+describe("an algorithm film's counts beside its script", () => {
+  const lines = [{ id: "n01", text: "Hi." }];
+  const counts = { unit: "doors opened", race: true, fast: 6, plain: 47, fastAvg: 5.6, plainAvg: 32.5, n: 20 };
+  it("are carried, and read back only when whole", () => {
+    expect(filmScript("t", lines, "tr", "", null, null, [], [], counts).algo).toEqual(counts);
+    expect(algoCounts(counts)).toEqual(counts);
+    for (const bad of [null, {}, { ...counts, fast: "6" }, { ...counts, unit: "" }]) expect(algoCounts(bad)).toBeNull();
+  });
+  it("leave every other film's plan, and so its hash, as it was", () => {
+    expect(filmScript("t", lines, "tr", "", null)).not.toHaveProperty("algo");
   });
 });

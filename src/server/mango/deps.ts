@@ -60,6 +60,8 @@ import { lookDir as styleFolder, seedsFor } from "./seeds";
 import { draftShots, moving, placeDrafts, retimed, usesShot } from "./shot-drafts";
 import type { FilmDeps, FilmState } from "./steps";
 import { dropUnused, syncFilm } from "./sync";
+import { ALGO_FILE, parseAlgo } from "./algo";
+import { algoTool, runAlgorithm } from "./algo-run";
 import { cutawayOffer } from "./cutaway-prompts";
 import { drawObject, filmPlaces, objectViews } from "./object-draw";
 import { activeLessonRules, addLesson, parseMeasuredFaults, objectPageFault, placePageFault } from "./lessons";
@@ -240,6 +242,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     if (why) throw new KnownFailure(why);
     await box.stop(videoId);
   }
+  /** An algorithm film: its code runs in the film's box, for the writer's tool and for the app's own check. */
+  const algorithm = box && brief.shape === "algorithm" ? (dir: string) => runAlgorithm({ box, root, videoId, workDir: dir, filmDir, signal: ctx.signal, start: startBox }) : null;
   const kitVersion = open ? kitVersionOf(film.state, film.sourceVideoId ? ((await loadFilm(db, film.sourceVideoId))?.state ?? null) : null) : 1;
   // Kit 2 main films only: the owner's subject pick (a language version uses its main film's drawing).
   const subject = open && kitVersion === 2 && !film.sourceVideoId ? await loadSubject(db, videoId) : null;
@@ -470,9 +474,11 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
 
   return {
     ...(isCutaway3d(style) && {
-      savedObjects: () => savedObjects(root),
+      savedObjects: () => savedObjects(root, { acts: brief.shape === "algorithm" }),
       async exampleFor(spec: ObjectSpec) {
-        const like = closestObject(spec, await savedObjects(root)), code = like && (await savedCode(root, like.name));
+        // A thing that acts out a run learns from another such thing, whatever that one is.
+        const same = (await savedObjects(root, { acts: !!spec.acts })).filter((o) => !!o.acts === !!spec.acts);
+        const like = closestObject(spec, same) ?? (spec.acts ? same[0] : undefined), code = like && (await savedCode(root, like.name));
         return like && code ? { what: like.what, code } : null;
       },
       async useSaved(name: string, fuller?: ObjectSpec) {
@@ -566,9 +572,11 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         await restoreWork();
         const board = parseStoryboard(await readWork("film/STORYBOARD.json"));
         if (!board || !state.voice) return null;
+        const sheet = algorithm ? parseAlgo((await readWork(ALGO_FILE)) ?? "") : null, result = sheet?.ok ? await algorithm!(workDir) : null;
+        const ran = sheet?.ok && result?.ok ? { algo: sheet.value, run: result.run } : null;
         const choices = placeChoices(await placesIndex());
         const parts = (JSON.parse(await readFile(path.resolve("engine-kit/anything-3d/parts/index.json"), "utf8")) as { name: string }[]).map((p) => p.name);
-        const { files, todo } = draftShots(board, state.voice.durations, { sides: Object.fromEntries(choices.map((p) => [p.name, p.sides])), readyParts: parts });
+        const { files, todo } = draftShots(board, state.voice.durations, { sides: Object.fromEntries(choices.map((p) => [p.name, p.sides])), readyParts: parts, ...(ran && { algo: ran }) });
         const got = await placeDrafts({ files, todo }, {
           write: writeDraft,
           remove: (rel) => rm(path.join(workDir, rel), { force: true }),
@@ -639,6 +647,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     restoreWork,
     readWork,
     writeWork,
+    ...(algorithm && { algorithm: () => algorithm(workDir) }),
     async writeBoard(text: string) {
       await restoreWork();
       const file = path.join(workDir, "film", "STORYBOARD.json");
@@ -842,7 +851,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(isCutaway3d(style) && (r.step === "build" || r.step === "fix") && { approvedCameras: true }), ...(open && { sync }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }), ...(maxPictures !== undefined && { maxPictures }), ...(r.step === "object" && { drawObject: (name: string) => lookAtObject(ws.workDir, name) }) });
           // A 3D film has no web fonts: its captions are drawn by the app.
           const mine = new Set(["milestone", "voice_lines", "sound_check", "events"]);
-          const offered = r.step === "treatment" ? [...all.filter((t) => t.name === "milestone")]
+          const offered = r.step === "treatment" ? [...all.filter((t) => t.name === "milestone"), ...(algorithm ? [algoTool(() => algorithm(ws.workDir))] : [])]
             : r.step === "board" ? [...all.filter((t) => t.name === "milestone"), ...(boxed ? boxTools({ box: box!, videoId, root, workDir: ws.workDir, signal: ctx.signal, ownModels: isReal3d(style) || isCutaway3d(style) }) : [])]
             : animi ? [...all.filter((t) => mine.has(t.name)), ...animiTools({ ctx, runner: pieces().runner, workDir: ws.workDir, filmDir, ffmpeg, onTool: (n) => progress.tool(n), ...(pictures && { turns: pictures.turns }) }), ...(pictures ? imageTools(pictures) : [])]
             : three ? all : [...all, fontTool({ filmDir }), ...(boxed ? boxTools({ box: box!, videoId, root, workDir: ws.workDir, signal: ctx.signal, ownModels: isReal3d(style) || isCutaway3d(style) }) : []),

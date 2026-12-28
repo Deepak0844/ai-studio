@@ -119,6 +119,7 @@ describe("the views of an object from the shots that show its parts", () => {
     const views = [{ id: "s02", place: "car-wheel", parts: ["rim"], from: [[0, 0, 1]], state: {} }, { id: "s05", place: "x", parts: ["rim"], from: [[0, 0, 1], [1, 0, 0]], state: {} }];
     expect(objectTimes(spec, views)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
     expect(objectTimes(spec)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(objectTimes({ ...spec, moves: [], acts: true })).toEqual([0, 1, 2, 3, 4, 5]); // its first, middle and last step
   });
   it("always has room for close views, those of parts not seen yet first, within one job's 32 pictures", () => {
     const seven = { ...spec, moves: Array.from({ length: 7 }, (_, i) => ({ name: `m${i}`, part: "rim", how: "turn" as const, what: "" })) };

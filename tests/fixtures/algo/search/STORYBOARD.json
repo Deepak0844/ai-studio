@@ -1,0 +1,333 @@
+{
+ "topic": "finding one number among lockers in order",
+ "world": {
+  "who": "a student with a bus to catch",
+  "start": "locker-room",
+  "end": "locker-room",
+  "places": "locker-room"
+ },
+ "objects": [
+  {
+   "name": "lockers",
+   "what": "a rack of small yellow parcel lockers in blue shells on a steel frame, one for each item in the film's run, each with a number behind its door",
+   "size": [
+    2.5,
+    3.1,
+    0.95
+   ],
+   "acts": true,
+   "parts": [
+    {
+     "name": "rack",
+     "on": "ground",
+     "shape": "a dark steel frame: posts, rails and three feet",
+     "material": "steel"
+    },
+    {
+     "name": "lockers",
+     "on": "rack",
+     "at": "on its front, in rows",
+     "shape": "square blue shells, each with a yellow door, a handle and a number inside",
+     "material": "painted steel",
+     "color": "#ffb81f"
+    }
+   ],
+   "moves": []
+  }
+ ],
+ "processes": [],
+ "shots": [
+  {
+   "id": "s01",
+   "line": "n01",
+   "kind": "subject",
+   "framing": "wide",
+   "shows": "64 closed lockers and a worried boy",
+   "startState": "all shut",
+   "action": "the first doors open and are wrong",
+   "endState": "three are gone",
+   "moves": [
+    "none"
+   ],
+   "causes": "the first doors open and are wrong",
+   "headline": "Find number 602",
+   "labels": [],
+   "learns": "a bag is lost among many doors",
+   "run": {
+    "way": "plain",
+    "from": 0,
+    "to": 3
+   },
+   "people": true,
+   "place": "locker-room",
+   "parts": [
+    "lockers"
+   ]
+  },
+  {
+   "id": "s02",
+   "line": "n02",
+   "kind": "subject",
+   "framing": "medium",
+   "shows": "the doors open one after another",
+   "startState": "three are gone",
+   "action": "door after door opens and falls",
+   "endState": "the 47th is the one",
+   "moves": [
+    "none"
+   ],
+   "causes": "door after door opens and falls",
+   "headline": "One by one",
+   "labels": [],
+   "learns": "one by one is slow",
+   "run": {
+    "way": "plain",
+    "from": 3,
+    "to": 47
+   },
+   "place": "locker-room",
+   "parts": [
+    "lockers"
+   ]
+  },
+  {
+   "id": "s03",
+   "line": "n03",
+   "kind": "subject",
+   "framing": "wide",
+   "shows": "the whole rack again",
+   "startState": "all shut",
+   "action": "the first row opens",
+   "endState": "its numbers go up",
+   "moves": [
+    "none"
+   ],
+   "causes": "the first row opens",
+   "headline": "The numbers are in order",
+   "labels": [],
+   "learns": "the order is the clue",
+   "run": {
+    "way": "fast",
+    "from": 0,
+    "to": 1
+   },
+   "place": "locker-room",
+   "parts": [
+    "lockers"
+   ],
+   "people": true
+  },
+  {
+   "id": "s04",
+   "line": "n04",
+   "kind": "subject",
+   "framing": "medium",
+   "shows": "the middle door",
+   "startState": "all shut",
+   "action": "the middle door opens and half fall",
+   "endState": "half are left",
+   "moves": [
+    "none"
+   ],
+   "causes": "the middle door opens and half fall",
+   "headline": "Open the middle",
+   "labels": [],
+   "learns": "one look rules out half",
+   "run": {
+    "way": "fast",
+    "from": 1,
+    "to": 2
+   },
+   "people": true,
+   "place": "locker-room",
+   "parts": [
+    "lockers"
+   ]
+  },
+  {
+   "id": "s05",
+   "line": "n05",
+   "kind": "subject",
+   "framing": "close-up",
+   "shows": "the middle of the rest",
+   "startState": "half are left",
+   "action": "the next middle opens",
+   "endState": "a quarter is left",
+   "moves": [
+    "none"
+   ],
+   "causes": "the next middle opens",
+   "headline": "",
+   "labels": [],
+   "learns": "it works again",
+   "run": {
+    "way": "fast",
+    "from": 2,
+    "to": 3
+   },
+   "place": "locker-room",
+   "parts": [
+    "lockers"
+   ]
+  },
+  {
+   "id": "s06",
+   "line": "n06",
+   "kind": "subject",
+   "framing": "medium",
+   "shows": "the last few doors",
+   "startState": "a quarter is left",
+   "action": "halves fall",
+   "endState": "a few are left",
+   "moves": [
+    "none"
+   ],
+   "causes": "halves fall",
+   "headline": "",
+   "labels": [],
+   "learns": "it goes on halving",
+   "run": {
+    "way": "fast",
+    "from": 3,
+    "to": 5
+   },
+   "place": "locker-room",
+   "parts": [
+    "lockers"
+   ],
+   "people": true
+  },
+  {
+   "id": "s07",
+   "line": "n07",
+   "kind": "subject",
+   "framing": "close-up",
+   "shows": "the last door",
+   "startState": "a few are left",
+   "action": "the right door opens",
+   "endState": "one open door",
+   "moves": [
+    "none"
+   ],
+   "causes": "the right door opens",
+   "headline": "Found",
+   "labels": [],
+   "learns": "found in six",
+   "run": {
+    "way": "fast",
+    "from": 5,
+    "to": 7
+   },
+   "place": "locker-room",
+   "parts": [
+    "lockers"
+   ]
+  },
+  {
+   "id": "s08",
+   "line": "n08",
+   "kind": "subject",
+   "framing": "wide",
+   "shows": "two racks race",
+   "startState": "both shut",
+   "action": "both open doors at one speed",
+   "endState": "the middle way is long done",
+   "moves": [
+    "none"
+   ],
+   "causes": "both open doors at one speed",
+   "headline": "",
+   "labels": [
+    "One by one",
+    "Middle first"
+   ],
+   "learns": "the middle way wins",
+   "run": {
+    "way": "both",
+    "from": 0,
+    "to": 0
+   },
+   "place": "locker-room",
+   "parts": [
+    "lockers"
+   ]
+  },
+  {
+   "id": "s09",
+   "line": "n09",
+   "kind": "card",
+   "framing": "medium",
+   "shows": "the code",
+   "startState": "the code is up",
+   "action": "its lines light in turn",
+   "endState": "all lines were lit",
+   "moves": [
+    "none"
+   ],
+   "causes": "its lines light in turn",
+   "headline": "",
+   "labels": [],
+   "learns": "the loop is short",
+   "parts": [],
+   "card": {
+    "layout": "code",
+    "items": [
+     "code"
+    ]
+   }
+  },
+  {
+   "id": "s10",
+   "line": "n10",
+   "kind": "subject",
+   "framing": "wide",
+   "shows": "the open locker",
+   "startState": "one open door",
+   "action": "it stays",
+   "endState": "one open door",
+   "moves": [
+    "none"
+   ],
+   "causes": "it stays",
+   "headline": "Twice the doors, one more look",
+   "labels": [],
+   "learns": "more doors hardly matter",
+   "run": {
+    "way": "fast",
+    "from": 7,
+    "to": 7
+   },
+   "place": "locker-room",
+   "parts": [
+    "lockers"
+   ]
+  },
+  {
+   "id": "s11",
+   "line": "n11",
+   "kind": "subject",
+   "framing": "medium",
+   "shows": "the open locker and a happy boy",
+   "startState": "one open door",
+   "action": "he cheers",
+   "endState": "one open door",
+   "moves": [
+    "none"
+   ],
+   "causes": "he cheers",
+   "headline": "",
+   "labels": [],
+   "learns": "the job is done",
+   "run": {
+    "way": "fast",
+    "from": 7,
+    "to": 7
+   },
+   "people": true,
+   "place": "locker-room",
+   "parts": [
+    "lockers"
+   ]
+  }
+ ]
+}

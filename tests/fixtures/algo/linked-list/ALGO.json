@@ -1,0 +1,45 @@
+{
+ "parts": {
+  "hook": "n01",
+  "slow": "n02",
+  "clue": "n04",
+  "trick": "n05",
+  "code": "n09",
+  "size": "n10"
+ },
+ "answer": "n08",
+ "unit": "coaches checked",
+ "rules": [
+  {
+   "part": "a coach",
+   "stands": "one item"
+  },
+  {
+   "part": "its hook",
+   "stands": "the link to the next item"
+  }
+ ],
+ "counts": [
+  {
+   "line": "n03",
+   "way": "plain"
+  },
+  {
+   "line": "n08",
+   "way": "fast"
+  }
+ ],
+ "code": {
+  "lines": [
+   "while at:",
+   "    after = link[at]",
+   "    link[at] = prev"
+  ],
+  "light": [
+   0,
+   1,
+   2
+  ],
+  "note": "Remember the next one, then turn"
+ }
+}

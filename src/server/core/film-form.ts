@@ -112,14 +112,14 @@ export const longLook = isFlat;
 export const BLENDER_MAX_S = 120;
 /** The lengths the form offers for a look and script type. The schema refuses the same ones. */
 export const lengthsFor = (style: string, shape: ScriptShape) =>
-  FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" && shape !== "tale" : l.seconds[1] <= 90 || (shape !== "story" && !isAnimiStyle(style) && (!isBlender(style) || l.seconds[1] <= BLENDER_MAX_S))));
+  FILM_LENGTHS.filter((l) => (shape === "algorithm" ? l.seconds[0] >= 30 && l.seconds[1] <= 90 : l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" && shape !== "tale" : l.seconds[1] <= 90 || (shape !== "story" && !isAnimiStyle(style) && (!isBlender(style) || l.seconds[1] <= BLENDER_MAX_S))));
 /**
  * The length the form picks until the owner picks one. A tall explainer or ladder is a Short or Reel for people who do not
  * know the channel: the owner's 91 s reel was watched 11 s on average (2026-12), so it gets 30 to 60. A wide one keeps the
  * long slots (Tamil speech is slower). Length is a ceiling: the script is never padded to it.
  */
 export function defaultLength(lang: "en" | "ta", shape: ScriptShape, style: string, size: FilmSize): string {
-  const want = shape !== "explain" && shape !== "ladder" ? "60-90" : !isWide(size) ? "30-60" : lang === "ta" ? "120-150" : "90-120";
+  const want = shape === "algorithm" ? "30-60" : shape !== "explain" && shape !== "ladder" ? "60-90" : !isWide(size) ? "30-60" : lang === "ta" ? "120-150" : "90-120";
   return lengthsFor(style, shape).some((l) => l.id === want) ? want : "60-90";
 }
 /** Whether the film stops for the owner at test pictures: a Blender film always, a browser 3D film when asked, and a 2D film
@@ -130,13 +130,13 @@ export const hasLookGate = (brief: { style?: string; checkPictures?: boolean } |
  * is for) and unproven until a film is made in it. A style not listed suits no script type but the plain explainer.
  */
 export const STYLE_SUITS: Partial<Record<FilmStyle, readonly Exclude<ScriptShape, "explain">[]>> = {
-  "iso-infographic": ["ladder"], whiteboard: ["ladder"], "blender-3d": ["ladder"], "cartoon-world": ["ladder"], "anything-3d": ["ladder"], "realistic-3d": ["ladder"], "cartoon-3d": ["ladder"], "cutaway-3d": ["ladder"], "isometric-picture-book": ["ladder"],
+  "iso-infographic": ["ladder"], whiteboard: ["ladder"], "blender-3d": ["ladder"], "cartoon-world": ["ladder"], "anything-3d": ["ladder"], "realistic-3d": ["ladder"], "cartoon-3d": ["ladder"], "cutaway-3d": ["ladder", "algorithm"], "isometric-picture-book": ["ladder"],
   sketchnote: ["ladder"], "stick-explainer": ["ladder"], "flat-space-explainer": ["ladder"], "code-data": ["ladder"],
   "crayon-book": ["story", "tale"], "rubber-hose": ["story", "tale"], "scifi-toon": ["story", "tale"],
   "shadow-puppet": ["tale"], "ink-wash": ["tale"], "papercut-red": ["tale"], "paper-lantern": ["tale"], "cel-anime-80s": ["tale"],
   clay: ["story"], felt: ["story"], crochet: ["story"], fabric: ["story"],
 };
-export type ScriptShape = "explain" | "ladder" | "story" | "tale" | "riddle";
+export type ScriptShape = "explain" | "ladder" | "story" | "tale" | "riddle" | "algorithm";
 /** An explainer or a riddle suits every style. */
 export const suitsShape = (style: string, shape: ScriptShape): boolean => shape === "explain" || shape === "riddle" || (STYLE_SUITS[style as FilmStyle] ?? []).includes(shape);
 /** The styles as the form lists them: for a ladder or a story the ones that suit it come first. */
@@ -201,7 +201,7 @@ export const filmRequestSchema = z.object({
   /** Optional for Cutaway 3D: hide burned-in spoken captions (HUD pills/labels/gauges stay). */
   hideCaptions: z.boolean().optional(),
   slowerPct: z.literal(FILM_PACES, "Pick a voice pace from the list.").optional(),
-  shape: z.enum(["explain", "ladder", "story", "tale", "riddle"], "Pick a script shape from the list.").optional(),
+  shape: z.enum(["explain", "ladder", "story", "tale", "riddle", "algorithm"], "Pick a script shape from the list.").optional(),
   genre: z.enum(GENRES.map((g) => g.id) as [GenreId, ...GenreId[]], "Pick a genre from the list.").optional(),
   niche: z.enum(["objects", "tech", "science-history", "money"], "Pick a topic area from the list.").optional(),
   /** A VoiceStudio profile name chosen for this film; absent = the default voice route. */
@@ -229,7 +229,9 @@ export const filmRequestSchema = z.object({
   .refine((f) => f.shape !== "tale" || f.genre !== undefined, "Pick a genre for the story.")
   .refine((f) => !f.genre || f.shape === "tale", "A genre needs the story script type.")
   .refine((f) => f.shape !== "tale" || longLook(f.style), "A story needs a 2D look.")
-  .refine((f) => f.shape !== "tale" || f.seconds[0] >= 30, "A story is at least 30 seconds.");
+  .refine((f) => f.shape !== "tale" || f.seconds[0] >= 30, "A story is at least 30 seconds.")
+  .refine((f) => f.shape !== "algorithm" || isCutaway3d(f.style), "An algorithm film needs the Cutaway 3D look.")
+  .refine((f) => f.shape !== "algorithm" || (f.seconds[0] >= 30 && f.seconds[1] <= 90), "An algorithm film is 30 to 90 seconds.");
 export type FilmRequest = FilmBrief & { channelId: string | null; requestId: string; also?: AlsoLang[] };
 
 export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest } | { ok: false; message: string } {

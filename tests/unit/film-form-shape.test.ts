@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BLENDER_MAX_S, defaultLength, lengthsFor, parseFilmForm, parseFilmRequest } from "@/server/core/film-form";
+import { BLENDER_MAX_S, defaultLength, lengthsFor, parseFilmForm, parseFilmRequest, stylesFor } from "@/server/core/film-form";
 import { MAX_SECONDS } from "@/server/mango/blender-jobs";
 import { briefText, type FilmBrief } from "@/server/mango/prompts";
 
@@ -163,5 +163,23 @@ describe("film form: Series tease", () => {
     const line = "End with one line that teases the next part of the same topic as a question the viewer now has. Do not make or promise a date for it.";
     expect(briefText({ ...b, tease: true })).toContain(line);
     expect(briefText(b)).not.toContain(line);
+  });
+});
+
+describe("film form: algorithm shape", () => {
+  const algo = { ...asked, topic: "Binary search", shape: "algorithm", style: "cutaway-3d", seconds: [30, 60] };
+  it("is a Cutaway 3D film of 30 to 90 seconds", () => {
+    expect(parseFilmRequest(algo)).toMatchObject({ ok: true, value: { shape: "algorithm" } });
+    expect(parseFilmRequest({ ...algo, seconds: [60, 90] })).toMatchObject({ ok: true });
+    expect(parseFilmRequest({ ...algo, style: "whiteboard" })).toEqual({ ok: false, message: "An algorithm film needs the Cutaway 3D look." });
+    for (const seconds of [[12, 18], [90, 120]]) expect(parseFilmRequest({ ...algo, seconds })).toEqual({ ok: false, message: "An algorithm film is 30 to 90 seconds." });
+  });
+  it("takes no hook, topic area or series tease", () => {
+    for (const more of [{ hook }, { niche: "tech" }, { tease: true }]) expect(parseFilmRequest({ ...algo, ...more })).toMatchObject({ ok: false });
+  });
+  it("suits Cutaway 3D only, 30 to 60 seconds at first", () => {
+    expect(stylesFor("algorithm").filter((s) => s.suits).map((s) => s.id)).toEqual(["cutaway-3d"]);
+    expect(lengthsFor("cutaway-3d", "algorithm").map((l) => l.id)).toEqual(["30-60", "60-90"]);
+    expect(defaultLength("en", "algorithm", "cutaway-3d", "1080x1920")).toBe("30-60");
   });
 });

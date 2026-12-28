@@ -1,0 +1,54 @@
+{
+ "parts": {
+  "hook": "n01",
+  "slow": "n02",
+  "clue": "n03",
+  "trick": "n04",
+  "race": "n08",
+  "code": "n09",
+  "size": "n10"
+ },
+ "answer": "n07",
+ "unit": "doors opened",
+ "rules": [
+  {
+   "part": "a locker",
+   "stands": "one place in the list"
+  },
+  {
+   "part": "the numbers in order",
+   "stands": "the list is sorted"
+  }
+ ],
+ "counts": [
+  {
+   "line": "n02",
+   "way": "plain"
+  },
+  {
+   "line": "n07",
+   "way": "fast"
+  },
+  {
+   "line": "n08",
+   "way": "plain"
+  },
+  {
+   "line": "n08",
+   "way": "fast"
+  }
+ ],
+ "code": {
+  "lines": [
+   "while lo <= hi:",
+   "    mid = (lo + hi) // 2",
+   "    if box[mid] == want:"
+  ],
+  "light": [
+   0,
+   1,
+   2
+  ],
+  "note": "Look in the middle, drop the wrong half"
+ }
+}

@@ -21,6 +21,12 @@ describe("objects the owner kept", () => {
     await saveObjects(root, film, [spec]);
     expect((await savedObjects(root)).slice(1)).toEqual([spec]);
   });
+  it("offers an object that acts out an algorithm's steps only to a film that asks for one", async () => {
+    await saveObjects(root, film, [{ ...spec, acts: true }]);
+    expect((await savedObjects(root)).map((o) => o.name)).toEqual(["water-tank"]);
+    expect((await savedObjects(root, { acts: true })).map((o) => [o.name, !!o.acts])).toEqual([["lockers", true], ["water-tank", false], ["wheel", true]]);
+    expect((await copySaved(root, "lockers", path.join(root, "other")))?.acts).toBe(true);
+  });
   it("does not overwrite a different object of the same name, and saves the same one once", async () => {
     await saveObjects(root, film, [spec]);
     await saveObjects(root, film, [spec]);

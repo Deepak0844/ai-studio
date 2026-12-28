@@ -30,7 +30,7 @@ export interface SyncOptions {
   appMade?: readonly string[];
 }
 // ".sculta" is the plain-text source of a model the AI built: nothing runs it here, and refusing it lost a whole drawing.
-export const ANYTHING_SYNC: SyncOptions = { types: [...ASSET_TYPES, ".sculta"], maxFileBytes: MAX_ASSET_BYTES, appMade: ["app", "words.json", "cues.json"] };
+export const ANYTHING_SYNC: SyncOptions = { types: [...ASSET_TYPES, ".sculta"], maxFileBytes: MAX_ASSET_BYTES, appMade: ["app", "words.json", "cues.json", "RUN.json"] };
 type Max = typeof LIMITS & SyncOptions;
 /** The files of the last sync, kept in the film folder so a later one can remove what the AI took away. */
 const LIST = ".synced.json";

@@ -72,6 +72,7 @@ export function backdrop(name, parent, { at = [0, 0, 0], size = 1, turn = 0, nea
     const { pos, look } = index[name].camera;
     group.camera = { pos: where(pos), look: where(look) };
     group.near = front;
+    group.floor = at[1] - stand[1] * size; // the place's own floor, in your shot
     const sides = index[name].sides ?? {};
     group.side = (side) => {
       if (!sides[side]) throw new Error(`The place "${name}" has no side "${side}". It has sides: ${Object.keys(sides).join(", ") || "none"}.`);

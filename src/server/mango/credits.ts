@@ -93,6 +93,14 @@ async function showsRefPhotos(filmDir: string): Promise<boolean> {
   return false;
 }
 
+const SNOW = "Character: Snow Rig (CC) Blender Foundation | studio.blender.org (CC-BY; clothes, skin, hair and glasses changed)";
+/** An algorithm film whose storyboard has a person in it shows the app's own boy (starter-cutaway/coder.js): his licence asks for his name. */
+async function showsBoy(filmDir: string): Promise<boolean> {
+  if ((await readSmall(path.join(filmDir, "ALGO.json"))) === null) return false;
+  const board = (await readSmall(path.join(filmDir, "STORYBOARD.json"))) as { shots?: unknown } | null;
+  return Array.isArray(board?.shots) && board.shots.some((s: unknown) => (s as { people?: unknown } | null)?.people === true);
+}
+
 export async function checkAssets(filmDir: string, hosts: readonly string[]): Promise<{ credits: string[]; warnings: string[] }> {
   const files = await filesUnder(filmDir, "assets");
   const fetched = new Map((await modelsUsed(filmDir)).map((m) => [m.file, m]));
@@ -100,7 +108,7 @@ export async function checkAssets(filmDir: string, hosts: readonly string[]): Pr
   // The AI often lists a file by its bare name.
   const listed = new Map((parsed.success ? parsed.data : []).map((e) => [e.file.includes("/") ? e.file : `assets/${e.file}`, e]));
   const unseen = files.some((f) => REF_PHOTO.test(f)) && !(await showsRefPhotos(filmDir));
-  const credits: string[] = [];
+  const credits: string[] = (await showsBoy(filmDir)) ? [SNOW] : [];
   const warnings: string[] = [];
   for (const file of files) {
     const m = fetched.get(file); // the app's own record wins over anything the AI wrote

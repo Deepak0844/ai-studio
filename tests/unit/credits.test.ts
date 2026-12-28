@@ -18,6 +18,21 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const check = (hosts = ["polyhaven.com"]) => checkAssets(film, hosts);
 
+describe("the boy of an algorithm film", () => {
+  const put = (name: string, v: unknown) => writeFileSync(path.join(film, name), JSON.stringify(v));
+  it("is credited once in a film that shows him, and in no other film", async () => {
+    put("STORYBOARD.json", { shots: [{ id: "s01" }, { id: "s02", people: true }] });
+    expect((await check()).credits).toEqual([]); // another script type: the library's own people
+    put("ALGO.json", {});
+    const { credits, warnings } = await check();
+    expect(credits).toEqual([expect.stringContaining("Snow Rig (CC) Blender Foundation | studio.blender.org")]);
+    expect(credits[0]).toContain("clothes, skin, hair and glasses changed");
+    expect(warnings).toEqual([]);
+    put("STORYBOARD.json", { shots: [{ id: "s01" }] });
+    expect((await check()).credits).toEqual([]);
+  });
+});
+
 describe("checkAssets", () => {
   it("gives a credit line for a good entry and no warning", async () => {
     asset("car.glb");

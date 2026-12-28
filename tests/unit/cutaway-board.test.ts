@@ -32,6 +32,13 @@ describe("the page's board", () => {
     expect(pageBoard(b, words, "n01").shots.s01).toMatchObject({ hook: true });
     expect(JSON.stringify(pageBoard(b, words, "n02"))).not.toContain("hook");
   });
+  it("carries an algorithm film's run and shown code, and is as before for any other film", () => {
+    const b = parseStoryboard(JSON.stringify(board)), step = { look: ["0"], count: 1 as const };
+    const run = { sha: "x", start: { items: ["0"], link: {}, value: {}, at: {} }, fast: { steps: [step], count: 1, answer: 0 }, plain: { steps: [step, step], count: 2, answer: 0 }, cases: { n: 20 as const, wrong: [], fastAvg: 1, plainAvg: 2 } };
+    const code = { lines: ["a = 1"], light: [0], note: "n" };
+    expect(pageBoard(b, words, undefined, { run, unit: "looks", code }).algo).toEqual({ start: run.start, fast: [step], plain: [step, step], unit: "looks", code, runs: {} });
+    expect(JSON.stringify(pageBoard(b, words))).not.toContain("algo");
+  });
   it("no board and no words give empty lists and null words", () => {
     expect(pageBoard(null, null)).toEqual({ processes: [], shots: {}, words: null, scales: { objects: {}, places: {}, shots: {}, real: {} } });
   });

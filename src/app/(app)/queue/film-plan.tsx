@@ -9,6 +9,10 @@ import { Pill } from "@/ui/primitives/pill";
 type Plan = Extract<GateContent, { kind: "film_plan" }>;
 const LABEL = { sourced: "Sourced", calculated: "Calculated", typical: "Typical" } as const;
 
+/** Whether the film's data flatters the fast way is for the owner to judge: its counts stand beside the average. */
+const countsLine = (a: NonNullable<Plan["algo"]>): string =>
+  a.race ? `This film: ${a.plain} against ${a.fast} ${a.unit}. Average over ${a.n} other tries: ${a.plainAvg} against ${a.fastAvg}.` : `This film: ${a.fast} ${a.unit}. Average over ${a.n} other tries: ${a.fastAvg}.`;
+
 export const filmAsk = (c: Plan): string =>
   `Approving ${c.pictures ? "voices exactly these lines and draws the test pictures. You see those before the film is made." : "makes the film from this plan, speaking exactly these lines."} It uses your Claude subscription. Claude stops at about ₹${c.limitInr}; the last reply can go over. A paid voice is counted separately. ₹${c.usedInr} used so far.`;
 
@@ -219,7 +223,7 @@ function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "f
 }
 
 /** `part` shows one of the sections, for a page with its own switch (and its own skipped-lines warning). */
-export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | "skipped" | "treatment" | "storyboard" | "factFixes" | "boardOpen">; lang: string; part?: "lines" | "facts" | "plan" | "storyboard" }) {
+export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | "skipped" | "treatment" | "storyboard" | "factFixes" | "boardOpen" | "algo">; lang: string; part?: "lines" | "facts" | "plan" | "storyboard" }) {
   const treatment = (className: string) => <pre tabIndex={0} aria-label="Treatment text" data-testid="film-treatment" className={`m-0 whitespace-pre-wrap font-sans text-body [overflow-wrap:anywhere] ${className}`}>{c.treatment}</pre>;
   if (part === "plan") return treatment("");
   if (part === "storyboard") return <StoryboardView c={c} lang={lang} />;
@@ -239,6 +243,7 @@ export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | 
             </li>
           ))}
         </ol>
+        {c.algo ? <p data-testid="film-algo-counts" className="m-0 max-w-[68ch] text-small text-muted tabular-nums">{countsLine(c.algo)}</p> : null}
       </section>}
 
       {part === "lines" ? null : <section aria-label="Facts" className="flex min-w-0 flex-col gap-2">

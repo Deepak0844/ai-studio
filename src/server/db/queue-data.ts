@@ -24,7 +24,7 @@ import { latestContent } from "@/server/db/videos";
 import { lastFilmRunEnd, loadFilm } from "@/server/db/films";
 import { loadInrRate } from "@/server/db/system-settings";
 import { filmUsedInr, memoryNote } from "@/server/core/film-view";
-import { boardOpenRows, factFixRows, factRows, type FactRow, storedBoard } from "@/server/mango/content";
+import { algoCounts, type AlgoCounts, boardOpenRows, factFixRows, factRows, type FactRow, storedBoard } from "@/server/mango/content";
 import type { FlatBoard } from "@/server/mango/flat-board";
 import type { Storyboard } from "@/server/mango/storyboard";
 import { signMediaUrl, stableExpiry } from "@/server/storage/sign";
@@ -52,6 +52,8 @@ export type GateContent =
       factFixes?: Array<{ wrong: string; show: string }>;
       /** what the check of the fixed storyboard still found */
       boardOpen?: Array<{ line: string; wrong: string; show: string }>;
+      /** An algorithm film: its real counts beside the average. */
+      algo?: AlgoCounts;
       limitInr: number;
       usedInr: number;
     }
@@ -260,7 +262,8 @@ async function filmPlan(db: pg.Pool, videoId: string, body: unknown): Promise<Ga
   const storyboard = storedBoard(b.storyboard);
   const factFixes = factFixRows(b.factFixes);
   const boardOpen = boardOpenRows(b.boardOpen);
-  return { kind: "film_plan", facts: rows, skipped, treatment: b.treatment, lines, ...(storyboard && { storyboard }), ...(hasLookGate(film.brief) && { pictures: true as const }), ...(factFixes.length && { factFixes }), ...(boardOpen.length && { boardOpen }), ...(await filmMoney(db, videoId))! };
+  const algo = algoCounts(b.algo);
+  return { kind: "film_plan", facts: rows, skipped, treatment: b.treatment, lines, ...(storyboard && { storyboard }), ...(hasLookGate(film.brief) && { pictures: true as const }), ...(factFixes.length && { factFixes }), ...(boardOpen.length && { boardOpen }), ...(algo && { algo }), ...(await filmMoney(db, videoId))! };
 }
 
 async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<ReturnType<typeof readSnapshot>>, "no_video">, lang: string, videoId: string, sign: Awaited<ReturnType<typeof mediaSigner>>, style: string | null): Promise<GateContent> {

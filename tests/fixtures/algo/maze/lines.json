@@ -1,0 +1,50 @@
+[
+ {
+  "id": "n01",
+  "text": "Your shower is dry, and the water has a maze of pipes to cross."
+ },
+ {
+  "id": "n02",
+  "text": "Follow one pipe, hit a dead end, go back, try again."
+ },
+ {
+  "id": "n03",
+  "text": "To find the shortest way like that, you check 65 joints."
+ },
+ {
+  "id": "n04",
+  "text": "But water does not pick one pipe. It takes every way at once."
+ },
+ {
+  "id": "n05",
+  "text": "So open the valve, and number each joint the water reaches."
+ },
+ {
+  "id": "n06",
+  "text": "Every new joint gets one more than the joint before."
+ },
+ {
+  "id": "n07",
+  "text": "A dead end just stops. The rest of the water moves on."
+ },
+ {
+  "id": "n08",
+  "text": "It reaches the shower after 12 joints, by the shortest way."
+ },
+ {
+  "id": "n09",
+  "text": "One pipe at a time checks 65. All ways at once checks 12."
+ },
+ {
+  "id": "n10",
+  "text": "This is breadth-first search, and this loop does all of it."
+ },
+ {
+  "id": "n11",
+  "text": "Even in a big city, it checks each joint only once."
+ },
+ {
+  "id": "n12",
+  "text": "And your shower is running again."
+ }
+]
