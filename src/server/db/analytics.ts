@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { YT_ID, releasedNow, beatSpans, channelSubsUrl, parseSubs, subsWindow, dropOff, isNoise, parseRetention, parseStats, parseTotals, retentionUrl, statsUrl, totalsUrl, type Curve, type Stats, type Totals } from "@/server/core/analytics";
+import { YT_ID, releasedNow, beatSpans, channelSubsUrl, parseSubs, subsWindow, dropOff, isNoise, parseRetention, parseStats, parseTotals, retentionUrl, statsUrl, stayedPct, totalsUrl, type Curve, type Stats, type Totals } from "@/server/core/analytics";
 import { safeReason } from "@/server/core/paid-call";
 import { quotaDay } from "@/server/core/youtube-oauth";
 import type { Keyring } from "@/server/core/vault-crypto";
@@ -104,13 +104,13 @@ export async function pullAnalytics(db: pg.Pool, ring: Keyring | (() => Keyring)
         }
         const error = errors.length ? errors.join("; ").slice(0, 500) : null;
         await db.query(
-          `insert into video_analytics (video_id, youtube_id, day, views, likes, comments, analytics_views, minutes_watched, avg_view_pct, retention, error)
-           values ($1, $2, $3::date, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)
+          `insert into video_analytics (video_id, youtube_id, day, views, likes, comments, analytics_views, minutes_watched, avg_view_pct, retention, error, engaged_views)
+           values ($1, $2, $3::date, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12)
            on conflict (video_id, day) do update set youtube_id = excluded.youtube_id, views = excluded.views, likes = excluded.likes, comments = excluded.comments,
              analytics_views = excluded.analytics_views, minutes_watched = excluded.minutes_watched, avg_view_pct = excluded.avg_view_pct,
-             retention = excluded.retention, error = excluded.error, pulled_at = now()
+             retention = excluded.retention, error = excluded.error, engaged_views = excluded.engaged_views, pulled_at = now()
              where video_analytics.error is not null or video_analytics.youtube_id <> excluded.youtube_id`,
-          [t.videoId, t.youtubeId, day, s?.views ?? null, s?.likes ?? null, s?.comments ?? null, totals?.views ?? null, totals?.minutesWatched ?? null, totals?.avgViewPct ?? null, curve ? JSON.stringify(curve) : null, error],
+          [t.videoId, t.youtubeId, day, s?.views ?? null, s?.likes ?? null, s?.comments ?? null, totals?.views ?? null, totals?.minutesWatched ?? null, totals?.avgViewPct ?? null, curve ? JSON.stringify(curve) : null, error, totals?.engagedViews ?? null],
         );
         if (error) out.failed++;
         else out.pulled++;
@@ -182,6 +182,8 @@ export interface AnalyticsRow {
   comments: number | null;
   minutesWatched: number | null;
   avgViewPct: number | null;
+  /** Percent of views that stayed past the first frame; null under 100 views or before it was collected. */
+  stayedPct: number | null;
   spendMicroUsd: number;
   pulledAtIst: string | null;
   error: string | null;
@@ -212,10 +214,10 @@ const n = (v: string | null): number | null => (v === null ? null : Number(v));
 export async function loadAnalytics(db: Pick<pg.Pool, "query">): Promise<AnalyticsView> {
   const { rows } = await db.query<{
     video_id: string; topic: string; youtube_id: string; channel_title: string | null; channel_id: string | null; day: string | null; views: string | null; likes: string | null; comments: string | null;
-    minutes: string | null; pct: string | null; retention: Curve | null; error: string | null; pulled_ist: string | null; spend: string;
+    minutes: string | null; pct: string | null; engaged: string | null; analytics_views: string | null; retention: Curve | null; error: string | null; pulled_ist: string | null; spend: string;
   }>(
     `select u.video_id, v.topic, u.youtube_id, c.title as channel_title, u.channel_id, a.day::text as day, a.views::text as views, a.likes::text as likes, a.comments::text as comments,
-            a.minutes_watched::text as minutes, a.avg_view_pct::text as pct, a.retention, a.error,
+            a.minutes_watched::text as minutes, a.avg_view_pct::text as pct, a.engaged_views::text as engaged, a.analytics_views::text as analytics_views, a.retention, a.error,
             to_char(a.pulled_at at time zone 'Asia/Kolkata', 'DD Mon YYYY, HH24:MI') as pulled_ist,
             coalesce((select sum(si.actual_micro_usd) from spend_intents si join stage_runs sr on sr.id = si.stage_run_id where sr.video_id = u.video_id and si.status = 'done'), 0)::text as spend
        from (select distinct on (video_id) video_id, youtube_id, channel_id from uploads where status = 'uploaded' and youtube_id is not null order by video_id, finished_at desc nulls last) u
@@ -240,7 +242,7 @@ export async function loadAnalytics(db: Pick<pg.Pool, "query">): Promise<Analyti
     if (curve.length > 0) shortsWithCurve++;
     return {
       videoId: r.video_id, topic: r.topic, channelTitle: r.channel_title, channelId: r.channel_id, youtubeId: r.youtube_id, day: r.day, views: n(r.views), likes: n(r.likes), comments: n(r.comments),
-      minutesWatched: n(r.minutes), avgViewPct: n(r.pct), spendMicroUsd: Number(r.spend), pulledAtIst: r.pulled_ist, error: r.error,
+      minutesWatched: n(r.minutes), avgViewPct: n(r.pct), stayedPct: stayedPct(n(r.engaged), n(r.analytics_views)), spendMicroUsd: Number(r.spend), pulledAtIst: r.pulled_ist, error: r.error,
       retentionAt10: d.retentionAt10, biggestDropBeat: d.biggestDropBeat, biggestDrop: d.biggestDrop, hasCurve: curve.length > 0,
     };
   });

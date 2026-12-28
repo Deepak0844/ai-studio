@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { VideoInfo } from "@/server/core/research";
-import { parseChannelSubs, parseSearchVideoIds, rankWinners, winnerKeyword, winnerSearchParams, WINNER_DEFAULTS } from "@/server/core/winners";
+import { byUsual, parseChannelSubs, parseSearchVideoIds, rankWinners, winnerKeyword, winnerSearchParams, WINNER_DEFAULTS } from "@/server/core/winners";
 
 const NOW = new Date("2026-12-02T00:00:00Z");
 const ago = (d: number) => new Date(NOW.getTime() - d * 86_400_000);
@@ -57,5 +57,13 @@ describe("rankWinners", () => {
     expect(rankWinners([video("a", "A", 5000)], [chan("A", 20_000)], NOW, { subsMax: 100_000 })).toHaveLength(1);
     const many = Array.from({ length: 60 }, (_, i) => video(`v${i}`, "A", 1000 + i));
     expect(rankWinners(many, [chan("A", 1000)], NOW)).toHaveLength(WINNER_DEFAULTS.shown);
+  });
+});
+
+describe("byUsual", () => {
+  it("puts the video that beat its own channel most first, and the unknown ones after in their order", () => {
+    const w = (videoId: string, ratio: number) => ({ videoId, title: "", channelId: "c", channelTitle: "", subs: 100, views: 1, ratio, xMedian: null, durationS: 40, ageDays: 5 });
+    const r = byUsual([w("a", 90), w("b", 50), w("c", 10), w("d", 5)], new Map([["b", 2], ["d", 30]]));
+    expect(r.map((x) => [x.videoId, x.xMedian])).toEqual([["d", 30], ["b", 2], ["a", null], ["c", null]]);
   });
 });

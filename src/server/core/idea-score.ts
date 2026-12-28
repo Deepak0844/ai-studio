@@ -19,9 +19,8 @@ export function scoreParts(cited: readonly Evidence[], all: readonly Evidence[],
   // Views a day, so an old hit does not outweigh what people watch now.
   const rates = mine.map((v) => v.views / Math.max(1, v.ageDays)).sort((a, b) => a - b);
   const median = rates.length ? (rates[(rates.length - 1) >> 1]! + rates[rates.length >> 1]!) / 2 : 0;
-  const bySize = Math.max(0, ...mine.map((v) => (v.subs ? v.views / v.subs : 0)));
-  const byUsual = Math.max(0, ...mine.map((v) => v.xMedian ?? 0));
-  const breakout = Math.max(bySize > 0 ? Math.log10(bySize) / 2 : 0, byUsual > 0 ? Math.log10(byUsual) / Math.log10(20) : 0);
+  // Against the channel's own usual views where they are known; its size only guesses at them.
+  const breakout = Math.max(0, ...mine.map((v) => (v.xMedian !== null ? Math.log10(Math.max(1, v.xMedian)) / Math.log10(20) : v.subs && v.views ? Math.log10(v.views / v.subs) / 2 : 0)));
   // One hit can be luck: it takes three cited videos to earn the full audience and breakout marks.
   const trust = [0, 0.7, 0.85][mine.length] ?? 1;
   const phrases = new Set(cited.map((e) => e.phrase));

@@ -8,16 +8,18 @@ import { WINNER_LANGS } from "./winners";
 
 export type RankLabel = "easy" | "medium" | "hard";
 export interface SearchHit { videoId: string; views: number; ageDays: number; subs: number | null }
-/** A hit with its title (untrusted text), for telling what the video is about. */
-export interface TopicHit extends SearchHit { title: string }
+/** A hit with its title (untrusted text) and channel, for telling what the video is about and how the topic went for small channels. */
+export interface TopicHit extends SearchHit { title: string; channelId: string; durationS: number; /** From our own channel. */ own: boolean }
 export interface RankChance { label: RankLabel; beatable: number; results: number; reason: string }
 
 export const RANK_RULE = { sizeTimes: 5, sizeFloor: 1_000, oldDays: 365, easyAt: 4, mediumAt: 2, fewResults: 5 } as const;
-/** search.list + videos.list + channels.list */
-export const CHECK_UNITS = 102;
+/** search.list + videos.list + channels.list, which takes a second call when all 50 results and we are different channels */
+export const CHECK_UNITS = 103;
 export const RECHECK_DAYS = 7;
 export const AUTO_CHECKS_PER_RUN = 5;
 export const RANK_TOP_N = 10;
+/** One search costs the same for 10 results or 50: the chance to rank reads the first 10, the rest show how the topic went. */
+export const SEARCH_RESULTS = 50;
 /** ideas.search_phrase and keyword_checks.phrase_key both allow 80 characters. */
 const PHRASE_MAX = 80;
 
@@ -66,7 +68,7 @@ export const phraseKey = (phrase: string): string => phrase.trim().replace(/\s+/
 /** The search.list query: the page a viewer sees. No duration or date filter. */
 export function rankSearchParams(phrase: string, lang: string, safe: boolean): Record<string, string> {
   return {
-    part: "snippet", type: "video", order: "relevance", maxResults: String(RANK_TOP_N), q: phrase,
+    part: "snippet", type: "video", order: "relevance", maxResults: String(SEARCH_RESULTS), q: phrase,
     ...((WINNER_LANGS as readonly string[]).includes(lang) ? { relevanceLanguage: lang } : {}),
     ...(safe ? { safeSearch: "strict" } : {}),
   };

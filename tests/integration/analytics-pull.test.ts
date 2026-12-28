@@ -31,7 +31,7 @@ function fake(): Fake {
     if (url.includes("subscribersGained")) return f.failSubs ? reply({ error: "no" }, 403) : reply({ columnHeaders: [{ name: "subscribersGained" }, { name: "subscribersLost" }], rows: [[25, 4]] });
     if (url.includes("elapsedVideoTimeRatio")) return reply({ rows: [[0, 1], [0.1, 0.9], [0.5, 0.5], [1, 0.2]] });
     if (f.failTotals) return reply({ error: "boom" }, 500);
-    return reply({ columnHeaders: [{ name: "views" }, { name: "estimatedMinutesWatched" }, { name: "averageViewPercentage" }], rows: [[100, 42.5, 61.2]] });
+    return reply({ columnHeaders: [{ name: "views" }, { name: "engagedViews" }, { name: "estimatedMinutesWatched" }, { name: "averageViewPercentage" }], rows: [[100, 62, 42.5, 61.2]] });
   } };
   return f;
 }
@@ -78,7 +78,7 @@ describe("analytics pull", () => {
     expect((await db.ownerPool.query("select units from quota_usage")).rows.map((x: { units: number }) => Number(x.units))).toEqual([1]);
     const v = await loadAnalytics(db.pool);
     expect(v.rows).toHaveLength(1);
-    expect(v.rows[0]).toMatchObject({ videoId: vid, views: 120, likes: 9, comments: 3, minutesWatched: 42.5, avgViewPct: 61.2, error: null, hasCurve: true, spendMicroUsd: 0, channelTitle: "My Channel" });
+    expect(v.rows[0]).toMatchObject({ videoId: vid, views: 120, likes: 9, comments: 3, minutesWatched: 42.5, avgViewPct: 61.2, stayedPct: 62, error: null, hasCurve: true, spendMicroUsd: 0, channelTitle: "My Channel" });
     expect(v.rows[0]!.retentionAt10).toBeCloseTo(0.9);
     expect(v.rows[0]!.biggestDropBeat).toBe("reveal");
     expect(v.rows[0]!.pulledAtIst).toMatch(/\d{4}, \d{2}:\d{2}$/);

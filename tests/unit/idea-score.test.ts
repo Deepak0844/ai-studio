@@ -18,6 +18,10 @@ describe("scoreParts", () => {
     expect(scoreParts(three({ xMedian: 25 }), [], 0).breakout).toBe(100);
     expect(scoreParts(three({}), [], 0).breakout).toBe(0);
   });
+  it("a_channels_usual_views_say_more_than_its_size", () => {
+    expect(scoreParts(three({ views: 100_000, subs: 1000, xMedian: 1 }), [], 0).breakout).toBe(0); // it always gets that many
+    expect(scoreParts(three({ views: 100, subs: 1000 }), [], 0).breakout).toBe(0);
+  });
   it("trusts_one_or_two_videos_less_than_three", () => {
     const hit = { views: 9_000_000, subs: 1000, ageDays: 10 };
     expect(scoreParts([video(1, hit)], [], 0)).toMatchObject({ demand: 70, breakout: 70 });

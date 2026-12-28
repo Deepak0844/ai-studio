@@ -299,7 +299,8 @@ describe("find winners", () => {
     if (!r.ok) throw new Error(r.reason);
     expect(r.winners.map((w) => [w.videoId, w.ratio])).toEqual([[WIN.s1, 300]]);
     expect(r.checked).toBe(3);
-    expect(r.searchesToday).toBe(1);
+    expect(r.searchesToday).toBe(2);
+    expect(r.odds).toEqual({ tried: 1, passed: 1, middle: 90_000 }); // big and hidden channels do not count
     const search = f.calls.find((u) => u.includes("/youtube/v3/search"))!;
     expect(new URL(search).searchParams.get("q")).toBe("how a lock works");
     for (const t of ["research_candidates", "research_watch", "research_videos"]) expect((await db.ownerPool.query(`select count(*)::int n from ${t}`)).rows[0].n, t).toBe(0);
@@ -352,13 +353,13 @@ describe("chance to rank search", () => {
     const r = await searchTop(db.pool, ring, f.http, id, "rust memory", "ta", true, NOW);
     if (!r.ok) throw new Error(r.reason);
     expect(r.hits).toEqual([
-      { videoId: RK.b, title: "b", views: 2000, ageDays: 400, subs: 5000 },
-      { videoId: RK.a, title: "a", views: 1000, ageDays: 10, subs: 5000 },
-      { videoId: RK.c, title: "c", views: 3000, ageDays: 2, subs: 5000 },
+      { videoId: RK.b, title: "b", views: 2000, ageDays: 400, subs: 5000, channelId: COOK, durationS: 600, own: false },
+      { videoId: RK.a, title: "a", views: 1000, ageDays: 10, subs: 5000, channelId: RUST, durationS: 40, own: false },
+      { videoId: RK.c, title: "c", views: 3000, ageDays: 2, subs: 5000, channelId: RUST, durationS: 40, own: false },
     ]);
     expect(r.ownSubs).toBe(1000);
     const search = new URL(f.calls.find((u) => u.includes("/youtube/v3/search"))!);
-    expect(Object.fromEntries(search.searchParams)).toMatchObject({ order: "relevance", maxResults: "10", q: "rust memory", relevanceLanguage: "ta", safeSearch: "strict" });
+    expect(Object.fromEntries(search.searchParams)).toMatchObject({ order: "relevance", maxResults: "50", q: "rust memory", relevanceLanguage: "ta", safeSearch: "strict" });
     const channels = f.calls.filter((u) => new URL(u).pathname.endsWith("/youtube/v3/channels"));
     expect(channels).toHaveLength(1);
     expect(new URL(channels[0]!).searchParams.get("id")!.split(",")).toContain(ME);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MIN_SHORTS_FOR_SIGNAL, releasedNow, beatSpans, channelSubsUrl, parseSubs, subsWindow, dropOff, isNoise, parseRetention, parseStats, parseTotals, retentionAt, retentionUrl, statsUrl, totalsUrl } from "@/server/core/analytics";
+import { MIN_SHORTS_FOR_SIGNAL, releasedNow, beatSpans, channelSubsUrl, parseSubs, subsWindow, dropOff, isNoise, parseRetention, parseStats, parseTotals, retentionAt, retentionUrl, statsUrl, stayedPct, totalsUrl } from "@/server/core/analytics";
 
 describe("analytics parsing", () => {
   it("reads statistics (strings), a hidden like count stays null, bad ids are dropped", () => {
@@ -9,16 +9,28 @@ describe("analytics parsing", () => {
     expect(parseStats(null).size).toBe(0);
   });
   it("reads totals by column name, and no row means all null", () => {
-    const h = [{ name: "views" }, { name: "estimatedMinutesWatched" }, { name: "averageViewPercentage" }];
-    expect(parseTotals({ columnHeaders: h, rows: [[10, 4.5, 62.5]] })).toEqual({ views: 10, minutesWatched: 4.5, avgViewPct: 62.5 });
-    expect(parseTotals({ columnHeaders: h, rows: [] })).toEqual({ views: null, minutesWatched: null, avgViewPct: null });
+    const h = [{ name: "views" }, { name: "engagedViews" }, { name: "estimatedMinutesWatched" }, { name: "averageViewPercentage" }];
+    expect(parseTotals({ columnHeaders: h, rows: [[10, 6, 4.5, 62.5]] })).toEqual({ views: 10, engagedViews: 6, minutesWatched: 4.5, avgViewPct: 62.5 });
+    expect(parseTotals({ columnHeaders: h, rows: [] })).toEqual({ views: null, engagedViews: null, minutesWatched: null, avgViewPct: null });
     expect(parseTotals("x").views).toBeNull();
   });
   it("builds the urls with the video filter and encodes ids", () => {
     expect(statsUrl(["a", "b"])).toContain("id=a,b");
     expect(decodeURIComponent(totalsUrl("v1", "2026-01-01", "2026-01-09"))).toContain("filters=video==v1");
+    expect(totalsUrl("v1", "2026-01-01", "2026-01-09")).toContain("engagedViews");
     expect(retentionUrl("v1", "2026-01-01", "2026-01-09")).toContain("dimensions=elapsedVideoTimeRatio");
   });
+});
+
+describe("stayed to watch", () => {
+  it("is the engaged share of the views (USB film, 2026-12-28)", () => expect(stayedPct(874, 1334)).toBeCloseTo(65.5, 1));
+  it("says nothing without both numbers or under 100 views", () => {
+    expect(stayedPct(null, 1334)).toBeNull();
+    expect(stayedPct(874, null)).toBeNull();
+    expect(stayedPct(60, 99)).toBeNull();
+    expect(stayedPct(60, 100)).toBe(60);
+  });
+  it("never passes 100", () => expect(stayedPct(130, 120)).toBe(100));
 });
 
 const curve = parseRetention({ rows: [[0.5, 0.6], [0, 1], [1, 0.2], [0.2, 0.9], [2, 5], ["x", 1]] });

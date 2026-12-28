@@ -1,6 +1,6 @@
 import type { ResearchedIdea } from "@/server/core/idea-research";
 import { ideaPhrase, type RankLabel } from "@/server/core/rank-chance";
-import { TOPIC_SEARCHES_PER_RUN, withoutProof, withTopicProof } from "@/server/core/topic-proof";
+import { aboutTopic, TOPIC_MIN_VIEWS, TOPIC_SEARCHES_PER_RUN, withoutProof, withTopicProof } from "@/server/core/topic-proof";
 import { searchPhrase, type RankDeps } from "./keyword-checks";
 
 export interface ProvenTopic { idea: ResearchedIdea; phrase: string; /** null: not searched. */ label: RankLabel | null }
@@ -20,7 +20,9 @@ export async function proveTopics(deps: RankDeps, ideas: readonly ResearchedIdea
       searches++;
       const r = await searchPhrase(deps, phrase);
       if (r.ok) {
-        const proven = withTopicProof(idea, phrase, r.hits);
+        const about = aboutTopic(r.hits, idea);
+        const times = (about[0]?.views ?? 0) >= TOPIC_MIN_VIEWS ? await deps.usual?.(about) : undefined; // a dropped topic costs no more
+        const proven = withTopicProof(idea, phrase, r.hits, times);
         if (proven) out.ideas.push({ idea: proven, phrase, label: r.check.label });
         else out.dropped++;
         continue;

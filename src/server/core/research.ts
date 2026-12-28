@@ -5,6 +5,8 @@
 /** The old app's own margin under YouTube's 100 search.list calls a day. */
 export const SEARCH_DAILY_MAX = 90;
 export const SEARCH_DAILY_SHOWN = 100;
+/** Searching stops while this much YouTube quota is left, so research never takes what uploads need (about two). */
+export const QUOTA_KEPT_FOR_UPLOADS = 3400;
 /** Research rows not refreshed within this many days are deleted (YouTube API data-retention rule). */
 export const RETENTION_DAYS = 30;
 export const MIN_SCORE = 30;
@@ -136,7 +138,7 @@ export function scoreCandidate(c: ChannelInfo, profile: Profile, ownSubs: number
 export interface StoredVideo { videoId: string; competitorId: string; title: string; publishedAt: Date | null; views: number }
 export interface Outlier { videoId: string; competitorId: string; title: string; views: number; xMedian: number; ageDays: number }
 
-const median = (xs: number[]): number => {
+export const median = (xs: number[]): number => {
   const s = [...xs].sort((a, b) => a - b);
   const m = s.length >> 1;
   return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;

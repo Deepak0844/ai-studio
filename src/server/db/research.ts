@@ -1,17 +1,19 @@
 import type pg from "pg";
 import {
-  HN_TOP_URL, MIN_SCORE, RETENTION_DAYS, SEARCH_DAILY_MAX, SEARCH_DAILY_SHOWN, hnItemUrl, outliers as findOutliers, parseChannelRef, parseChannels, parseHnItem, parseHnTopIds,
+  HN_TOP_URL, MIN_SCORE, QUOTA_KEPT_FOR_UPLOADS, RETENTION_DAYS, SEARCH_DAILY_MAX, SEARCH_DAILY_SHOWN, hnItemUrl, outliers as findOutliers, parseChannelRef, parseChannels, parseHnItem, parseHnTopIds,
   parsePlaylistVideoIds, parseSearchChannelIds, parseVideos, parseWikimediaTop, profileFrom, queriesFrom, scoreCandidate, uploadsPlaylistId, wikimediaUrl, words,
   type ChannelInfo, type Outlier, type TrendItem, type VideoInfo,
 } from "@/server/core/research";
 import { nicheWords } from "@/server/core/posting-times";
 import { rankSearchParams, type TopicHit } from "@/server/core/rank-chance";
+import { USUAL_UNITS } from "@/server/core/topic-proof";
+import { timesUsual, topicOdds, type TopicOdds } from "@/server/core/topic-odds";
 import { safeReason } from "@/server/core/paid-call";
-import { parseChannelSubs, parseSearchVideoIds, rankWinners, winnerKeyword, winnerSearchParams, type ChannelSubs, type Winner } from "@/server/core/winners";
+import { parseChannelSubs, parseSearchVideoIds, byUsual, rankWinners, winnerKeyword, winnerSearchParams, type ChannelSubs, type Winner } from "@/server/core/winners";
 import type { Keyring } from "@/server/core/vault-crypto";
 import type { QuotaCall } from "@/server/core/youtube-oauth";
 import { recordAudit } from "./audit";
-import { getAccessToken, reserveQuota, type GoogleHttp } from "./youtube-channels";
+import { getAccessToken, quotaLeft, reserveQuota, type GoogleHttp } from "./youtube-channels";
 
 // Competitor research (Phase 6 piece 6.4). Read-only against YouTube Data API v3 (channels, playlistItems, videos, search) with the
 // owner's own login; trend lists from Hacker News and Wikimedia (no Reddit). Every outbound call goes through the injected http
@@ -119,18 +121,52 @@ export async function searchTop(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId
   const { api, owner } = opened;
   try {
     if (!(await reserveSearch(db, now))) return { ok: false, reason: "The daily search limit is reached." };
-    const ids = parseSearchVideoIds(await yt(api, "search.list", "search", rankSearchParams(phrase, lang, safe)));
-    const byId = new Map((ids.length ? await videosByIds(api, ids) : []).map((v) => [v.videoId, v]));
-    const videos = ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
-    const subs = new Map((await subsByIds(api, [...new Set([owner.channelId, ...videos.map((v) => v.channelId)])])).map((c) => [c.id, c.subs]));
-    const hits = videos.map((v) => ({
-      videoId: v.videoId, title: v.title, views: v.views, subs: subs.get(v.channelId) ?? null,
-      ageDays: v.publishedAt ? Math.max(0, Math.floor((now.getTime() - v.publishedAt.getTime()) / 86_400_000)) : 0,
-    }));
-    return { ok: true, hits, ownSubs: subs.get(owner.channelId) ?? null };
+    return { ok: true, ...(await topHits(api, owner, phrase, lang, safe)) };
   } catch (e) {
     return failure(e);
   }
+}
+const ageDays = (v: VideoInfo, now: Date): number => (v.publishedAt ? Math.max(0, Math.floor((now.getTime() - v.publishedAt.getTime()) / 86_400_000)) : 0);
+/** The search itself; the caller has counted it. */
+async function topHits(api: Api, owner: Owner, phrase: string, lang: string, safe: boolean): Promise<{ hits: TopicHit[]; ownSubs: number | null }> {
+  const ids = parseSearchVideoIds(await yt(api, "search.list", "search", rankSearchParams(phrase, lang, safe)));
+  const byId = new Map((ids.length ? await videosByIds(api, ids) : []).map((v) => [v.videoId, v]));
+  const videos = ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+  const subs = new Map((await subsByIds(api, [...new Set([owner.channelId, ...videos.map((v) => v.channelId)])])).map((c) => [c.id, c.subs]));
+  const hits = videos.map((v) => ({
+    videoId: v.videoId, title: v.title, views: v.views, subs: subs.get(v.channelId) ?? null, ageDays: ageDays(v, api.now),
+    channelId: v.channelId, durationS: v.durationS, own: v.channelId === owner.channelId,
+  }));
+  return { hits, ownSubs: subs.get(owner.channelId) ?? null };
+}
+
+// ---- how a video did against its own channel ----
+export type ChannelVideo = { videoId: string; channelId: string; views: number };
+
+/**
+ * Each video's views over its own channel's usual Shorts, by video id; one whose channel cannot be read or has too few is left out.
+ * An extra on work already paid for, so it never throws, and it stops above the quota kept for uploads.
+ */
+export async function usualTimes(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, videos: readonly ChannelVideo[], now: Date = new Date()): Promise<Map<string, number>> {
+  const opened = videos.length ? await openApi(db, ring, http, rowId, now) : null;
+  return opened && "api" in opened ? timesFor(opened.api, videos) : new Map();
+}
+async function timesFor(api: Api, videos: readonly ChannelVideo[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const channels = [...new Set(videos.map((v) => v.channelId))];
+  if ((await quotaLeft(api.db, api.now)) < QUOTA_KEPT_FOR_UPLOADS + channels.length * USUAL_UNITS) return out;
+  await Promise.all(channels.map(async (id) => {
+    try {
+      const uploads = (await recentUploads(api, id, BATCH)).map((u) => ({ ...u, ageDays: ageDays(u, api.now) }));
+      for (const v of videos) {
+        const x = v.channelId === id ? timesUsual(v, uploads) : null;
+        if (x !== null) out.set(v.videoId, x);
+      }
+    } catch {
+      // this channel's usual views stay unknown
+    }
+  }));
+  return out;
 }
 
 export type PopularResult = { ok: true; videos: VideoInfo[] } | Failure;
@@ -172,12 +208,13 @@ export async function nicheShorts(db: pg.Pool, ring: Ring, http: GoogleHttp, row
 }
 
 // ---- find winners ----
-export type WinnersResult = { ok: true; winners: Winner[]; searchesToday: number; checked: number } | Failure;
+export type WinnersResult = { ok: true; winners: Winner[]; /** How the topic went for small channels; null when that search could not be made. */ odds: TopicOdds | null; searchesToday: number; checked: number } | Failure;
 
 /**
  * Searches a topic for recent Shorts, reads each video's views and each channel's subscriber count, and ranks the small
- * channels by views per subscriber. One search.list (counted against the daily cap), at most two small lookups. Read only, and
- * nothing is stored: the numbers come back to the screen and are gone (YouTube's data-retention rule). The keyword is the only
+ * channels by how far each video beat its own channel's usual views (views per subscriber where that is not known). A second search,
+ * in the order a viewer sees, shows how the topic went for everyone small, not only the winners. Both searches count against the
+ * daily cap. Read only, and nothing is stored: the numbers come back to the screen and are gone (YouTube's data-retention rule). The keyword is the only
  * thing sent, and it is the owner's own text.
  */
 export async function findWinners(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, input: { keyword: unknown; lang: string; subsMax: number }, by: ResearchBy, opts: { now?: Date } = {}): Promise<WinnersResult> {
@@ -188,6 +225,7 @@ export async function findWinners(db: pg.Pool, ring: Ring, http: GoogleHttp, row
   if ("ok" in opened) return opened;
   const { api, owner } = opened;
   let winners: Winner[] = [];
+  let odds: TopicOdds | null = null;
   let checked = 0;
   try {
     if (!(await reserveSearch(db, now))) return { ok: false, reason: "The daily search limit is reached. Try again tomorrow." };
@@ -196,12 +234,18 @@ export async function findWinners(db: pg.Pool, ring: Ring, http: GoogleHttp, row
     checked = videos.length;
     const channels = videos.length ? await subsByIds(api, [...new Set(videos.map((v) => v.channelId))]) : [];
     winners = rankWinners(videos, channels, now, { subsMax: input.subsMax });
+    winners = byUsual(winners, await timesFor(api, winners));
   } catch (e) {
     return failure(e);
   }
+  try {
+    if (await reserveSearch(db, now)) odds = topicOdds((await topHits(api, owner, keyword, input.lang, false)).hits);
+  } catch {
+    // the winners are already found: show them without the topic's odds
+  }
   const used = await searchesToday(db, now);
   await recordAudit(db, "research.winners", { ...who(by), ownerChannelId: owner.channelId, keyword, lang: input.lang, subsMax: input.subsMax, checked, found: winners.length, searchesToday: used });
-  return { ok: true, winners, searchesToday: used, checked };
+  return { ok: true, winners, odds, searchesToday: used, checked };
 }
 async function subsByIds(api: Api, ids: string[]): Promise<ChannelSubs[]> {
   const out: ChannelSubs[] = [];

@@ -5,6 +5,7 @@ import { assertActionOrigin } from "@/lib/auth/action-origin";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { loadKeyring } from "@/server/db/master-key";
 import { getPool } from "@/server/db/pool";
+import type { TopicOdds } from "@/server/core/topic-odds";
 import { SUBS_CEILINGS, WINNER_LANGS, winnerKeyword, type Winner } from "@/server/core/winners";
 import { addByHandle, decideCandidate, discoverCompetitors, findWinners, refreshWatched, removeWatched } from "@/server/db/research";
 import { defaultGoogleHttp } from "@/server/db/youtube-channels";
@@ -106,10 +107,12 @@ export interface WinnersState {
   ok?: boolean;
   message?: string;
   winners?: Winner[];
+  /** How the topic went for small channels. */
+  odds?: TopicOdds | null;
   keyword?: string;
 }
 
-// Owner session, Origin checked. One search plus two small lookups, read only; the results come back to the screen and are not stored.
+// Owner session, Origin checked. Two searches plus small lookups, read only; the results come back to the screen and are not stored.
 export async function findWinnersAction(_prev: WinnersState, form: FormData): Promise<WinnersState> {
   const owner = await requireOwner();
   const origin = await assertActionOrigin();
@@ -125,7 +128,7 @@ export async function findWinnersAction(_prev: WinnersState, form: FormData): Pr
     const r = await findWinners(getPool(), loadKeyring, defaultGoogleHttp, row, { keyword, lang, subsMax }, { kind: "session", sessionId: owner.sessionId });
     if (!r.ok) return { message: r.reason, keyword };
     const note = r.winners.length === 0 ? `Checked ${r.checked} Shorts: none came from a channel under ${subsMax.toLocaleString("en-US")} subscribers. Try another word or a higher limit.` : `Checked ${r.checked} Shorts, ${r.winners.length} from small channels. Searches today: ${r.searchesToday}.`;
-    return { ok: true, message: note, winners: r.winners, keyword };
+    return { ok: true, message: note, winners: r.winners, odds: r.odds, keyword };
   } catch {
     return { message: BUSY, keyword };
   }

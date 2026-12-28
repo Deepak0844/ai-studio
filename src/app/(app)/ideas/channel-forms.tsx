@@ -5,7 +5,9 @@ import { useActionState } from "react";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
+import { oddsLine } from "@/server/core/topic-odds";
 import { SUBS_CEILINGS, WINNER_LANGS } from "@/server/core/winners";
+import { OddsPill } from "./idea-list";
 import { addChannelAction, decideAction, findCompetitorsAction, findWinnersAction, refreshWatchedAction, removeWatchedAction, type ResearchState, type WinnersState } from "./channel-actions";
 
 const field = cn("w-full min-w-0 rounded-control border border-control bg-surface px-3 text-body text-text placeholder:text-faint", control, fade, focusRing);
@@ -109,16 +111,22 @@ export function FindWinners({ row }: { row: string }) {
         </div>
         <Button type="submit" loading={pending}>Find winners</Button>
       </form>
-      <p className="m-0 text-small text-muted">Shorts from the last 90 days. Uses one of today&apos;s searches. Results are shown here and not saved.</p>
+      <p className="m-0 text-small text-muted">Shorts from the last 90 days. Uses two of today&apos;s searches. Results are shown here and not saved.</p>
       {state.message ? <p role={state.ok ? "status" : "alert"} data-testid="winners-msg" className={state.ok ? "text-body text-pill-positive-ink" : "text-body text-pill-negative-ink"}>{state.message}</p> : null}
+      {state.odds ? (
+        <div data-testid="niche-odds" className="flex flex-wrap items-center gap-2 rounded-control border border-border bg-raised/70 p-3">
+          <OddsPill odds={state.odds} />
+          <p className="m-0 min-w-0 text-body text-text">{oddsLine(state.odds)}</p>
+        </div>
+      ) : null}
       {state.winners && state.winners.length > 0 ? (
         <div className="min-w-0 overflow-x-auto">
-          <table data-testid="winners-table" className="w-full min-w-[40rem] text-left text-body">
+          <table data-testid="winners-table" className="w-full min-w-[46rem] text-left text-body">
             <thead>
               <tr className="border-b border-border text-small text-muted">
                 <th className="py-2 pr-3 font-medium">Short</th><th className="py-2 pr-3 font-medium">Channel</th>
                 <th className="py-2 pr-3 text-right font-medium">Subscribers</th><th className="py-2 pr-3 text-right font-medium">Views</th>
-                <th className="py-2 pr-3 text-right font-medium">Views per subscriber</th><th className="py-2 pr-3 text-right font-medium">Length</th><th className="py-2 text-right font-medium">Age</th>
+                <th className="py-2 pr-3 text-right font-medium">Times its usual</th><th className="py-2 pr-3 text-right font-medium">Views per subscriber</th><th className="py-2 pr-3 text-right font-medium">Length</th><th className="py-2 text-right font-medium">Age</th>
               </tr>
             </thead>
             <tbody>
@@ -128,7 +136,8 @@ export function FindWinners({ row }: { row: string }) {
                   <td className="py-2 pr-3 [overflow-wrap:anywhere]">{w.channelTitle}</td>
                   <td className="py-2 pr-3 text-right tabular-nums">{num(w.subs)}</td>
                   <td className="py-2 pr-3 text-right tabular-nums">{num(w.views)}</td>
-                  <td className="py-2 pr-3 text-right font-medium tabular-nums">{w.ratio}x</td>
+                  <td className="py-2 pr-3 text-right font-medium tabular-nums">{w.xMedian === null ? "—" : `${w.xMedian}x`}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums">{w.ratio}x</td>
                   <td className="py-2 pr-3 text-right tabular-nums">{mmss(w.durationS)}</td>
                   <td className="py-2 text-right tabular-nums">{w.ageDays} d</td>
                 </tr>
