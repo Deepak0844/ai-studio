@@ -7,7 +7,7 @@ import { loadKeyring } from "@/server/db/master-key";
 import { getPool } from "@/server/db/pool";
 import type { TopicOdds } from "@/server/core/topic-odds";
 import { SUBS_CEILINGS, WINNER_LANGS, winnerKeyword, type Winner } from "@/server/core/winners";
-import { addByHandle, decideCandidate, discoverCompetitors, findWinners, refreshWatched, removeWatched } from "@/server/db/research";
+import { addByHandle, decideCandidate, discoverCompetitors, findWinners, refreshWatched, removeWatched, saveOpenings } from "@/server/db/research";
 import { defaultGoogleHttp } from "@/server/db/youtube-channels";
 
 export interface ResearchState {
@@ -100,6 +100,31 @@ export async function removeWatchedAction(_prev: ResearchState, form: FormData):
     return r.ok ? { ok: true } : { message: r.reason };
   } catch {
     return { message: BUSY };
+  }
+}
+
+/** `strong` and `weak`: what was typed, given back when it was not saved. */
+export interface OpeningsState extends ResearchState { strong?: string; weak?: string }
+const NOTE_MAX = 300;
+// Owner session, Origin checked. The owner's own words about two public videos; nothing is sent to YouTube.
+export async function saveOpeningsAction(_prev: OpeningsState, form: FormData): Promise<OpeningsState> {
+  await requireOwner();
+  const origin = await assertActionOrigin();
+  if (origin) return { message: origin };
+  const text = (k: string) => { const v = form.get(`${k}Note`); return typeof v === "string" ? v.replace(/\s+/g, " ").trim() : ""; };
+  const typed = { strong: text("strong"), weak: text("weak") };
+  const side = (k: "strong" | "weak") => {
+    const videoId = pick(form, `${k}Id`, CHANNEL), note = typed[k];
+    return videoId && note && note.length <= NOTE_MAX ? { videoId, note } : null;
+  };
+  const row = pick(form, "row", UUID), strong = side("strong"), weak = side("weak");
+  if (!row || !strong || !weak || strong.videoId === weak.videoId) return { message: `Write a few words for both videos, at most ${NOTE_MAX} characters each.`, ...typed };
+  try {
+    if (!(await saveOpenings(getPool(), row, { strong, weak }))) return { message: "That channel is not connected.", ...typed };
+    refresh();
+    return { ok: true, message: "Saved. The next hooks will use it." };
+  } catch {
+    return { message: "The notes were not saved. Try again.", ...typed };
   }
 }
 

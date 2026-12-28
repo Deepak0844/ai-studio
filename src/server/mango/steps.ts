@@ -18,6 +18,7 @@ import { ANSWER_FILE, answerProblems, shapeProblems, SIDECAR } from "./shape-che
 import { parseRiddle } from "./riddle";
 import { lengthProblems, spokenSeconds } from "./length-check";
 import { hardWords, ladderNotes, lineProblems } from "./script-lines";
+import { alikeNotes, type PastScript } from "./script-alike";
 import { tamilNotes } from "./tamil-lines";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
 import { isAnimiStyle } from "@/server/animi/jobs";
@@ -76,6 +77,8 @@ export interface FilmDeps {
   ai(r: AiRequest): Promise<AiOutcome>;
   /** A fresh AI edits the script before the owner sees it. */
   editScript?: boolean;
+  /** The scripts of the films made just before this one. */
+  pastScripts?(): Promise<PastScript[]>;
   /** A file the AI wrote (path relative to its work folder), or null. */
   readWork(rel: string): Promise<string | null>;
   /** An algorithm film: runs its code in the sealed box (the same code is run once). Throws a KnownFailure when the box does not answer. */
@@ -1049,7 +1052,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
             const read: CheckResult = s.notes ? { status: "skipped", findings: [], message: "the owner's note is applied instead" } : await critique();
             const said = parseLines(await need("film/lines.json")), { lang, topic, hook, tease } = s.brief;
             const turns = s.brief.shape === "ladder" ? parseTurns((await deps.readWork(SIDECAR.ladder)) ?? "") : null;
-            const own = s.notes ? [] : [...hardWords(said, lang, { topic, ...(hook && { hook: hook.text }) }), ...(s.brief.shape === "ladder" ? ladderNotes(said, lang, { ...(tease && { tease: true }), ...(turns?.ok && turns.value.start && { start: true }) }) : [])];
+            const own = s.notes ? [] : [...hardWords(said, lang, { topic, ...(hook && { hook: hook.text }) }), ...(s.brief.shape === "ladder" ? [...ladderNotes(said, lang, { ...(tease && { tease: true }), ...(turns?.ok && turns.value.start && { start: true }) }), ...alikeNotes(said, lang, (await deps.pastScripts?.()) ?? [])] : [])];
             const edits = [...read.findings, ...own];
             s.scriptEdit = edits.length ? edits : "done";
             s.scriptCheck = { status: read.status, ...(read.message && { message: read.message }) };

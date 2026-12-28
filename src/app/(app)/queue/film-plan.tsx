@@ -223,7 +223,7 @@ function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "f
 }
 
 /** `part` shows one of the sections, for a page with its own switch (and its own skipped-lines warning). */
-export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | "skipped" | "treatment" | "storyboard" | "factFixes" | "boardOpen" | "algo">; lang: string; part?: "lines" | "facts" | "plan" | "storyboard" }) {
+export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | "skipped" | "treatment" | "storyboard" | "factFixes" | "boardOpen" | "algo" | "alike">; lang: string; part?: "lines" | "facts" | "plan" | "storyboard" }) {
   const treatment = (className: string) => <pre tabIndex={0} aria-label="Treatment text" data-testid="film-treatment" className={`m-0 whitespace-pre-wrap font-sans text-body [overflow-wrap:anywhere] ${className}`}>{c.treatment}</pre>;
   if (part === "plan") return treatment("");
   if (part === "storyboard") return <StoryboardView c={c} lang={lang} />;
@@ -231,6 +231,7 @@ export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | 
     <div data-testid={part === "facts" ? "film-facts" : "film-plan"} className="flex min-w-0 flex-col gap-5">
       {part === "facts" ? null : <section aria-label="Spoken lines" className="flex min-w-0 flex-col gap-2">
         {part ? null : <h3 className="m-0 text-section font-medium">Spoken lines ({c.lines.length})</h3>}
+        {c.alike ? <p role="note" data-testid="film-alike" className="m-0 max-w-[68ch] rounded-card bg-pill-warning-bg p-3 text-body text-pill-warning-ink [overflow-wrap:anywhere]">This script is told much like your film &ldquo;{c.alike.topic}&rdquo;: {c.alike.pct}% of the lines open the same way, in the same order. You can send it back and ask for another telling.</p> : null}
         <ol data-testid="film-lines" className="m-0 flex list-none flex-col gap-2 p-0">
           {c.lines.map((l, i) => (
             <li key={l.id || i} className="flex min-w-0 gap-3 rounded-card bg-raised p-3">

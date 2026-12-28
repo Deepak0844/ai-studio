@@ -5,10 +5,11 @@ import { useActionState } from "react";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
+import type { OpeningPair } from "@/server/core/research";
 import { oddsLine } from "@/server/core/topic-odds";
 import { SUBS_CEILINGS, WINNER_LANGS } from "@/server/core/winners";
 import { OddsPill } from "./idea-list";
-import { addChannelAction, decideAction, findCompetitorsAction, findWinnersAction, refreshWatchedAction, removeWatchedAction, type ResearchState, type WinnersState } from "./channel-actions";
+import { addChannelAction, decideAction, findCompetitorsAction, findWinnersAction, refreshWatchedAction, removeWatchedAction, saveOpeningsAction, type OpeningsState, type ResearchState, type WinnersState } from "./channel-actions";
 
 const field = cn("w-full min-w-0 rounded-control border border-control bg-surface px-3 text-body text-text placeholder:text-faint", control, fade, focusRing);
 
@@ -78,6 +79,27 @@ export function AddChannelForm({ row }: { row: string }) {
       </div>
       <Button type="submit" loading={pending}>Add channel</Button>
       <Msg s={state} id="add-msg" />
+    </form>
+  );
+}
+
+/** One strong and one weak Short of a channel, each with a box for what its first 3 seconds show. */
+export function OpeningPairForm({ row, pair }: { row: string; pair: OpeningPair & { channel: string } }) {
+  const [state, action, pending] = useActionState<OpeningsState, FormData>(saveOpeningsAction, {});
+  return (
+    <form action={action} data-testid="opening-pair" className="flex min-w-0 flex-col gap-3">
+      <input type="hidden" name="row" value={row} />
+      <div className="grid min-w-0 gap-4 md:grid-cols-2">
+        {(["strong", "weak"] as const).map((k) => (
+          <div key={k} className="flex min-w-0 flex-col gap-2">
+            <p className="m-0 text-body [overflow-wrap:anywhere]"><span className="font-medium">{k === "strong" ? "Strong" : "Weak"}, {num(pair[k].views)} views: </span><a href={`https://www.youtube.com/shorts/${pair[k].videoId}`} target="_blank" rel="noopener noreferrer" className="underline">{pair[k].title || pair[k].videoId}</a></p>
+            <input type="hidden" name={`${k}Id`} value={pair[k].videoId} />
+            <Label htmlFor={`o-${k}`}>What do the first 3 seconds show and say?</Label>
+            <textarea id={`o-${k}`} name={`${k}Note`} required maxLength={300} rows={2} defaultValue={state[k]} className={cn(field, "py-2")} />
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-3"><Button type="submit" loading={pending}>Save both</Button><Msg s={state} id="openings-msg" /></div>
     </form>
   );
 }

@@ -20,7 +20,7 @@ import { filmStyle, frameOf, type FilmStyle, is3d, isBlender, isCartoonWorld, is
 import { createFilmProgress, filmRenderer, phasesFor, type FilmStage } from "@/server/core/film-progress";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
-import { loadFilm, recordLiveSpend, saveFilmState, type FilmRow } from "@/server/db/films";
+import { loadFilm, pastScripts, recordLiveSpend, saveFilmState, type FilmRow } from "@/server/db/films";
 import { loadKeyring } from "@/server/db/master-key";
 import { loadCutawayAo, loadInrRate } from "@/server/db/system-settings";
 import { loadWatermarkForVideo } from "@/server/db/watermark";
@@ -794,6 +794,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       }
     },
     editScript: true,
+    pastScripts: () => pastScripts(db, film.videoId),
     async ai(r) {
       const over = overLimit(state.spentUsd, rate, film.limitInr) ?? (r.fixRound ? noRoomToFix(state.spentUsd, rate, film.limitInr) : null) ?? (r.session.resume ? noRoomToReload(state.spentUsd, state.reloadUsd, rate, film.limitInr) : null);
       if (over) return { ok: false, limit: false, notStarted: true, message: over, usd: 0 };

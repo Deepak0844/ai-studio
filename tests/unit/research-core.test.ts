@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  SEARCH_DAILY_MAX, canSearch, isoDurationSeconds, outliers, parseChannels, parseHnItem, parseSearchChannelIds, parseVideos, parseWikimediaTop,
+  SEARCH_DAILY_MAX, canSearch, isoDurationSeconds, openingPairs, outliers, parseChannels, parseHnItem, parseSearchChannelIds, parseVideos, parseWikimediaTop,
   parseChannelRef, scoreCandidate, uploadsPlaylistId, words, wikimediaUrl,
 } from "@/server/core/research";
 
@@ -92,6 +92,26 @@ describe("outliers (median multiple and age)", () => {
     const other = ["p", "q", "r", "s"].map((i) => ({ ...vid(i, 10, 20), competitorId: "c2" }));
     const r = outliers([...four, vid("h1", 300, 2), ...other, { ...vid("h2", 500, 2), competitorId: "c2" }], NOW);
     expect(r.map((x) => x.videoId)).toEqual(["h2", "h1"]);
+  });
+});
+
+describe("openingPairs (a strong and a weak Short of one channel)", () => {
+  const vid = (id: string, views: number, over: { ageDays?: number; durationS?: number; competitorId?: string } = {}) => ({ videoId: id, competitorId: "c1", title: id, durationS: 90, publishedAt: new Date(NOW.getTime() - (over.ageDays ?? 20) * 86400_000), views, ...over });
+  const six = [vid("a", 9000), vid("b", 6000), vid("c", 2000), vid("d", 1500), vid("e", 500), vid("f", 100)];
+  const ids = (v: ReturnType<typeof vid>[], noted: string[] = []) => openingPairs(v, new Set(noted), NOW).map((p) => [p.strong.videoId, p.weak.videoId]);
+  it("takes the most and the least seen, and the next two once those are noted", () => {
+    expect(ids(six)).toEqual([["a", "f"]]);
+    expect(ids(six, ["a", "f"])).toEqual([["b", "e"]]);
+    expect(ids(six, ["a", "b", "e", "f"])).toEqual([]);
+  });
+  it("leaves out long videos, videos under a week old, small samples and channels where all do alike", () => {
+    expect(ids([...six, vid("long", 99_000, { durationS: 600 }), vid("new", 1, { ageDays: 2 })])).toEqual([["a", "f"]]);
+    expect(ids(six.slice(0, 4))).toEqual([]);
+    expect(ids(six.map((v, i) => ({ ...v, views: 1000 + i })))).toEqual([]);
+  });
+  it("never mixes channels, and puts the widest gap first", () => {
+    const other = six.map((v) => ({ ...v, videoId: `${v.videoId}2`, competitorId: "c2", views: v.views * v.views }));
+    expect(ids([...six, ...other])).toEqual([["a2", "f2"], ["a", "f"]]);
   });
 });
 

@@ -1075,6 +1075,20 @@ describe("the script editor", () => {
     expect(await run()).not.toContain("does not run into line 1");
   });
 
+  it("has a ladder told like an earlier film told another way in the same edit, never an explainer", async () => {
+    const lines = ["If you pull a rope, you have a lift.", "But it slips.", "So, you add a hook.", "Now it stays.", "But it swings.", "So, you add a rail.", "Now it stands.", "But it drops."].map((text, i) => ({ id: `n0${i + 1}`, text }));
+    const run = async (shape?: "ladder") => {
+      const w = edited((r) => (r.step === "review" ? ok("[]") : undefined));
+      w.files["film/TURNS.json"] = '{"turns":[]}';
+      w.files["film/lines.json"] = JSON.stringify(lines);
+      w.deps.pastScripts = async () => [{ topic: "The mixer truck", lines }];
+      await runFilm(w.deps, newFilmState({ ...brief, ...(shape && { shape }) }));
+      return w.runs.map((r) => r.prompt).join("\n");
+    };
+    expect(await run("ladder")).toContain("an earlier film's (The mixer truck)");
+    expect(await run()).not.toContain("The mixer truck");
+  });
+
   it("a ladder's editor also reads the turns, and judges it by the ladder's own checks", async () => {
     const w = edited((r) => (r.step === "review" ? ok("[]") : undefined));
     w.files["film/TURNS.json"] = '{"turns":[]}';
