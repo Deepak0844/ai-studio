@@ -23,7 +23,7 @@ type Shape = ScriptShape;
 const SHAPES: ReadonlyArray<{ id: Shape; title: string; line: string; best: string }> = [
   { id: "explain", title: "Explainer", line: "Step-by-step breakdown.", best: "Default structure" },
   { id: "ladder", title: "Ladder", line: "You build it: each fix leads to the next problem.", best: "Great for retention" },
-  { id: "algorithm", title: "Algorithm", line: "A real thing acts out the code, step by step.", best: "Coding and DSA topics" },
+  { id: "algorithm", title: "Algorithm", line: "The code runs for real, drawn by the app in simple 2D.", best: "Coding and DSA topics" },
   { id: "riddle", title: "Riddle", line: "Question, pause, then reveal.", best: "Comment-friendly" },
   { id: "tale", title: "Story", line: "Narrative: mystery, comedy, folk, drama.", best: "2D looks only" },
   { id: "story", title: "Kids story", line: "Character fable with a moral.", best: "Character look" },
@@ -163,7 +163,8 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
   const orientNow = three ? "tall" : orient; // 3D is tall only
   const sizeNow = (orientNow === "tall" ? (quality === "720" ? "720x1280" : "1080x1920") : quality === "720" ? "1280x720" : "1920x1080") as FilmSize;
   const lengthNow = pickedLength && lengths.some((l) => l.id === pickedLength) ? pickedLength : defaultLength(lang === "ta" ? "ta" : "en", shape, style, sizeNow);
-  const overCost = costWarning({ style, seconds: lengths.find((l) => l.id === lengthNow)!.seconds, model, rate, limitInr });
+  // The app draws an algorithm film itself, so there is no drawing to pay for.
+  const overCost = shape === "algorithm" ? null : costWarning({ style, seconds: lengths.find((l) => l.id === lengthNow)!.seconds, model, rate, limitInr });
   // A story and a series need a 2D look; a later part keeps Part 1's.
   const offered = FILM_STYLES.filter((s) => !isHiddenLook(s.id)).length;
   const ordered = stylesFor(shape).filter((s) => !isHiddenLook(s.id) && (lock ? s.id === lock.style : shape === "algorithm" ? s.suits : (shape !== "tale" && !series) || longLook(s.id)))
@@ -305,62 +306,70 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
           ) : null}
         </Section>
 
-        <Section title="2 · Look" hint={shape === "explain" ? undefined : "Matching looks appear first."}>
-          <div className="flex flex-wrap items-center gap-3">
-            <Label htmlFor="film-look-search" className="shrink-0">Search looks</Label>
-            <div className="min-w-[12rem] flex-1">
-              <Input id="film-look-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Try cartoon, sketch, picture book or 3D" autoComplete="off" />
+        {shape === "algorithm" ? (
+          // The app draws an algorithm film itself: there is no look to choose.
+          <Section title="2 · Look">
+            <p data-testid="film-app-drawn" className="m-0 text-body text-muted">Simple 2D, drawn by the app from the real steps of the code. Stops for you at the script and at test pictures.</p>
+            <input type="hidden" name="style" value={style} />
+          </Section>
+        ) : (
+          <Section title="2 · Look" hint={shape === "explain" ? undefined : "Matching looks appear first."}>
+            <div className="flex flex-wrap items-center gap-3">
+              <Label htmlFor="film-look-search" className="shrink-0">Search looks</Label>
+              <div className="min-w-[12rem] flex-1">
+                <Input id="film-look-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Try cartoon, sketch, picture book or 3D" autoComplete="off" />
+              </div>
+              <span className="shrink-0 text-small tabular-nums text-muted" aria-live="polite">{search.trim() ? `${shown} of ${offered} looks` : `${offered} looks`}</span>
             </div>
-            <span className="shrink-0 text-small tabular-nums text-muted" aria-live="polite">{search.trim() ? `${shown} of ${offered} looks` : `${offered} looks`}</span>
-          </div>
-          {shown === 0 ? <p data-testid="film-look-empty" className="m-0 rounded-control border border-dashed border-control p-4 text-body text-muted">No look matches that search. Try a shorter word, such as &quot;sketch&quot; or &quot;cartoon&quot;.</p> : null}
-          <div role="radiogroup" aria-label="Look" aria-describedby={styleNote ? "film-style-note" : undefined} tabIndex={0} className={cn("grid max-h-32 grid-cols-[repeat(auto-fill,minmax(7.2rem,1fr))] content-start gap-2 overflow-y-auto rounded-control border border-border bg-page p-2", focusRing)}>
-            {ordered.map((s) => (
-              <Choice key={s.id} name="style" value={s.id} checked={style === s.id} onChange={() => { setStyle(s.id); if (isOpen3d(s.id)) setCheckPictures(true); if (isAnimiStyle(s.id)) { setLang("en"); setVoice(null); setAlsoVoice(null); } }} disabled={isBlender(s.id) && threeDProblem !== null} hidden={!matchesLook(s, search)} className="flex-col overflow-hidden">
-                <Image unoptimized src={stylePoster(s.id)} alt="" width={480} height={270} sizes="10rem" className="block aspect-video w-full bg-raised object-cover" />
-                <span className="flex flex-col gap-0.5 p-1.5">
-                  <span className="truncate text-small font-semibold">{s.label}{isBlender(s.id) && threeDProblem !== null ? " (off)" : ""}</span>
-                  {shape !== "explain" && s.suits ? <span className="self-start rounded-full bg-pill-info-bg px-1.5 text-[11px] font-medium text-pill-info-ink">Suits type</span> : <span className="truncate text-[11px] text-muted">{s.note}</span>}
-                </span>
-              </Choice>
-            ))}
-          </div>
-          {homeLook && !lock && style !== homeLook.id ? (
-            <p role="status" data-testid="film-look-differs" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-control bg-pill-warning-bg px-3 py-2 text-small text-pill-warning-ink">
-              <span className="min-w-0 flex-1">This channel&apos;s films use {homeLook.label}. Another look makes the channel harder to recognise.</span>
-              <Button type="button" variant="secondary" onClick={() => setStyle(null)}>Use {homeLook.label}</Button>
-            </p>
-          ) : null}
-          {shape !== "explain" && !suitsShape(style, shape) ? <p data-testid="film-style-fit" className="m-0 text-small text-muted">This look is not built for this script type. It still works, but may look odd; the ones marked &quot;suits this script type&quot; are safer.</p> : null}
-          {threeDProblem !== null && isBlender(style) ? <p id="film-style-note" data-testid="film-3d-problem" className="m-0 text-small text-muted [overflow-wrap:anywhere]">{threeDProblem}</p> : null}
-          {isBlender(style) && threeDProblem === null ? <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">Stops for you at the plan and at test pictures. Rendering takes about 45 to 80 minutes on this Mac.</p> : null}
-          {flat ? <p id="film-style-note" data-testid="film-2d-note" className="m-0 text-small text-muted">Stops for you twice before the film is made: at the script with its storyboard, then at one picture per shot.</p> : null}
-          {isOpen3d(style) ? (
-            <div className="flex flex-col gap-2">
-              <label className="flex min-h-11 items-center gap-2 text-body sm:min-h-8">
-                <input type="checkbox" name="checkPictures" checked={checkPictures} onChange={(e) => setCheckPictures(e.target.checked)} className={cn("size-5 shrink-0 accent-[var(--text)]", focusRing)} />
-                Show me test pictures first
-              </label>
-              <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">The AI builds the scene itself. It can use the internet from a sealed box on this computer, which needs Docker. Slower, and results differ from film to film.</p>
+            {shown === 0 ? <p data-testid="film-look-empty" className="m-0 rounded-control border border-dashed border-control p-4 text-body text-muted">No look matches that search. Try a shorter word, such as &quot;sketch&quot; or &quot;cartoon&quot;.</p> : null}
+            <div role="radiogroup" aria-label="Look" aria-describedby={styleNote ? "film-style-note" : undefined} tabIndex={0} className={cn("grid max-h-32 grid-cols-[repeat(auto-fill,minmax(7.2rem,1fr))] content-start gap-2 overflow-y-auto rounded-control border border-border bg-page p-2", focusRing)}>
+              {ordered.map((s) => (
+                <Choice key={s.id} name="style" value={s.id} checked={style === s.id} onChange={() => { setStyle(s.id); if (isOpen3d(s.id)) setCheckPictures(true); if (isAnimiStyle(s.id)) { setLang("en"); setVoice(null); setAlsoVoice(null); } }} disabled={isBlender(s.id) && threeDProblem !== null} hidden={!matchesLook(s, search)} className="flex-col overflow-hidden">
+                  <Image unoptimized src={stylePoster(s.id)} alt="" width={480} height={270} sizes="10rem" className="block aspect-video w-full bg-raised object-cover" />
+                  <span className="flex flex-col gap-0.5 p-1.5">
+                    <span className="truncate text-small font-semibold">{s.label}{isBlender(s.id) && threeDProblem !== null ? " (off)" : ""}</span>
+                    {shape !== "explain" && s.suits ? <span className="self-start rounded-full bg-pill-info-bg px-1.5 text-[11px] font-medium text-pill-info-ink">Suits type</span> : <span className="truncate text-[11px] text-muted">{s.note}</span>}
+                  </span>
+                </Choice>
+              ))}
             </div>
-          ) : null}
-          {isCartoonWorld(style) ? (
-            <div className="flex flex-col gap-2">
-              <label className="flex min-h-11 items-center gap-2 text-body sm:min-h-8">
-                <input type="checkbox" name="checkPictures" checked={checkPictures} onChange={(e) => setCheckPictures(e.target.checked)} className={cn("size-5 shrink-0 accent-[var(--text)]", focusRing)} />
-                Show me test pictures first
-              </label>
-              <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">Drawn in the browser on this computer, which needs a graphics chip. {checkPictures ? "Stops for you at the plan and at test pictures." : "Stops for you at the plan."}</p>
-            </div>
-          ) : null}
-          {stopMotion ? (
-            <div className="flex flex-col gap-2" data-testid="film-picture-budget">
-              <label htmlFor="film-picture-budget" className="text-small font-medium">Most to spend on pictures (₹)</label>
-              <input id="film-picture-budget" name="pictureBudgetInr" type="number" inputMode="numeric" required min={PICTURE_BUDGET_INR.min} max={PICTURE_BUDGET_INR.max} step={50} value={pictureBudget} onChange={(e) => setPictureBudget(Number(e.target.value))} className={cn("min-h-11 w-40 rounded-control border border-control bg-surface px-3 text-body sm:min-h-8", focusRing)} aria-describedby="film-picture-note" />
-              <p id="film-picture-note" className="m-0 max-w-prose text-small text-muted">This look draws every puppet and set as a picture with OpenAI&apos;s image model, paid from your OpenAI key (not your Claude subscription). A film needs about 20 to 26 pictures; each is counted at up to $0.25. The film stops making pictures when the next one would pass this amount, so it never spends more. English narration only.</p>
-            </div>
-          ) : null}
-        </Section>
+            {homeLook && !lock && style !== homeLook.id ? (
+              <p role="status" data-testid="film-look-differs" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-control bg-pill-warning-bg px-3 py-2 text-small text-pill-warning-ink">
+                <span className="min-w-0 flex-1">This channel&apos;s films use {homeLook.label}. Another look makes the channel harder to recognise.</span>
+                <Button type="button" variant="secondary" onClick={() => setStyle(null)}>Use {homeLook.label}</Button>
+              </p>
+            ) : null}
+            {shape !== "explain" && !suitsShape(style, shape) ? <p data-testid="film-style-fit" className="m-0 text-small text-muted">This look is not built for this script type. It still works, but may look odd; the ones marked &quot;suits this script type&quot; are safer.</p> : null}
+            {threeDProblem !== null && isBlender(style) ? <p id="film-style-note" data-testid="film-3d-problem" className="m-0 text-small text-muted [overflow-wrap:anywhere]">{threeDProblem}</p> : null}
+            {isBlender(style) && threeDProblem === null ? <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">Stops for you at the plan and at test pictures. Rendering takes about 45 to 80 minutes on this Mac.</p> : null}
+            {flat ? <p id="film-style-note" data-testid="film-2d-note" className="m-0 text-small text-muted">Stops for you twice before the film is made: at the script with its storyboard, then at one picture per shot.</p> : null}
+            {isOpen3d(style) ? (
+              <div className="flex flex-col gap-2">
+                <label className="flex min-h-11 items-center gap-2 text-body sm:min-h-8">
+                  <input type="checkbox" name="checkPictures" checked={checkPictures} onChange={(e) => setCheckPictures(e.target.checked)} className={cn("size-5 shrink-0 accent-[var(--text)]", focusRing)} />
+                  Show me test pictures first
+                </label>
+                <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">The AI builds the scene itself. It can use the internet from a sealed box on this computer, which needs Docker. Slower, and results differ from film to film.</p>
+              </div>
+            ) : null}
+            {isCartoonWorld(style) ? (
+              <div className="flex flex-col gap-2">
+                <label className="flex min-h-11 items-center gap-2 text-body sm:min-h-8">
+                  <input type="checkbox" name="checkPictures" checked={checkPictures} onChange={(e) => setCheckPictures(e.target.checked)} className={cn("size-5 shrink-0 accent-[var(--text)]", focusRing)} />
+                  Show me test pictures first
+                </label>
+                <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">Drawn in the browser on this computer, which needs a graphics chip. {checkPictures ? "Stops for you at the plan and at test pictures." : "Stops for you at the plan."}</p>
+              </div>
+            ) : null}
+            {stopMotion ? (
+              <div className="flex flex-col gap-2" data-testid="film-picture-budget">
+                <label htmlFor="film-picture-budget" className="text-small font-medium">Most to spend on pictures (₹)</label>
+                <input id="film-picture-budget" name="pictureBudgetInr" type="number" inputMode="numeric" required min={PICTURE_BUDGET_INR.min} max={PICTURE_BUDGET_INR.max} step={50} value={pictureBudget} onChange={(e) => setPictureBudget(Number(e.target.value))} className={cn("min-h-11 w-40 rounded-control border border-control bg-surface px-3 text-body sm:min-h-8", focusRing)} aria-describedby="film-picture-note" />
+                <p id="film-picture-note" className="m-0 max-w-prose text-small text-muted">This look draws every puppet and set as a picture with OpenAI&apos;s image model, paid from your OpenAI key (not your Claude subscription). A film needs about 20 to 26 pictures; each is counted at up to $0.25. The film stops making pictures when the next one would pass this amount, so it never spends more. English narration only.</p>
+              </div>
+            ) : null}
+          </Section>
+        )}
 
         <Section title="3 · Format, length & voice">
           <div className="flex flex-col gap-2">
@@ -441,13 +450,13 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
       <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4">
         <section className="flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-pad">
           <h2 className="m-0 text-section font-semibold">Run summary</h2>
-          <figure className="m-0 flex flex-col gap-1">
+          <figure hidden={shape === "algorithm"} className={cn("m-0 flex-col gap-1", shape === "algorithm" ? "hidden" : "flex")}>
             <Image unoptimized src={stylePoster(current.id)} alt="Sample frame of the chosen look" width={480} height={270} sizes="(min-width: 1024px) 24rem, 100vw" className="block aspect-video w-full rounded-control border border-border bg-surface object-cover" />
             <figcaption className="text-small text-muted">{current.label}</figcaption>
           </figure>
           <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-body">
             <dt className="text-muted">Script</dt><dd className="m-0 text-right">{shapeNow.title}{shape === "ladder" ? `, ${NICHES.find((n) => n.id === niche)!.label.toLowerCase()}` : ""}</dd>
-            <dt className="text-muted">Look</dt><dd className="m-0 text-right">{current.label}</dd>
+            <dt className="text-muted">Look</dt><dd className="m-0 text-right">{shape === "algorithm" ? "Simple 2D" : current.label}</dd>
             <dt className="text-muted">Length</dt><dd className="m-0 text-right">{lengths.find((l) => l.id === lengthNow)!.label}</dd>
             <dt className="text-muted">Narration</dt><dd className="m-0 text-right">{FILM_LANGUAGES.find((l) => l.id === lang)?.label}</dd>
             {alsoNow ? <><dt className="text-muted">Also in</dt><dd className="m-0 text-right">{otherLabel}, after approval</dd></> : null}

@@ -10,6 +10,8 @@
  },
  "answer": "n07",
  "name": "binary search",
+ "scene": "lockers",
+ "heads": {"n01": "Bag in locker 602", "n02": "One by one?", "n03": "They are in order", "n04": "Open the middle", "n07": "Found it!", "n08": "47 doors, or 6", "n10": "Even a million", "n11": "Run for the bus"},
  "unit": "doors opened",
  "rules": [
   {

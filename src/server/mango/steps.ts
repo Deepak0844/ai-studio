@@ -28,6 +28,7 @@ import { boardScales } from "./scale";
 import { briefText, PROMPTS as MANGO_PROMPTS, animateDrafts, animateTask, draftedTask, stillsTask, stillsNote, storyboardFix, objectAddTask, objectFix, objectTask, placeFix, placeTask, storyboardTask, BOARD_NOTE, type FilmBrief } from "./prompts";
 import { placeFits, type SavedPlace } from "./place-library";
 import type { PageCheck } from "./tools";
+import { flatData, flatTimes } from "./algo-flat";
 import { keepShotFields, objectSchema, parseStoryboard, processesThrough, type ObjectSpec, type PlaceChoice, type PlaceSpec, placeLayers, type Storyboard, storyboardProblems, textLimits, turnNotes } from "./storyboard";
 import type { FilmSeed } from "@/server/db/films";
 import { parseLabels, translationProblems } from "./translation-check";
@@ -213,6 +214,8 @@ export interface FilmState {
   /** A new 2D film: its own storyboard (flat-board.ts), then one finished picture a shot, then movement on the same drawing.
    *  Never set with `storyboard`, which also turns on Cutaway's objects and places. */
   flatBoard?: true;
+  /** A new algorithm film: the app draws it in 2D from its real run (algo-flat.ts). No storyboard, no AI drawing or picture check. */
+  appDrawn?: true;
   /** A storyboard film's objects, built and passed one by one before any picture. `reviewing`: an older film's paid check.
    *  `adds`: brought from the library, and what this film adds to it. */
   objects?: Record<string, { stage: "building" | "fixing" | "checking" | "reviewing" | "passed" | "failed"; round: number; faults: Finding[]; hash?: string; saved?: true; kept?: true; adds?: { parts: string[]; moves: string[] }; before?: { code: string; faults: Finding[]; badness: number }; fromLook?: true }>;
@@ -295,7 +298,7 @@ export const ownerWarnings = (s: FilmState): string[] => [
   ...(s.motionLeft ?? []),
 ];
 
-export const newFilmState = (brief: FilmBrief, o: { reviewFrames?: boolean } = {}): FilmState => ({ brief, done: [], gate: null, notes: null, reviewFrames: o.reviewFrames ?? false, open: null, voice: null, checks: null, fixed: false, finalPath: null, spentUsd: 0, rows: [], ...(isOpen3d(brief.style) && { kit: 3 as const }), ...(isCutaway3d(brief.style) && !brief.source && { storyboard: true as const, reviewFrames: true }), ...(isFlat(brief.style) && brief.checkPictures && !brief.source && { flatBoard: true as const, reviewFrames: true }) });
+export const newFilmState = (brief: FilmBrief, o: { reviewFrames?: boolean } = {}): FilmState => ({ brief, done: [], gate: null, notes: null, reviewFrames: o.reviewFrames ?? false, open: null, voice: null, checks: null, fixed: false, finalPath: null, spentUsd: 0, rows: [], ...(isOpen3d(brief.style) && { kit: 3 as const }), ...(isCutaway3d(brief.style) && !brief.source && (brief.shape === "algorithm" ? { appDrawn: true as const, reviewFrames: true } : { storyboard: true as const, reviewFrames: true })), ...(isFlat(brief.style) && brief.checkPictures && !brief.source && { flatBoard: true as const, reviewFrames: true }) });
 
 export type FilmOutcome =
   | { status: "waiting"; gate: Gate; files: string[] }
@@ -339,11 +342,11 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       // A changed script gets a new storyboard.
       if (s.gate.id === "treatment") { delete s.board; delete s.boardSession; delete s.boardFound; delete s.boardCheck; delete s.boardOpen; delete s.boardFacts; delete s.objects; }
       // The owner's redraw is checked like the first drawing, so they are not the one who finds its faults.
-      if (sentBackLook) { s.sentBack = { open: s.review?.open ?? [] }; delete s.review; }
+      if (sentBackLook && !s.appDrawn) { s.sentBack = { open: s.review?.open ?? [] }; delete s.review; }
       // Save the owner's decision BEFORE any optional lesson-extraction call so a crash/retry never re-buys it.
       s.gate = null;
       await deps.save(s);
-      if (sentBackLook && deps.recordLesson && s.notes) {
+      if (sentBackLook && !s.appDrawn && deps.recordLesson && s.notes) {
         const from = deps.now();
         const r = await deps.ai({ step: "review", prompt: extractLessonsPrompt(s.notes, openFaults), session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs: {}, keepWork: false }).catch(() => null);
         if (r) {
@@ -1067,7 +1070,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         // Edits waiting to be applied mean the plan is already written: a Retry or a pause does not research again.
         if (!Array.isArray(s.scriptEdit) && !s.written) {
           // A note on a script already written goes to its own task (stop-motion keeps its own words).
-          await ai("treatment", s.notes && s.session && !animi ? keeping(MANGO_PROMPTS.scriptSentBack) : PROMPTS.treatment(s.brief.style, s.brief));
+          await ai("treatment", s.notes && s.session && !animi ? keeping(MANGO_PROMPTS.scriptSentBack) : PROMPTS.treatment(s.brief.style, { ...s.brief, ...(s.appDrawn && { appDrawn: true }) }));
           await need("film/FACTS.md");
           await need("film/TREATMENT.md");
           parseLines(await need("film/lines.json"));
@@ -1132,7 +1135,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     }
     // A film drawn to the test tone is spoken once the app has its voice on, before its pictures are drawn again. Not after they
     // are approved: the movement is compared with them at their own times.
-    if (s.storyboard && !version && s.done.includes("voice") && !s.done.includes("look") && !s.done.includes("build") && !s.motion && (await deps.voiceOwed?.())) s.done = s.done.filter((x) => x !== "voice");
+    if ((s.storyboard || s.appDrawn) && !version && s.done.includes("voice") && !s.done.includes("look") && !s.done.includes("build") && !s.motion && (await deps.voiceOwed?.())) s.done = s.done.filter((x) => x !== "voice");
     if (!s.done.includes("voice")) {
       const v = await deps.voice(parseLines(await need("film/lines.json")));
       s.voice = { durations: v.durations, words: v.words, ...(v.warnings.length && { warnings: v.warnings.slice(0, 20) }) };
@@ -1145,7 +1148,18 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     }
     if (s.storyboard && deps.placeSheet && !s.done.includes("look")) await buildPlace();
     if (s.storyboard && deps.objectSheet && !s.done.includes("look")) await buildObjects();
-    if (s.reviewFrames && !animi && !version && !s.done.includes("look")) {
+    if (s.appDrawn && !s.done.includes("look")) {
+      // The app's own drawing of the real run: the test pictures cost nothing, and a note on them cannot change a drawing.
+      if (s.notes) {
+        (s.chat ??= []).push({ gate: "look", note: s.notes, reply: "The app draws these pictures from the script, so a note here cannot change them. Approve them, or start the film again with other words." });
+        s.notes = null;
+      }
+      const ran = await ranAlgo(), lines = parseLines(await need("film/lines.json"));
+      s.lookTimes = flatTimes(flatData({ algo: ran!.algo, run: ran!.run, lines, durations: s.voice!.durations }));
+      await deps.save(s);
+      await wait("look", await deps.frames(s.lookTimes));
+    }
+    if (s.reviewFrames && !s.appDrawn && !animi && !version && !s.done.includes("look")) {
       await drawingSession("look");
       if (s.storyboard) {
         const board = parseStoryboard(await need("film/STORYBOARD.json"));
@@ -1197,6 +1211,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       if (!Array.isArray(times) || times.length < 1 || times.length > 6 || !times.every((t) => typeof t === "number" && t >= 0 && t <= 600)) throw new Stop({ status: "failed", message: "film/FRAMES.json must list 1 to 6 times in seconds." });
       await wait("look", await deps.frames(times as number[]));
     }
+    if (s.appDrawn && !s.done.includes("build")) await finish("build");
     if (!version && !s.done.includes("build")) {
       await drawingSession("build");
       // A film with test pictures was checked before the owner saw them.
@@ -1243,6 +1258,11 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       await checkSubject("build");
       await finish("build");
     }
+    if (s.changing === "drawing" && s.appDrawn) {
+      (s.chat ??= []).push({ gate: "video", note: s.notes ?? "", reply: "The app draws this film from the script, so a note cannot change the drawing. It is rendered again as it was." });
+      s.changing = "rendering";
+      await deps.save(s);
+    }
     if (s.changing === "drawing") {
       await ai("change", MANGO_PROMPTS.change(s.brief.style) + cast);
       s.changing = "rendering";
@@ -1250,7 +1270,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     }
     if (!s.done.includes("render")) {
       if (s.checks === null) await render();
-      if (s.checks!.length > 0 && !s.fixed && !version) {
+      if (s.checks!.length > 0 && !s.fixed && !version && !s.appDrawn) {
         await ai("fix", PROMPTS.fix(s.brief.style) + cast);
         s.fixed = true;
         await deps.save(s);

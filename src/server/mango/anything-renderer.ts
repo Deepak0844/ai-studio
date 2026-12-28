@@ -18,6 +18,7 @@ import { placeEntrySchema, type PlaceEntry } from "./place-library";
 import { parseStoryboard, processesThrough, type PlaceSpec, type Shot, type Storyboard } from "./storyboard";
 import { MAX_ASSET_BYTES } from "./sync";
 import { mangoRenderer, type Drawn, type Helper } from "./renderer";
+import { layFlat } from "./algo-flat-lay";
 import { spokenCaptions } from "./spoken-captions";
 import { boardScales, buildScale, filmScales, type BoardScales } from "./scale";
 
@@ -326,14 +327,15 @@ async function captionFiles(filmDir: string): Promise<string> {
   return JSON.stringify([filmDir, ...(await Promise.all(files.map((f) => readText(path.join(filmDir, f)).catch(() => null))))]);
 }
 
-export function anythingRenderer(deps: { root: string; helper: Helper | null; runner: ContainerRunner; workerId?: string; inner?: Drawer; kitVersion?: KitVersion; real?: boolean; cutaway?: boolean; hideCaptions?: boolean; cutawayAo?: boolean }) {
+export function anythingRenderer(deps: { root: string; helper: Helper | null; runner: ContainerRunner; workerId?: string; inner?: Drawer; kitVersion?: KitVersion; real?: boolean; cutaway?: boolean; hideCaptions?: boolean; cutawayAo?: boolean; /** an algorithm film the app draws itself in 2D */ appDrawn?: boolean }) {
   const inner: Drawer = deps.inner ?? mangoRenderer({ root: deps.root, helper: deps.helper, runner: deps.runner, ...(deps.workerId !== undefined && { workerId: deps.workerId }) });
   /** The captions as last made, and the page's times they were made for. */
   let made: { files: string; timing: string } | null = null;
   return {
     async run(ctx: StageContext, req: MangoRequest): Promise<Drawn> {
       const filmDir = await filmDirOf(deps.root, req.videoId);
-      await lay(filmDir, deps.kitVersion ?? 1, deps.real, deps.cutaway, false, deps.hideCaptions, deps.cutawayAo);
+      if (deps.appDrawn) await layFlat(filmDir, deps.hideCaptions);
+      else await lay(filmDir, deps.kitVersion ?? 1, deps.real, deps.cutaway, false, deps.hideCaptions, deps.cutawayAo);
       // Opening the page builds the whole film. Pictures are drawn in one opening while the captions still fit: the still tool says the
       // page's times in the same opening (still.mjs TIMING), and pictures of any other time are drawn again below.
       if (req.job.kind === "stills" && made && made.files === (await captionFiles(filmDir))) {

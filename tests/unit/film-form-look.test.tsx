@@ -76,8 +76,14 @@ describe("an algorithm film in the form", () => {
   it("is offered, and is made in Cutaway 3D whatever the channel's look is", () => {
     expect(page([TECH])).toContain('value="algorithm"');
     const html = page([{ ...TECH, look: "whiteboard" } as never], { ...idea("UCt"), shape: "algorithm" });
-    expect(picked(html)).toBe("cutaway-3d");
+    expect(html).toMatch(/name="style" value="cutaway-3d"/);
     expect(html).not.toContain('value="whiteboard"');
+  });
+  it("offers no look to choose: the app draws it", () => {
+    const html = page([TECH], { ...idea("UCt"), shape: "algorithm" });
+    expect(html).toContain('data-testid="film-app-drawn"');
+    expect(html).not.toContain('data-testid="film-look-empty"');
+    expect(html).not.toContain("Search looks");
   });
   it("is not offered for a series", () => {
     expect(page([UTH], null, { genre: null, locked: null })).not.toContain('value="algorithm"');

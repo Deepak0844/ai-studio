@@ -205,7 +205,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   // A waiting gate or a finished film means the owner answered: a new round. Any other try carries the bar on.
   const redo = film.state.gate?.id === step || film.state.done.includes("render");
   const progress = createFilmProgress({
-    phases: phasesFor(step, { storyboard: film.state.storyboard, flatBoard: film.state.flatBoard, version: !!film.brief.source, voiced: film.state.done.includes("voice"), redo: redo || !!film.state.sentBack, change: film.state.done.includes("render") || !!film.state.changing }),
+    phases: phasesFor(step, { storyboard: film.state.storyboard, flatBoard: film.state.flatBoard, appDrawn: film.state.appDrawn, version: !!film.brief.source, voiced: film.state.done.includes("voice"), redo: redo || !!film.state.sentBack, change: film.state.done.includes("render") || !!film.state.changing }),
     from: !redo && film.state.gate === null && film.state.bar?.stage === step ? film.state.bar.percent : 0,
     write: (percent, note) => {
       film.state.bar = { stage: step, percent }; // saved with the film's next save, so a stopped try is not shown from 0 again
@@ -250,7 +250,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const subject = open && kitVersion === 2 && !film.sourceVideoId ? await loadSubject(db, videoId) : null;
   // Kit 2 films get real models through the app. The key is read per download and never leaves this process.
   const modelSources: SourceDeps = a.modelSources ?? vaultModelSources(db);
-  const drawer = a.renderer ?? (animi ? animiRenderer({ root, runner: pieces().runner, ffmpeg, finish: (c, v, o) => mangoRenderer(pieces()).finish(c, v, o) }) : blender ? blenderRenderer(pieces()) : cartoon ? cartoonRenderer({ ...pieces(), ffmpeg }) : open ? anythingRenderer({ ...pieces(), kitVersion, real: isReal3d(style), cutaway: isCutaway3d(style), cutawayAo, ...(brief.hideCaptions && { hideCaptions: true }) }) : mangoRenderer(pieces()));
+  const drawer = a.renderer ?? (animi ? animiRenderer({ root, runner: pieces().runner, ffmpeg, finish: (c, v, o) => mangoRenderer(pieces()).finish(c, v, o) }) : blender ? blenderRenderer(pieces()) : cartoon ? cartoonRenderer({ ...pieces(), ffmpeg }) : film.state.appDrawn ? anythingRenderer({ ...pieces(), appDrawn: true, ...(brief.hideCaptions && { hideCaptions: true }) }) : open ? anythingRenderer({ ...pieces(), kitVersion, real: isReal3d(style), cutaway: isCutaway3d(style), cutawayAo, ...(brief.hideCaptions && { hideCaptions: true }) }) : mangoRenderer(pieces()));
   if (three) {
     const both = drawer as unknown as ThreeDExtras;
     // Asked before anything: a film that cannot be drawn must not use the AI or the voice first.
