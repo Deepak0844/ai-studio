@@ -53,7 +53,14 @@ describe("the Cutaway header of each step", () => {
   });
 
   it("is short", () => {
-    for (const step of STEPS) expect(cutawayHere(step).length, step).toBeLessThanOrEqual(1800);
+    for (const step of STEPS) expect(cutawayHere(step).length, step).toBeLessThanOrEqual(2000);
+  });
+  it("sends a run that corrects a few shots to their part of the storyboard, and an object or place to its own words", () => {
+    expect(cutawayHere("look", true)).toContain("input/shots.json");
+    expect(cutawayHere("look", true)).not.toContain("read ref/style/STYLE.md, film/index.html, film/STORYBOARD.json");
+    expect(cutawayHere("look")).toContain("film/STORYBOARD.json");
+    for (const step of ["object", "place"] as const) expect(cutawayHere(step)).toContain("do not read film/STORYBOARD.json");
+    for (const step of ["look", "build", "fix"] as const) expect(cutawayHere(step)).toContain("input/objects.json");
   });
 });
 

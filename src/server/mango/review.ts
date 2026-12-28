@@ -304,12 +304,8 @@ This film is a ladder of problems and fixes. Read input/turns.json too: in each 
 - order: a fix's shot that does not start from the broken picture, or a later shot where what was fixed is broken again though no new problem says so.
 A part swapped, or the moment played again, is not a fault of any kind when jump says why and the shot's startState and shows say what the viewer sees of it. A fixing part shown where it sits in life, away from the break, is no fault when a next shot comes back to the broken thing; nor is a name line's shot that adds only its label while the part keeps working. Answer in the same JSON form as above.`;
 
-export const stillsReviewPrompt = `Read input/storyboard.json, ref/review/lines.txt, every picture ref/review/sheet-*.jpg and ref/review/target.jpg. Write no file.
-ref/review/target.jpg shows the look wanted (other subjects). Report too a picture far behind it: a small subject in much empty space, bare shapes with no detail, a plain empty background.
-A card shot (kind "card") is a 2D card over a blurred, darkened scene: judge only that its items are all there, readable and match the storyboard; the blurred scene and the lack of 3D things are intended.
-There is one still picture per shot: sheet-N.jpg is the shot on line N of lines.txt, which names each picture's shot. A SHOT line there is a fault measured from the page: report it under its shot. Motion is added later: never report that nothing moves or that an action has not happened yet.
-ref/review/object-NAME.jpg, where there are any, show each object the film built on its own, several views to a picture: front, side, three-quarter, then three frames (rest, half, done) of each of its moves; ref/review/object-NAME-close.jpg, where there is one, has one picture from the camera of each shot that names its parts, in that shot's end state, close on those parts. ref/review/photo-*.jpg, where there are any, are real photos of this film's things: compare the outline, the top and the ends, the main parts and their sizes, and for a one-of-a-kind named thing (a landmark, a known model) its main colours too; never realism, light or background. Report an object ("where": "object/NAME", "line" the first shot that shows it) when:
-- a person who was not told its name could not name it from these pictures;
+/** What is wrong with an object from any camera: the same words before the shots are made and with them. */
+const OBJECT_FAULTS = `- a person who was not told its name could not name it from these pictures;
 - a main part named in its "what" or "parts" is missing, the wrong shape, the wrong size against the others, or in the wrong place, or its shape or place does not match the real one in the photos;
 - it is in pieces that are one thing in life, or a tube, pipe or wire of it ends in mid-air;
 - a part floats, hangs loose, or passes through another (except a cover or glass deliberately sliding open past a rim, as its move lists);
@@ -317,7 +313,25 @@ ref/review/object-NAME.jpg, where there are any, show each object the film built
 - a move does not go the way it would in real life, or is too small to see, or a part whose move follows another does not move with it;
 - a part a shot names cannot be seen in that shot's picture;
 - it builds what the shot's place gives (the body, walls, floor or frame round it): those are never part of an object;
-- it is far less finished than the target picture: bare shapes (plain cylinders, balls and boxes with no detail), one flat colour, or all dull grey.
+- it is far less finished than the target picture: bare shapes (plain cylinders, balls and boxes with no detail), one flat colour, or all dull grey.`;
+const OBJECT_SHEETS = `ref/review/object-NAME.jpg, where there are any, show each object the film built on its own, several views to a picture: front, side, three-quarter, then three frames (rest, half, done) of each of its moves; ref/review/object-NAME-close.jpg, where there is one, has one picture from the camera of each shot that names its parts, in that shot's end state, close on those parts. ref/review/photo-*.jpg, where there are any, are real photos of this film's things: compare the outline, the top and the ends, the main parts and their sizes, and for a one-of-a-kind named thing (a landmark, a known model) its main colours too; never realism, light or background.`;
+
+/** One look at the new objects and the new place before any shot is made with them: in 7 films (2026-12-28) a tenth of the
+ *  whole bill was objects found wrong only in the finished shots, and those shots were then drawn again too. */
+export const sourcesReviewPrompt = `Read input/storyboard.json and every picture in ref/review/. Write no file.
+The film's things were just built, and no shot is made with them yet: find what must be put right first. input/storyboard.json says what each one is.
+${OBJECT_SHEETS} The bright yellow line and the grid are the app's own marks. Report an object ("where": "object/NAME") when:
+${OBJECT_FAULTS}
+ref/review/place-NAME.jpg, where there is one, is the film's new place from each of its cameras; the thin teal box outline is the app's own mark for where the subject will be. Report it ("where": "place/NAME") when a stranger could not name the place, when something that goes on past the picture in life (a wall, a road, water, the ground) ends inside it or shows a seam or a hole, when a thing in it floats, is the wrong size or far less finished than the target picture, or when what holds the subject is missing.
+ref/review/target.jpg shows the finish wanted (other subjects). Report only clear faults a viewer on a phone would see, never taste, and never a camera, a label or the light.
+Answer with JSON only, at most 8 items, the worst first: [{"line":"NAME","wrong":"what is wrong in the picture","show":"what it should show","where":"object/NAME"}], or [] if everything is right.`;
+
+export const stillsReviewPrompt = `Read input/storyboard.json, ref/review/lines.txt, every picture ref/review/sheet-*.jpg and ref/review/target.jpg. Write no file.
+ref/review/target.jpg shows the look wanted (other subjects). Report too a picture far behind it: a small subject in much empty space, bare shapes with no detail, a plain empty background.
+A card shot (kind "card") is a 2D card over a blurred, darkened scene: judge only that its items are all there, readable and match the storyboard; the blurred scene and the lack of 3D things are intended.
+There is one still picture per shot: sheet-N.jpg is the shot on line N of lines.txt, which names each picture's shot. A SHOT line there is a fault measured from the page: report it under its shot. Motion is added later: never report that nothing moves or that an action has not happened yet.
+${OBJECT_SHEETS} Report an object ("where": "object/NAME", "line" the first shot that shows it) when:
+${OBJECT_FAULTS}
 Report a shot when its picture does not show what the storyboard's "shows", "place" and "parts" say, when its place is not where its subject is in life (a machine's part with no machine round it), when a viewer could not name what they see, when flow arrows look like oversized/chunky cones, when coils/pipes are sloppy zig-zags or unseated, when the hero object uses an unrealistic default teal/green colour instead of its real-life colour, when a cutaway block sits over a large empty flat grey slab instead of edge-to-edge ground/strata, when a building or mount sits like a detached box with no foundation pad or slope transition, when an underwater/underground/atmospheric subject sits on a bare flat floor without real medium ambience (rippled seabed/soil, gradient water/sky backdrop, light rays, haze, or bubbles/particles), or for any of these:
 ${SEEN_FAULTS}
 ${LOOK_FAULTS}

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { blueprintNotes, keepShotFields, motionMeasured, parseStoryboard, PART_BUILDS, placeLayers, PART_HOLDS, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, turnNotes, type Shot } from "@/server/mango/storyboard";
+import { boardFor, blueprintNotes, keepShotFields, motionMeasured, parseStoryboard, PART_BUILDS, placeLayers, PART_HOLDS, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, turnNotes, type Shot } from "@/server/mango/storyboard";
 import { parseFlatBoard } from "@/server/mango/flat-board";
 import { storyboardFix, storyboardTask } from "@/server/mango/prompts";
 import { FAULT_KINDS, storyboardReviewPrompt } from "@/server/mango/review";
@@ -975,5 +975,17 @@ describe("what a correction deleted from a shot is put back (the airbag film, 20
 
   it("puts nothing back that was not there before the correction either", () => {
     expect(keepShotFields(file(without("endState")), file(without("endState")))).toBeNull();
+  });
+});
+
+describe("the storyboard of a few shots", () => {
+  it("keeps those shots, the ones beside them and the objects they show", () => {
+    const obj = (name: string) => ({ name, what: "a thing", size: [1, 1, 1], parts: [{ name: "rim", on: "ground", shape: "block" }], moves: [] });
+    const at = (n: number, part: string) => ({ id: `s0${n}`, line: `n0${n}`, shows: "it", moves: ["none"], causes: "-", parts: [part], headline: "", labels: [], learns: "-" });
+    const board = parseStoryboard(JSON.stringify({ world: { who: "a", start: "b", end: "c", places: "d" }, objects: [obj("cup"), obj("lid"), obj("jug")], shots: [at(1, "jug"), at(2, "cup/rim"), at(3, "lid"), at(4, "cup"), at(5, "jug/rim")] }))!;
+    const few = boardFor(board, ["s03"]);
+    expect(few.shots.map((x) => x.id)).toEqual(["s02", "s03", "s04"]);
+    expect(few.objects.map((o) => o.name)).toEqual(["cup", "lid"]);
+    expect(boardFor(board, ["s01"]).shots.map((x) => x.id)).toEqual(["s01", "s02"]);
   });
 });

@@ -43,6 +43,11 @@ describe("drawing one object alone", () => {
     expect(got.faults).toEqual(["OBJECT wheel: rim does not touch ground"]);
     expect(got.files).toHaveLength(6);
   });
+  it("gives where the parts are as built apart from the faults", async () => {
+    const got = await drawObject({ filmDir: film, dir, spec, draw: async (_at, times) => ({ files: times.map((t) => `t_${t}.jpg`), lines: ["OBJECT wheel: rim does not touch ground", "OBJECT wheel: built rim 0,1,0 2x2x0.1; hub 0,1,0 0.2x0.2x0.2", "OBJECT wheel: built axle 0,1,0 0.1x0.1x1"] }) });
+    expect(got.faults).toEqual(["OBJECT wheel: rim does not touch ground"]);
+    expect(got.built).toEqual(["rim 0,1,0 2x2x0.1", "hub 0,1,0 0.2x0.2x0.2", "axle 0,1,0 0.1x0.1x1"]);
+  });
   it("says to write the file when there is none", async () => {
     await expect(drawObject({ filmDir: film, dir, spec: { ...spec, name: "fan" }, draw: async () => ({ files: [], lines: [] }) })).rejects.toThrow("film/objects/fan.js");
   });

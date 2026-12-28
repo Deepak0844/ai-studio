@@ -98,6 +98,9 @@ const stillsBudget = async (storyboard: string): Promise<number> => {
   return Math.max(12, (board?.shots.length ?? 8) * 3);
 };
 
+/** The steps that make shots with the film's objects: they get where each object's parts are. */
+const PLACES_OBJECTS: ReadonlySet<string> = new Set(["look", "build", "fix", "change"]);
+
 /** What a step may write back into the work folder: an object's file, or a place's own two files. */
 export const WORK_WRITABLE = /^film\/(objects\/[a-z0-9-]+\.js|places\/[a-z0-9-]+\.(js|json))$/;
 
@@ -306,6 +309,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     if (!full) throw new KnownFailure(`${rel} is outside the work folder.`);
     await noLinks(workDir, full);
     await writeFile(full, text);
+    await rm(path.join(objectSheets, path.basename(rel, ".js") + ".json"), { force: true }); // its parts were measured on the drawing it replaces
   };
 
   /** Writes one of the app's own shot files (shot-drafts.ts) into the work folder. */
@@ -378,6 +382,13 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   };
   /** Each object's picture on its own, kept from its free check for the one AI look at the stills. */
   const objectSheets = path.join(outDir, "object-sheets");
+  /** Where each built object's parts are, as its free check measured them: instead of reading its whole file to place it. */
+  const builtParts = async (): Promise<Record<string, string>> => {
+    const files = (await readdir(objectSheets).catch(() => [])).filter((f) => f.endsWith(".json"));
+    const built: Record<string, unknown> = {};
+    for (const f of files) try { built[f.slice(0, -5)] = JSON.parse(await readFile(path.join(objectSheets, f), "utf8")); } catch { /* the AI reads the object itself */ }
+    return files.length ? { "objects.json": JSON.stringify({ each: "part, middle x,y,z, size WxHxD, > its middle with every move done; in the object's own frame, as built", ...built }, null, 1) } : {};
+  };
   /** The texts that leave before they can be read. Found with the movement, they join its one fix; found after the full render,
    *  they cost a fix of their own and a second render. Not checked is no fault: the finished film is checked again. */
   const shortTexts = async (shots: Awaited<ReturnType<typeof shotsAndTimes>>["shots"], starts: Record<string, number>, dur: number): Promise<string[]> => {
@@ -524,7 +535,10 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       async placeSheet(name: string) {
         try {
           await restoreWork();
-          return { faults: (await lookAtPlace(workDir, name)).faults };
+          const got = await lookAtPlace(workDir, name);
+          await mkdir(objectSheets, { recursive: true });
+          if (got.files.length) await objectPicture(ffmpeg, got.files, path.join(objectSheets, `place-${name}.jpg`), true);
+          return { faults: got.faults };
         } catch (e) {
           ctx.signal.throwIfAborted();
           const message = e instanceof Error ? e.message : "unknown error";
@@ -544,6 +558,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           await mkdir(objectSheets, { recursive: true });
           await objectPicture(ffmpeg, got.files, path.join(objectSheets, `${name}.jpg`));
           if (got.close.length) await objectPicture(ffmpeg, got.close, path.join(objectSheets, `${name}-close.jpg`), true);
+          await writeFile(path.join(objectSheets, `${name}.json`), JSON.stringify(got.built));
           return { faults: got.faults };
         } catch (e) {
           ctx.signal.throwIfAborted();
@@ -553,6 +568,16 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           const fault = objectPageFault(name, message);
           return fault ? { faults: [fault] } : null;
         }
+      },
+      async sourcesSheet(objects: string[], place?: string) {
+        await rm(reviewDir, { recursive: true, force: true });
+        await mkdir(reviewDir, { recursive: true });
+        const put = (from: string, to: string) => copyFile(path.join(objectSheets, from), path.join(reviewDir, to)).then(() => 1, () => 0);
+        const got = await Promise.all([...objects.flatMap((n) => [put(`${n}.jpg`, `object-${n}.jpg`), put(`${n}-close.jpg`, `object-${n}-close.jpg`)]), ...(place ? [put(`place-${place}.jpg`, `place-${place}.jpg`)] : [])]);
+        if (!got.some(Boolean)) return false;
+        await copyFile(TARGET, path.join(reviewDir, "target.jpg"));
+        await copyRefPhotos(path.join(workDir, "film"), reviewDir, objects[0] ?? "");
+        return true;
       },
       async shotStills() {
         await restoreWork();
@@ -869,7 +894,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const seeds = picked ? { ...seeded, refDirs: [...(seeded.refDirs ?? []), { from: path.join(scratch, "subject"), to: "subject" }] } : seeded;
         const engine: EngineDeps = { db, config: ctx.config.engine, seeds, tools: judging ? () => [] : tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine, root: judging ? path.join(engineRoot, "review") : engineRoot };
         const res = await runEngine(engine, {
-          videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), model: engineModel(ctx.config.engine), ...(isCutaway3d(style) && r.step !== "treatment" && r.step !== "board" && { effort: "medium" as const }), inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
+          videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), model: engineModel(ctx.config.engine), ...(isCutaway3d(style) && r.step !== "treatment" && r.step !== "board" && { effort: "medium" as const }), inputs: { ...(isCutaway3d(style) && PLACES_OBJECTS.has(r.step) && (await builtParts())), ...r.inputs }, keepWork: r.keepWork, session: r.session, search: r.search,
           onFile: (file) => progress.file(file),
           watch: (m) => {
             if (!m.searches) progress.writing(m.id, m.chars); // moves the bar while the AI writes for minutes with no tool call

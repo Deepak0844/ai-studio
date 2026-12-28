@@ -164,6 +164,22 @@ describe.skipIf(!THREE)("measuring a real scene", () => {
   };
   const camera = () => { const c = new THREE.PerspectiveCamera(30, 9 / 16, 0.1, 500); c.position.set(0, 0, 10); c.lookAt(0, 0, 0); c.updateMatrixWorld(true); return c; };
 
+  it("says when the person covers the subject, and when the frame cuts their head but not when it leaves the head out", () => {
+    const run = (headY: number, bodyZ: number) => {
+      const g = new THREE.Group(), subject = box(1, 1, 1, 0, 0, 0, g), person = new THREE.Group(), head = new THREE.Bone();
+      person.userData.person = "hero"; head.name = "head"; head.position.set(0.6, headY, 0); person.add(head); g.add(person);
+      box(3, 3, 0.1, 0, 0, bodyZ, person);
+      g.updateMatrixWorld(true);
+      return measure(THREE, camera(), [g], [subject], [], [], null, [])!;
+    };
+    expect(run(1, 3)).toMatchObject({ behindPerson: true, headCut: false }); // the camera sees 2.68 m up at the subject
+    expect(judge("s01", run(1, 3)).join()).toContain("the rest is behind the person");
+    expect(run(1, -3)).toMatchObject({ seen: 1, behindPerson: false, headCut: false });
+    expect(run(2.5, -3).headCut).toBe(true);
+    expect(judge("s01", run(2.5, -3)).join()).toContain("the frame cuts the person's head");
+    expect(run(4, -3).headCut).toBe(false);
+  });
+
   it("measures how much of the picture nothing is drawn in: a wall or the ground fills it, glass and a hidden part do not", () => {
     const subject = new THREE.Group(); box(1, 1, 1, 0, 0, 0, subject);
     const run = (far: Obj, objects: unknown[] = []) => { const things = [subject, far]; things.forEach((o) => o.updateMatrixWorld(true)); return measure(THREE, camera(), things, [subject], [], objects as never, far as never, [])!.sky as number; };

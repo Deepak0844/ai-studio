@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8">
 <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
 <script type="module">
-// The app's picture of one new place a film asked for, alone, with a teal box the size of the subject at its stand point.
+// The app's picture of one new place a film asked for, alone, with a teal outline the size of the subject at its stand point.
 // Made by the app, never by the film's AI. t = 0 its camera, then one picture from each side (place.json views).
 // Every fault is one console line "PLACE <name>...", measured before the first picture (app/place-check.js).
 import { createFilm } from "./app/kit.js";
@@ -31,6 +31,11 @@ try {
   for (const fault of judgePlace(spec, entry, m)) console.error(fault);
   const paths = Object.fromEntries(processes.filter((p) => entry.paths?.[p.name]).map((p) => [p.name, place.path(p.name)]));
   for (const fault of placePathFaults(THREE, place.near, paths, spec, processes)) console.error(`PLACE ${fault}`);
+  // Drawn as its outline: a subject as big as its place (a stair landing, a room) would hide the whole place.
+  const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(...spec.size)), new THREE.LineBasicMaterial({ color: "#128577" }));
+  outline.position.copy(box.position);
+  scene.remove(box);
+  scene.add(outline);
   const seenErr = new Set();
   window.render = (t) => {
     try {

@@ -1,13 +1,24 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { actFaults, closeUp, judgeObject, measureObject, plainParts, tealParts } from "../../engine-kit/anything-3d/starter-cutaway/object-check.js";
+import { actFaults, cardLines, closeUp, judgeObject, measureObject, plainParts, tealParts } from "../../engine-kit/anything-3d/starter-cutaway/object-check.js";
 
 const box = (x0: number, y0: number, x1: number, y1: number) => ({ min: [x0, y0, 0], max: [x1, y1, 0.1] });
 const lamp = { name: "lamp", size: [0.4, 1, 0.1], parts: [{ name: "base", on: "ground" }, { name: "pole", on: "base" }], moves: [{ name: "tip", part: "pole" }] };
 const rest = { base: box(0, 0, 0.4, 0.1), pole: box(0.18, 0.1, 0.22, 1) };
 const good = { rest, moves: { tip: { changed: true, at: [rest] } } };
 const faults = (m: object, spec: object = lamp) => judgeObject(spec, m).join(" | ");
+
+describe("where an object's parts are, for whoever makes the shots", () => {
+  it("gives each part's middle and size, and where its moves take it", () => {
+    expect(cardLines({ rest, full: { ...rest, pole: box(0.18, 0.5, 0.22, 1.4) } })).toEqual(["base 0.2,0.05,0.05 0.4x0.1x0.1; pole 0.2,0.55,0.05 0.04x0.9x0.1 > 0.2,0.95,0.05"]);
+  });
+  it("keeps every line short enough for one console message", () => {
+    const many = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`some-long-part-name-${i}`, box(i / 3, 0, i / 3 + 0.123, 1)])), lines = cardLines({ rest: many, full: many });
+    expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(220);
+    expect(lines.join("; ").split("; ")).toHaveLength(30);
+  });
+});
 
 describe("faults of one object", () => {
   it("passes a joined object that stands and moves", () => {

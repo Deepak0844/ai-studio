@@ -282,6 +282,23 @@ export function measureObject(THREE, made, spec) {
   return { rest, full, moves, contact, plain: plainParts(made, names), teal: tealParts(made, names), open: openCuts(made, names), apart: apartSkins(made, spec), overlaps: sameFaces(THREE, made), free: !!made.group?.userData?.free };
 }
 
+/** Where each part is as built, for whoever makes the shots: "name x,y,z WxHxD" (its middle and size in the object's own frame),
+ *  then "> x,y,z" where its moves take it when all are done. Lines short enough for a console message to carry whole. */
+export function cardLines(measured, most = 220) {
+  const round = (v) => Math.round(v * 1e4) / 1e4 || 0;
+  const key = (b) => b.min.map((v, i) => round((v + b.max[i]) / 2)).join(",");
+  const parts = Object.entries(measured.rest).map(([name, b]) => {
+    const end = measured.full[name], size = b.min.map((v, i) => round(b.max[i] - v)).join("x");
+    return `${name} ${key(b)} ${size}${end && key(end) !== key(b) ? ` > ${key(end)}` : ""}`;
+  });
+  const lines = [];
+  for (const p of parts) {
+    if (lines.length && lines.at(-1).length + p.length + 2 <= most) lines[lines.length - 1] += `; ${p}`;
+    else lines.push(p);
+  }
+  return lines;
+}
+
 /** The visible meshes of a listed part, without the other listed parts inside it. */
 function ownMeshes(made, names, name) {
   const own = new Set(names.map((n) => made.parts?.[n]).filter(Boolean)), part = made.parts?.[name], out = [];
