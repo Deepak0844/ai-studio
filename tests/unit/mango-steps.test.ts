@@ -2555,6 +2555,26 @@ describe("runFilm: algorithm shape", () => {
       expect(asked[1]!.prompt).toMatch(/5 of its 6 steps/);
       expect(asked[1]!.prompt).toContain("film/ALGO.json agreeing");
     });
+    it("a fix that makes a line too long to read is repaired by Run again, with a new storyboard for the new code (merge sort film 7ceee264)", async () => {
+      const { w, s } = film(board(5));
+      const long = JSON.parse(said(6)) as Array<{ id: string; text: string }>;
+      long[5]!.text = "Check the two top papers. ".repeat(14).trim();
+      let healed = false;
+      const inner = w.deps.ai;
+      w.deps.ai = async (r) => {
+        const out = await inner(r);
+        if (r.step === "board" && !healed && w.runs.filter((x) => x.step === "board").length === 2) w.files["film/lines.json"] = JSON.stringify(long);
+        if (r.step === "treatment" && w.runs.filter((x) => x.step === "treatment").length === 2) { healed = true; Object.assign(w.files, { "film/lines.json": said(6), "film/ALGO.py": `${code}# fewer`, "film/STORYBOARD.json": board() }); }
+        return out;
+      };
+      expect(await runFilm(w.deps, s)).toMatchObject({ status: "failed", message: expect.stringMatching(/lines\.json is not right/) });
+      const bought = w.runs.length;
+      expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+      const next = w.runs.slice(bought);
+      expect(next[0]).toMatchObject({ step: "treatment" });
+      expect(next[0]!.prompt).toMatch(/lines\.json is not right/);
+      expect(next[1]!.step).toBe("board"); // planned anew: the old shots play the old steps
+    });
   });
   it("a film with no box to run code in is stopped, never passed unchecked", async () => {
     const w = world({ files: files() });

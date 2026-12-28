@@ -42,6 +42,21 @@ export function parseLines(text: string): FilmLine[] {
   return r.data;
 }
 
+/** The same for a check that can have the file repaired: what is wrong is told, and lines that are only too long are still read,
+ *  so that one repair hears of everything. */
+export function readLines(text: string): { lines: FilmLine[] | null; problem?: string } {
+  try {
+    return { lines: parseLines(text) };
+  } catch (e) {
+    if (!(e instanceof KnownFailure)) throw e;
+    const long = z.string().trim().min(1).max(5000);
+    let raw: unknown = null;
+    try { raw = JSON.parse(text); } catch { /* told by the problem */ }
+    const r = z.array(lineSchema.extend({ text: long, say: long.optional() })).min(1).max(60).safeParse(raw);
+    return { lines: r.success ? r.data : null, problem: e.message };
+  }
+}
+
 /** Why these lines are not the ones the owner approved, or null. The listening hint (asr) may differ: it is never spoken. */
 export function approvedProblem(lines: readonly FilmLine[], approved: readonly FilmLine[]): string | null {
   if (lines.length !== approved.length || lines.some((l, i) => l.id !== approved[i]!.id)) return "film/lines.json must keep the same lines in the same order as the owner approved.";

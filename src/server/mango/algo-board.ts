@@ -1,12 +1,10 @@
-import { type Algo, ALGO_FILE, countAt } from "./algo";
+import { type Algo, ALGO_FILE, countAt, STEP_SECONDS } from "./algo";
 import type { AlgoRun } from "./algo-run";
 import type { Shot, Storyboard } from "./storyboard";
 
 // What an algorithm film's storyboard must hold: the steps its shots show are the steps that really ran, in order and to the end,
 // and the counter on screen never says another number than the voice.
 
-/** A trick's step is seen to land in no less than this many seconds. */
-const STEP_SECONDS = 0.6;
 const CODE_SECONDS = [4, 6] as const;
 type Steps = NonNullable<Shot["run"]>;
 
@@ -70,10 +68,12 @@ export function algoBoardProblems(board: Storyboard, algo: Algo, run: AlgoRun): 
 
 /** Worth one fix round, never a failed film. */
 export function algoBoardNotes(board: Storyboard, algo: Algo, secondsOf: (line: string) => number): string[] {
-  const out: string[] = [];
+  const out: string[] = [], done = board.shots.findIndex((s) => s.line === algo.answer), name = algo.name?.toLowerCase();
+  const named = (s: Shot) => !!name && board.shots.indexOf(s) <= done && [s.headline, ...s.labels].some((t) => t.toLowerCase().includes(name));
   for (const s of board.shots) {
+    if (named(s)) out.push(`${s.id} shows the name "${algo.name}" on screen before the trick is done on line ${algo.answer}: say in its headline and labels what is going on with the thing instead`);
     const seconds = secondsOf(s.line), n = s.run?.way === "fast" ? s.run.to - s.run.from : 0;
-    if (n > 0 && seconds / n < STEP_SECONDS) out.push(`${s.id} runs ${n} steps of the trick in about ${seconds.toFixed(1)} s: a step needs ${STEP_SECONDS} s to be seen, so move steps to another shot of the trick or give its line more to say`);
+    if (n > 0 && seconds / n < STEP_SECONDS) out.push(`${s.id} runs ${n} steps of the trick in about ${seconds.toFixed(1)} s: a step needs ${STEP_SECONDS} s to be seen, so move steps to another shot of the trick, and leave the lines as they are`);
     if (s.run?.way === "both" && s.labels.length !== 2) out.push(`${s.id} is the race: give it two labels, the name of the plain way first and that of the fast way second`);
     if (!s.run && s.kind !== "card" && !s.card && showsActor(board, s)) out.push(`${s.id} shows ${actorOf(board)!.name} but has no run: say at which step it stands (the same number as from and to), or which steps it takes`);
     if (s.line === algo.parts.code && (seconds < CODE_SECONDS[0] || seconds > CODE_SECONDS[1])) out.push(`line ${s.line}, over the code, takes about ${seconds.toFixed(1)} s: ${CODE_SECONDS.join(" to ")} s lets it be read without holding the film up; change the line`);
@@ -92,7 +92,8 @@ export function moodOf(board: Storyboard, shot: Shot, algo: Algo): "worried" | "
 export const ALGO_BOARD = `- This film is an ALGORITHM film: one real thing acts out steps that the app really ran. ${ALGO_FILE} holds the story's parts by line, the unit counted and the code shown; input/run.md lists every step of both ways, counted from 1.
   - Exactly one object acts: the thing of the story. Give it "acts": true and "moves": []: the app moves it, step by step, from the run. What the run has as items are parts of this one object, drawn from the run's own data; in "what" say how an item looks at rest, looked at, ruled out (it leaves the picture: it falls, slides off, sinks) and found. Build no second object unless the story cannot be told without it.
   - "run": {"way":"plain|fast|both","from":0,"to":3} on every shot that shows the acting object: the shot begins with that way's first "from" steps done and ends with its first "to" steps done. Each way begins at 0 and goes on in the next shot where the last one of that way stopped. The same number twice holds the thing still there (0 and 0: before any step). "state" is never given for this object.
-  - The hook and the slow part show the plain way going on, and going wrong. The trick's shots share out all the steps of the fast way, each step with ${STEP_SECONDS} s or more, and the last of them is taken by the line that ${ALGO_FILE} calls "answer". Where a line says a count, its shot ends on the step with that very count: the app's counter stands in the picture. Never write a count in a headline or a label yourself.
+  - The first shot's headline says the trouble of line 1 in a few words. No headline or label shows the algorithm's name before the line that ${ALGO_FILE} calls "answer" is over.
+  - The hook and the slow part show the plain way going on, and going wrong. The trick's shots share out all the steps of the fast way, each step with ${STEP_SECONDS} s or more where the lines leave that time (never change a line to make time for steps), and the last of them is taken by the line that ${ALGO_FILE} calls "answer". Where a line says a count, its shot ends on the step with that very count: the app's counter stands in the picture. Never write a count in a headline or a label yourself.
   - The way starts anew on a whole thing where the story turns from the plain way to the fast one, and again after the race: that is no jump and needs none.
   - Only when ${ALGO_FILE} has a race, its line's shot has "run": {"way":"both"} and exactly two labels: a short name for the plain way, then one for the fast way. The app stands two copies of the thing in the one place, each with its own counter. These two copies and two counters are the one exception to the picture rules, and only in this shot.
   - The code line's shot is {"kind":"card","card":{"layout":"code","items":["code"]}}: the app puts the code in. No other shot shows code, and it is never the last one.

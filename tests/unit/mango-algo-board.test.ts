@@ -80,6 +80,9 @@ describe("an algorithm film's storyboard", () => {
     expect(stepsOf(b, b.shots[6]!, run)).toBeNull(); // a card
     expect(algoBoardNotes(b, algo, () => 5).join(" ")).toMatch(/s08.*no run/);
   });
+  it("never asks for a longer line to make time for steps", () => {
+    expect(algoBoardNotes(board(), algo, () => 0.7).join(" ")).not.toMatch(/more to say|longer/);
+  });
   it("asks for more time when a trick step is under 0.6 seconds, and for a code line of 4 to 6 seconds", () => {
     const notes = (seconds: number) => algoBoardNotes(board(), algo, () => seconds);
     expect(notes(5)).toEqual([]);
@@ -87,6 +90,13 @@ describe("an algorithm film's storyboard", () => {
     expect(notes(1).join(" ")).not.toMatch(/s02/); // the slow way may rush by
     expect(only(notes(3))).toMatch(/n07.*4 to 6/);
     expect(only(notes(9))).toMatch(/n07.*4 to 6/);
+  });
+  it("has the first headline show the trouble: the algorithm's name waits until the trick is done", () => {
+    const named = { ...algo, name: "Stack sort" }, notes = (n: number, o: object) => algoBoardNotes(board(change(n, o)), named, () => 5);
+    expect(only(notes(1, { headline: "Stack sort for crates" }))).toMatch(/s01.*"Stack sort".*n05/);
+    expect(only(notes(4, { labels: ["stack sort"] }))).toMatch(/s04/);
+    expect(notes(6, { labels: ["One by one", "Stack sort"] })).toEqual([]);
+    expect(notes(8, { headline: "Stack sort" })).toEqual([]);
   });
   it("wants both ways named in the race", () => {
     expect(only(algoBoardNotes(board(change(6, { labels: ["One by one"] })), algo, () => 5))).toMatch(/s06.*two labels/);

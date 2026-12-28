@@ -41,8 +41,8 @@ const algo = (o: Partial<Algo> = {}): Algo => ({
   code: { lines: ["while lo <= hi:", "    mid = (lo + hi) // 2", "    if nums[mid] == want:", "        return mid"], light: [0, 1, 2, 3], note: "Half goes each time" }, ...o,
 });
 const facts = "- 1,000,000 doors need at most 20 looks | calculated | - | 2^20 is 1,048,576";
-const problems = (o: { algo?: Partial<Algo>; run?: Partial<AlgoRun>; lines?: ReturnType<typeof good>; code?: string; lang?: "en" | "ta"; facts?: string } = {}) =>
-  algoProblems({ algo: algo(o.algo), run: run(o.run), code: o.code ?? code, lines: o.lines ?? good(), facts: o.facts ?? facts, lang: o.lang ?? "en" });
+const problems = (o: { algo?: Partial<Algo>; run?: Partial<AlgoRun>; lines?: ReturnType<typeof good>; code?: string; lang?: "en" | "ta"; facts?: string; ownHook?: boolean } = {}) =>
+  algoProblems({ algo: algo(o.algo), run: run(o.run), code: o.code ?? code, lines: o.lines ?? good(), facts: o.facts ?? facts, lang: o.lang ?? "en", ...(o.ownHook && { ownHook: true }) });
 const only = (list: string[]) => { expect(list).toHaveLength(1); return list[0]!; };
 const said = (n: number, text: string) => good().map((l, i) => (i === n - 1 ? line(n, text) : l));
 
@@ -111,6 +111,35 @@ describe("an algorithm film's script", () => {
     expect(only(tamil("8 கதவு மட்டும்."))).toMatch(/n09.*8.*6/);
   });
 
+  it("refuses more steps than the lines of the trick can show, and never asks for longer lines", () => {
+    const many = problems({ run: { fast: { steps: [...steps(6), ...Array.from({ length: 106 }, () => ({ look: ["0"], count: 0 as const }))], count: 6, answer: 46 } } });
+    expect(only(many)).toMatch(/fast\(\) takes 112 steps.*room for about 1\d.*fewer items/);
+    expect(only(many)).toMatch(/never make a line longer/);
+  });
+  it("lines padded over their limit make no room for more steps", () => {
+    const lines = good().map((l) => (l.id === "n06" ? { ...l, text: "Too small, so half the doors are out. ".repeat(12).trim() } : l));
+    const many = problems({ lines, run: { fast: { steps: [...steps(6), ...Array.from({ length: 34 }, () => ({ look: ["0"], count: 0 as const }))], count: 6, answer: 46 } } });
+    expect(many.join(" ")).toMatch(/fast\(\) takes 40 steps/);
+  });
+  it("a line far over its limit counts as a usual line, so a repair is told the room it will really have", () => {
+    const room = (list: string[]) => Number(/room for about (\d+)/.exec(list.join(" "))![1]);
+    const many = { fast: { steps: [...steps(6), ...Array.from({ length: 106 }, () => ({ look: ["0"], count: 0 as const }))], count: 6, answer: 46 } };
+    const padded = good().map((l) => (l.id === "n06" ? { ...l, text: "Too small, so half the doors are out. ".repeat(12).trim() } : l));
+    expect(room(problems({ lines: padded, run: many }))).toBe(room(problems({ run: many })));
+  });
+  it("wants a first line that shows the trouble, never one that asks about the job, but for the owner's own hook", () => {
+    const lines = good();
+    lines[0] = line(1, "Looking for box 733? One of 64 doors hides it.");
+    expect(only(problems({ lines }))).toMatch(/n01.*question.*going wrong/);
+    expect(problems({ lines, ownHook: true })).toEqual([]);
+  });
+  it("keeps the algorithm's name out until the trick is done, and has it said after", () => {
+    const named = (n: number, text: string) => good().map((l) => (l.id === `n${String(n).padStart(2, "0")}` ? { ...l, text } : l));
+    const name = { algo: { name: "binary search" } };
+    expect(problems({ ...name, lines: named(12, "Binary search, in code, is one small loop.") })).toEqual([]);
+    expect(only(problems({ ...name, lines: named(12, "Binary search, in code, is one small loop.").map((l) => (l.id === "n05" ? { ...l, text: "Binary search: open the middle one." } : l)) }))).toMatch(/n05.*"binary search".*after n09/);
+    expect(only(problems(name))).toMatch(/"binary search".*no line/);
+  });
   it("has no race where there is none", () => {
     const parts = { ...algo().parts };
     delete parts.race;
