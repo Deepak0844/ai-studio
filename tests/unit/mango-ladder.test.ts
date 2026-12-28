@@ -204,22 +204,22 @@ describe("a film that starts from a home thing", () => {
   ];
   const lines = (texts: readonly string[]) => texts.map((text, i) => ({ id: `n${i + 1}`, text }));
   const t = (line: number, fix: number) => ({ line: `n${line}`, problem: "p", fix: "f", fixLine: `n${fix}`, leaves: "w" });
-  const ropeway = [t(2, 3), t(4, 5), t(6, 7), t(10, 11)];
+  const ropeway = [t(1, 3), t(4, 5), t(6, 7), t(10, 11)];
   const check = (turns: Turns, said = lines(ROPEWAY)) => ladderProblems({ turns, lines: said, lang: "en" });
 
-  it("passes the script the owner approved", () => {
+  it("passes a home-thing script whose first turn is line 1", () => {
     expect(check({ start: "plastic chair", turns: ropeway, payoff: "ropeway" })).toEqual([]);
   });
   it("still wants the failure in line 1 when no home thing is named", () => {
-    expect(check({ turns: ropeway, payoff: "ropeway" }).join(" ")).toContain("must already say the first failure");
+    expect(check({ turns: [t(2, 3), t(4, 5), t(6, 7), t(10, 11)], payoff: "ropeway" }).join(" ")).toContain("must already say the first failure");
   });
-  it("wants the named thing heard in line 1, and the failure no later than line 2", () => {
+  it("wants the named thing heard in line 1, and the failure there too", () => {
     expect(check({ start: "ceiling fan", turns: ropeway, payoff: "ropeway" }).join(" ")).toContain('"start"');
-    expect(check({ start: "plastic chair", turns: [t(4, 5), t(6, 7), t(10, 11)], payoff: "ropeway" }).join(" ")).toContain("line 2");
+    expect(check({ start: "plastic chair", turns: [t(2, 3), t(4, 5), t(6, 7), t(10, 11)], payoff: "ropeway" }).join(" ")).toContain("must already say the first failure");
   });
   it("shows the writer an example the app accepts, and asks for the whole shape", async () => {
     const { LADDER_START_LINES, LADDER_RULES } = await import("@/server/mango/ladder-packs");
-    expect(check({ start: "wet cloth", turns: [t(2, 3), t(4, 5), t(6, 7), t(8, 9)], payoff: "room cooler" }, lines(LADDER_START_LINES))).toEqual([]);
+    expect(check({ start: "wet cloth", turns: [t(1, 2), t(3, 4), t(5, 6), t(7, 8)], payoff: "room cooler" }, lines(LADDER_START_LINES))).toEqual([]);
     expect(hardWords(lines(LADDER_START_LINES), "en", { topic: "room cooler" })).toEqual([]);
     for (const l of LADDER_START_LINES) expect(LADDER_RULES).toContain(l);
     for (const need of ['"start"', "by the same physics", "about second 20", "never the same failure twice", "the last picture still shows"]) expect(LADDER_RULES).toContain(need);
