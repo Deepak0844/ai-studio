@@ -15,6 +15,7 @@ import { ANSWER_FILE, answerProblems, shapeProblems, SIDECAR } from "./shape-che
 import { parseRiddle } from "./riddle";
 import { lengthProblems } from "./length-check";
 import { hardWords, ladderNotes, lineProblems } from "./script-lines";
+import { tamilNotes } from "./tamil-lines";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
 import { isAnimiStyle } from "@/server/animi/jobs";
 import { boardScales } from "./scale";
@@ -192,7 +193,8 @@ export interface FilmState {
   kit?: 2 | 3;
   /** The step whose run was started and has not finished: its session is continued. */
   open: AiStep | null;
-  voice: { durations: Record<string, number>; words: Voiced["words"] } | null;
+  /** `warnings`: lines kept though no take passed its word check. */
+  voice: { durations: Record<string, number>; words: Voiced["words"]; warnings?: string[] } | null;
   checks: string[] | null;
   /** A new Cutaway 3D film: a storyboard before drawing, stills before movement. Absent: drawn as before. */
   storyboard?: true;
@@ -267,10 +269,11 @@ export interface FilmState {
 }
 /** How often the director check may send a drawing back before the owner sees it. */
 const roundsFor = (style?: FilmBrief["style"]): number => (checksItsLook(style) ? 3 : 1);
-/** What the owner should check beside the finished film: the render's warnings (replaced at each render), a script check
+/** What the owner should check beside the finished film: the render's warnings (replaced at each render), the voice's, a script check
  *  that gave no answer, the approved pictures the film drifted from, and the shots whose movement may not explain. */
 export const ownerWarnings = (s: FilmState): string[] => [
   ...(s.warnings ?? []),
+  ...(s.voice?.warnings ?? []),
   ...(s.scriptCheck && !["passed", "found", "skipped"].includes(s.scriptCheck.status) ? [`The script check gave no answer (${s.scriptCheck.status}: ${s.scriptCheck.message ?? "no reason given"}), so no second reader edited the script.`] : []),
   ...(s.lookDrift ?? []),
   ...(s.motionLeft ?? []),
@@ -983,7 +986,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         return [...translationProblems(parseLines(JSON.stringify(seed.lines)), lines, seed.texts, labels), ...lineProblems(lines, s.brief.lang, s.brief.shape === "ladder"), ...lengthProblems({ lines, seconds: [0, VERSION_MAX_S], lang: s.brief.lang, ladder: s.brief.shape === "ladder", ...(s.brief.slowerPct && { slowerPct: s.brief.slowerPct }) })];
       };
       await ai("treatment", MANGO_PROMPTS.translate(s.brief), { search: false });
-      let problems = await check();
+      // How the Tamil sounds joins the one fix round, but never fails the film.
+      const sound = s.brief.lang === "ta" ? tamilNotes(parseLines(await need("film/lines.json"))).map((n) => `${n.line}: ${n.wrong}. Write: ${n.show}.`) : [];
+      let problems = [...(await check()), ...sound];
       if (problems.length) {
         await ai("treatment", MANGO_PROMPTS.translateFix(problems), { search: false });
         problems = await check();
@@ -1058,7 +1063,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     if (s.storyboard && !version && s.done.includes("voice") && !s.done.includes("look") && !s.done.includes("build") && !s.motion && (await deps.voiceOwed?.())) s.done = s.done.filter((x) => x !== "voice");
     if (!s.done.includes("voice")) {
       const v = await deps.voice(parseLines(await need("film/lines.json")));
-      s.voice = { durations: v.durations, words: v.words };
+      s.voice = { durations: v.durations, words: v.words, ...(v.warnings.length && { warnings: v.warnings.slice(0, 20) }) };
       await deps.retimePage?.(v.durations);
       await finish("voice");
     }

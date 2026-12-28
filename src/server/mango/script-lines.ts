@@ -1,4 +1,5 @@
 import { wordCount, type Lang } from "@/server/core/lang";
+import { tamilNotes } from "./tamil-lines";
 import type { FilmLine } from "./voice";
 
 // Checks on the spoken lines that every explainer, ladder and retold version shares. The AI drifts on these three: long
@@ -37,9 +38,7 @@ const CTA = [
   /\bhit the bell\b/i,
   /\bsmash the like\b/i,
   /சப்ஸ்க்ரைப்/u,
-  /லைக் பண்ணுங்க/u,
-  /ஃபாலோ பண்ணுங்க/u,
-  /ஷேர் பண்ணுங்க/u,
+  /(?:லைக்|ஃபாலோ|ஷேர்|\blike|\bfollow|\bshare) பண்ணுங்க/iu,
 ];
 
 /** Story words the AI likes and a listener who learned English at school may not know, each with the plain word (owner, 2026-12-27). */
@@ -80,6 +79,7 @@ const BACK_TO_FRONT = /(?:^|[.!?…,]\s*)(?:(?:but|so|and)\s+)?(?:up|down|in|out
 /** Lines a listener with school English may not follow, one finding a line, in the script editor's own form. Only a request for
  *  that edit, never a failed film. The topic's own word and the owner's opening line stay. */
 export function hardWords(lines: readonly FilmLine[], lang: Lang, o: { topic: string; hook?: string }): Array<{ line: string; wrong: string; show: string }> {
+  if (lang === "ta") return tamilNotes(lines, o);
   if (lang !== "en") return [];
   const kept = o.hook ? fold(o.hook) : "";
   return lines.flatMap((l) => {

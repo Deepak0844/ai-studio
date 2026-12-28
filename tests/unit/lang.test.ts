@@ -62,4 +62,10 @@ describe("spoken Tamil", () => {
     expect(SPOKEN_TAMIL).toContain("இருந்துச்சு");
     expect(SPOKEN_TAMIL).not.toContain("(உதவி, not ஹெல்ப்)");
   });
+  it("writes the English words in English letters: the voice reads பாட்டில் as Tamil", () => {
+    expect(SPOKEN_TAMIL).toContain("in English letters with its Tamil ending joined on (bottleக்கு");
+    expect(SPOKEN_TAMIL).not.toContain("இன்ஜின்");
+    expect(draftInstruction("ta")).not.toContain("Do not transliterate");
+    expect(draftInstruction("hi")).toContain("Do not transliterate");
+  });
 });

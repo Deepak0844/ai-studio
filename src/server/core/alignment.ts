@@ -1,4 +1,5 @@
 import type { Lang } from "@/server/core/lang";
+import { soundKey } from "./tamil-check"; // relative: the render helper loads this file and has no "@/" paths
 
 // Doc 9 1 / ADR 0008: put whisper's word times onto the SCRIPT's words. Pure: no IO.
 // The script's spelling always wins (whisper's spelling is never used for captions). Anything that looks unsure is flagged
@@ -33,8 +34,10 @@ export function lev(a: string, b: string): number {
   }
   return p[b.length]!;
 }
+const TAMIL = /\p{Script=Tamil}/u;
 const subCost = (a: string, b: string): number => {
-  const x = norm(a), y = norm(b);
+  // A Tamil script's word is compared by sound: speech-to-text writes "server" as சர்வர்.
+  const [x, y] = TAMIL.test(a + b) ? [soundKey(a), soundKey(b)] : [norm(a), norm(b)] as const;
   return (lev(x, y) / Math.max(x.length, y.length, 1)) * 0.6 + 0.4; // always < a miss plus an extra word (2)
 };
 
