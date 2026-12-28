@@ -31,7 +31,7 @@ const SHAPE_RULES: Partial<Record<ScriptShape, string>> = {
   ladder: `This film is a ladder of problems and fixes (film/TURNS.json: "line" is where something breaks, "fixLine" where it is put right, "nameLine" where the part is only named):
 - Each break is seen happening on the real thing, in a shot of its own, never as a card of words.
 - Its fix starts from that same broken picture and puts it right in front of the viewer, in the next shot, with no jump between them.
-- What was fixed stays fixed in every later shot. The first shot already shows something going wrong, and the last shows the real thing working.`,
+- What was fixed stays fixed in every later shot. The first shot already shows something going wrong, or, where film/TURNS.json has a "start", that home thing already at work as the machine, and the last shows the real thing working.`,
   riddle: `This film is a riddle (film/RIDDLE.json: "reveal" is the answer's line):
 - No shot before the answer's line shows, writes, colours or hints the answer outright. The clue shots make the viewer look closer.
 - The answer's line starts a shot of its own, and that shot shows the answer large and at once, then why it is so.`,

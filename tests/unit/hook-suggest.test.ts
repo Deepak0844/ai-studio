@@ -23,7 +23,7 @@ describe("hookPrompt", () => {
     // The owner's reference reels (2026-12-25) open by building the thing and letting it fail, with no question.
     expect(p).toContain("- invention-ladder:");
     // Floating bridge film e49ea54a opened on a calm chosen hook: every suggestion says the failure.
-    expect(p).toContain("every line, whatever its formula, already says the real thing failing");
+    expect(p).toContain("Else it already says the real thing failing");
     expect(p).toContain("something the viewer does in their own life");
     expect(p).not.toMatch(/trivial/);
   });

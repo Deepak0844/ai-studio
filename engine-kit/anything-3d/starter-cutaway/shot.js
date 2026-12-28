@@ -302,7 +302,8 @@ export function shot(s, o) {
   const [from, to] = actionSpan(s.wordU?.(o.id) ?? undefined);
   // The film's opening failure starts at once and has its worst on the word (stage.js hookU).
   const hook = s.hookU?.(o.id) ?? null;
-  const cameraMove = { "push-in": s.moves?.pushIn, "pull-out": s.moves?.pullOut, orbit: s.moves?.orbit }[o.move];
+  // A push-in starts 1.4 times further away: on the film's first shot that hides what must stop the swipe, so the camera goes round it.
+  const cameraMove = { "push-in": s.moves?.pushIn, "pull-out": s.moves?.pullOut, orbit: s.moves?.orbit }[hook && o.move === "push-in" ? "orbit" : o.move];
   const share = cameraMove ? clearShare(THREE, [group, far], camera, cameraMove) : 0;
   const cameraAt = (u) => { const c = cameraMove(camera, u); return { ...c, pos: c.pos.map((v, i) => mix(camera.pos[i], v, share)) }; };
   out.animate = (u) => {

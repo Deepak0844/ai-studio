@@ -56,6 +56,13 @@ describe("the board laid beside a cutaway film", () => {
     expect(read().words.n02[1]).toEqual({ word: "fills,", startS: 0.4 });
     expect(read().shots.s02.word).toBe("fills");
   });
+  it("a film that opens on a home thing at work has its first shot moving from the start too", async () => {
+    writeFileSync(path.join(dir, "STORYBOARD.json"), JSON.stringify(board));
+    writeFileSync(path.join(dir, "TURNS.json"), JSON.stringify({ start: "hand pump", turns: [{ line: "n02", problem: "it leaks", fix: "a seal" }], payoff: "a pump" }));
+    await lay(dir, 3, false, true);
+    expect(read().shots.s01.hook).toBe(true);
+    expect(read().shots.s02.hook).toBeUndefined();
+  });
   it("a test-tone voice gives no words", async () => {
     writeFileSync(path.join(dir, "STORYBOARD.json"), JSON.stringify(board));
     mkdirSync(path.join(dir, "voice"));

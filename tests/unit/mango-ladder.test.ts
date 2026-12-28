@@ -186,6 +186,47 @@ describe("the worked example in the ladder rules", () => {
   });
 });
 
+// Research 2026-12-28 (26 films opened, 168 counted): the biggest hits put a home thing to work as the machine in line 1 and let it fail in line 2.
+describe("a film that starts from a home thing", () => {
+  const ROPEWAY = [
+    "If you hang a plastic chair from a clothesline, you have a ropeway.",
+    "But the rope bends like a hammock, and your feet hit the trees.",
+    "So, you change it for a thick steel rope and pull it tight.",
+    "Now it holds you. But halfway across, the chair just stops.",
+    "So, you join the rope into a big loop, and a motor turns it.",
+    "But the rope never stops, so getting on is like jumping onto a running bus.",
+    "So, you hold the chair with a strong clip, like the one that holds your wet clothes.",
+    "At the station the clip opens, and the chair slows down while the rope keeps running.",
+    "You sit, the clip closes on the rope again, and you fly out.",
+    "But high up, the wind pushes you, and the rain soaks you.",
+    "So, you put a cabin around your chair, with a door that locks.",
+    "And your clothesline is a ropeway.",
+  ];
+  const lines = (texts: readonly string[]) => texts.map((text, i) => ({ id: `n${i + 1}`, text }));
+  const t = (line: number, fix: number) => ({ line: `n${line}`, problem: "p", fix: "f", fixLine: `n${fix}`, leaves: "w" });
+  const ropeway = [t(2, 3), t(4, 5), t(6, 7), t(10, 11)];
+  const check = (turns: Turns, said = lines(ROPEWAY)) => ladderProblems({ turns, lines: said, lang: "en" });
+
+  it("passes the script the owner approved", () => {
+    expect(check({ start: "plastic chair", turns: ropeway, payoff: "ropeway" })).toEqual([]);
+  });
+  it("still wants the failure in line 1 when no home thing is named", () => {
+    expect(check({ turns: ropeway, payoff: "ropeway" }).join(" ")).toContain("must already say the first failure");
+  });
+  it("wants the named thing heard in line 1, and the failure no later than line 2", () => {
+    expect(check({ start: "ceiling fan", turns: ropeway, payoff: "ropeway" }).join(" ")).toContain('"start"');
+    expect(check({ start: "plastic chair", turns: [t(4, 5), t(6, 7), t(10, 11)], payoff: "ropeway" }).join(" ")).toContain("line 2");
+  });
+  it("shows the writer an example the app accepts, and asks for the whole shape", async () => {
+    const { LADDER_START_LINES, LADDER_RULES } = await import("@/server/mango/ladder-packs");
+    expect(check({ start: "wet cloth", turns: [t(2, 3), t(4, 5), t(6, 7), t(8, 9)], payoff: "room cooler" }, lines(LADDER_START_LINES))).toEqual([]);
+    expect(hardWords(lines(LADDER_START_LINES), "en", { topic: "room cooler" })).toEqual([]);
+    for (const l of LADDER_START_LINES) expect(LADDER_RULES).toContain(l);
+    for (const need of ['"start"', "by the same physics", "about second 20", "never the same failure twice", "the last picture still shows"]) expect(LADDER_RULES).toContain(need);
+    for (const need of ['"start"', "the same failure twice"]) expect(ladderReviewPrompt).toContain(need);
+  });
+});
+
 describe("ladder prompts", () => {
   it("asks for a builder, an early failure and linked problems, never signposts, a joke or a quiz", () => {
     const t = ladderBlock("objects");

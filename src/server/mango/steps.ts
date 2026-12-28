@@ -1014,7 +1014,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
           if (!Array.isArray(s.scriptEdit)) {
             const read: CheckResult = s.notes ? { status: "skipped", findings: [], message: "the owner's note is applied instead" } : await critique();
             const said = parseLines(await need("film/lines.json")), { lang, topic, hook, tease } = s.brief;
-            const own = s.notes ? [] : [...hardWords(said, lang, { topic, ...(hook && { hook: hook.text }) }), ...(s.brief.shape === "ladder" ? ladderNotes(said, lang, { ...(tease && { tease: true }) }) : [])];
+            const turns = s.brief.shape === "ladder" ? parseTurns((await deps.readWork(SIDECAR.ladder)) ?? "") : null;
+            const own = s.notes ? [] : [...hardWords(said, lang, { topic, ...(hook && { hook: hook.text }) }), ...(s.brief.shape === "ladder" ? ladderNotes(said, lang, { ...(tease && { tease: true }), ...(turns?.ok && turns.value.start && { start: true }) }) : [])];
             const edits = [...read.findings, ...own];
             s.scriptEdit = edits.length ? edits : "done";
             s.scriptCheck = { status: read.status, ...(read.message && { message: read.message }) };

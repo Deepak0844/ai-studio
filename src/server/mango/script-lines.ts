@@ -9,10 +9,10 @@ import type { FilmLine } from "./voice";
 export const LINE_MAX_WORDS = { en: 14, ta: 11 } as const;
 /**
  * A ladder tells each turn in whole sentences ("So you drop a steel cone in and give it a quarter turn"), so one line may run longer and the
- * average is held. The owner's skybridge reel runs to 26 words, 13.7 on average; he found that too hard to follow (2026-12-27), so ours stay shorter.
+ * average is held. The owner's skybridge reel runs to 26 words, 13.7 on average; he found that too hard to follow (2026-12-27), so ours stay shorter. The ropeway script he approved on 2026-12-28 holds 13.0.
  */
 export const LADDER_LINE_WORDS = { en: 18, ta: 15 } as const;
-export const LADDER_AVERAGE_WORDS = { en: 10, ta: 10 } as const;
+export const LADDER_AVERAGE_WORDS = { en: 12, ta: 10 } as const;
 /** The opening line alone stays short: our openings that held viewers best through 5 seconds say it in 11 to 16 words. */
 export const LADDER_FIRST_WORDS = { en: 16, ta: 12 } as const;
 /** Words over the average asked for that still pass: a film is not lost over a tenth of a word. */
@@ -103,7 +103,7 @@ const FLOW_MIN_LINES = 8;
 const JOINING = /\b(when|whenever|if|because|until|while|unless|before|after|once|where|that|as|like|and|but|since|every time)\W*$/i;
 
 /** How an English ladder flows, for the script editor like hardWords: a request for an edit, never a failed film. */
-export function ladderNotes(lines: readonly FilmLine[], lang: Lang, o: { tease?: boolean }): Array<{ line: string; wrong: string; show: string }> {
+export function ladderNotes(lines: readonly FilmLine[], lang: Lang, o: { tease?: boolean; start?: boolean }): Array<{ line: string; wrong: string; show: string }> {
   const last = lines.at(-1);
   if (lang !== "en" || !last) return [];
   const average = lines.reduce((n, l) => n + wordCount(l.say ?? l.text), 0) / lines.length;
@@ -113,7 +113,7 @@ export function ladderNotes(lines: readonly FilmLine[], lang: Lang, o: { tease?:
       wrong: `it sounds chopped: ${lines.length} lines of ${average.toFixed(1)} words on average`,
       show: `join a small fact to the line that uses it, until the lines hold about ${LADDER_AVERAGE_WORDS.en} words on average (never over ${LADDER_LINE_WORDS.en}). A problem and its fix stay two lines`,
     }] : []),
-    ...(!o.tease && !JOINING.test(fold(last.text)) ? [{
+    ...(!o.tease && !o.start && !JOINING.test(fold(last.text)) ? [{
       line: last.id,
       wrong: "it does not run into line 1 when the film plays again",
       show: "a short line that stops on a joining word (when, if, because), so that line 1, word for word, finishes its sentence. The answer is said before it",
