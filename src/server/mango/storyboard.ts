@@ -44,6 +44,8 @@ export const SHOT_RULES = `- One shot is one continuous action in one place, see
 - The next shot that shows an object starts each move where the last one left it, unless jump says why time has passed.
 - A state given for an object the shot does not show, whose move drives a move the shot shows, is how that drive is placed: it is not something moving out of sight.
 - A thing that sits in a ready place stays in it when a shot is changed: a fix that cannot keep it in view from one side takes the place's other side or a closer camera there, never "plain".
+- What a viewer could copy (how someone holds, presses, lifts or places a thing) is planned the way FACTS.md says it is done: the shot's words name the body, the hands, the direction and where each thing goes, seen from the side that shows it best.
+- Shots that compare two ways (weak and strong, wrong and right, before and after) keep the same view and draw the difference so large that one still of each shows which is which without a label.
 - Never bend the real world to make a picture easier.`;
 
 const words = z.string().trim().min(1).max(2000); // only stops a runaway file: the AI is not told a length

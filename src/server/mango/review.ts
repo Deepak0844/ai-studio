@@ -152,7 +152,10 @@ export const SEEN_FAULTS = `- Things that fit or touch (a nozzle in a tank, a ha
 - Liquid never looks like a flame or a loose blob.
 - Open water (a river, a lake, the sea) reads as water from every side, from above too: one sheet with its own colour and ripples, never clear enough to pass for wet ground, with no dry strip, seam or ragged patch of the bed in it; only its cut face at the front may be clearer, to show what is in it. What lies on the bottom is seen through the water, tinted by it, with no ripple or ring round it, never as if it floats on top.
 - Hands and people are never bare sticks or pegs.
-- No shot has bare ground, an empty sky or a plain backdrop where the place should be.`;
+- No shot has bare ground, an empty sky or a plain backdrop where the place should be.
+- What a viewer could copy (hands, arms, posture, direction, where a thing is put) is shown the right way and plainly: a wrong or unclear way teaches it wrong.
+- Two ways being compared do not look the same in still pictures.
+- A label's line crosses a face.`;
 
 /** The look faults only the styles that check their look (up to 3 rounds) are held to; drawer and checker both read them. */
 export const LOOK_FAULTS = `- A part floats, hangs from its wires, or is not fixed to anything.
