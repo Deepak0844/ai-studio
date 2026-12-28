@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { isCartoonWorld, checksItsLook, isCutaway3d, isFlat, isOpen3d } from "@/server/core/film-form";
-import { answered, checkResult, type CheckResult, LADDER_CHECK, algoReviewPrompt, ladderReviewPrompt, dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw } from "./review";
+import { answered, checkResult, type CheckResult, LADDER_CHECK, BOARD_NOTE_CHECK, algoReviewPrompt, ladderReviewPrompt, dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor, parseTurns, type Turns } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
@@ -22,7 +22,7 @@ import { tamilNotes } from "./tamil-lines";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
 import { isAnimiStyle } from "@/server/animi/jobs";
 import { boardScales } from "./scale";
-import { briefText, PROMPTS as MANGO_PROMPTS, animateDrafts, animateTask, draftedTask, stillsTask, stillsNote, storyboardFix, objectAddTask, objectFix, objectTask, placeFix, placeTask, storyboardTask, type FilmBrief } from "./prompts";
+import { briefText, PROMPTS as MANGO_PROMPTS, animateDrafts, animateTask, draftedTask, stillsTask, stillsNote, storyboardFix, objectAddTask, objectFix, objectTask, placeFix, placeTask, storyboardTask, BOARD_NOTE, type FilmBrief } from "./prompts";
 import { placeFits, type SavedPlace } from "./place-library";
 import type { PageCheck } from "./tools";
 import { keepShotFields, objectSchema, parseStoryboard, processesThrough, type ObjectSpec, type PlaceChoice, type PlaceSpec, placeLayers, type Storyboard, storyboardProblems, textLimits, turnNotes } from "./storyboard";
@@ -574,6 +574,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       return read?.ok ? read.value : null;
     };
     const { flatBoard: flat, brief: { shape } } = s;
+    const noted = s.notes ? BOARD_NOTE : "";
     const ran = await ranAlgo(), runFile = ran && { files: { "run.md": ran.report } };
     /** An algorithm film's storyboard against the run; its sheet is read again, since the fix may change the lines. */
     const actsProblems = async (board: Storyboard | null, soft: boolean): Promise<string[]> => {
@@ -600,7 +601,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     if (s.board !== "checking") {
       s.board = "writing";
       await deps.save(s);
-      await ai("board", flat ? flatBoardTask(shape) : storyboardTask(await deps.savedObjects?.(), deps.places, await keptPlaces(), !!(await ladderTurns()), !!ran), { ...runFile, saved: () => { s.board = "checking"; } });
+      await ai("board", (flat ? flatBoardTask(shape) : storyboardTask(await deps.savedObjects?.(), deps.places, await keptPlaces(), !!(await ladderTurns()), !!ran)) + noted, { ...runFile, saved: () => { s.board = "checking"; } });
     }
     // An older film kept only the first check's faults: they are its first answer (a [] may also be one already fixed).
     if (s.boardFound && !s.boardCheck) s.boardCheck = { first: { status: s.boardFound.length ? "found" : "passed", findings: s.boardFound } };
@@ -612,8 +613,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const turns = await ladderTurns();
       // The script type's own file (which line breaks, which gives the answer, who the story is about).
       const own = flat && shape && shape !== "explain" ? SIDECAR[shape] : null, side = own && (await deps.readWork(own));
-      const inputs = { "lines.json": await need("film/lines.json"), "storyboard.json": await need("film/STORYBOARD.json"), "facts.md": await need("film/FACTS.md"), ...(flat ? { "brief.md": briefText(s.brief), ...(side && { [path.basename(own).toLowerCase()]: side }) } : { "refs.md": (await deps.readWork("film/REFS.md")) ?? "", ...(turns && { "turns.json": JSON.stringify(turns) }), ...(ran && { "algo.json": await need(ALGO_FILE), "run.md": ran.report }) }) };
-      const r = await deps.ai({ step: "review", prompt: flat ? flatBoardReview(shape) : storyboardReviewPrompt + (turns ? LADDER_CHECK : ran ? ALGO_CHECK : ""), session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
+      const inputs = { "lines.json": await need("film/lines.json"), "storyboard.json": await need("film/STORYBOARD.json"), "facts.md": await need("film/FACTS.md"), ...(s.notes && { "notes.md": s.notes }), ...(flat ? { "brief.md": briefText(s.brief), ...(side && { [path.basename(own).toLowerCase()]: side }) } : { "refs.md": (await deps.readWork("film/REFS.md")) ?? "", ...(turns && { "turns.json": JSON.stringify(turns) }), ...(ran && { "algo.json": await need(ALGO_FILE), "run.md": ran.report }) }) };
+      const r = await deps.ai({ step: "review", prompt: (flat ? flatBoardReview(shape) : storyboardReviewPrompt + (turns ? LADDER_CHECK : ran ? ALGO_CHECK : "")) + (s.notes ? BOARD_NOTE_CHECK : ""), session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
       s.spentUsd += r.usd;
       const u = r.usage;
       if (r.usd || u) s.rows.push({ step: "storyboard check", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
@@ -635,7 +636,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const asked = first.findings;
       const notes = await codeProblems();
       c.before ??= (await deps.readWork("film/STORYBOARD.json")) ?? undefined; // a fix cut off part way keeps the first one
-      if (notes.length || asked.length) await ai("board", flat ? flatBoardFix(asked, notes, shape) : storyboardFix(asked, notes, !!(await ladderTurns()), !!ran), { ...runFile, saved: () => { c.fix = asked; } });
+      if (notes.length || asked.length) await ai("board", (flat ? flatBoardFix(asked, notes, shape) : storyboardFix(asked, notes, !!(await ladderTurns()), !!ran)) + noted, { ...runFile, saved: () => { c.fix = asked; } });
       c.fix = asked;
       await deps.save(s);
       return asked;

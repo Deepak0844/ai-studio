@@ -615,6 +615,10 @@ ${SHOT_RULES}
 - Headlines and labels are in the film's language and short.
 ${ladder ? LADDER_BOARD : ""}${algo ? ALGO_BOARD : ""}Then stop.${saved.length ? `\nObjects already built and kept. Where one is the very thing a shot needs, list it in objects under this exact name (the app brings its parts and code). If the film needs a part or move it does not have, list what it has that you need and the new ones: only the new ones are then drawn, which costs less than a new object:\n${saved.map((o) => `- ${o.name}: ${o.what} (parts: ${o.parts.map((p) => p.name).join(", ")}; moves: ${o.moves.map((m) => m.name).join(", ") || "none"})`).join("\n")}` : ""}`;
 
+/** Added to the storyboard's task and its correction when the owner sent the script back (2D films too). */
+export const BOARD_NOTE = `
+The owner sent the script back with a note: read input/notes.md in full. The note wins over the rules above and over any fault: never change the words it gives for a line, and put every picture it asks for in that line's shot. Only the app's fixed limits stay: a thing it asks for that would be one object too many is a part of an object already in that shot, with its own move.`;
+
 /** The one fix round: the check's faults by the ids the check after the fix judges them by, the app's own notes, and the
  *  picture rules, which a fault's suggestion never overrides. */
 export const storyboardFix = (faults: readonly Finding[], notes: readonly string[] = [], ladder = false, algo = false): string => `A viewer who only has the lines and the storyboard, and the app's own check, found these faults:
