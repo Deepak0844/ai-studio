@@ -91,7 +91,7 @@ describe("an idea as a film", () => {
 
 describe("idea proof", () => {
   const parts = { demand: 80, breakout: 90, room: 60, fit: 70 };
-  const evidence = [{ n: 1, kind: "video", phrase: "p", url: "https://www.youtube.com/shorts/abc", title: "A video", views: 5000, subs: 100, xMedian: null, ageDays: 3 }] as const;
+  const evidence = [{ n: 1, kind: "video", phrase: "p", url: "https://www.youtube.com/shorts/abc", title: "A video", views: 5000, subs: 100, xMedian: 4.2, ageDays: 3 }] as const;
   const two = async () => {
     const a = await addIdea(db.pool, actor, idea("How a hash map works"));
     const b = await addIdea(db.pool, actor, idea("Why a ship floats on water", { score: 9 }));
@@ -104,7 +104,7 @@ describe("idea proof", () => {
     await two();
     const [first, second] = await listIdeas(db.pool);
     expect(first).toMatchObject({ topic: "How a hash map works", tag: "feed", proofScore: 77, parts, proofExpired: false });
-    expect(first!.evidence).toEqual([{ n: 1, kind: "video", url: evidence[0].url, title: "A video", views: 5000, subs: 100, ageDays: 3 }]);
+    expect(first!.evidence).toEqual([{ n: 1, kind: "video", url: evidence[0].url, title: "A video", views: 5000, subs: 100, ageDays: 3, xMedian: 4.2 }]);
     expect(second).toMatchObject({ proofScore: null, evidence: [] });
   });
   it("deletes evidence older than 30 days and marks the idea's proof expired", async () => {

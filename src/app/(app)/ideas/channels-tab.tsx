@@ -118,8 +118,8 @@ export function ChannelsTab({ channel, v }: { channel: { id: string; channelId: 
       </section>
 
       <section aria-labelledby="win-h" className={`${card} xl:col-span-2`}>
-        <h2 id="win-h" className="text-title font-semibold">Find winners</h2>
-        <p className="m-0 max-w-prose text-body text-muted">Shorts on a topic that got far more views than their channel&apos;s size would predict. Study the pattern; do not copy the video.</p>
+        <h2 id="win-h" className="text-title font-semibold">Check a niche and find winners</h2>
+        <p className="m-0 max-w-prose text-body text-muted">Is a topic open to small channels, and which Shorts on it did far better than usual for their own channel. Study the pattern; do not copy the video.</p>
         <FindWinners row={channel.id} />
       </section>
     </div>

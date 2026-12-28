@@ -54,7 +54,7 @@ export function parseChannelSubs(body: unknown): ChannelSubs[] {
   return out;
 }
 
-export interface Winner { videoId: string; title: string; channelId: string; channelTitle: string; subs: number; views: number; ratio: number; durationS: number; ageDays: number }
+export interface Winner { videoId: string; title: string; channelId: string; channelTitle: string; subs: number; views: number; ratio: number; /** Views over its channel's usual Short; null when not known. */ xMedian: number | null; durationS: number; ageDays: number }
 
 /** Videos of Shorts length, recent, from channels with a known size inside the ceiling, best views per subscriber first. */
 export function rankWinners(videos: readonly VideoInfo[], channels: readonly ChannelSubs[], now: Date, o: { subsMax?: number; subsMin?: number } = {}): Winner[] {
@@ -68,7 +68,11 @@ export function rankWinners(videos: readonly VideoInfo[], channels: readonly Cha
     if (v.durationS <= 0 || v.durationS > WINNER_DEFAULTS.maxDurationS || !v.publishedAt) continue;
     const ageDays = Math.floor((now.getTime() - v.publishedAt.getTime()) / DAY_MS);
     if (ageDays < 0 || ageDays > WINNER_DEFAULTS.maxAgeDays) continue;
-    out.push({ videoId: v.videoId, title: v.title, channelId: c.id, channelTitle: c.title, subs: c.subs, views: v.views, ratio: Math.round((v.views / c.subs) * 10) / 10, durationS: v.durationS, ageDays });
+    out.push({ videoId: v.videoId, title: v.title, channelId: c.id, channelTitle: c.title, subs: c.subs, views: v.views, ratio: Math.round((v.views / c.subs) * 10) / 10, xMedian: null, durationS: v.durationS, ageDays });
   }
   return out.sort((a, b) => b.ratio - a.ratio).slice(0, WINNER_DEFAULTS.shown);
 }
+
+/** The winners with what is usual for their own channel, the biggest surprise first; the unknown ones keep their order after them. */
+export const byUsual = (winners: readonly Winner[], times: ReadonlyMap<string, number>): Winner[] =>
+  winners.map((w) => ({ ...w, xMedian: times.get(w.videoId) ?? null })).sort((a, b) => (b.xMedian ?? -1) - (a.xMedian ?? -1));

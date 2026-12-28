@@ -68,7 +68,7 @@ function Row({ r }: { r: AnalyticsRow }) {
         <span className="block truncate font-medium text-text" title={r.topic}>{r.topic}</span>
         <span className="block truncate text-small text-muted">{r.channelTitle ?? "No channel"}</span>
       </Cell>
-      <Cell>
+      <Cell className="max-sm:hidden">
         {r.error ? (
           <Pill tone="warning" title={r.error}>Pull error</Pill>
         ) : r.pulledAtIst ? (
@@ -79,6 +79,7 @@ function Row({ r }: { r: AnalyticsRow }) {
       </Cell>
       <Cell className="text-right tabular-nums">{count(r.views)}</Cell>
       <Cell className="text-right tabular-nums max-sm:hidden">{count(r.likes)}</Cell>
+      <Cell className="text-right tabular-nums">{pct(r.stayedPct)}</Cell>
       <Cell className="text-right tabular-nums">{pct(r.avgViewPct, 1)}</Cell>
       <Cell className="text-right tabular-nums max-md:hidden">{r.retentionAt10 === null ? "—" : pct(r.retentionAt10 * 100)}</Cell>
       <Cell className="text-muted max-lg:hidden">
@@ -178,13 +179,15 @@ async function Owned() {
         {view.rows.length === 0 ? (
           <p className="m-0 rounded-card border border-dashed border-border p-pad text-body text-muted">No uploaded videos yet.</p>
         ) : (
+          <>
           <DataTable>
             <caption className="sr-only">Published video analytics</caption>
             <DataHead>
               <HeadCell>Video</HeadCell>
-              <HeadCell>Status</HeadCell>
+              <HeadCell className="max-sm:hidden">Status</HeadCell>
               <HeadCell className="text-right">Views</HeadCell>
               <HeadCell className="text-right max-sm:hidden">Likes</HeadCell>
+              <HeadCell className="text-right">Stayed</HeadCell>
               <HeadCell className="text-right">Avg %</HeadCell>
               <HeadCell className="text-right max-md:hidden">10% ret.</HeadCell>
               <HeadCell className="max-lg:hidden">Drop beat</HeadCell>
@@ -196,6 +199,8 @@ async function Owned() {
               ))}
             </tbody>
           </DataTable>
+          <p className="m-0 text-small text-muted">Stayed: the share of views that went past the first frame. YouTube Studio&apos;s &ldquo;Stayed to watch&rdquo; is a few points higher. Shown from 100 views.</p>
+          </>
         )}
       </section>
 

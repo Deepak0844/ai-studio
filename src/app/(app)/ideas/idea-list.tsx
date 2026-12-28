@@ -9,6 +9,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
+import { oddsLine, oddsVerdict, type TopicOdds } from "@/server/core/topic-odds";
 import { Pill } from "@/ui/primitives/pill";
 import { checkRankAction, createSeriesFromIdeaAction, dismissIdeaAction, dismissUnprovenAction, type IdeaFormState } from "./actions";
 import { StatusLine } from "@/ui/states/status-line";
@@ -21,6 +22,8 @@ const FILTERS = [["all", "All"], ["feed", "Shorts feed"], ["search", "Search"], 
 const FORMATS = { explainer: "Explainer", riddle: "Riddle", story: "Story", series: "Series" } as const;
 const PARTS = [["demand", "People watching this topic"], ["breakout", "Breakout videos found"], ["room", "Room for one more"], ["fit", "Fits this channel"]] as const;
 const RANK = { easy: ["Easy to rank", "positive"], medium: ["Medium to rank", "info"], hard: ["Hard to rank", "warning"] } as const;
+/** How the topic went for small channels like ours, from the same search as the chance to rank. */
+const VERDICT = { enter: ["Worth making", "positive"], twist: ["Needs a twist", "info"], out: ["Stay out", "warning"], unknown: ["Too few to judge", "neutral"] } as const;
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
 function proofLine(i: IdeaRow): string {
@@ -32,6 +35,11 @@ function proofLine(i: IdeaRow): string {
   return i.evidence.length ? `${i.evidence.length} web page${i.evidence.length === 1 ? "" : "s"}` : "No proof yet";
 }
 
+export function OddsPill({ odds }: { odds: TopicOdds }) {
+  const [label, tone] = VERDICT[oddsVerdict(odds)];
+  return <Pill tone={tone}>{label}</Pill>;
+}
+
 /** The chance to rank: the saved check and its reason, and the button that spends one search (a check from the last week is reused). */
 function RankCheck({ idea }: { idea: IdeaRow }) {
   const [state, check, checking] = useActionState<IdeaFormState, FormData>(checkRankAction, {});
@@ -39,9 +47,10 @@ function RankCheck({ idea }: { idea: IdeaRow }) {
     <div className="flex flex-col gap-2">
       {idea.rank ? (
         <div>
+          {idea.rank.odds ? <p data-testid="topic-odds" className="m-0 break-words text-body text-text">{oddsLine(idea.rank.odds)}</p> : null}
           <p className="m-0 break-words text-body text-text">{idea.rank.reason}</p>
           <p className="mt-1 mb-0 break-words text-small text-muted">
-            Checked &ldquo;{idea.rank.phrase.trim()}&rdquo; on {formatIst(new Date(idea.rank.checkedAt))}. From the top 10 YouTube results. It does not promise views.
+            Checked &ldquo;{idea.rank.phrase.trim()}&rdquo; on {formatIst(new Date(idea.rank.checkedAt))}. From one YouTube search. It does not promise views.
           </p>
         </div>
       ) : null}
@@ -67,7 +76,7 @@ function RankCheck({ idea }: { idea: IdeaRow }) {
 function Detail({ idea }: { idea: IdeaRow }) {
   const [state, dismiss, dismissing] = useActionState<IdeaFormState, FormData>(dismissIdeaAction, {});
   const [series, createSeries, creating] = useActionState<IdeaFormState, FormData>(createSeriesFromIdeaAction, {});
-  const links = idea.evidence.length ? idea.evidence.map((e) => ({ url: e.url, text: e.title || e.url, views: e.views })) : idea.sources.map((url) => ({ url, text: url, views: null }));
+  const links = idea.evidence.length ? idea.evidence.map((e) => ({ url: e.url, text: e.title || e.url, views: e.views, times: e.xMedian })) : idea.sources.map((url) => ({ url, text: url, views: null, times: null }));
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="min-w-0">
@@ -77,6 +86,7 @@ function Detail({ idea }: { idea: IdeaRow }) {
           <Pill>{FORMATS[idea.format]}</Pill>
           {idea.tag ? <Pill tone={TAGS[idea.tag][1]}>{TAGS[idea.tag][0]}</Pill> : null}
           {idea.rank ? <Pill tone={RANK[idea.rank.label][1]}>{RANK[idea.rank.label][0]}</Pill> : null}
+          {idea.rank?.odds ? <OddsPill odds={idea.rank.odds} /> : null}
         </div>
         <p className="mt-1.5 mb-0 text-small text-muted">
           <span data-testid="idea-channel">{idea.channelId ? `Channel: ${idea.channelTitle || idea.channelId}` : "General"}</span> · Added {formatIst(new Date(idea.createdAt))}
@@ -129,7 +139,7 @@ function Detail({ idea }: { idea: IdeaRow }) {
             {links.map((l) => (
               <li key={l.url} className="flex min-w-0 justify-between gap-3 border-b border-rule py-1.5 text-small last:border-0">
                 <a href={l.url} target="_blank" rel="noopener noreferrer" className="min-w-0 break-words underline [overflow-wrap:anywhere]">{l.text}</a>
-                {l.views === null ? null : <span className="whitespace-nowrap font-medium tabular-nums">{compact.format(l.views)} views</span>}
+                {l.views === null ? null : <span className="whitespace-nowrap font-medium tabular-nums">{compact.format(l.views)} views{l.times === null ? "" : ` · ${l.times}x its usual`}</span>}
               </li>
             ))}
           </ul>
@@ -237,6 +247,7 @@ export function IdeaList({ ideas, showChannel }: { ideas: IdeaRow[]; showChannel
                     {i.format === "explainer" ? null : <Pill tone="neutral">{FORMATS[i.format]}</Pill>}
                     {i.tag ? <Pill tone={TAGS[i.tag][1]}>{TAGS[i.tag][0]}</Pill> : null}
                     {i.rank ? <Pill tone={RANK[i.rank.label][1]}>{RANK[i.rank.label][0]}</Pill> : null}
+                    {i.rank?.odds ? <OddsPill odds={i.rank.odds} /> : null}
                     <span>{proofLine(i)}</span>
                     {showChannel ? <span>· {i.channelId ? i.channelTitle || i.channelId : "General"}</span> : null}
                   </div>

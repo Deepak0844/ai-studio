@@ -69,10 +69,10 @@ describe("ideaPhrase", () => {
 
 describe("rankSearchParams", () => {
   it("search_params_are_a_viewer_search", () => {
-    expect(rankSearchParams("microwave heats", "ta", true)).toEqual({ part: "snippet", type: "video", order: "relevance", maxResults: "10", q: "microwave heats", relevanceLanguage: "ta", safeSearch: "strict" });
+    expect(rankSearchParams("microwave heats", "ta", true)).toEqual({ part: "snippet", type: "video", order: "relevance", maxResults: "50", q: "microwave heats", relevanceLanguage: "ta", safeSearch: "strict" });
   });
   it("no_language_or_safe_search_when_not_asked", () => {
-    expect(rankSearchParams("microwave heats", "fr", false)).toEqual({ part: "snippet", type: "video", order: "relevance", maxResults: "10", q: "microwave heats" });
+    expect(rankSearchParams("microwave heats", "fr", false)).toEqual({ part: "snippet", type: "video", order: "relevance", maxResults: "50", q: "microwave heats" });
   });
 });
 

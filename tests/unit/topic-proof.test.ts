@@ -5,7 +5,7 @@ import type { RankDeps } from "@/server/db/keyword-checks";
 import { proveTopics } from "@/server/db/topic-proof";
 import type { ResearchedIdea } from "@/server/core/idea-research";
 
-const hit = (title: string, views: number, o: Partial<TopicHit> = {}): TopicHit => ({ videoId: title.replace(/\W/g, "").slice(0, 11), title, views, ageDays: 40, subs: 1000, ...o });
+const hit = (title: string, views: number, o: Partial<TopicHit> = {}): TopicHit => ({ videoId: title.replace(/\W/g, "").slice(0, 11), title, views, ageDays: 40, subs: 1000, channelId: `UC${title}`, durationS: 40, own: false, ...o });
 const idea = (o: Partial<ResearchedIdea> = {}): ResearchedIdea => ({
   topic: "Why can you stop pedalling and your bicycle still rolls?", subject: "freewheel", search: "bicycle freewheel", hook: "h", why: "A gear video drew strong views.", format: "explainer", extra: {}, tag: "feed",
   sources: ["https://www.youtube.com/shorts/gear"], score: 6.6, proofScore: 66, parts: { demand: 77, breakout: 85, room: 0, fit: 90 },
@@ -69,6 +69,15 @@ describe("proveTopics", () => {
     await proveTopics(f.deps, [idea({ search: "", subject: "" })]);
     expect(f.calls[0]).not.toContain("3D animation");
     expect(f.calls[0]!.length).toBeGreaterThan(2);
+  });
+  it("scores a breakout against its own channel's usual views when they are known", async () => {
+    const f = rank(good);
+    const asked: string[] = [];
+    f.deps.usual = async (v) => { asked.push(...v.map((x) => x.channelId)); return new Map(v.map((x) => [x.videoId, 2])); };
+    const r = await proveTopics(f.deps, [idea()]);
+    expect(asked).toEqual(["UCHow a freewheel works"]);
+    expect(r.ideas[0]!.idea.evidence[0]).toMatchObject({ xMedian: 2 });
+    expect(r.ideas[0]!.idea.parts.breakout).toBeLessThan((await proveTopics(rank(good).deps, [idea()])).ideas[0]!.idea.parts.breakout);
   });
   it("drops a topic nobody watches", async () => {
     const r = await proveTopics(rank(async () => ({ ok: true, ownSubs: 14, hits: [hit("Cat video", 9e6)] })).deps, [idea()]);

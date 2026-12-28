@@ -1,5 +1,6 @@
 import type pg from "pg";
 import type { RankLabel } from "@/server/core/rank-chance";
+import type { TopicOdds } from "@/server/core/topic-odds";
 import type { GateActor } from "@/server/core/approvals";
 import { cleanText, findSimilar, type IdeaInput } from "@/server/core/ideas";
 import { channelLang, typeRules, type IdeaExtra, type IdeaFormat, type IdeaTag } from "@/server/core/idea-research";
@@ -39,28 +40,29 @@ export interface IdeaRow {
   /** The phrase its chance to rank is checked with (null = older idea, chosen when the owner checks). */
   searchPhrase: string | null;
   /** The saved check for that phrase on this idea's channel, or null when never checked (or older than 30 days). */
-  rank: { label: RankLabel; reason: string; phrase: string; checkedAt: Date } | null;
+  rank: { label: RankLabel; reason: string; phrase: string; checkedAt: Date; /** How the topic went for small channels; null = checked before this was counted. */ odds: TopicOdds | null } | null;
 }
-export interface IdeaEvidence { n: number; kind: "video" | "web"; url: string; title: string; views: number | null; subs: number | null; ageDays: number | null }
+export interface IdeaEvidence { n: number; kind: "video" | "web"; url: string; title: string; views: number | null; subs: number | null; ageDays: number | null; /** Views over its own channel's usual ones. */ xMedian: number | null }
 
 type Result = { ok: true } | { ok: false; message: string };
 
 export async function listIdeas(db: pg.Pool): Promise<IdeaRow[]> {
   const { rows } = await db.query<Pick<IdeaRow, "id" | "topic" | "hook" | "why" | "sources" | "status" | "tag" | "evidence" | "format" | "extra"> & { series_id: string | null } & { created_at: Date; video_id: string | null; score: string; channel_id: string | null; title: string | null; lang: string | null; proof_score: number | null; score_parts: ScoreParts | null; proof_expired: boolean }
-    & { search_phrase: string | null; rank_label: RankLabel | null; rank_reason: string | null; rank_at: Date | null }>(
+    & { search_phrase: string | null; rank_label: RankLabel | null; rank_reason: string | null; rank_at: Date | null; odds: TopicOdds | null }>(
     `select i.id, i.topic, i.hook, i.why, i.sources, i.score, i.status, i.video_id, i.channel_id, i.created_at, c.title, c.default_language as lang,
             i.tag, i.format, i.extra, i.series_id, i.proof_score, i.score_parts, i.proof_expired,
             i.search_phrase, k.label as rank_label, k.reason as rank_reason, k.checked_at as rank_at,
-            coalesce((select jsonb_agg(jsonb_build_object('n', e.n, 'kind', e.kind, 'url', e.url, 'title', e.title, 'views', e.views, 'subs', e.subs, 'ageDays', e.age_days) order by e.views desc nulls last, e.n) from idea_evidence e where e.idea_id = i.id), '[]'::jsonb) as evidence
+            case when k.small_tried is not null then jsonb_build_object('tried', k.small_tried, 'passed', k.small_passed, 'middle', k.small_middle) end as odds,
+            coalesce((select jsonb_agg(jsonb_build_object('n', e.n, 'kind', e.kind, 'url', e.url, 'title', e.title, 'views', e.views, 'subs', e.subs, 'ageDays', e.age_days, 'xMedian', e.x_median) order by e.views desc nulls last, e.n) from idea_evidence e where e.idea_id = i.id), '[]'::jsonb) as evidence
        from ideas i left join youtube_channels c on c.channel_id = i.channel_id
        -- the same fold as phraseKey(): trimmed, single spaces, lower case
        left join keyword_checks k on k.channel_id = i.channel_id and k.phrase_key = lower(regexp_replace(btrim(i.search_phrase), '\\s+', ' ', 'g'))
       where i.status <> 'dismissed' order by (i.status = 'proposed') desc, i.proof_score desc nulls last, (i.created_at at time zone 'Asia/Kolkata')::date desc, i.score desc, i.created_at`,
   );
-  return rows.map(({ video_id, score, channel_id, title, lang, created_at, proof_score, score_parts, proof_expired, series_id, search_phrase, rank_label, rank_reason, rank_at, ...r }) => ({
+  return rows.map(({ video_id, score, channel_id, title, lang, created_at, proof_score, score_parts, proof_expired, series_id, search_phrase, rank_label, rank_reason, rank_at, odds, ...r }) => ({
     seriesId: series_id,
     searchPhrase: search_phrase,
-    rank: rank_label && search_phrase && rank_at ? { label: rank_label, reason: rank_reason ?? "", phrase: search_phrase, checkedAt: rank_at } : null,
+    rank: rank_label && search_phrase && rank_at ? { label: rank_label, reason: rank_reason ?? "", phrase: search_phrase, checkedAt: rank_at, odds } : null,
     ...r, createdAt: created_at, score: Number(score), videoId: video_id, channelId: channel_id, channelTitle: title ?? "", language: channelLang(lang), proofScore: proof_score, parts: score_parts, proofExpired: proof_expired,
   }));
 }
@@ -69,8 +71,8 @@ export async function saveIdeaProof(db: Db, ideaId: string, p: { tag: IdeaTag; p
   await db.query("update ideas set tag = $2, score_parts = $3::jsonb, proof_score = $4, format = $5, extra = $6::jsonb, proof_expired = false, updated_at = now() where id = $1", [ideaId, p.tag, JSON.stringify(p.parts), p.proofScore, p.format ?? "explainer", JSON.stringify(p.extra ?? {})]);
   for (const e of p.evidence) {
     await db.query(
-      "insert into idea_evidence (idea_id, n, kind, url, title, views, subs, age_days) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict do nothing",
-      [ideaId, e.n, e.kind, e.url, e.title.slice(0, 300), e.kind === "video" ? e.views : null, e.kind === "video" ? e.subs : null, e.ageDays],
+      "insert into idea_evidence (idea_id, n, kind, url, title, views, subs, age_days, x_median) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict do nothing",
+      [ideaId, e.n, e.kind, e.url, e.title.slice(0, 300), e.kind === "video" ? e.views : null, e.kind === "video" ? e.subs : null, e.ageDays, e.kind === "video" ? e.xMedian : null],
     );
   }
 }

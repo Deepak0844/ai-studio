@@ -1,11 +1,12 @@
 import type pg from "pg";
 import { typeRules } from "@/server/core/idea-research";
 import { CHECK_UNITS, RECHECK_DAYS, ideaPhrase, phraseKey, rankChance, type RankChance, type RankLabel, type TopicHit } from "@/server/core/rank-chance";
+import { topicOdds, type TopicOdds } from "@/server/core/topic-odds";
 import type { Keyring } from "@/server/core/vault-crypto";
 import { recordAudit } from "./audit";
 import { QUOTA_KEPT_FOR_UPLOADS } from "./idea-evidence";
 import { ideaChannels } from "./ideas";
-import { searchTop, type SearchTopResult } from "./research";
+import { searchTop, usualTimes, type ChannelVideo, type SearchTopResult } from "./research";
 import { quotaLeft, type GoogleHttp } from "./youtube-channels";
 
 // One chance-to-rank check for a phrase: reuse a result younger than a week, else one guarded search (never into the quota kept
@@ -14,21 +15,25 @@ import { quotaLeft, type GoogleHttp } from "./youtube-channels";
 type Db = Pick<pg.Pool, "query">;
 const DAY_MS = 86_400_000;
 
+/** A chance-to-rank check with how the topic went for small channels, from the same search. */
+export type TopicCheck = RankChance & { odds: TopicOdds };
 export interface RankDeps {
   search(phrase: string): Promise<SearchTopResult>;
   quotaLeft(): Promise<number>;
-  saved(key: string): Promise<(RankChance & { checkedAt: Date }) | null>;
-  save(key: string, r: RankChance, ownSubs: number | null): Promise<void>;
+  saved(key: string): Promise<(TopicCheck & { checkedAt: Date }) | null>;
+  save(key: string, r: TopicCheck, ownSubs: number | null): Promise<void>;
+  /** Each video's views over its own channel's usual ones. Without it the channel's size is used. */
+  usual?(videos: readonly ChannelVideo[]): Promise<Map<string, number>>;
 }
-export type PhraseSearch = { ok: true; check: RankChance; hits: TopicHit[] } | { ok: false; reason: string };
-export type CheckResult = { ok: true; check: RankChance; reused: boolean } | { ok: false; reason: string };
+export type PhraseSearch = { ok: true; check: TopicCheck; hits: TopicHit[] } | { ok: false; reason: string };
+export type CheckResult = { ok: true; check: TopicCheck; reused: boolean } | { ok: false; reason: string };
 
 export async function checkRank(deps: RankDeps, phrase: string, now: Date = new Date()): Promise<CheckResult> {
   const key = phraseKey(phrase);
   if (!key) return { ok: false, reason: "there is no search phrase to check" };
   const old = await deps.saved(key);
   if (old && now.getTime() - old.checkedAt.getTime() < RECHECK_DAYS * DAY_MS) {
-    return { ok: true, check: { label: old.label, beatable: old.beatable, results: old.results, reason: old.reason }, reused: true };
+    return { ok: true, check: { label: old.label, beatable: old.beatable, results: old.results, reason: old.reason, odds: old.odds }, reused: true };
   }
   const r = await searchPhrase(deps, phrase);
   return r.ok ? { ok: true, check: r.check, reused: false } : r;
@@ -46,7 +51,7 @@ export async function searchPhrase(deps: RankDeps, phrase: string): Promise<Phra
     return { ok: false, reason: "YouTube search failed" };
   }
   if (!r.ok) return { ok: false, reason: r.reason };
-  const check = rankChance(r.hits, r.ownSubs);
+  const check = { ...rankChance(r.hits, r.ownSubs), odds: topicOdds(r.hits) };
   await deps.save(key, check, r.ownSubs);
   return { ok: true, check, hits: r.hits };
 }
@@ -57,19 +62,20 @@ export function rankDeps(db: pg.Pool, ring: Keyring | (() => Keyring), http: Goo
     search: (phrase) => searchTop(db, ring, http, ch.id, phrase, ch.language.split("-")[0] || "en", typeRules(ch.type) === "kids", now),
     quotaLeft: () => quotaLeft(db, now),
     saved: async (key) => {
-      const { rows } = await db.query<{ label: RankLabel; beatable: number; results: number; reason: string; checked_at: Date }>(
-        "select label, beatable, results, reason, checked_at from keyword_checks where channel_id = $1 and phrase_key = $2", [ch.channelId, key]);
+      const { rows } = await db.query<{ label: RankLabel; beatable: number; results: number; reason: string; checked_at: Date; small_tried: number; small_passed: number; small_middle: string | null }>(
+        "select label, beatable, results, reason, checked_at, small_tried, small_passed, small_middle::text from keyword_checks where channel_id = $1 and phrase_key = $2 and small_tried is not null", [ch.channelId, key]);
       const r = rows[0];
-      return r ? { label: r.label, beatable: r.beatable, results: r.results, reason: r.reason, checkedAt: r.checked_at } : null;
+      return r ? { label: r.label, beatable: r.beatable, results: r.results, reason: r.reason, odds: { tried: r.small_tried, passed: r.small_passed, middle: r.small_middle === null ? null : Number(r.small_middle) }, checkedAt: r.checked_at } : null;
     },
     save: async (key, r, ownSubs) => {
       await db.query(
-        `insert into keyword_checks (channel_id, phrase_key, label, beatable, results, own_subs, reason, checked_at) values ($1, $2, $3, $4, $5, $6, $7, now())
+        `insert into keyword_checks (channel_id, phrase_key, label, beatable, results, own_subs, reason, small_tried, small_passed, small_middle, checked_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
          on conflict (channel_id, phrase_key) do update set label = excluded.label, beatable = excluded.beatable, results = excluded.results,
-           own_subs = excluded.own_subs, reason = excluded.reason, checked_at = excluded.checked_at`,
-        [ch.channelId, key, r.label, r.beatable, r.results, ownSubs, r.reason],
+           own_subs = excluded.own_subs, reason = excluded.reason, small_tried = excluded.small_tried, small_passed = excluded.small_passed, small_middle = excluded.small_middle, checked_at = excluded.checked_at`,
+        [ch.channelId, key, r.label, r.beatable, r.results, ownSubs, r.reason, r.odds.tried, r.odds.passed, r.odds.middle],
       );
     },
+    usual: (videos) => usualTimes(db, ring, http, ch.id, videos, now),
   };
 }
 

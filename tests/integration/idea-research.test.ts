@@ -1,9 +1,8 @@
 import { MockLanguageModelV4 } from "ai/test";
 import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { RankChance } from "@/server/core/rank-chance";
 import type { EvidenceDeps } from "@/server/db/idea-evidence";
-import type { RankDeps } from "@/server/db/keyword-checks";
+import type { RankDeps, TopicCheck } from "@/server/db/keyword-checks";
 import { runIdeaResearch, researchState } from "@/server/db/idea-research";
 import { ModelUnavailable, type InsightsModel } from "@/server/db/insights";
 import { createInsightsModel, type InsightsDeps } from "@/server/db/insights-model";
@@ -186,7 +185,7 @@ describe("chance to rank after research", () => {
   const seven = () => fake(ideaJson(words.map((w) => `${w} ${w}x ${w}y ${w}z ${w}q`)));
   // In memory, like keyword_checks: a phrase saved once is reused.
   const rankFake = (search: RankDeps["search"]) => {
-    const rows = new Map<string, RankChance & { checkedAt: Date }>();
+    const rows = new Map<string, TopicCheck & { checkedAt: Date }>();
     const calls: string[] = [];
     const deps: RankDeps = {
       search: async (p) => { calls.push(p); return search(p); },
@@ -196,7 +195,7 @@ describe("chance to rank after research", () => {
     };
     return { deps, calls };
   };
-  const hits = Array.from({ length: 10 }, (_, i) => ({ videoId: `v${i}`, title: "t", views: 50_000, ageDays: 1, subs: i < 4 ? 10 : 9e6 }));
+  const hits = Array.from({ length: 10 }, (_, i) => ({ videoId: `v${i}`, title: "t", views: 50_000, ageDays: 1, subs: i < 4 ? 10 : 9e6, channelId: `c${i}`, durationS: 40, own: false }));
 
   const researchWith = (deps: RankDeps) => runIdeaResearch(db.pool, seven(), by, { now: NOW, channelId: "UCa", evidence: () => SOURCES, rank: () => deps });
   // Every result is named after what was searched, so each topic finds videos about itself.
@@ -209,7 +208,7 @@ describe("chance to rank after research", () => {
     expect(new Set(f.calls).size).toBe(7);
     expect(f.calls).not.toContain("bloom filter"); // the broad phrase the ideas were written from
     expect(await count("select count(*) n from ideas i join idea_evidence e on e.idea_id = i.id where e.title = i.search_phrase")).toBe(28);
-    expect(await count("select count(*) n from audit_log where event = 'ideas.rank_checked' and detail->>'units' = '102'")).toBe(7);
+    expect(await count("select count(*) n from audit_log where event = 'ideas.rank_checked' and detail->>'units' = '103'")).toBe(7);
   });
 
   it("research_drops_topics_nobody_watches", async () => {

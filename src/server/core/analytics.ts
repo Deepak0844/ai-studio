@@ -8,9 +8,9 @@ export const YT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const statsUrl = (ids: string[]): string => `${DATA_VIDEOS_URL}?part=statistics,status&maxResults=50&id=${ids.map(encodeURIComponent).join(",")}`;
 
 const q = (o: Record<string, string>) => new URLSearchParams(o).toString();
-/** Totals for one video: views, estimatedMinutesWatched, averageViewPercentage. */
+/** Totals for one video: views, engagedViews, estimatedMinutesWatched, averageViewPercentage. */
 export const totalsUrl = (videoId: string, start: string, end: string): string =>
-  `${ANALYTICS_URL}?${q({ ids: "channel==MINE", startDate: start, endDate: end, metrics: "views,estimatedMinutesWatched,averageViewPercentage", filters: `video==${videoId}` })}`;
+  `${ANALYTICS_URL}?${q({ ids: "channel==MINE", startDate: start, endDate: end, metrics: "views,engagedViews,estimatedMinutesWatched,averageViewPercentage", filters: `video==${videoId}` })}`;
 /** Audience retention curve for one video. */
 export const retentionUrl = (videoId: string, start: string, end: string): string =>
   `${ANALYTICS_URL}?${q({ ids: "channel==MINE", startDate: start, endDate: end, dimensions: "elapsedVideoTimeRatio", metrics: "audienceWatchRatio", filters: `video==${videoId}` })}`;
@@ -56,7 +56,7 @@ export function releasedNow(meta: unknown, privacy: string | null | undefined, n
   return Number.isFinite(at) && at <= nowMs;
 }
 
-export interface Totals { views: number | null; minutesWatched: number | null; avgViewPct: number | null }
+export interface Totals { views: number | null; engagedViews: number | null; minutesWatched: number | null; avgViewPct: number | null }
 /** Analytics totals row, matched to its column headers by name. No row (a brand new video) -> all null. */
 export function parseTotals(body: unknown): Totals {
   const b = body as { columnHeaders?: Array<{ name?: unknown }>; rows?: unknown[][] };
@@ -65,8 +65,14 @@ export function parseTotals(body: unknown): Totals {
     const i = Array.isArray(b?.columnHeaders) ? b.columnHeaders.findIndex((h) => h?.name === name) : -1;
     return i >= 0 && Array.isArray(row) ? num(row[i]) : null;
   };
-  return { views: at("views"), minutesWatched: at("estimatedMinutesWatched"), avgViewPct: at("averageViewPercentage") };
+  return { views: at("views"), engagedViews: at("engagedViews"), minutesWatched: at("estimatedMinutesWatched"), avgViewPct: at("averageViewPercentage") };
 }
+
+/** Below this many views the share that stayed is luck. */
+const STAYED_MIN_VIEWS = 100;
+/** Percent of views that went past the first frame. Close to Studio's "Stayed to watch", not equal: 66, 62 and 56 where Studio showed 68, 68 and 58 (2026-12-28). */
+export const stayedPct = (engaged: number | null, views: number | null): number | null =>
+  engaged === null || views === null || views < STAYED_MIN_VIEWS ? null : Math.min(100, (engaged / views) * 100);
 
 export interface Subs { gained: number | null; lost: number | null }
 /** Channel subscriber totals, matched by column name. No row -> both null. */

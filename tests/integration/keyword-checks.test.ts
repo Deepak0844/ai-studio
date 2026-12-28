@@ -12,7 +12,7 @@ let db: TestDb;
 const ring = makeKeyring(randomBytes(32).toString("base64"));
 const SESSION = "11111111-1111-4111-8111-111111111111";
 const NOW = new Date("2026-12-22T06:00:00Z");
-const hits = Array.from({ length: 10 }, (_, i) => ({ videoId: `v${i}`, title: "t", views: 1, ageDays: 1, subs: i < 4 ? 10 : 9e6 }));
+const hits = Array.from({ length: 10 }, (_, i) => ({ videoId: `v${i}`, title: "t", views: i === 0 ? 20_000 : 1, ageDays: i === 9 ? 400 : 10, subs: i < 5 ? 10 : 9e6, channelId: `c${i}`, durationS: 40, own: false }));
 
 beforeAll(async () => { db = await withTestDb(); });
 afterAll(async () => { await db?.stop(); });
@@ -37,8 +37,8 @@ describe("checkIdeaRank", () => {
     expect(await checkIdeaRank(db.pool, id, withSearch(calls), SESSION, NOW)).toMatchObject({ ok: true, reused: false, check: { label: "easy" } });
     expect(calls).toEqual(["Bloom   Filter"]);
     const idea = (await listIdeas(db.pool)).find((i) => i.id === id)!;
-    expect(idea.rank).toMatchObject({ label: "easy", phrase: "  Bloom   Filter ", reason: "4 of the top 10 are from channels near your size or are over a year old" });
-    expect(await audits()).toEqual([expect.objectContaining({ by: "session", sessionId: SESSION, ideaId: id, label: "easy", units: 102 })]);
+    expect(idea.rank).toMatchObject({ label: "easy", phrase: "  Bloom   Filter ", reason: "6 of the top 10 are from channels near your size or are over a year old", odds: { tried: 5, passed: 1, middle: 1 } });
+    expect(await audits()).toEqual([expect.objectContaining({ by: "session", sessionId: SESSION, ideaId: id, label: "easy", units: 103 })]);
   });
 
   it("shows_the_label_for_a_phrase_with_the_letter_s", async () => {
@@ -54,7 +54,17 @@ describe("checkIdeaRank", () => {
     await checkIdeaRank(db.pool, id, withSearch(calls), SESSION, NOW);
     expect(await checkIdeaRank(db.pool, id, withSearch(calls), SESSION, NOW)).toMatchObject({ ok: true, reused: true });
     expect(calls).toHaveLength(1);
-    expect((await audits()).map((a) => a.units)).toEqual([102, 0]);
+    expect((await audits()).map((a) => a.units)).toEqual([103, 0]);
+  });
+
+  it("a_check_from_before_small_channels_were_counted_is_searched_again", async () => {
+    const calls: string[] = [];
+    const id = await addIdea("How a bloom filter says maybe", "UCa", "bloom filter");
+    await checkIdeaRank(db.pool, id, withSearch(calls), SESSION, NOW);
+    await db.ownerPool.query("update keyword_checks set small_tried = null, small_passed = null, small_middle = null");
+    expect((await listIdeas(db.pool)).find((i) => i.id === id)!.rank).toMatchObject({ label: "easy", odds: null });
+    expect(await checkIdeaRank(db.pool, id, withSearch(calls), SESSION, NOW)).toMatchObject({ ok: true, reused: false });
+    expect(calls).toHaveLength(2);
   });
 
   it("an_idea_without_a_phrase_gets_one_from_its_topic", async () => {
