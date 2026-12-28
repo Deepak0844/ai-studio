@@ -67,6 +67,15 @@ describe("a new 2D film's switch", () => {
 });
 
 describe("a 2D film from script to video", () => {
+  it("gives the owner's note on the script to the storyboard, its check and its correction", async () => {
+    const w = world({ answers: { "board-check": [ok("[]"), ok(fault("n02"))] } });
+    await runFilm(w.deps, w.s);
+    w.runs.length = 0;
+    await runFilm(w.deps, w.s, { notes: "Show a water bottle." });
+    const told = w.runs.filter((r) => r.step === "board" || r.inputs["storyboard.json"]);
+    expect(told.map(nameOf)).toEqual(["board", "board-check", "board"]);
+    for (const r of told) expect([r.inputs["notes.md"], r.prompt.includes("input/notes.md")]).toEqual(["Show a water bottle.", true]);
+  });
   // As airbag film 7f7325a1 did in 3D: a correction that drops what a shot must have never stops the film.
   it("puts back what the storyboard's correction deleted from a shot and goes on", async () => {
     const w = world({ answers: { "board-check": [ok(fault("n02"))] } });

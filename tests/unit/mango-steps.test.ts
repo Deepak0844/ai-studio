@@ -1200,6 +1200,26 @@ describe("storyboard films (new Cutaway 3D)", () => {
     expect(s.rows.map((r) => r.step)).toContain("storyboard check");
   });
 
+  // CPR film 85a8ad56: the owner's "like a full water bottle" had no bottle in the plan, and the check then took it out of the line.
+  it("gives the owner's note on the script to the storyboard, its check and its correction, and to none of them without a note", async () => {
+    const w = make(fault);
+    const s = newFilmState(cutaway);
+    await runFilm(w.deps, s);
+    const parts = () => ({ boards: w.runs.filter((r) => r.step === "board"), check: w.runs.find((r) => r.inputs["storyboard.json"])! });
+    expect(parts().boards).toHaveLength(2);
+    for (const r of [...parts().boards, parts().check]) expect(r.prompt).not.toContain("input/notes.md");
+    expect(parts().check.inputs).not.toHaveProperty("notes.md");
+    w.runs.length = 0;
+    await runFilm(w.deps, s, { notes: "Line 1: show a water bottle." });
+    expect(names(w.runs)).toEqual(["treatment", "board", "board-check", "board"]);
+    for (const r of [...parts().boards, parts().check]) {
+      expect(r.inputs["notes.md"]).toBe("Line 1: show a water bottle.");
+      expect(r.prompt).toContain("input/notes.md");
+    }
+    for (const r of parts().boards) expect(r.prompt).toMatch(/note wins[\s\S]*never change the words it gives/);
+    expect(parts().check.prompt).toMatch(/never report[\s\S]*words the note gives/);
+  });
+
   it("gives the storyboard the places of the index and checks a shot's place against them", async () => {
     const w = make();
     w.deps.places = [{ name: "kitchen", for: "a home kitchen counter", ready: true, sides: [], parts: [] }];

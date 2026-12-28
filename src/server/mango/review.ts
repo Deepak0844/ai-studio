@@ -293,6 +293,10 @@ Every "show" keeps the picture rules and these limits: never ask for two places 
 Report only clear faults, never taste.
 Answer with JSON only, at most 12 items, the worst first: [{"line":"s02","kind":"place","wrong":"what is wrong","show":"what to show instead"}], or [] if it works.`;
 
+/** Added to the storyboard check when the owner sent the script back (2D films too). */
+export const BOARD_NOTE_CHECK = `
+Read input/notes.md too: the owner sent the script back with it, and it wins over the rules above. Report what it asks for that the storyboard does not show. Where a line and its shot differ, never report, or ask in "show" to change, the words the note gives for that line: ask for the picture.`;
+
 /** Added to the storyboard check of a ladder film. Its faults go under kinds the check already has. */
 export const LADDER_CHECK = `
 This film is a ladder of problems and fixes. Read input/turns.json too: in each turn "line" is the line where something breaks, "fixLine" the line that puts it right and "nameLine" the line that only names the part (one not given: find it in the lines). Report also:
