@@ -2,6 +2,8 @@ import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { paceOf } from "./length-check";
+import { tamilSpoken } from "./tamil-lines";
+import { mapToScript } from "@/server/core/alignment";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import type { VideoLanguage } from "@/server/db/videos";
@@ -101,7 +103,7 @@ export async function voiceFilm(
   // The saved takes stay at normal pace; the film's own copies are slowed, before their lengths are measured for the drawing.
   const tempo = 100 / (100 + (a.slowerPct ?? 0));
   const slowed = (s: number) => Math.round((s / tempo) * 1000) / 1000;
-  const spoken = a.lines.map((l) => l.say ?? l.text);
+  const spoken = a.lines.map((l) => l.say ?? l.text).map((t) => (a.lang === "ta" ? tamilSpoken(t) : t));
   const free = spoken.every((text) => a.choice.provider.quote({ text, lang: a.lang, voice: a.choice.voice, ...(a.choice.model && { model: a.choice.model }) }) === 0);
   const heard: Array<Voiced["words"][string]> = [];
   const warned: Array<string | undefined> = [];
@@ -112,9 +114,7 @@ export async function voiceFilm(
       a.onLine?.(i);
       const line = a.lines[i]!;
       const listen: Transcriber = { ...a.transcriber, transcribe: async (...args) => (heard[i] = await a.transcriber.transcribe(...args)) };
-      const result = await checkLine({ mix, ctx, file, expected: [...new Set([line.text, line.say, line.asr].filter((t): t is string => !!t))], lang: a.lang, transcriber: listen });
-      warned[i] = result.warning ? `${line.id}: ${result.warning}` : undefined;
-      return result.problem;
+      return checkLine({ mix, ctx, file, expected: [...new Set([line.text, line.say, line.asr].filter((t): t is string => !!t))], lang: a.lang, transcriber: listen });
     },
   });
 
@@ -131,7 +131,10 @@ export async function voiceFilm(
     const to = path.join(voiceDir, `${line.id}.wav`);
     await rm(to, { force: true });
     durations[line.id] = Math.round((await trimmedWav(mix, ctx, await safeJoin(deps.root, ...r.rows[n]!.filePath.split("/")), to, tempo)) * 1000) / 1000;
-    words[line.id] = (heard[i] ?? []).map((w) => ({ word: w.word.trim(), startS: slowed(w.startS), endS: slowed(w.endS) }));
+    const said = (heard[i] ?? []).map((w) => ({ ...w, word: w.word.trim() }));
+    // Speech-to-text spells Tamil its own way (server as சர்வர்), and the drawing finds a word by its spelling: keep the script's.
+    const own = a.lang === "ta" ? mapToScript(line.text.split(/\s+/u), said.map((w) => ({ ...w, p: 1 })), said.at(-1)?.endS ?? 0).words : [];
+    words[line.id] = (own.length ? own : said).map((w) => ({ word: w.word, startS: slowed(w.startS), endS: slowed(w.endS) }));
   }
   await writeFile(path.join(voiceDir, "dur.json"), JSON.stringify(durations, null, 1));
   await writeFile(path.join(voiceDir, "words.json"), JSON.stringify(words));

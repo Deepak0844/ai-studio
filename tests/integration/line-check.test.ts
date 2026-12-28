@@ -34,18 +34,18 @@ describe("checkLine", () => {
     }
   });
   it("passes a line at normal level with the right words, long or under a second", async () => {
-    expect(await check("tone.wav", "You have built it.")).toEqual({ problem: null, warning: null });
-    expect(await check("short.wav", "You have built it.")).toEqual({ problem: null, warning: null });
+    expect(await check("tone.wav", "You have built it.")).toBeNull();
+    expect(await check("short.wav", "You have built it.")).toBeNull();
   });
   it("fails silence on loudness and other words on words", async () => {
-    expect((await check("silent.wav", "You have built it.")).problem).toMatch(/quiet|loudness/);
-    expect((await check("tone.wav", "I was waiting for the bus")).problem).toMatch(/waiting for the bus/);
+    expect(await check("silent.wav", "You have built it.")).toMatch(/quiet|loudness/);
+    expect(await check("tone.wav", "I was waiting for the bus")).toMatch(/waiting for the bus/);
   });
-  it("Tamil: other words only warn, silence still fails", async () => {
-    const r = await check("tone.wav", "I was waiting for the bus", "ta");
-    expect(r.problem).toBeNull();
-    expect(r.warning).toMatch(/waiting for the bus/);
-    expect((await check("silent.wav", "You have built it.", "ta")).problem).not.toBeNull();
+  it("Tamil: another spelling of the line passes, skipped words and silence fail", async () => {
+    const tamil = (file: string, heard: string) => checkLine({ mix, ctx: ctx(), file: path.join(dir, file), expected: ["நீங்க தேடுற name அதுக்கு முன்னாடி வருமா?"], lang: "ta", transcriber: hears(heard) });
+    expect(await tamil("tone.wav", "நீங்க தேடுர நேம் அதுக்கு முன்னாடி வருமா")).toBeNull();
+    expect(await tamil("tone.wav", "அதுக்கு முன்னாடி வருமா")).toMatch(/^wrong words/);
+    expect(await tamil("silent.wav", "நீங்க தேடுற நேம் அதுக்கு முன்னாடி வருமா")).toMatch(/quiet|loudness/);
   });
   it("says so plainly when speech-to-text fails: it never passes unchecked", async () => {
     const down = { transcribe: async () => { throw new Error("VoiceStudio did not answer."); } };
