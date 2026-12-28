@@ -20,7 +20,8 @@ const lineId = z.string().trim().min(1).max(40);
 const turnSchema = z.object({ line: text, problem: text, fix: text, fixLine: lineId.optional(), nameLine: lineId.optional(), leaves: text.optional() }).strict();
 /** A field left empty ("nameLine": null, "leaves": "") says the same as one left out. */
 const filled = (_: string, v: unknown): unknown => (v === null || v === "" ? undefined : v);
-export const turnsSchema = z.object({ turns: z.array(turnSchema).min(1).max(12), payoff: text, answer: lineId.optional(), main: lineId.optional(), next: lineId.optional() }).strict();
+/** start: the home thing line 1 puts to work as the machine ("plastic chair"), in line 1's own words; only such a film may fail on line 2. */
+export const turnsSchema = z.object({ start: text.optional(), turns: z.array(turnSchema).min(1).max(12), payoff: text, answer: lineId.optional(), main: lineId.optional(), next: lineId.optional() }).strict();
 export type Turns = z.infer<typeof turnsSchema>;
 
 export const MIN_TURNS = 3;
@@ -42,7 +43,7 @@ export function parseTurns(raw: string): { ok: true; value: Turns } | { ok: fals
   let json: unknown;
   try { json = JSON.parse(raw, filled); } catch { return { ok: false, problem: "film/TURNS.json is not valid JSON." }; }
   const r = turnsSchema.safeParse(json);
-  return r.success ? { ok: true, value: r.data } : { ok: false, problem: `film/TURNS.json is not {turns:[{line,problem,fix,fixLine,nameLine,leaves}], payoff}: ${r.error.issues[0]?.message ?? "bad shape"}.` };
+  return r.success ? { ok: true, value: r.data } : { ok: false, problem: `film/TURNS.json is not {start?, turns:[{line,problem,fix,fixLine,nameLine,leaves}], payoff}: ${r.error.issues[0]?.message ?? "bad shape"}.` };
 }
 
 /** Empty list = the ladder passes. */
@@ -72,8 +73,11 @@ export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; la
   // Joined, because a two-sentence hook may be split over two short lines.
   const opening = i.lines.map((l) => l.text).join(" ");
   if (i.hook && !fold(opening).startsWith(fold(i.hook.text))) out.push(`The first narration line must be the chosen hook: "${i.hook.text}".`);
-  // Only a hook the owner chose may stand before the first failure (lift film 786e9c19 opened on three calm seconds).
-  if (!i.hook && at[0] !== undefined && at[0] > 0) out.push(`The first line (${i.lines[0]!.id}) must already say the first failure, as it happens: the first turn's "line" in film/TURNS.json is "${i.lines[0]!.id}", and what the thing is made of comes after it, in one short line.`);
+  // A home thing doing the machine's job is itself what stops the swipe: the biggest hits studied on 2026-12-28 fail in line 2.
+  if (i.turns.start && !fold(i.hook ? opening : i.lines[0]?.text ?? "").includes(fold(i.turns.start))) out.push(`In film/TURNS.json "start" is the home thing in the very words the opening says it with: "${i.turns.start}" is not heard there.`);
+  if (!i.hook && i.turns.start && at[0] !== undefined && at[0] > 1) out.push(`The home thing's first failure must be on line 2, straight after line 1 puts it to work.`);
+  // Otherwise only a hook the owner chose may stand before the first failure (lift film 786e9c19 opened on three calm seconds).
+  if (!i.hook && !i.turns.start && at[0] !== undefined && at[0] > 0) out.push(`The first line (${i.lines[0]!.id}) must already say the first failure, as it happens: the first turn's "line" in film/TURNS.json is "${i.lines[0]!.id}", and what the thing is made of comes after it, in one short line.`);
   const first = i.lines[0] ? wordCount(i.lines[0].say ?? i.lines[0].text) : 0;
   const firstMax = forLang(LADDER_FIRST_WORDS, i.lang);
   if (!i.hook && first > firstMax) out.push(`The first line has ${first} spoken words: say the moment and what goes wrong in ${firstMax} or fewer.`);

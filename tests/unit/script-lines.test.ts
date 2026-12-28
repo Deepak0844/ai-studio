@@ -57,8 +57,8 @@ describe("lineProblems for a ladder", () => {
   });
 
   it("keeps the average line short in a ladder's own script, not in a language version, whose lines cannot be split", () => {
-    expect(averageProblems(L(Array(10).fill(w(11))), "en")).toEqual([]);
-    expect(averageProblems(L(Array(10).fill(w(12))), "en").join(" ")).toContain("to 10 or fewer");
+    expect(averageProblems(L(Array(10).fill(w(13))), "en")).toEqual([]);
+    expect(averageProblems(L(Array(10).fill(w(14))), "en").join(" ")).toContain("to 12 or fewer");
     expect(averageProblems(L(Array(10).fill(w(11))), "ta")).toEqual([]);
     expect(averageProblems(L(Array(10).fill(w(12))), "ta").join(" ")).toContain("to 10 or fewer");
     expect(lineProblems(L(Array(10).fill(w(17))), "en", true)).toEqual([]);
@@ -118,6 +118,9 @@ describe("ladderNotes", () => {
     const { LADDER_EXAMPLE_LINES } = await import("@/server/mango/ladder-packs");
     expect(notes([...LADDER_EXAMPLE_LINES])).toBe("");
     expect(notes([...flowing, "It has to slide, because if..."])).toBe("");
+  });
+  it("asks for no join where a home thing has become the machine: that line is the ending", () => {
+    expect(notes([...flowing, "And your clothesline is a ropeway."], { start: true })).toBe("");
   });
   it("asks for no join where the last line is a series tease, and leaves Tamil and a very short script alone", () => {
     expect(notes([...flowing, "Next time, the brakes fail."], { tease: true })).toBe("");

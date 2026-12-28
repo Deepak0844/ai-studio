@@ -173,7 +173,7 @@ describe("ladder shape prompts", () => {
   it("swaps the 'not a problem story' rule for the ladder rules, for every style", () => {
     for (const style of [undefined, "blender-3d", "whiteboard"] as const) {
       const p = PROMPTS.treatment(style, { shape: "ladder", niche: "objects" });
-      for (const need of ["This film is a LADDER", "3 to 6 of them", "film/TURNS.json", "Opening hook", "\"fixLine\"", "\"leaves\"", "about 10 words on average and never over 18", "Never ask to subscribe"]) expect(p).toContain(need);
+      for (const need of ["This film is a LADDER", "3 to 6 of them", "film/TURNS.json", "Opening hook", "\"fixLine\"", "\"leaves\"", "about 12 words on average and never over 18", "Never ask to subscribe"]) expect(p).toContain(need);
       expect(p).not.toContain("Do not turn it into a problem story");
     }
   });
@@ -539,6 +539,16 @@ describe("storyboard film prompts", () => {
     expect(storyboardTask()).not.toContain("second and a half");
     expect(LADDER_CHECK).toContain("a first shot that stays calm");
     expect(storyboardReviewPrompt).toContain("its line speaks of a thing the picture does not show");
+  });
+  // Owner, 2026-12-28: the hero walked through the skybridge film for no reason.
+  it("draws a person only where they do something or something happens to them", () => {
+    for (const task of [storyboardTask(), storyboardTask([], [], [], true)]) expect(task).toContain("never there only for scale, to walk past or to look on");
+    expect(LADDER_CHECK).toContain("does nothing and to whom nothing happens");
+  });
+  it("opens on the home thing at work, close, and keeps it to the end", () => {
+    const board = storyboardTask([], [], [], true);
+    for (const said of ['"start"', "already doing the machine's job", "at least half the frame height", "never a push-in", "the last shot still shows"]) expect(board).toContain(said);
+    expect(LADDER_CHECK).toContain('"start"');
   });
   // Skybridge film 398c78d4: four send-backs, each for faults these texts now name (on any topic).
   it("asks for the real look of a named thing, and nothing that ends in view", () => {

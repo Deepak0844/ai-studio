@@ -152,6 +152,15 @@ describe.skipIf(!THREE)("shot(): one shot from what the storyboard says of it", 
     const steps = Array.from({ length: 24 }, (_, k) => at((k + 1) / 24) - at(k / 24));
     expect((steps.indexOf(Math.max(...steps)) + 0.5) / 24).toBeGreaterThan(0.6);
   });
+  it("opens the film close: a push-in would start the hook shot far away, so the camera goes round instead", () => {
+    const { s } = kit(), g = gate(), pushIn = vi.fn((c: object) => c), orbit = vi.fn((c: object) => c);
+    const opening = (hookU: () => number | null) => shot({ ...s, moves: { pushIn, orbit }, hookU }, said("s01", { move: "push-in", objects: { gate: { ...g, state: { lift: [0, 1] } } }, focus: ["gate"], camera: { pos: [0, 1, 5], look: [1, 1, 0] } })).animate(0);
+    opening(() => 0.4);
+    expect(pushIn).not.toHaveBeenCalled();
+    expect(orbit).toHaveBeenCalled();
+    opening(() => null);
+    expect(pushIn).toHaveBeenCalled();
+  });
   it("finds a camera when it is given none, and says which, so the app can write it down", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
