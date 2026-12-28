@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { isCartoonWorld, checksItsLook, isCutaway3d, isFlat, isOpen3d } from "@/server/core/film-form";
+import { factProofPrompt, type FactProof, judgeProof, proofInput, proofSources } from "./fact-proof";
+import type { ReadPage } from "@/server/net/read-page";
 import { answered, checkResult, type CheckResult, LADDER_CHECK, algoReviewPrompt, ladderReviewPrompt, dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor, parseTurns, type Turns } from "./ladder";
@@ -77,6 +79,8 @@ export interface FilmDeps {
   ai(r: AiRequest): Promise<AiOutcome>;
   /** A fresh AI edits the script before the owner sees it. */
   editScript?: boolean;
+  /** Opens a source page. With it, the film's sourced facts are checked against their pages before the owner approves. */
+  readPage?: ReadPage;
   /** The scripts of the films made just before this one. */
   pastScripts?(): Promise<PastScript[]>;
   /** A file the AI wrote (path relative to its work folder), or null. */
@@ -240,6 +244,8 @@ export interface FilmState {
   boardFacts?: Finding[];
   /** How the script check went (absent: not run). One with no answer is told to the owner (ownerWarnings). */
   scriptCheck?: Pick<CheckResult, "status" | "message">;
+  /** The fact check, and the facts file it read: a changed file is checked again. */
+  factProof?: { of: string; rows: FactProof[] };
   /** The script editor, once a film: the edits still to be applied, or done. */
   scriptEdit?: Finding[] | "done";
   /** The plan is written but could not be checked (the box was down): the next try checks it and does not research again. */
@@ -563,6 +569,25 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     if (r.usd || u) s.rows.push({ step: "script check", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
     if (!r.ok && r.limit) throw new Stop({ status: "paused", until: r.resumeAt });
     return checkResult(r, 8);
+  };
+  /** Each sourced fact against the pages it names, read by a fresh AI. A check that fails leaves the facts marked unchecked,
+   *  never a failed film, and is not repeated for the same facts. */
+  const proveFacts = async (read: ReadPage) => {
+    const facts = await need("film/FACTS.md");
+    if (s.factProof?.of === facts) return;
+    const from = deps.now();
+    const sources = await proofSources(facts, read);
+    let said: string | undefined;
+    if (sources.pages.size) {
+      const r = await deps.ai({ step: "review", prompt: factProofPrompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs: { "pages.md": proofInput(sources) }, keepWork: false });
+      s.spentUsd += r.usd;
+      const u = r.usage;
+      if (r.usd || u) s.rows.push({ step: "fact check", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
+      if (!r.ok && r.limit) throw new Stop({ status: "paused", until: r.resumeAt });
+      if (r.ok) said = r.text;
+    }
+    s.factProof = { of: facts, rows: judgeProof(sources, said) };
+    await deps.save(s);
   };
   /** The storyboard of a flagged film, after its lines are final: written, read as a silent film by a fresh AI, and repaired
    *  once a try. The stage is saved with each run, so a restart or a Retry never buys one twice. */
@@ -1097,6 +1122,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         if (shape === "algorithm") files.push(ALGO_CODE);
         if (s.storyboard || s.flatBoard) await storyboard(check);
       }
+      if (deps.readPage && !animi) await proveFacts(deps.readPage);
       await wait("treatment", files);
     }
     // A film drawn to the test tone is spoken once the app has its voice on, before its pictures are drawn again. Not after they

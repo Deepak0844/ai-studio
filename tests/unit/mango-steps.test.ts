@@ -2561,3 +2561,27 @@ describe("runFilm: algorithm shape", () => {
     expect(await runFilm(w.deps, newFilmState(algoBrief))).toMatchObject({ status: "failed", message: expect.stringContaining("sealed box") });
   });
 });
+
+describe("the fact check", () => {
+  const answer = { ok: true as const, usd: 0.1, usage: { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheCreationTokens: 4, costUsdEquiv: 0.1 }, turns: 1, text: '[{"n":1,"verdict":"yes","quote":"Water molecules turn in the field."}]' };
+  const page = async () => ({ title: "", text: "Water molecules turn in the field." });
+
+  it("opens the source pages and checks each sourced fact before the owner sees the plan", async () => {
+    const w = world({ ai: (r) => (r.step === "review" ? answer : undefined) });
+    w.deps.readPage = page;
+    const s = newFilmState(brief);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(steps(w.runs)).toEqual(["treatment", "review"]);
+    expect(w.runs[1]!.inputs["pages.md"]).toContain("Water molecules");
+    expect(s.factProof?.rows).toEqual([{ claim: "fact", status: "confirmed", url: "https://x", quote: "Water molecules turn in the field." }]);
+  });
+
+  it("buys no check when no page can be read", async () => {
+    const w = world();
+    w.deps.readPage = async () => null;
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    expect(steps(w.runs)).toEqual(["treatment"]);
+    expect(s.factProof?.rows).toEqual([{ claim: "fact", status: "unreadable" }]);
+  });
+});

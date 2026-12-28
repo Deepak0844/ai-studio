@@ -25,6 +25,7 @@ import { lastFilmRunEnd, loadFilm, pastScripts } from "@/server/db/films";
 import { loadInrRate } from "@/server/db/system-settings";
 import { filmUsedInr, memoryNote } from "@/server/core/film-view";
 import { algoCounts, type AlgoCounts, boardOpenRows, factFixRows, factRows, type FactRow, storedBoard } from "@/server/mango/content";
+import { type FactProof, factProofRows } from "@/server/mango/fact-proof";
 import type { FlatBoard } from "@/server/mango/flat-board";
 import { type Alike, mostAlike } from "@/server/mango/script-alike";
 import type { Storyboard } from "@/server/mango/storyboard";
@@ -52,6 +53,7 @@ export type GateContent =
       pictures?: true;
       factFixes?: Array<{ wrong: string; show: string }>;
       /** what the check of the fixed storyboard still found */
+      factProof?: FactProof[];
       boardOpen?: Array<{ line: string; wrong: string; show: string }>;
       /** An algorithm film: its real counts beside the average. */
       algo?: AlgoCounts;
@@ -266,8 +268,9 @@ async function filmPlan(db: pg.Pool, videoId: string, body: unknown): Promise<Ga
   const factFixes = factFixRows(b.factFixes);
   const boardOpen = boardOpenRows(b.boardOpen);
   const algo = algoCounts(b.algo);
+  const factProof = factProofRows(b.factProof);
   const alike = film.brief.shape === "ladder" && film.brief.lang === "en" ? mostAlike(lines, await pastScripts(db, videoId)) : null;
-  return { kind: "film_plan", facts: rows, skipped, treatment: b.treatment, lines, ...(storyboard && { storyboard }), ...(hasLookGate(film.brief) && { pictures: true as const }), ...(factFixes.length && { factFixes }), ...(boardOpen.length && { boardOpen }), ...(algo && { algo }), ...(alike && { alike }), ...(await filmMoney(db, videoId))! };
+  return { kind: "film_plan", facts: rows, skipped, treatment: b.treatment, lines, ...(storyboard && { storyboard }), ...(hasLookGate(film.brief) && { pictures: true as const }), ...(factFixes.length && { factFixes }), ...(boardOpen.length && { boardOpen }), ...(algo && { algo }), ...(factProof.length && { factProof }), ...(alike && { alike }), ...(await filmMoney(db, videoId))! };
 }
 
 async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<ReturnType<typeof readSnapshot>>, "no_video">, lang: string, videoId: string, sign: Awaited<ReturnType<typeof mediaSigner>>, style: string | null): Promise<GateContent> {
