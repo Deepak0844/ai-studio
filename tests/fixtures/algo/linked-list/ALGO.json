@@ -8,6 +8,7 @@
   "size": "n10"
  },
  "answer": "n08",
+ "name": "reverse a linked list",
  "unit": "coaches checked",
  "rules": [
   {

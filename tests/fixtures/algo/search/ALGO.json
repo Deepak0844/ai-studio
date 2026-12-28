@@ -9,6 +9,7 @@
   "size": "n10"
  },
  "answer": "n07",
+ "name": "binary search",
  "unit": "doors opened",
  "rules": [
   {

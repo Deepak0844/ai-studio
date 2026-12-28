@@ -31,7 +31,7 @@ import type { PageCheck } from "./tools";
 import { keepShotFields, objectSchema, parseStoryboard, processesThrough, type ObjectSpec, type PlaceChoice, type PlaceSpec, placeLayers, type Storyboard, storyboardProblems, textLimits, turnNotes } from "./storyboard";
 import type { FilmSeed } from "@/server/db/films";
 import { parseLabels, translationProblems } from "./translation-check";
-import { parseLines, type FilmLine, type Voiced } from "./voice";
+import { parseLines, readLines, type FilmLine, type Voiced } from "./voice";
 import type { Subject } from "@/server/models/subject";
 
 /** The longest a language version may be spoken: under the final check's 180 s, with room for the pictures' own pauses. */
@@ -1095,9 +1095,11 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       // The script is checked for its shape (when it has one) and for its length, whatever the shape: one repair round fixes both.
       {
         const check = async (): Promise<string[]> => {
-          const lines = parseLines(await need("film/lines.json"));
+          const { lines, problem } = readLines(await need("film/lines.json"));
+          if (!lines) return [problem!];
           const algo = shape === "algorithm" ? { result: await algorithm(), code: (await deps.readWork(ALGO_CODE)) ?? "", facts: await need("film/FACTS.md") } : null;
           return [
+            ...(problem ? [problem] : []),
             ...(shape
               ? shapeProblems(shape, await deps.readWork(SIDECAR[shape]), lines, { lang: s.brief.lang, ...(s.brief.hook && { hook: s.brief.hook }), minTurns: minTurnsFor(s.brief.seconds[1]), ...(algo && { algo }), ...(s.brief.tease && { tease: true }) })
               : [...lineProblems(lines, s.brief.lang), ...(animi ? [] : answerProblems(await deps.readWork(ANSWER_FILE), lines))]),
@@ -1109,6 +1111,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         let problems = s.shapeFix && s.open === "treatment" ? s.shapeFix : await check();
         if (problems.length) {
           s.shapeFix = problems;
+          // The repair may change the code and so its steps: the storyboard that shares them out is planned anew.
+          if (shape === "algorithm") { delete s.board; delete s.boardCheck; delete s.boardOpen; delete s.boardFacts; }
           await deps.save(s);
           await ai("treatment", keeping(PROMPTS.shapeFix(problems, shape ? SIDECAR[shape] : animi ? null : ANSWER_FILE)));
           problems = await check();

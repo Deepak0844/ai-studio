@@ -43,7 +43,7 @@ export function shapeProblems(shape: keyof typeof SIDECAR, raw: string | null, l
     if (!a.ok) return [a.problem];
     if (!o.algo) return ["The algorithm was not run, so its script cannot be checked."];
     const { result, code, facts } = o.algo;
-    return result.ok ? algoProblems({ algo: a.value, run: result.run, code, lines, facts, lang: o.lang }) : [result.problem];
+    return result.ok ? algoProblems({ algo: a.value, run: result.run, code, lines, facts, lang: o.lang, ...(o.hook && { ownHook: true }) }) : [result.problem];
   }
   if (shape === "tale") return taleProblems(raw, lines);
   if (shape === "riddle") {
