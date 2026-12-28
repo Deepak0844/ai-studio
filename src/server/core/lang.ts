@@ -39,7 +39,9 @@ export function wordRange(lang: Lang, speakingRate: number = INFO[lang].wps): { 
 export const SPOKEN_TAMIL =
   "Write Tamil as people talk today at home (பேச்சுத் தமிழ்), never formal written Tamil (செந்தமிழ்). " +
   "Use spoken endings: இருந்துச்சு not இருந்தது, போயிட்டாரு not சென்றார், பாத்தான் not பார்த்தான், காலைல not காலையில், வீட்டுக்குள்ள not வீட்டிற்குள். " +
-  "Keep the English word, in Tamil script, wherever Tamil people really say it in English: technical parts and machines (engine, piston, motor: இன்ஜின், பிஸ்டன், மோட்டார்), and everyday words like ப்ராப்ளம், பில்ட், சோ. Use the Tamil word where people really say that one. " +
+  "People speak Tamil mixed with English (Tanglish), whatever the topic. Keep the English word wherever they really say it in English: technical parts and machines (engine, piston, motor), code (server, list, sort) and everyday words (problem, pressure, current, so), and never use the book word instead (pressure not அழுத்தம், metal not உலோகம், coil not சுருள்). An English action takes பண்ணு or ஆகு: check பண்ணுங்க, sort ஆகி இருக்கு. Use the Tamil word where people really say that one (தண்ணி, காத்து, சூடு). " +
+  "Write every English word in English letters with its Tamil ending joined on (bottleக்கு, stepலயும், pressureஐ), never in Tamil letters: the voice reads பாட்டில் as \"in the song\". Every Tamil word, and every Indian name, stays in Tamil letters. " +
+  "Short sentences, 5 or 6 words mostly and never over 10. Talk to the viewer as நீங்க in every line. Do not start line after line with அதனால or So. " +
   "This applies to the narration, the captions and the moral.";
 
 /** The same for English: without it the AI writes essay sentences, which sound read out rather than told. */
@@ -67,7 +69,7 @@ export function draftInstruction(lang: Lang): string {
   return (
     `LANGUAGE: write ALL viewer-facing text (narration, on-screen words, the title) in ${name} using the ${script} script. ` +
     `Keep beat ids and file names in English. Aim for about ${target} spoken words (${min}-${max}); ${name} words are longer than English ones. ` +
-    "Do not transliterate into Latin letters. Evidence claim text may be written in English." +
+    `${lang === "ta" ? "" : "Do not transliterate into Latin letters. "}Evidence claim text may be written in English.` +
     (spokenRule(lang) ? ` ${spokenRule(lang)}` : "")
   );
 }

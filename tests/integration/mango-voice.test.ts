@@ -87,6 +87,14 @@ describe("voiceFilm", () => {
     expect(JSON.parse(readFileSync(path.join(film(), "voice", "dur.json"), "utf8"))).toEqual(slow.durations);
   }, 120_000);
 
+  it("keeps the script's spelling on a Tamil line's word times: speech-to-text writes server as சர்வர்", async () => {
+    const lines = [{ id: "n01", text: "server நின்னுடுச்சு!" }];
+    const heard = { transcribe: async () => [{ word: "சர்வர்", startS: 0, endS: 0.5 }, { word: "நின்னுடுச்சு", startS: 0.5, endS: 1.2 }] };
+    const r = await voiceFilm(ctx(), deps(), { lines, lang: "ta", filmDir: film(), choice: choice(), transcriber: heard });
+    expect(r.words.n01).toEqual([{ word: "server", startS: 0, endS: 0.5 }, { word: "நின்னுடுச்சு!", startS: 0.5, endS: 1.2 }]);
+    expect(r.warnings).toEqual([]);
+  }, 120_000);
+
   it("retries a free line three times, then keeps the last take and warns", async () => {
     const e = ears(LINES, ["It runs at 12 cm."]);
     const r = await voiceFilm(ctx(), deps(), { lines: LINES, lang: "en", filmDir: film(), choice: choice(), transcriber: e.transcriber, onLine: e.onLine });

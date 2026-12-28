@@ -533,6 +533,16 @@ describe("runFilm: a language version", () => {
     expect(s.done).toEqual(["treatment", "voice", "retime", "render"]);
   });
 
+  it("tells the owner about a line whose voice never passed its word check", async () => {
+    const w = version();
+    const voice = w.deps.voice;
+    w.deps.voice = async (lines) => ({ ...(await voice(lines)), warnings: ["n01: kept after every take failed its word check"] });
+    const s = newFilmState(sibling);
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    expect(ownerWarnings(s)).toEqual(["n01: kept after every take failed its word check"]);
+  });
+
   it("does not give a failed check a fix round: the voice decided the length, not the drawing", async () => {
     const w = version();
     w.deps.render = async () => ({ finalPath: "final.mp4", failures: ["too quiet: -20 LUFS"] });
@@ -552,6 +562,13 @@ describe("runFilm: a language version", () => {
     expect(await runFilm(w.deps, newFilmState(sibling))).toMatchObject({ status: "waiting", gate: "treatment" });
     expect(steps(w.runs)).toEqual(["treatment", "treatment"]);
     expect(w.runs[1]!.prompt).toContain("11 or fewer");
+  });
+
+  it("a language version in book Tamil gets the one fix round, and is not failed for it", async () => {
+    const w = version({ "film/lines.json": '[{"id":"n01","text":"உலோகம் உருகுது."}]' });
+    expect(await runFilm(w.deps, newFilmState(sibling))).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(steps(w.runs)).toEqual(["treatment", "treatment"]);
+    expect(w.runs[1]!.prompt).toContain("say metal");
   });
 
   it("a retelling too long for the 180 s final check is sent back in the translateFix round", async () => {
