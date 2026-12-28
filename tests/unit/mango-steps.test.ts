@@ -2545,6 +2545,34 @@ describe("runFilm: algorithm shape", () => {
     expect(w.runs[1]).toMatchObject({ step: "review", prompt: algoReviewPrompt, inputs: { "algo.json": algoJson } });
     expect(w.runs[1]!.inputs["run.md"]).toMatch(/fast: 6/);
   });
+  describe("drawn by the app", () => {
+    const made = async () => {
+      const w = world({ files: files() });
+      w.deps.algorithm = async () => result();
+      const s = newFilmState({ ...algoBrief, style: "cutaway-3d" });
+      expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+      return { w, s };
+    };
+    it("asks the AI for no look, storyboard or picture, from the script to the video", async () => {
+      const { w, s } = await made();
+      expect(s).toMatchObject({ appDrawn: true, reviewFrames: true });
+      expect(s.storyboard).toBeUndefined();
+      expect(w.runs[0]!.prompt).toContain('"heads"');
+      expect(w.runs[0]!.prompt).not.toContain("DIRECTOR.md");
+      expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "waiting", gate: "look" });
+      expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "done" });
+      expect(steps(w.runs)).toEqual(["treatment"]);
+    });
+    it("answers a note on the pictures or the video without buying anything", async () => {
+      const { w, s } = await made();
+      await runFilm(w.deps, s, { approve: true });
+      expect(await runFilm(w.deps, s, { notes: "Make it blue" })).toMatchObject({ status: "waiting", gate: "look" });
+      await runFilm(w.deps, s, { approve: true });
+      expect(await runFilm(w.deps, s, { change: "Bigger boxes" })).toMatchObject({ status: "done" });
+      expect(steps(w.runs)).toEqual(["treatment"]);
+      expect(s.chat?.map((c) => c.gate)).toEqual(["look", "video"]);
+    });
+  });
   describe("its storyboard", () => {
     const rack = { name: "rack", what: "a rack", size: [2, 2, 1], acts: true, parts: [{ name: "doors", on: "ground", shape: "doors" }], moves: [] };
     const go = (way: string, from = 0, to = 0) => ({ kind: "subject", place: "hall", parts: ["rack"], run: { way, from, to } });
@@ -2555,7 +2583,10 @@ describe("runFilm: algorithm shape", () => {
       const w = world({ files: { ...files(), "film/STORYBOARD.json": text }, ai: (r) => (r.inputs["storyboard.json"] ? { ok: true as const, usd: 0.1, turns: 1, text: "[]" } as never : undefined) });
       w.deps.algorithm = async () => result();
       w.deps.partNames = [];
-      return { w, s: newFilmState({ ...algoBrief, style: "cutaway-3d" }) };
+      // A film started before the app drew these itself: it keeps its 3D storyboard.
+      const s = newFilmState({ ...algoBrief, style: "cutaway-3d" });
+      delete s.appDrawn;
+      return { w, s: Object.assign(s, { storyboard: true as const }) };
     };
     it("is written, checked and passed with the run at hand", async () => {
       const { w, s } = film(board());

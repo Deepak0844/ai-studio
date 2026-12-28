@@ -28,6 +28,8 @@ const PHASES: Readonly<Record<PhaseId, readonly [minutes: number, note: string]>
 export interface FilmShape {
   storyboard?: boolean;
   flatBoard?: boolean;
+  /** The app draws it: no drawing, movement or fix step. */
+  appDrawn?: boolean;
   /** A language version: translated, voiced and rendered, never drawn. */
   version?: boolean;
   /** The voice is already recorded. */
@@ -40,14 +42,14 @@ export interface FilmShape {
 
 /** What a step will go through. The one fix round is always counted: a film that needs none jumps ahead. */
 export function phasesFor(stage: FilmStage, f: FilmShape): Phase[] {
-  const drawing: PhaseId[] = f.change ? ["change"] : ["movement", "movementFix"];
+  const drawing: PhaseId[] = f.appDrawn ? [] : f.change ? ["change"] : ["movement", "movementFix"];
   const ids: PhaseId[] = stage === "draft"
     ? ["script", ...(f.version ? [] : ["scriptCheck" as const]), ...(f.storyboard || f.flatBoard ? ["board" as const, "boardCheck" as const] : [])]
     : [
         ...(f.voiced ? [] : ["voice" as const]),
         ...(stage === "look"
-          ? [...(f.storyboard && !f.redo ? ["objects" as const] : []), "pictures" as const, "pictureCheck" as const, "corrections" as const]
-          : f.version ? ["render" as const] : [...drawing, "render" as const, "fix" as const, "render2" as const]),
+          ? [...(f.storyboard && !f.redo ? ["objects" as const] : []), "pictures" as const, ...(f.appDrawn ? [] : ["pictureCheck" as const, "corrections" as const])]
+          : f.version || f.appDrawn ? ["render" as const] : [...drawing, "render" as const, "fix" as const, "render2" as const]),
       ];
   return ids.map((id) => ({ id, minutes: PHASES[id][0], note: PHASES[id][1] }));
 }

@@ -9,6 +9,8 @@
  },
  "answer": "n08",
  "name": "reverse a linked list",
+ "scene": "train",
+ "heads": {"n01": "Hooks point up", "n02": "Turn only one?", "n04": "Who came before?", "n05": "Turn each hook", "n08": "All turned", "n11": "Down it goes"},
  "unit": "coaches checked",
  "rules": [
   {
