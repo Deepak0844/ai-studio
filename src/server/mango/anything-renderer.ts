@@ -109,12 +109,13 @@ export type PageBoard = {
 
 /** What the film page checks against (app/board.js): each process's way, each shot's line, place, flows, word and whether
  *  it says time has passed, the voice's word times, and the build scales. Nothing else of the storyboard goes to the page.
- *  `opensOn`: the line a ladder film's first failure is on, or line 1 where a home thing is put to work; a first shot on it is the film's hook. */
-export function pageBoard(board: Storyboard | null, words: VoiceWords | null, opensOn?: string, algo?: { run: AlgoRun; unit: string; code: Algo["code"] } | null): PageBoard {
+ *  `opensOn`: the line a ladder film's first failure is on, or line 1 where a home thing is put to work; a first shot on it is the film's hook.
+ *  `loops`: the script runs back into line 1, so the last shot ends on the first frame's view where the two share a place. */
+export function pageBoard(board: Storyboard | null, words: VoiceWords | null, opensOn?: string, algo?: { run: AlgoRun; unit: string; code: Algo["code"] } | null, loops = false): PageBoard {
   return {
     processes: (board?.processes ?? []).map((p) => ({ name: p.name, through: [...p.through] })),
     shots: Object.fromEntries((board?.shots ?? []).map((s, i) => [s.id, {
-      line: s.line, ...(s.place && { place: s.place }), ...(s.flows && { flows: s.flows }), ...(s.word && { word: s.word }), ...(s.jump && { jump: true }), ...(s.into && { into: s.into }), ...(i === 0 && s.line === opensOn && { hook: true }),
+      line: s.line, ...(s.place && { place: s.place }), ...(s.flows && { flows: s.flows }), ...(s.word && { word: s.word }), ...(s.jump && { jump: true }), ...(s.into && { into: s.into }), ...(i === 0 && s.line === opensOn && { hook: true }), ...(loops && i > 0 && i === board!.shots.length - 1 && s.place && s.place === board!.shots[0]!.place && { loop: true }),
     }])),
     words: words ? Object.fromEntries(Object.entries(words).map(([line, list]) => [line, list.map((w) => ({ word: w.word, startS: w.startS }))])) : null,
     scales: boardScales(board),
@@ -144,7 +145,7 @@ async function layBoard(filmDir: string, app: string): Promise<void> {
   const turns = (await isFile(path.join(filmDir, "TURNS.json"))) ? parseTurns((await readText(path.join(filmDir, "TURNS.json"))) ?? "") : null;
   const opensOn = turns?.ok ? (turns.value.start ? board?.shots[0]?.line : turns.value.turns[0]?.line) : undefined;
   const algo = await ranFilm(filmDir);
-  await writeFile(path.join(app, "board.js"), `export default ${JSON.stringify(pageBoard(board, words, opensOn, algo))};\n`);
+  await writeFile(path.join(app, "board.js"), `export default ${JSON.stringify(pageBoard(board, words, opensOn, algo, !!turns?.ok && !turns.value.start && !turns.value.next))};\n`);
 }
 
 /** The library places this film's storyboard names, for places.js; a storyboard written before names none of them. */

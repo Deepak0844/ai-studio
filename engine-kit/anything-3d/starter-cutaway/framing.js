@@ -19,6 +19,7 @@ export function judge(id, m) {
   for (const name of m.cutObjects ?? []) out.push(`${id}: ${name} is cut off by the frame: move the camera back, or move it inside the picture`);
   for (const text of m.hidden) out.push(`${id}: the label "${text}" points at something hidden behind another part`);
   for (const [a, b] of m.overlaps ?? []) out.push(`${id}: "${a}" overlaps "${b}": move the label or gauge so nothing covers it`);
+  if (id === "s01" && (m.underHeadline ?? 0) > 0.15) out.push(`${id}: the headline lies over ${pct(m.underHeadline)} of the focus: aim the camera higher or move it back, so the headline sits above what the shot is about`);
   if ((m.labelCount ?? 0) > 3) out.push(`${id}: ${m.labelCount} labels shown (max 3): remove extra labels`);
   return out;
 }
@@ -194,6 +195,14 @@ function textOverlaps(words) {
   return out;
 }
 
+/** The share of these frame points (0,0 top left, 1,1 bottom right) that lie under the headline's words. */
+export function underHeadline(words, points, width = globalThis.innerWidth, height = globalThis.innerHeight) {
+  const el = words.find((w) => w?.dataset?.headline === "1" && w.style?.display !== "none" && (w.textContent ?? "").trim());
+  const r = el && textBounds(el);
+  if (!r || !(r.width > 0) || !(width > 0) || !(height > 0) || !points.length) return 0;
+  return points.filter((p) => p.x * width >= r.left && p.x * width <= r.right && p.y * height >= r.top && p.y * height <= r.bottom).length / points.length;
+}
+
 /** Points on the surface of these meshes, in the world: a spread of their vertices, whatever kind of mesh each is. */
 function surfacePoints(THREE, list) {
   const out = [];
@@ -330,7 +339,8 @@ export function measure(THREE, camera, things, focus, labels, objects = [], far 
     const inside = pts.filter((p) => { const n = p.clone().project(camera); return Math.abs(n.x) <= 1.04 && Math.abs(n.y) <= 1.04; }).length;
     return inside < pts.length * 0.4 ? [object.name || `object ${i + 1}`] : [];
   });
-  return { box, seen, behindPerson, headCut: headCut(THREE, camera, things), inFrame, offFrame, hidden, hiddenObjects, cutObjects, backdrop: backdropOf(THREE, camera, far), sky: skyShare(THREE, camera, things, far, objects), floating: floating(THREE, things, objects, far), overlaps: textOverlaps(words), labelCount: shownLabels.length };
+  return { box, seen, behindPerson, headCut: headCut(THREE, camera, things), inFrame, offFrame, hidden, hiddenObjects, cutObjects, backdrop: backdropOf(THREE, camera, far), sky: skyShare(THREE, camera, things, far, objects), floating: floating(THREE, things, objects, far), overlaps: textOverlaps(words), labelCount: shownLabels.length,
+    underHeadline: underHeadline(words, sample.map((p) => { const n = p.clone().project(camera); return { x: (n.x + 1) / 2, y: (1 - n.y) / 2 }; })) };
 }
 
 /** Where each part of an object is at a cut, as stage.js measures it: { size, parts: { key: { c, s, on, label } } } with each

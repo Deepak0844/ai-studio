@@ -545,10 +545,10 @@ describe("storyboard film prompts", () => {
     for (const task of [storyboardTask(), storyboardTask([], [], [], true)]) expect(task).toContain("never there only for scale, to walk past or to look on");
     expect(LADDER_CHECK).toContain("does nothing and to whom nothing happens");
   });
-  it("opens on the home thing at work, close, and keeps it to the end", () => {
+  it("opens on the home thing at work and already in trouble, close, and keeps it to the end", () => {
     const board = storyboardTask([], [], [], true);
-    for (const said of ['"start"', "already doing the machine's job", "at least half the frame height", "never a push-in", "the last shot still shows"]) expect(board).toContain(said);
-    expect(LADDER_CHECK).toContain('"start"');
+    for (const said of ['"start"', "with its trouble already begun", "at least half the frame height", "never a push-in", "the last shot still shows"]) expect(board).toContain(said);
+    expect(LADDER_CHECK).toContain("a home thing that only works and moves, with nothing yet going wrong, is calm too");
   });
   // Skybridge film 398c78d4: four send-backs, each for faults these texts now name (on any topic).
   it("asks for the real look of a named thing, and nothing that ends in view", () => {

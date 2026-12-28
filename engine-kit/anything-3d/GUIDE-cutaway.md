@@ -1,12 +1,12 @@
 # Cutaway 3D
 
-A bright, smooth 3D explainer that shows how something works by opening it up: rounded painted shapes and metal, the real place soft behind, a few labels with a line to the part, one gauge. Clean and clear, not a photograph and not a cartoon with outlines.
+A bright, smooth 3D explainer that shows how something works by opening it up: rounded painted shapes and metal, the real place soft behind, a label with a line to the part, a gauge only where a value changes. Clean and clear, not a photograph and not a cartoon with outlines.
 
 The storyboard fixes the shots; build each one as it says. Start every film from `ref/style/demo/index.html`: keep its set-up and page contract, and build your topic's own subject and place into it. Its gears and workshop are an example, not the look.
 
 ## What the owner wants
 - A viewer with the sound off understands every line from the picture alone.
-- The look is smooth, colourful 3D that opens the thing up: cutaways, a few labels with a line to the part, one gauge.
+- The look is smooth, colourful 3D that opens the thing up: cutaways, one label at a time with a line to the part, a gauge only where a spoken value changes.
 - Objects look like the real thing as it is in Indian homes and streets, in true proportions (a ceiling fan: 3 painted metal blades, tapered and twisted, never flat planks).
 - Every shot stands in a real place where the thing is found or used: never bare ground, an empty sky or a plain backdrop.
 - Anything that moves in life moves in 3D. A card is only for charts, numbers, rules and comparisons, never in place of motion.
@@ -44,7 +44,7 @@ In `far`: a room wall, cabin, refinery silhouette or seabed at three depths, in 
 - Electricity, heat, air, pressure, water, gas: a crisp tube, dashed flux/airflow arrow, translucent pressure chamber, or glowing balls (radius at least 1/40 of the object) travelling along it; energised parts shift colour clearly.
 A tiny colour nudge or thin line alone is not seen.
 
-**Words.** Short headline at the top; **at most three labels**, each with a thin white line and dot ending on the part; a compact arc gauge in the top-right when a value changes. Nothing covers the hero subject.
+**Words.** Short headline at the top; **one label at a time** (only an algorithm race has two), each with a thin white line and dot ending on the part; a compact arc gauge in the top-right when a value changes. Nothing covers the hero subject.
 
 ## The nine rules
 1. Choose the place from the topic. A table only when the thing is used on a table.
@@ -53,7 +53,7 @@ A tiny colour nudge or thin line alone is not seen.
 4. Every part is visibly fixed to something. Nothing hangs from its wires.
 5. A large or long thing gets a wide shot first, then a close-up of the part being explained.
 6. Keep true proportions. Keep the camera upright.
-7. At most three labels and at most one gauge on screen. Labels in the film's language. **No gauge is the default:** show a gauge **only** when the voice speaks of a measured value that actually changes on screen (heat, pressure, speed, voltage) and moving it teaches the viewer something they cannot see directly. Never add a decorative gauge (`Depth`, `Heat`, etc.) just to fill the corner.
+7. One label at a time (only an algorithm race has two) and at most one gauge on screen. Labels in the film's language. **No gauge is the default:** show a gauge **only** when the voice speaks of a measured value that actually changes on screen (heat, pressure, speed, voltage) and moving it teaches the viewer something they cannot see directly. Never add a decorative gauge (`Depth`, `Heat`, etc.) just to fill the corner.
 8. Start with something familiar, show it failing, then add one part at a time.
 9. Use plain Three.js. Use Sculta only for a shape that comes out wrong that way, and name which in film/TREATMENT.md.
 

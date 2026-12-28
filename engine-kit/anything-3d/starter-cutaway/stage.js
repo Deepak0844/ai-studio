@@ -145,6 +145,30 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     if (f.THREE.Raycaster && built[i].nears.length) built[i].blocked = openCovers(f.THREE, f.camera, built[i].nears, built[i].focus?.length ? built[i].focus : built[i].objects ?? []).blocked;
     return moved;
   };
+  /** The middle and largest side of what a shot is about, or null. */
+  const aboutOf = (i) => {
+    const box = new f.THREE.Box3();
+    for (const o of built[i].focus?.length ? built[i].focus : built[i].objects ?? []) if (o?.isObject3D) box.expandByObject(o, true);
+    return box.isEmpty() ? null : { at: box.getCenter(new f.THREE.Vector3()), size: Math.max(...box.getSize(new f.THREE.Vector3()).toArray()) };
+  };
+  /** A film that loops (board loop, on its last shot): after the still the camera goes to where the first frame has it, so the
+   *  replay reads on. Only where both shots have their subject on the same spot at the same scale; else the camera stays.
+   *  True while it is on its way. */
+  const loopBack = (i, u) => {
+    if (!board.shots?.[shots[i].id]?.loop || u <= 0.9 || !f.THREE.Box3 || built[i].card || built[0].card) return false;
+    if ((board.scales?.shots?.[shots[i].id] ?? 1) !== (board.scales?.shots?.[shots[0].id] ?? 1)) return false;
+    const here = aboutOf(i);
+    const moved = built[0].animate?.(0), there = aboutOf(0);
+    if (!here || !there || here.at.distanceTo(there.at) > 0.5 * there.size) return false;
+    const to = zoom(0, 0, drift(moved?.camera ?? built[0].camera, 0)), from = zoom(i, u, drift(built[i].animate?.(u)?.camera ?? built[i].camera, u));
+    const k = ease(Math.min(1, (u - 0.9) / 0.09)), mix = (a, b) => a.map((v, n) => v + (b[n] - v) * k);
+    const pos = mix(from.pos, to.pos);
+    f.camera.position.set(...pos);
+    f.camera.lookAt(...mix(from.look, to.look));
+    for (const cut of built[i].sections) cut.aim(pos);
+    if (f.THREE.Raycaster && built[i].nears.length) openCovers(f.THREE, f.camera, built[i].nears, built[i].focus?.length ? built[i].focus : built[i].objects ?? []);
+    return true;
+  };
   const cards = built.some((b) => b.card || b.steps) ? makeCards(f, look) : null;
   const checked = new Set();
   let compared = false, cutsChecked = false;
@@ -282,6 +306,7 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     const now = built[index];
     const moved = pose(index, u);
     f.headline(moved?.headline ?? now.headline ?? "", k);
+    const looping = loopBack(index, u);
     f.draw();
     f.fade?.(mixing ? 1 - k : 0);
     cards?.show(now.card, now.steps, u);
@@ -301,7 +326,7 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
       for (const fault of judgeMoving(shots[index].id, moment, measure(f.THREE, f.camera, now.things, now.focus, now.labels, now.objects, f.far, now.words))) console.error(`SHOT ${fault}`);
     }
     // Each shot's approved pose is measured once; what is wrong with it is said in the page's messages (the still tool passes them on).
-    if (f.THREE.Raycaster && !now.card && !checked.has(index) && (!now.animate || u >= 0.85)) {
+    if (f.THREE.Raycaster && !now.card && !looping && !checked.has(index) && (!now.animate || u >= 0.85)) {
       checked.add(index);
       for (const fault of judge(shots[index].id, measure(f.THREE, f.camera, now.things, now.focus, now.labels, now.objects, f.far, now.words))) console.error(`SHOT ${fault}`);
       for (const fault of judgeHand(shots[index].id, handDrawn(f.THREE, f.camera, now.things, now.hand))) console.error(`SHOT ${fault}`);
