@@ -8,6 +8,8 @@ import { Pill } from "@/ui/primitives/pill";
 
 type Plan = Extract<GateContent, { kind: "film_plan" }>;
 const LABEL = { sourced: "Sourced", calculated: "Calculated", typical: "Typical" } as const;
+/** What the app found when it opened the fact's pages. */
+const PROOF = { confirmed: ["On the page", "positive"], differs: ["Page says otherwise", "negative"], not_found: ["Not found on the page", "warning"], unreadable: ["Page could not be read", "warning"], unchecked: ["Not checked", "warning"] } as const;
 
 /** Whether the film's data flatters the fast way is for the owner to judge: its counts stand beside the average. */
 const countsLine = (a: NonNullable<Plan["algo"]>): string =>
@@ -223,7 +225,7 @@ function StoryboardView({ c, lang }: { c: Pick<Plan, "storyboard" | "lines" | "f
 }
 
 /** `part` shows one of the sections, for a page with its own switch (and its own skipped-lines warning). */
-export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | "skipped" | "treatment" | "storyboard" | "factFixes" | "boardOpen" | "algo" | "alike">; lang: string; part?: "lines" | "facts" | "plan" | "storyboard" }) {
+export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | "skipped" | "treatment" | "storyboard" | "factFixes" | "boardOpen" | "algo" | "alike" | "factProof">; lang: string; part?: "lines" | "facts" | "plan" | "storyboard" }) {
   const treatment = (className: string) => <pre tabIndex={0} aria-label="Treatment text" data-testid="film-treatment" className={`m-0 whitespace-pre-wrap font-sans text-body [overflow-wrap:anywhere] ${className}`}>{c.treatment}</pre>;
   if (part === "plan") return treatment("");
   if (part === "storyboard") return <StoryboardView c={c} lang={lang} />;
@@ -250,15 +252,22 @@ export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | 
       {part === "lines" ? null : <section aria-label="Facts" className="flex min-w-0 flex-col gap-2">
         {part ? null : <h3 className="m-0 text-section font-medium">Facts ({c.facts.length})</h3>}
         <p className="m-0 max-w-[68ch] text-small text-muted">The notes are the film&rsquo;s own words, not quotes from the pages. Before publishing, you check the links on the video&rsquo;s Checks tab.</p>
+        {c.factProof ? <p data-testid="fact-proof" className="m-0 text-body">The app opened the source pages: {c.factProof.filter((p) => p.status === "confirmed").length} of {c.factProof.length} sourced facts were found there. A page saying it does not make it true.</p> : null}
         {c.facts.length === 0 ? <p className="m-0 text-body text-muted">This plan lists no facts.</p> : (
           // A list, not a table: on a phone every fact's links and note must be readable without sideways scrolling.
           <ul aria-label="The film’s facts and where they come from" className="m-0 flex list-none flex-col p-0">
-            {c.facts.map((f, i) => (
+            {c.facts.map((f, i) => {
+              const proof = f.label === "sourced" ? c.factProof?.find((p) => p.claim === f.claim) : undefined;
+              return (
               <li key={i} className="flex min-w-0 flex-col gap-1 border-b border-rule py-3 first:border-t">
                 <span className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                   <span className="min-w-0 text-body [overflow-wrap:anywhere]">{f.claim}</span>
-                  <Pill tone={f.label === "typical" ? "warning" : "neutral"}>{LABEL[f.label]}</Pill>
+                  <span className="flex flex-wrap gap-2">
+                    <Pill tone={f.label === "typical" ? "warning" : "neutral"}>{LABEL[f.label]}</Pill>
+                    {proof ? <Pill tone={PROOF[proof.status][1]}>{PROOF[proof.status][0]}</Pill> : null}
+                  </span>
                 </span>
+                {proof?.quote ? <span className="text-small [overflow-wrap:anywhere]">The page says: &ldquo;{proof.quote}&rdquo;</span> : null}
                 {f.links.length > 0 ? (
                   <span className="flex min-w-0 flex-col gap-1 text-small">
                     {f.links.map((href) => <a key={href} href={href} target="_blank" rel="noreferrer" className="underline [overflow-wrap:anywhere]">{href}</a>)}
@@ -266,7 +275,8 @@ export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | 
                 ) : <span className="text-small text-muted [overflow-wrap:anywhere]">Link: {f.linkText || "none"}</span>}
                 {f.note ? <span className="text-small text-muted [overflow-wrap:anywhere]">Film&rsquo;s note: {f.note}</span> : null}
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
         {!part && c.skipped.length > 0 ? <SkippedFacts skipped={c.skipped} /> : null}

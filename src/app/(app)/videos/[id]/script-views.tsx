@@ -3,6 +3,7 @@ import { scriptSchema } from "@/server/core/script-contract";
 import type { GateItem } from "@/server/db/queue-data";
 import type { VideoPage } from "@/server/db/video-page";
 import { boardOpenRows, factFixRows, factRows, storedBoard } from "@/server/mango/content";
+import { factProofRows } from "@/server/mango/fact-proof";
 import { BeatTable } from "@/ui/domain/beat-table";
 import { SpokenDifferently } from "@/ui/domain/spoken-differently";
 import { Pill } from "@/ui/primitives/pill";
@@ -27,7 +28,8 @@ function filmPlanOf(p: VideoPage, card: GateItem | undefined): Plan | null {
   const storyboard = storedBoard(b.storyboard);
   const factFixes = factFixRows(b.factFixes);
   const boardOpen = boardOpenRows(b.boardOpen);
-  return { lines, facts: rows, skipped, treatment: String(b.treatment ?? ""), ...(storyboard && { storyboard }), ...(factFixes.length && { factFixes }), ...(boardOpen.length && { boardOpen }) };
+  const factProof = factProofRows(b.factProof);
+  return { ...(factProof.length && { factProof }), lines, facts: rows, skipped, treatment: String(b.treatment ?? ""), ...(storyboard && { storyboard }), ...(factFixes.length && { factFixes }), ...(boardOpen.length && { boardOpen }) };
 }
 
 function panesOf(p: VideoPage, card: GateItem | undefined, rate: number) {
