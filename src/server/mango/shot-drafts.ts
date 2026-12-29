@@ -7,6 +7,8 @@ import type { ObjectSpec, Shot, Storyboard } from "./storyboard";
 // states, flows, words and framing, so the AI is given files that draw, and corrects them (starter-cutaway/shot.js draws them).
 
 const PAGE_START = 0.2, GAP = 0.3, TAIL = 0.4;
+/** The pause at each end of a film whose last line runs into line 1: both together stay under the pause between two lines. */
+export const JOIN_S = 0.05;
 const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 const js = (v: unknown): string => JSON.stringify(v);
 const varOf = (name: string): string => name.replace(/-+([a-z0-9])/g, (_, c: string) => c.toUpperCase());
@@ -114,22 +116,23 @@ export default {
 }
 
 /** The page's two lines of time: when each spoken line starts, ${GAP} s after the one before it ends, and the film's length. */
-function pageTimes(durations: Record<string, number>): string {
-  let t = PAGE_START;
+function pageTimes(durations: Record<string, number>, openEnd: boolean): string {
+  let t = openEnd ? JOIN_S : PAGE_START;
   const starts: Record<string, number> = {};
   for (const [line, d] of Object.entries(durations)) { starts[line] = r3(t); t += d + GAP; }
   return `const starts = ${js(starts)}; // each line starts ${GAP} s after the one before it ends
-window.DUR = ${r3(t - GAP + TAIL)};`;
+window.DUR = ${r3(t - GAP + (openEnd ? JOIN_S : TAIL))};`;
 }
 
 /** A page the app wrote, following a new voice; null when its times are not the app's own two lines. */
 export function retimed(page: string, durations: Record<string, number>): string | null {
   const times = /^const starts = \{.*\};.*\nwindow\.DUR = [\d.]+;/m;
-  return times.test(page) ? page.replace(times, () => pageTimes(durations)) : null;
+  const openEnd = new RegExp(`^const starts = \\{"[^"]*":${JOIN_S}[,}]`, "m").test(page); // as the page was drafted
+  return times.test(page) ? page.replace(times, () => pageTimes(durations, openEnd)) : null;
 }
 
 /** The page that joins the shots. */
-function indexPage(shots: readonly Shot[], durations: Record<string, number>): string {
+function indexPage(shots: readonly Shot[], durations: Record<string, number>, openEnd: boolean): string {
   return `<!doctype html><meta charset="utf-8">
 <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
 <script type="module">
@@ -140,7 +143,7 @@ import { stage } from "./app/stage.js";
 import look from "./look.js";
 ${shots.map((s) => `import * as ${s.id} from "./shots/${s.id}.js";`).join("\n")}
 
-${pageTimes(durations)}
+${pageTimes(durations, openEnd)}
 
 const f = createFilm({ fov: look.fov, sky: look.sky, blur: look.blur });
 const render = stage(f, [
@@ -158,10 +161,10 @@ export type ShotDrafts = { files: Record<string, string>; todo: string[] };
 
 /** The film's page, look and shots as the storyboard says them, by their path in the work folder, and what is left to do by
  *  eye. durations: each spoken line's seconds, in the order they are said. */
-export function draftShots(board: Storyboard, durations: Record<string, number>, o: { sides?: Record<string, readonly string[]>; readyParts?: readonly string[]; algo?: { algo: Algo; run: AlgoRun } } = {}): ShotDrafts {
+export function draftShots(board: Storyboard, durations: Record<string, number>, o: { sides?: Record<string, readonly string[]>; readyParts?: readonly string[]; algo?: { algo: Algo; run: AlgoRun }; openEnd?: boolean } = {}): ShotDrafts {
   const made = board.shots.map((s) => ({ id: s.id, ...shotFile(board, s, (p) => o.sides?.[p] ?? [], o.readyParts ?? [], o.algo) }));
   return {
-    files: { "film/look.js": lookFile(board), ...Object.fromEntries(made.map((m) => [`film/shots/${m.id}.js`, m.text])), "film/index.html": indexPage(board.shots, durations) },
+    files: { "film/look.js": lookFile(board), ...Object.fromEntries(made.map((m) => [`film/shots/${m.id}.js`, m.text])), "film/index.html": indexPage(board.shots, durations, !!o.openEnd) },
     todo: made.flatMap((m) => m.todo),
   };
 }

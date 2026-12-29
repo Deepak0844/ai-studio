@@ -102,6 +102,12 @@ const FLOW_MIN_LINES = 8;
 /** The words a last line can stop on so that line 1 finishes the sentence. */
 const JOINING = /\b(when|whenever|if|because|until|while|unless|before|after|once|where|that|as|like|and|but|since|every time)\W*$/i;
 
+/** The last line stops open, so line 1 finishes its sentence when the film plays again: the join takes no pause. */
+export function endsOpen(lines: readonly FilmLine[]): boolean {
+  const text = fold(lines.at(-1)?.text ?? "");
+  return /(\.\.\.|…)$/.test(text) || JOINING.test(text);
+}
+
 /** How an English ladder flows, for the script editor like hardWords: a request for an edit, never a failed film. */
 export function ladderNotes(lines: readonly FilmLine[], lang: Lang, o: { tease?: boolean; start?: boolean }): Array<{ line: string; wrong: string; show: string }> {
   const last = lines.at(-1);

@@ -74,6 +74,7 @@ import { buildsObjects, ffmpegRunner, filmTools, type FilmToolDeps, objectPictur
 import { stampWatermark } from "./watermark";
 import { castDir, castProblems, restoreCast } from "./cast";
 import { copyKept, retimeFilm, writeSeedFiles } from "./version";
+import { endsOpen } from "./script-lines";
 import { parseLines, voiceFilm, type FilmLine, standInVoice } from "./voice";
 
 /** The pictures a Cutaway 3D look is held to, put beside the stills and objects a checker sees. */
@@ -602,7 +603,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const ran = sheet?.ok && result?.ok ? { algo: sheet.value, run: result.run } : null;
         const choices = placeChoices(await placesIndex());
         const parts = (JSON.parse(await readFile(path.resolve("engine-kit/anything-3d/parts/index.json"), "utf8")) as { name: string }[]).map((p) => p.name);
-        const { files, todo } = draftShots(board, state.voice.durations, { sides: Object.fromEntries(choices.map((p) => [p.name, p.sides])), readyParts: parts, ...(ran && { algo: ran }) });
+        const openEnd = endsOpen(a.approvedLines ?? parseLines((await readWork("film/lines.json")) ?? "[]"));
+        const { files, todo } = draftShots(board, state.voice.durations, { openEnd, sides: Object.fromEntries(choices.map((p) => [p.name, p.sides])), readyParts: parts, ...(ran && { algo: ran }) });
         const got = await placeDrafts({ files, todo }, {
           write: writeDraft,
           remove: (rel) => rm(path.join(workDir, rel), { force: true }),
