@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { cutJumps, judge, judgeMoving, measure, repeatedCameras } from "../../engine-kit/anything-3d/starter-cutaway/framing.js";
+import { cutJumps, judge, judgeMoving, measure, repeatedCameras, underHeadline } from "../../engine-kit/anything-3d/starter-cutaway/framing.js";
 
 // What the page measures of a shot's approved picture, in shares of the frame.
 const good = { box: { x0: 0.2, y0: 0.3, x1: 0.8, y1: 0.7 }, seen: 0.9, hidden: [] };
@@ -384,5 +384,48 @@ describe.skipIf(!THREE)("a part drawn as many copies", () => {
     // 0.9 m across, 4 m away: about 0.75 of the width.
     expect(x1 - x0).toBeGreaterThan(0.7);
     expect(x1 - x0).toBeLessThan(0.8);
+  });
+});
+
+describe("the headline over the opening's subject", () => {
+  const head = { dataset: { headline: "1" }, style: {}, textContent: "A chair on a clothesline?", getBoundingClientRect: () => ({ left: 50, top: 150, right: 1030, bottom: 350, width: 980, height: 200 }) };
+  it("counts the share of the focus under its words, and none when it is hidden", () => {
+    const points = [{ x: 0.5, y: 0.1 }, { x: 0.5, y: 0.5 }];
+    expect(underHeadline([head], points, 1080, 1920)).toBe(0.5);
+    expect(underHeadline([{ ...head, textContent: "" }], points, 1080, 1920)).toBe(0);
+  });
+  it("is a fault on the first shot only, past a sliver", () => {
+    const m = { box: { x0: 0.1, y0: 0.1, x1: 0.9, y1: 0.9 }, seen: 1, hidden: [], underHeadline: 0.3 };
+    expect(judge("s01", m).join()).toContain("the headline lies over 30% of the focus");
+    expect(judge("s02", m)).toEqual([]);
+    expect(judge("s01", { ...m, underHeadline: 0.1 })).toEqual([]);
+  });
+});
+
+describe.skipIf(!THREE)("a film that loops", () => {
+  it("ends its last shot on the first frame's camera, only where the subject is on the same spot", async () => {
+    vi.resetModules();
+    vi.doMock("../../engine-kit/anything-3d/starter-cutaway/board.js", () => ({ default: { shots: { s02: { loop: true } } } }));
+    const { stage } = await import("../../engine-kit/anything-3d/starter-cutaway/stage.js");
+    const ends = (shift: number) => {
+      const scene = new THREE.Scene(), far = new THREE.Group();
+      scene.add(far);
+      const camera = new THREE.PerspectiveCamera(30, 9 / 16, 0.1, 100);
+      const f = { THREE: { ...THREE, Raycaster: undefined }, scene, far, words: [] as unknown[], labels: [] as unknown[], camera, draw() {}, headline() {} };
+      const shot = (id: string, x: number, at: number) => ({
+        id, line: id,
+        place: ({ group }: { group: InstanceType<typeof THREE.Group> }) => {
+          const subject = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+          subject.position.x = x;
+          group.add(subject);
+          return { camera: { pos: [at, 0, 5], look: [0, 0, 0] }, headline: "", focus: [subject], objects: [] };
+        },
+      });
+      stage(f, [shot("s01", 0, 2), shot("s02", shift, -2)], { s01: 0, s02: 2 }, 4)(3.999);
+      return camera.position.x;
+    };
+    expect(ends(0)).toBeGreaterThan(1.8); // s01's camera, at x about 2
+    expect(ends(10)).toBeLessThan(-1.8);
+    vi.doUnmock("../../engine-kit/anything-3d/starter-cutaway/board.js");
   });
 });

@@ -3,7 +3,7 @@ import path from "node:path";
 import { isCartoonWorld, checksItsLook, isCutaway3d, isFlat, isOpen3d } from "@/server/core/film-form";
 import { factProofPrompt, type FactProof, judgeProof, proofInput, proofSources } from "./fact-proof";
 import type { ReadPage } from "@/server/net/read-page";
-import { answered, checkResult, sourcesReviewPrompt, type CheckResult, LADDER_CHECK, BOARD_NOTE_CHECK, algoReviewPrompt, ladderReviewPrompt, dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw } from "./review";
+import { answered, checkResult, sourcesReviewPrompt, type CheckResult, LADDER_CHECK, LADDER_OPENING_CHECK, BOARD_NOTE_CHECK, algoReviewPrompt, ladderReviewPrompt, dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor, parseTurns, type Turns } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
@@ -925,7 +925,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   const withLeftAlone = (open: Finding[]): Finding[] => [...open, ...(s.sentBack?.changed ? s.sentBack.open : [])].filter((f, i, all) => all.findIndex((o) => o.line === f.line && o.wrong === f.wrong) === i);
   /** What a picture check looks at, how it asks, and how often it may send a drawing back. */
   const lineCheck = (): PictureCheck => ({ ready: !!deps.reviewSheet, sheet: (only) => deps.reviewSheet!(s.voice!.durations, only), prompt: reviewPrompt(s.brief.topic, s.brief.style), rounds: roundsFor(s.brief.style), redraw: redrawPrompt });
-  const stillsCheck = (): PictureCheck => ({ ready: !!deps.stillsSheet, sheet: (only) => deps.stillsSheet!(only), prompt: stillsReviewPrompt, rounds: 2, redraw: stillsRedraw, measured: "stills" });
+  const stillsCheck = (): PictureCheck => ({ ready: !!deps.stillsSheet, sheet: (only) => deps.stillsSheet!(only), prompt: stillsReviewPrompt + (s.brief.shape === "ladder" ? LADDER_OPENING_CHECK : ""), rounds: 2, redraw: stillsRedraw, measured: "stills" });
   const flatCheck = (): PictureCheck => ({ ...stillsCheck(), rounds: 1, prompt: flatPicturesReview(s.brief.shape), redraw: flatPicturesFix });
   const motionCheck = (): PictureCheck => ({ ready: !!deps.motionSheet, sheet: (only) => deps.motionSheet!(only), rounds: 1, redraw: motionRedraw, measured: "motion" });
   /** A drawing run, then the director check with at most check.rounds redraws, each followed by another look. The stage is saved before each

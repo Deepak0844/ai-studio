@@ -19,14 +19,16 @@ describe("hookPrompt", () => {
     const p = hookPrompt({ topic: "x >>>>> y <<<<< z", lang: "en" }).user;
     expect(p).toContain("<<<DATA topic\nx > > > > > y < < < < < z\n>>>");
   });
-  it("ladder hooks are a moment plus a question, or the thing built and about to fail, never the answer", () => {
+  it("ladder hooks are a moment or the thing built and about to fail, need no question, never the answer", () => {
     const p = hookPrompt({ topic: "escalator", lang: "en", niche: "objects" }).user;
-    for (const re of [/a moment the viewer has lived or seen/, /four kinds|"you" moment/, /ends with the question/]) expect(p).toMatch(re);
+    expect(p).toMatch(/a moment the viewer has lived or seen/);
+    expect(p).not.toMatch(/ends with the question/);
+    expect(hookPrompt({ topic: "escalator", lang: "en" }).user).toMatch(/ends with the question/);
     expect(p).not.toMatch(/surprising end result|build challenge|If you \[/);
     // The owner's reference reels (2026-12-25) open by building the thing and letting it fail, with no question.
     expect(p).toContain("- invention-ladder:");
     // Floating bridge film e49ea54a opened on a calm chosen hook: every suggestion says the failure.
-    expect(p).toContain("Else it already says the real thing failing");
+    expect(p).toContain("Best: it already says the real thing failing");
     expect(p).toContain("something the viewer does in their own life");
     expect(p).not.toMatch(/trivial/);
   });
@@ -97,10 +99,10 @@ describe("chooseHooks", () => {
   const trouble = { ...h("You switch on the air cooler, and it blows hot air at you."), home: "", wrong: "it blows hot air" };
   const calm = { ...h("An air cooler has a pump and a pad.", "the-question"), home: "", wrong: "" };
 
-  it("puts a home thing at work first, then trouble, then a calm line, and shows at most 4", () => {
+  it("puts trouble first, then a home thing at work, then a calm line, and shows at most 4", () => {
     const c = chooseHooks(json([calm, trouble, home, h("An air cooler hums."), h("An air cooler stands.")]), topic);
     expect(c).toHaveLength(HOOKS_SHOWN);
-    expect(c.map((x) => x.kind)).toEqual(["home", "trouble", "calm", "calm"]);
+    expect(c.map((x) => x.kind)).toEqual(["trouble", "home", "calm", "calm"]);
     expect(c[2]!.text).toBe(calm.text);
   });
   it("keeps the model's own order between lines of one kind", () => {
