@@ -67,6 +67,13 @@ describe("retimed: the page follows a new voice", () => {
     expect(retimed(mine, { n01: 4.5, n02: 1.25 })).toBe(page({ n01: 4.5, n02: 1.25 }).replace("window.READY = true;", "window.READY = true; // the AI's own line"));
   });
 
+  it("takes no pause at the join when the last line runs into line 1, also after a new voice", () => {
+    const page = (d: Record<string, number>) => draftShots(board([shot()]), d, { openEnd: true }).files["film/index.html"]!;
+    expect(page({ n01: 3, n02: 2 })).toContain('const starts = {"n01":0.05,"n02":3.35};');
+    expect(page({ n01: 3, n02: 2 })).toContain("window.DUR = 5.4;");
+    expect(retimed(page({ n01: 3 }), { n01: 4 })).toBe(page({ n01: 4 }));
+  });
+
   it("is null for a page whose times the app did not write", () => {
     expect(retimed("<script>window.DUR = 12;</script>", { n01: 3 })).toBeNull();
   });

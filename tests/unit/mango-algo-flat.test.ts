@@ -15,6 +15,13 @@ function film(name: string) {
 }
 
 describe("an app-drawn algorithm film", () => {
+  it("stops with the voice when the last line runs into line 1", () => {
+    const f = film("search"), last = f.lines.at(-1)!;
+    const d = flatData({ ...f, lines: [...f.lines.slice(0, -1), { ...last, text: "All that work, because..." }] });
+    expect(d.dur - d.shots.at(-1)!.t0).toBeCloseTo((f.durations[last.id] ?? 2) + 0.05);
+    expect(d.shots.at(-1)!.t1).toBe(d.dur);
+  });
+
   it("speaks the lines one after another from the first frame", () => {
     const f = film("search"), d = flatData(f);
     expect(d.shots.map((s) => s.line)).toEqual(f.lines.map((l) => l.id));

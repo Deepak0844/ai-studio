@@ -1,5 +1,7 @@
 import type { Algo } from "./algo";
 import type { AlgoRun } from "./algo-run";
+import { endsOpen } from "./script-lines";
+import { JOIN_S } from "./shot-drafts";
 import type { FilmLine } from "./voice";
 
 // An algorithm film drawn by the app in 2D (engine-kit/algo/flat): which steps of the real run each voice line shows. No AI
@@ -75,8 +77,12 @@ export function flatData({ algo, run, lines, durations }: FlatFilm): FlatData {
   for (const [i, s] of shots.entries()) if (s.way === "fast" && i < trick) s.to = seen;
   share("fast", shots.filter((s, i) => s.way === "fast" && i >= trick && trick >= 0), seen);
 
+  // An open last line: the film stops as the voice does, so line 1 (which starts at 0) follows at once.
+  const dur = endsOpen(lines) ? t - GAP + JOIN_S : t + TAIL;
+  if (endsOpen(lines) && shots.length) shots.at(-1)!.t1 = dur;
+
   const layout = layoutOf(run);
-  return { dur: t + TAIL, layout, scene: sceneOf(algo, layout), unit: algo.unit, name: algo.name ?? "", start: run.start, fast: run.fast.steps, plain: run.plain.steps, code: algo.code, shots };
+  return { dur, layout, scene: sceneOf(algo, layout), unit: algo.unit, name: algo.name ?? "", start: run.start, fast: run.fast.steps, plain: run.plain.steps, code: algo.code, shots };
 }
 
 /** When the test pictures are taken: near the end of a line, spread over the film when it has many. */
