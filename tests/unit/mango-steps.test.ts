@@ -390,7 +390,7 @@ describe("runFilm when Claude has no saved session", () => {
 
 describe("runFilm: ladder shape", () => {
   const ladder: FilmBrief = { ...brief, shape: "ladder", niche: "objects" };
-  const turns = (n: number) => JSON.stringify({ turns: Array.from({ length: n }, (_, i) => ({ line: `n0${2 * i + 1}`, problem: `p${i}`, fix: `f${i}`, fixLine: `n0${2 * i + 2}`, leaves: `w${i}` })), payoff: "A lock.", answer: "n011" });
+  const turns = (n: number) => JSON.stringify({ turns: Array.from({ length: n }, (_, i) => ({ line: `n0${2 * i + 1}`, problem: `p${i}`, fix: `f${i}`, fixLine: `n0${2 * i + 2}`, leaves: `w${i}` })), payoff: "A lock.", payoffLine: "n011", answer: "n011" });
   const narration = JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ id: `n0${i + 1}`, text: `Line ${i + 1}.` })));
   const world5 = () => world({ files: { "film/lines.json": narration } });
 
@@ -1434,7 +1434,7 @@ describe("storyboard films (new Cutaway 3D)", () => {
   describe("a ladder", () => {
     const ladder: FilmBrief = { ...cutaway, shape: "ladder", niche: "objects", seconds: [60, 90] };
     const ids = ["n01", "n02", "n03", "n04", "n05", "n06", "n07"];
-    const TURNS = JSON.stringify({ turns: [1, 4, 6].map((n) => ({ line: `n0${n}`, problem: `p${n}`, fix: `f${n}`, fixLine: `n0${n + 1}`, leaves: `w${n}` })), payoff: "A cable." });
+    const TURNS = JSON.stringify({ turns: [1, 4, 6].map((n) => ({ line: `n0${n}`, problem: `p${n}`, fix: `f${n}`, fixLine: `n0${n + 1}`, leaves: `w${n}` })), payoff: "A cable.", payoffLine: "n07" });
     const good = board(ids.map((line, i) => ({ ...shot, id: `s0${i + 1}`, line })));
     // The fix on line n02 jumps away from the break.
     const reset = board(ids.map((line, i) => ({ ...shot, id: `s0${i + 1}`, line, ...(line === "n02" && { jump: "a new cable" }) })));

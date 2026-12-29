@@ -21,7 +21,7 @@ const turnSchema = z.object({ line: text, problem: text, fix: text, fixLine: lin
 /** A field left empty ("nameLine": null, "leaves": "") says the same as one left out. */
 const filled = (_: string, v: unknown): unknown => (v === null || v === "" ? undefined : v);
 /** start: the home thing line 1 puts to work as the machine ("plastic chair"), in line 1's own words. */
-export const turnsSchema = z.object({ start: text.optional(), turns: z.array(turnSchema).min(1).max(12), payoff: text, answer: lineId.optional(), main: lineId.optional(), next: lineId.optional() }).strict();
+export const turnsSchema = z.object({ start: text.optional(), turns: z.array(turnSchema).min(1).max(12), payoff: text, payoffLine: lineId.optional(), answer: lineId.optional(), main: lineId.optional(), next: lineId.optional() }).strict();
 export type Turns = z.infer<typeof turnsSchema>;
 
 export const MIN_TURNS = 3;
@@ -70,6 +70,11 @@ export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; la
     }
     if (j < n - 1 && !t.leaves) out.push(`In film/TURNS.json the turn on "${t.line}" needs "leaves": what its fix still leaves weak, or the next step of the same job, which the next problem grows from.`);
   });
+  // Naming what was built sounds like the end: a problem said after it is not heard (film 3d0c2ea4, "That's a maglev", then a bend).
+  const lastFix = i.lines.findIndex((l) => l.id === i.turns.turns.at(-1)?.fixLine);
+  const named = i.lines.findIndex((l) => l.id === i.turns.payoffLine);
+  if (named < 0) out.push(`film/TURNS.json needs "payoffLine": the id of the line that says the real thing is now built.`);
+  else if (named < lastFix) out.push(`Line "${i.turns.payoffLine}" says the real thing is built before the last problem is solved: move it to the last fix or after it, so no problem follows it, and update "payoffLine".`);
   // Joined, because a two-sentence hook may be split over two short lines.
   const opening = i.lines.map((l) => l.text).join(" ");
   if (i.hook && !fold(opening).startsWith(fold(i.hook.text))) out.push(`The first narration line must be the chosen hook: "${i.hook.text}".`);
