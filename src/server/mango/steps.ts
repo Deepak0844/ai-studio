@@ -3,7 +3,7 @@ import path from "node:path";
 import { isCartoonWorld, checksItsLook, isCutaway3d, isFlat, isOpen3d } from "@/server/core/film-form";
 import { factProofPrompt, type FactProof, judgeProof, proofInput, proofSources } from "./fact-proof";
 import type { ReadPage } from "@/server/net/read-page";
-import { answered, checkResult, sourcesReviewPrompt, type CheckResult, LADDER_CHECK, LADDER_OPENING_CHECK, BOARD_NOTE_CHECK, algoReviewPrompt, ladderReviewPrompt, dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw } from "./review";
+import { answered, checkResult, sourcesReviewPrompt, type CheckResult, LADDER_CHECK, LADDER_OPENING_CHECK, BOARD_NOTE_CHECK, algoReviewPrompt, ladderReviewPrompt, coldListenerPrompt, dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor, parseTurns, type Turns } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
@@ -569,16 +569,27 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   const keeping = (task: string): string => (s.brief.shape === "algorithm" ? `${task}\n${ALGO_KEEP}` : task);
   /** One read of the script by a fresh AI, outside the film's session. Anything that goes wrong means no edits, never a failed
    *  film: the result says so, and the owner is told. */
-  const critique = async (): Promise<CheckResult> => {
-    const ladder = s.brief.shape === "ladder", ran = s.brief.shape === "algorithm" ? await algorithm() : null;
+  const reader = async (prompt: string, inputs: Record<string, string>, max: number): Promise<CheckResult> => {
     const from = deps.now();
-    const inputs = { "brief.md": briefText(s.brief), "lines.json": await need("film/lines.json"), "treatment.md": await need("film/TREATMENT.md"), "facts.md": await need("film/FACTS.md"), ...(ladder && { "turns.json": (await deps.readWork(SIDECAR.ladder)) ?? "" }), ...(ran && { "algo.json": (await deps.readWork(ALGO_FILE)) ?? "", "run.md": runReport(ran) }) };
-    const r = await deps.ai({ step: "review", prompt: ladder ? ladderReviewPrompt : ran ? algoReviewPrompt : scriptReviewPrompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
+    const r = await deps.ai({ step: "review", prompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs, keepWork: false });
     s.spentUsd += r.usd;
     const u = r.usage;
     if (r.usd || u) s.rows.push({ step: "script check", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
     if (!r.ok && r.limit) throw new Stop({ status: "paused", until: r.resumeAt });
-    return checkResult(r, 8);
+    return checkResult(r, max);
+  };
+  const critique = async (): Promise<CheckResult> => {
+    const ladder = s.brief.shape === "ladder", ran = s.brief.shape === "algorithm" ? await algorithm() : null;
+    const inputs = { "brief.md": briefText(s.brief), "lines.json": await need("film/lines.json"), "treatment.md": await need("film/TREATMENT.md"), "facts.md": await need("film/FACTS.md"), ...(ladder && { "turns.json": (await deps.readWork(SIDECAR.ladder)) ?? "" }), ...(ran && { "algo.json": (await deps.readWork(ALGO_FILE)) ?? "", "run.md": runReport(ran) }) };
+    const edit = await reader(ladder ? ladderReviewPrompt : ran ? algoReviewPrompt : scriptReviewPrompt, inputs, 8);
+    if (!ladder) return edit;
+    const heard = JSON.stringify(parseLines(inputs["lines.json"]).map(({ id, text }) => ({ id, text })));
+    const cold = await reader(coldListenerPrompt, { "heard.json": heard }, 4);
+    const findings = [...edit.findings, ...cold.findings];
+    // Either reader giving no answer means the script is not called checked.
+    const silent = [edit, cold].find((c) => !answered(c));
+    if (silent) return { ...silent, findings };
+    return { status: findings.length ? "found" : "passed", findings };
   };
   /** Each sourced fact against the pages it names, read by a fresh AI. A check that fails leaves the facts marked unchecked,
    *  never a failed film, and is not repeated for the same facts. */

@@ -15,7 +15,7 @@ import { SHOT_RULES } from "@/server/mango/storyboard";
 import { INPUT_NAME } from "@/server/engine/workspace";
 import { ALGO_BOARD, ALGO_CHECK } from "@/server/mango/algo-board";
 import type { AlgoResult } from "@/server/mango/algo-run";
-import { algoReviewPrompt, type Finding, LADDER_CHECK, ladderReviewPrompt, scriptReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
+import { algoReviewPrompt, coldListenerPrompt, type Finding, LADDER_CHECK, ladderReviewPrompt, scriptReviewPrompt, storyboardReviewPrompt } from "@/server/mango/review";
 
 // The order of a film's steps, what each AI run may see, the two approval stops, pauses and the single fix round.
 const brief: FilmBrief = { topic: "How a microwave heats food", size: "1080x1920", seconds: [60, 90], lang: "en" };
@@ -1098,6 +1098,27 @@ describe("the script editor", () => {
     await runFilm(plain.deps, newFilmState(brief));
     expect(plain.runs[1]!.prompt).toBe(scriptReviewPrompt);
     expect(plain.runs[1]!.inputs).not.toHaveProperty("turns.json");
+  });
+
+  it("has a ladder's lines heard by a second reader who gets nothing else, and applies what they could not follow", async () => {
+    const lost = [{ line: "n02", wrong: "sounds like a new topic", show: "tie it to the line before" }];
+    const w = edited((r) => (r.step === "review" ? ok(r.prompt === coldListenerPrompt ? JSON.stringify(lost) : "[]") : undefined));
+    w.files["film/TURNS.json"] = '{"turns":[]}';
+    const s = newFilmState({ ...brief, shape: "ladder" });
+    await runFilm(w.deps, s);
+    const cold = w.runs.find((r) => r.prompt === coldListenerPrompt)!;
+    expect(Object.keys(cold.inputs)).toEqual(["heard.json"]);
+    expect(Object.keys(JSON.parse(cold.inputs["heard.json"]!)[0])).toEqual(["id", "text"]);
+    expect(w.runs.map((r) => r.prompt).join("\n")).toContain("sounds like a new topic -> tie it to the line before");
+    expect(s.scriptCheck?.status).toBe("found");
+  });
+
+  it("does not call a ladder's script checked when the second reader gives no answer", async () => {
+    const w = edited((r) => (r.step === "review" ? ok(r.prompt === coldListenerPrompt ? "no idea" : "[]") : undefined));
+    w.files["film/TURNS.json"] = '{"turns":[]}';
+    const s = newFilmState({ ...brief, shape: "ladder" });
+    await runFilm(w.deps, s);
+    expect(s.scriptCheck?.status).toBe("malformed");
   });
 
   it("a script the editor passes, or an editor that fails, goes to the owner unchanged", async () => {

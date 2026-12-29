@@ -585,6 +585,7 @@ const LADDER_BOARD = `- This film is a ladder of problems and fixes. In film/TUR
   - What was fixed stays fixed for the rest of the film.
   - Where film/TURNS.json has no "start" and no "next", the film plays again from its end: the last shot has the first shot's place, framing and view of the same thing at the same size, only fixed now. The app takes its camera to the first frame's.
   - The name line's shot adds only the label, while the part keeps working.
+  - A fix's shot that adds or changes a part labels it with the words its line calls it by, 1 to 3 words ("steel rope", "clip"), so a viewer with the sound off knows what was added.
   - One line holds the film's most surprising fact, the one a viewer would tell a friend: its shot shows that fact happening, close and large, so it is understood with the sound off.
   - Whatever the card rules above say, there is never a card for a break or a fix (a rule or a message that fails is seen failing on the real thing that carries it), and the film's last shot shows the real thing working, never a card.
 `;
