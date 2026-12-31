@@ -28,9 +28,17 @@ describe("hookPrompt", () => {
     // The owner's reference reels (2026-12-25) open by building the thing and letting it fail, with no question.
     expect(p).toContain("- invention-ladder:");
     // Floating bridge film e49ea54a opened on a calm chosen hook: every suggestion says the failure.
-    expect(p).toContain("Best: it says the real thing failing");
+    expect(p).toContain("it says the real thing failing");
     expect(p).toContain("something the viewer does in their own life");
+    expect(p).toContain("DISASTER");
+    expect(p).toContain("what should have stopped it");
     expect(p).not.toMatch(/trivial/);
+  });
+  it("lets a ladder hook leave the machine unnamed, and asks for a disaster or puzzle when one is true", () => {
+    const p = hookPrompt({ topic: "How a water purifier works", lang: "en", niche: "objects" }).user;
+    expect(p).toContain("Leave the thing you will build unnamed");
+    expect(p).not.toContain("The opening line names the topic within its first few words");
+    expect(hookPrompt({ topic: "How a water purifier works", lang: "en" }).user).toContain("The opening line names the topic within its first few words");
   });
   it("keeps a ladder's hook to what one of its lines may hold", () => {
     expect(hookPrompt({ topic: "t", lang: "en", niche: "objects" }).user).toContain("at most 11 spoken words");

@@ -306,7 +306,7 @@ You live in India, learned English at school, know nothing about the topic, and 
 - you cannot picture what happens, or cannot see how a fix solves the problem just before it;
 - it sounds like a new topic: a comparison or a new thing arrives with no words that tie it to the line before;
 - something happens that cannot happen yet, or that goes against an earlier line;
-- it is the third line and you still do not know why anyone would want the thing;
+- it is the third line and you still do not know why anyone would want the thing, unless line 1 is two true things that seem not to fit and line 2 has only just shown the first failure;
 - it is the last line and it sounds cut off or means nothing. It may stop on a joining word to run into line 1 when the video plays again: read the two together before you judge: say the last line and line 1 as one sentence, and report the last line where that sentence is not true or not sensible (line 1 says something going wrong, so a last line that says it no longer goes wrong cannot run into it).
 Answer with JSON only, at most 4 items, the worst first: [{"line":"n02","wrong":"what you did not follow","show":"what you needed to hear there, adding no fact"}], or [] if you followed every line.`;
 

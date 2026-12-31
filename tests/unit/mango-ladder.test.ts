@@ -282,7 +282,7 @@ describe("a film that opens on something the viewer wants", () => {
   });
   it("is told to the writer and to the script editor, who must not turn it back into a failure", () => {
     const rules = ladderBlock("objects");
-    for (const need of ['"want"', "for their own life or home", "by about second 9", "by about second 12", "DISASTER, the first choice", 'Leave "want" out', '"puzzle": true only']) expect(rules).toContain(need);
+    for (const need of ['"want"', "for their own life or home", "by about second 9", "by about second 12", "DISASTER, the first choice", 'Leave "want" out', '"puzzle": true only', "If line 1 asks a question"]) expect(rules).toContain(need);
     expect(rules).not.toContain('"But" (what goes wrong)');
     expect(ladderReviewPrompt).toContain('"want"');
     expect(ladderReviewPrompt).not.toContain("never add or stretch a line to fill time");
