@@ -3,7 +3,7 @@ import { speakingRate, wordCount, type Lang } from "@/server/core/lang";
 import type { FilmHook } from "./prompts";
 import type { FilmLine } from "./voice";
 import { SCRIPT_SLACK_S, spokenSeconds } from "./length-check";
-import { averageProblems, callToAction, forLang, LADDER_FIRST_WORDS, lineProblems } from "./script-lines";
+import { averageProblems, callToAction, forLang, LADDER_FIRST_WORDS, LADDER_HOOK_WORDS, lineProblems } from "./script-lines";
 
 export { callToAction };
 
@@ -132,7 +132,9 @@ export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; la
     const fixed = i.lines.findIndex((l) => l.id === i.turns.turns[0]?.fixLine);
     if (fixed > 0 && spoken(fixed) > WANT_FIXED_BY_S) out.push(`The first fix (line "${i.turns.turns[0]!.fixLine}") comes after about ${Math.round(spoken(fixed))} spoken seconds: reach it within ${WANT_FIXED_BY_S} seconds.`);
   }
-  if (want && !old) {
+  const puzzle = !i.hook && i.turns.puzzle === true;
+  if (puzzle && want) out.push(`A DISASTER or PUZZLE opening leaves "want" out of film/TURNS.json: line 2 is the first failure, not the promise.`);
+  if (want && !old && !puzzle) {
     // The promise gives a reason to wait, so the thing is not named yet (an owner's own hook is left as chosen).
     const early = i.lines.filter((l, k) => k >= hookLines && (k === at[0] || l.id === i.turns.turns[0]?.fixLine));
     for (const name of [i.turns.name, i.turns.payoff]) {
@@ -153,12 +155,11 @@ export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; la
   // Only a hook the owner chose, or a promise seen working, may stand before the first failure (lift film 786e9c19 opened on three calm seconds, and
   // film 3d0c2ea4 put a home thing to work in line 1 with nothing going wrong until line 2).
   // A puzzle on line 1 (two things about the real object that seem not to fit) may stand before the failure, for one line only.
-  const puzzle = !i.hook && i.turns.puzzle === true;
   if (puzzle && at[0] !== undefined && at[0] > 1) out.push(`After a puzzle on line 1 the first failure comes on line 2: the first turn's "line" in film/TURNS.json is "${i.lines[1]!.id}".`);
   if (!i.hook && !old && !puzzle && at[0] !== undefined && at[0] > 0) out.push(`The first line (${i.lines[0]!.id}) must already say the first failure, as it happens: the first turn's "line" in film/TURNS.json is "${i.lines[0]!.id}", and what the thing is made of comes after it, in one short line.`);
   const first = i.lines[0] ? wordCount(i.lines[0].say ?? i.lines[0].text) : 0;
-  const firstMax = forLang(LADDER_FIRST_WORDS, i.lang);
-  if (!i.hook && first > firstMax) out.push(`The first line has ${first} spoken words: say ${old ? "the whole promise" : "the moment and what goes wrong"} in ${firstMax} or fewer.`);
+  const firstMax = forLang(old || puzzle || i.turns.start ? LADDER_FIRST_WORDS : LADDER_HOOK_WORDS, i.lang);
+  if (!i.hook && first > firstMax) out.push(`The first line has ${first} spoken words: say ${old ? "the whole promise" : puzzle ? "the two things that seem not to fit" : "the moment and what goes wrong"} in ${firstMax} or fewer.`);
   if (i.hook && !old && at[0] !== undefined && at[0] > 0) {
     const seconds = spoken(at[0]);
     // A chosen hook may itself be longer than that: then the problem comes straight after it.

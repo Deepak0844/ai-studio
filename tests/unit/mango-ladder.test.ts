@@ -266,6 +266,9 @@ describe("a film that opens on something the viewer wants", () => {
     expect(one).not.toContain("must already say the first failure");
     expect(check(film({ want: undefined, puzzle: true, turns: [t(3, 4), t(5, 6), t(7, 8)] })).join(" ")).toContain("first failure comes on line 2");
   });
+  it("leaves the promise out of a puzzle opening, so line 2 can be the first failure", () => {
+    expect(check(film({ puzzle: true, turns: [t(2, 3), t(4, 5), t(7, 8)] })).join(" ")).toContain('leaves "want" out');
+  });
   it("answers an early question only in the second half", () => {
     const asks = [TEXTS[0]!, "But will it last?", ...TEXTS.slice(2)];
     expect(check(film({ answer: "n4" }), asks).join(" ")).toContain("too early");
@@ -279,8 +282,11 @@ describe("a film that opens on something the viewer wants", () => {
   });
   it("is told to the writer and to the script editor, who must not turn it back into a failure", () => {
     const rules = ladderBlock("objects");
-    for (const need of ['"want"', "for their own life or home", "by about second 9", "by about second 12", "DISASTER, the first choice"]) expect(rules).toContain(need);
+    for (const need of ['"want"', "for their own life or home", "by about second 9", "by about second 12", "DISASTER, the first choice", 'Leave "want" out', '"puzzle": true only']) expect(rules).toContain(need);
+    expect(rules).not.toContain('"But" (what goes wrong)');
     expect(ladderReviewPrompt).toContain('"want"');
+    expect(ladderReviewPrompt).not.toContain("never add or stretch a line to fill time");
+    expect(ladderReviewPrompt).toContain("fills the length");
   });
   it("does not make the rules longer than they were", () => {
     expect(ladderBlock("objects").split(/\s+/).length).toBeLessThan(2680);
@@ -314,9 +320,13 @@ describe("a film that says its trouble, then the promise", () => {
     expect(out).toHaveLength(1);
     expect(out[0]).toContain("free electricity");
   });
+  it("keeps a trouble opening to 11 words, so the promise can start in time", () => {
+    expect(check(film(), swap(0, n(12))).join(" ")).toContain("first line has 12 spoken words");
+  });
   it("wants the promise to start within 4 spoken seconds", () => {
-    const out = check(film(), swap(0, n(13)));
-    expect(out.filter((m) => m.includes("within 4 seconds"))).toHaveLength(1);
+    const texts = [TEXTS[0]!, "The dry tap stays in your hand.", ...TEXTS.slice(1)];
+    const late = film({ turns: [t(1, 3), t(4, 5), t(6, 7)], payoffLine: "n8" });
+    expect(check(late, texts).join(" ")).toContain("within 4 seconds");
   });
   it("wants the promise broken by about second 9", () => {
     const out = check(film(), swap(1, "So, run a long pipe all the way from your roof to a drum, for free water."));
