@@ -133,6 +133,9 @@ const turned = (dir, yaw, up) => {
 };
 /** Round a first side, then further to each side and higher. */
 const TURNS = [[0, 0], [0.45, 0], [-0.45, 0], [0, 0.35], [0.45, 0.35], [-0.45, 0.35], [0.95, 0.1], [-0.95, 0.1], [0, 0.8], [0.45, 0.8], [-0.45, 0.8]];
+/** A storyboard's side, as a turn round and above the thing's front. */
+// The reference reels never look flat on: every side is taken a little round the corner and from above.
+const FROM = { front: [0.45, 0.35], left: [-1.1, 0.35], right: [1.1, 0.35], top: [0.45, 1.1] };
 const NEAR = new Set(["close-up", "macro", "cutaway-close"]);
 /** The camera of the shot before, for each film's kit: two shots in a row never look the same. */
 const before = new WeakMap();
@@ -145,12 +148,12 @@ function findCamera(s, o, { focus, objects, start }) {
   if (!pointsOf(THREE, focus).length) return start;
   const nears = [], cuts = [];
   for (const root of [group, far]) root.traverse((x) => { if (x.userData?.near) nears.push(x); if (x.userData?.section) cuts.push(x.userData.section); });
-  const [w, h] = o.run?.way === "both" ? RACE : (FILL[o.framing] ?? FILL.medium), last = before.get(f);
+  const [w, h] = o.run?.way === "both" ? RACE : (FILL[o.framing] ?? FILL.medium), last = o.holds ? undefined : before.get(f);
   const counted = o.run && o.run.way !== "both";
   const own = minus(start.pos, start.look);
   const front = objects.length ? new THREE.Vector3(0, 0, 1).transformDirection(objects[0].matrixWorld).toArray() : own;
   // A race is seen from the front and a little above, so neither copy hides the other.
-  const first = o.run?.way === "both" ? turned(front, 0, 0.12) : NEAR.has(o.framing) && objects.length ? turned(front, 0.2, 0.15) : own;
+  const first = o.run?.way === "both" ? turned(front, 0, 0.12) : FROM[o.from] ? turned(front, ...FROM[o.from]) : NEAR.has(o.framing) && objects.length ? turned(front, 0.2, 0.15) : own;
   let best = null;
   for (const [yaw, up] of TURNS) {
     const dir = turned(first, yaw, up);
@@ -168,7 +171,7 @@ function findCamera(s, o, { focus, objects, start }) {
     const same = last ? repeatedCameras([last, { id: o.id, camera: pose, place: o.place }]).length : 0;
     // What a viewer cannot see counts most; then each thing the check would say; then how far the camera turned away.
     // Steps are followed from the front: there, going to one side comes long before looking down.
-    const cost = judge(o.id, m).length + blocked + 1.5 * same + 3 * (1 - (m?.seen ?? 0)) + 0.6 * Math.abs(yaw) + (o.run ? 2 : 0.6) * Math.abs(up);
+    const cost = judge(o.id, m, o.framing).length + blocked + 1.5 * same + 3 * (1 - (m?.seen ?? 0)) + 0.6 * Math.abs(yaw) + (o.run ? 2 : 0.6) * Math.abs(up);
     if (!best || cost < best.cost) best = { cost, pose };
     if (cost < 0.6) break;
   }
@@ -428,7 +431,7 @@ export function shot(s, given) {
   });
   steps?.count(f, o.labels);
 
-  const out = { camera, headline: o.headline ?? "", focus, objects, ...(o.steps && { steps: o.steps }), ...(steps && { run: true }) };
+  const out = { camera, headline: o.headline ?? "", framing: o.framing, ...(o.holds && { holds: true }), focus, objects, ...(o.steps && { steps: o.steps }), ...(steps && { run: true }) };
   steps?.show(o.still ? 1 : 0);
   hero?.show(o.still ? 0.9 : 0);
   if (o.still) return out;

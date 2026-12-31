@@ -4,11 +4,12 @@ import { cast, firstSolid } from "./place-view.js";
 const pct = (x) => `${Math.round(x * 100)}%`;
 
 /** m: the focus's box and the labels' state in shares of the frame (0,0 top left), or null when the shot names no focus. */
-export function judge(id, m) {
+export function judge(id, m, framing) {
   if (!m) return [`${id}: place() returns no focus: list the things this shot is about, as focus: [object, ...]`];
   const out = [];
   const { x0, y0, x1, y1 } = m.box, w = x1 - x0, h = y1 - y0;
   if (w < 0.45 && h < 0.3) out.push(`${id}: the focus is too small to read on a phone (${pct(w)} of the width, ${pct(h)} of the height): move the camera closer until it is at least 45% of the width or 30% of the height`);
+  if ((framing === "close-up" || framing === "macro") && m.span > 0.6) out.push(`${id}: a ${framing} is about one part, but its focus takes in ${pct(m.span)} of the whole thing: give focus only the part the line speaks of and move the camera in on it`);
   if (x0 < -0.02 || y0 < -0.02 || x1 > 1.02 || y1 > 1.02) out.push(`${id}: the focus is cut off by the frame`);
   if (m.seen < 0.6) out.push(`${id}: only ${pct(m.seen)} of the focus can be seen, the rest is behind ${m.behindPerson ? "the person: stand them beside it, or turn the camera, so only the hand or foot that works it is in front" : "other things: turn the camera, or cut away or remove what covers it, never what holds the subject"}`);
   if (m.headCut) out.push(`${id}: the frame cuts the person's head: keep the whole head in the picture, or come close on the hand or foot with no head in it`);
@@ -94,6 +95,8 @@ export function judgeMoving(id, when, m) {
   if ((m.inFrame ?? 1) < 0.5) out.push(`${id}: ${at} only ${pct(m.inFrame)} of the focus is in the picture: keep what the shot is about in the picture from its first frame to its last (start it in view, or move the camera with it)`);
   if (m.seen < 0.3) out.push(`${id}: ${at} only ${pct(m.seen)} of the focus can be seen, the rest is behind other things: turn the camera, or cut away or remove what covers it, never what holds the subject`);
   for (const text of m.offFrame ?? []) out.push(`${id}: ${at} the label "${text}" points outside the picture: show it only while its part is in view`);
+  // A label must be on its part all through the shot, not only in the approved last picture.
+  for (const text of m.hidden ?? []) out.push(`${id}: ${at} the label "${text}" points at something hidden behind another part: keep its part in view while the label shows`);
   return out;
 }
 
@@ -102,20 +105,34 @@ export function judgeMoving(id, when, m) {
  * Two shots in one named place also repeat when the second looks the same way (under 20 degrees apart), from about the
  * same distance (within 25%) at about the same point (moved under a fifth of the distance): a "close-up" taken where the "wide" stood. */
 export function repeatedCameras(shots) {
+  const seen = [];
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  // Near enough the same view of one place: the same side (under 20 degrees), distance (within 25%) and point.
+  const sameView = (s, t) => {
+    const a = s.camera, b = t.camera, da = Math.max(dist(a.pos, a.look), 1e-6), db = Math.max(dist(b.pos, b.look), 1e-6);
+    if (!t.place || t.place !== s.place) return false;
+    const cos = [0, 1, 2].reduce((sum, k) => sum + (a.look[k] - a.pos[k]) * (b.look[k] - b.pos[k]), 0) / (da * db);
+    return cos > Math.cos((20 * Math.PI) / 180) && db / da > 0.8 && db / da < 1.25 && dist(a.look, b.look) < da * 0.2;
+  };
   const out = [];
-  for (let i = 1; i < shots.length; i++) {
-    const a = shots[i - 1].camera, b = shots[i].camera;
-    if (!a || !b) continue;
-    const da = Math.max(dist(a.pos, a.look), 1e-6), db = Math.max(dist(b.pos, b.look), 1e-6);
-    const near = da * 0.03;
-    if (dist(a.pos, b.pos) <= near && dist(a.look, b.look) <= near) {
-      out.push(`${shots[i].id}: has the same camera as ${shots[i - 1].id}: change where it stands or what it looks at, so a "close-up" or "wide" shot looks different from the one before`);
-      continue;
+  for (let i = 0; i < shots.length; i++) {
+    const a = shots[i - 1]?.camera, b = shots[i].camera;
+    if (!b) continue;
+    // A view may come back (a fix is shown where it broke, the end returns to the start), but not again and again.
+    const earlier = seen.filter((s) => sameView(s, shots[i]));
+    seen.push(shots[i]);
+    if (a && !shots[i].holds) {
+      const near = Math.max(dist(a.pos, a.look), 1e-6) * 0.03;
+      if (dist(a.pos, b.pos) <= near && dist(a.look, b.look) <= near) {
+        out.push(`${shots[i].id}: has the same camera as ${shots[i - 1].id}: change where it stands or what it looks at, so a "close-up" or "wide" shot looks different from the one before`);
+        continue;
+      }
+      if (sameView(shots[i - 1], shots[i])) {
+        out.push(`${shots[i].id}: looks the same as ${shots[i - 1].id}: both look at ${shots[i].place} from the same side and distance. Come much closer (a close-up is under half the distance), or look from another side, so the cut shows something new`);
+        continue;
+      }
     }
-    if (!shots[i].place || shots[i].place !== shots[i - 1].place) continue;
-    const cos = [0, 1, 2].reduce((s, k) => s + (a.look[k] - a.pos[k]) * (b.look[k] - b.pos[k]), 0) / (da * db);
-    if (cos > Math.cos((20 * Math.PI) / 180) && db / da > 0.8 && db / da < 1.25 && dist(a.look, b.look) < da * 0.2) out.push(`${shots[i].id}: looks the same as ${shots[i - 1].id}: both look at ${shots[i].place} from the same side and distance. Come much closer (a close-up is under half the distance), or look from another side, so the cut shows something new`);
+    if (earlier.length >= 3) out.push(`${shots[i].id}: looks the same as ${earlier.map((s) => s.id).join(", ")}: this view has been shown ${earlier.length} times already. Come close on the one part the line speaks of, or look from another side`);
   }
   return out;
 }
@@ -339,7 +356,10 @@ export function measure(THREE, camera, things, focus, labels, objects = [], far 
     const inside = pts.filter((p) => { const n = p.clone().project(camera); return Math.abs(n.x) <= 1.04 && Math.abs(n.y) <= 1.04; }).length;
     return inside < pts.length * 0.4 ? [object.name || `object ${i + 1}`] : [];
   });
-  return { box, seen, behindPerson, headCut: headCut(THREE, camera, things), inFrame, offFrame, hidden, hiddenObjects, cutObjects, backdrop: backdropOf(THREE, camera, far), sky: skyShare(THREE, camera, things, far, objects), floating: floating(THREE, things, objects, far), overlaps: textOverlaps(words), labelCount: shownLabels.length,
+  // How much of the built things the focus takes in, corner to corner: what a close-up is held to.
+  const across = (list) => { const b = new THREE.Box3(); for (const o of list) b.expandByObject(o); return b.isEmpty() ? 0 : b.getSize(new THREE.Vector3()).length(); };
+  const whole = objects.length ? across(objects) : 0;
+  return { box, seen, ...(whole && { span: across(focus) / whole }), behindPerson, headCut: headCut(THREE, camera, things), inFrame, offFrame, hidden, hiddenObjects, cutObjects, backdrop: backdropOf(THREE, camera, far), sky: skyShare(THREE, camera, things, far, objects), floating: floating(THREE, things, objects, far), overlaps: textOverlaps(words), labelCount: shownLabels.length,
     underHeadline: underHeadline(words, sample.map((p) => { const n = p.clone().project(camera); return { x: (n.x + 1) / 2, y: (1 - n.y) / 2 }; })) };
 }
 

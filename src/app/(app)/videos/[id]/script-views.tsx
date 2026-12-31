@@ -88,6 +88,7 @@ export function Script({ p, card, rate }: { p: VideoPage; card: GateItem | undef
         <>
           {p.film?.subject?.needed ? <SubjectPicker videoId={p.head.id} subject={p.film.subject} approved={p.script?.approved ?? false} /> : null}
           {plan && plan.skipped.length > 0 ? <SkippedFacts skipped={plan.skipped} /> : null}
+          {typeof asObj(p.script?.body).lengthNote === "string" ? <p data-testid="length-note" className="m-0 text-small text-muted [overflow-wrap:anywhere]">{String(asObj(p.script?.body).lengthNote)}</p> : null}
           {p.scriptSuggestion ? <p data-testid="type-suggestion" className="m-0 text-small text-muted [overflow-wrap:anywhere]">Suggested video type: {p.scriptSuggestion.name}. {p.scriptSuggestion.reason} This is only a suggestion; the type is not changed.</p> : null}
         </>
       }

@@ -46,6 +46,8 @@ describe("two shots in a row with the same camera", () => {
   });
   it("also catches a camera that differs by a hair", () => {
     expect(repeatedCameras([{ id: "s01", ...cam([0.2, 3.4, 6]) }, { id: "s02", ...cam([0.21, 3.41, 6.02]) }])).toHaveLength(1);
+    // A fix shown in its break's view is meant to look the same.
+    expect(repeatedCameras([{ id: "s01", ...cam([0.2, 3.4, 6]) }, { id: "s02", ...cam([0.2, 3.4, 6]), holds: true }])).toEqual([]);
   });
   it("lets a real change of distance, side or target through", () => {
     expect(repeatedCameras([{ id: "s01", ...cam([0, 3, 6]) }, { id: "s02", ...cam([0, 3, 3]) }])).toEqual([]); // closer
@@ -134,6 +136,7 @@ describe("a moving shot measured at its start and in its middle", () => {
     expect(judgeMoving("s04", "middle", { ...m, seen: 0.2 })).toEqual(["s04: in the middle of the shot only 20% of the focus can be seen, the rest is behind other things: turn the camera, or cut away or remove what covers it, never what holds the subject"]);
     expect(judgeMoving("s04", "middle", { ...m, seen: 0.3 })).toEqual([]);
     expect(judgeMoving("s04", "start", { ...m, offFrame: ["Iron plates"] })).toEqual(['s04: at the start of the shot the label "Iron plates" points outside the picture: show it only while its part is in view']);
+    expect(judgeMoving("s04", "middle", { ...m, hidden: ["Iron plates"] })).toEqual(['s04: in the middle of the shot the label "Iron plates" points at something hidden behind another part: keep its part in view while the label shows']);
   });
 });
 
@@ -427,5 +430,19 @@ describe.skipIf(!THREE)("a film that loops", () => {
     expect(ends(0)).toBeGreaterThan(1.8); // s01's camera, at x about 2
     expect(ends(10)).toBeLessThan(-1.8);
     vi.doUnmock("../../engine-kit/anything-3d/starter-cutaway/board.js");
+  });
+});
+
+describe("what a close-up takes in, and a view shown again and again", () => {
+  it("holds a close-up to one part", () => {
+    expect(judge("s19", { ...good, span: 0.9 }, "close-up").join(" ")).toContain("about one part");
+    expect(judge("s19", { ...good, span: 0.3 }, "close-up")).toEqual([]);
+    expect(judge("s19", { ...good, span: 0.9 }, "wide")).toEqual([]);
+  });
+  it("lets a view come back twice more, then names it", () => {
+    const wide = { pos: [0, 3, 6], look: [0, 0, 0] }, near = { pos: [0, 1, 2], look: [0, 0, 0] };
+    const run = (n: number) => repeatedCameras(Array.from({ length: n * 2 }, (_, i) => ({ id: `s0${i + 1}`, place: "roof", camera: i % 2 ? near : wide })));
+    expect(run(3)).toEqual([]);
+    expect(run(4).join(" ")).toContain("shown 3 times already");
   });
 });

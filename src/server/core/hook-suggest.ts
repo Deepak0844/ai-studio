@@ -1,6 +1,6 @@
 import { LADDER_PACKS } from "@/server/mango/ladder-packs";
 import type { LadderNiche } from "@/server/mango/prompts";
-import { forLang, LINE_MAX_WORDS } from "@/server/mango/script-lines";
+import { forLang, LADDER_HOOK_WORDS } from "@/server/mango/script-lines";
 import { FORMULAS, hookMaxWords } from "./hooks/formulas";
 import { langName, type Lang, SPOKEN_ENGLISH, SPOKEN_TAMIL } from "./lang";
 import { SEEN_AT } from "./film-form";
@@ -27,27 +27,27 @@ const LADDER_FORMULAS = new Set(["the-question", "the-direct-address", "inventio
 /** The builder opening as a ladder film wants it: the formula list's own words ask for a toy version of the thing. */
 const BUILDER = { shape: "The real thing failing as it happens to the viewer, or a home thing put to work as the machine and already going wrong.", fails_when: "Dies if the home thing does not really work the way the machine does, or the failure is not a real one." };
 
-/** `home`: the home thing the line puts to work; `wrong`: what goes wrong in it; both "" when it has none. `seen`: what is on screen at
- * SEEN_AT, or empty. All in English, from the model. */
+/** `home`: the home thing the line puts to work; `wrong`: what goes wrong in it; each "" when it has none. `seen`: what is on screen at
+ * SEEN_AT, or empty. All in English, from the model. "want" (a promising line) is no longer asked: the promise is now line 2. */
 export interface HookOption { text: string; textEn: string; formula: string; home: string; wrong: string; seen: string[] }
 export type HookKind = "home" | "trouble" | "calm";
 export interface HookChoice extends HookOption { formulaName: string; kind: HookKind }
 
 export function hookPrompt(i: { topic: string; lang: Lang; niche?: LadderNiche; notes?: string; openings?: ReadonlyArray<{ note: string; strong: boolean }> }): { system: string; user: string } {
-  // A ladder says its hook as its first line, which is kept short.
-  const max = i.niche ? Math.min(hookMaxWords(i.lang), forLang(LINE_MAX_WORDS, i.lang)) : hookMaxWords(i.lang);
+  // A ladder says its hook as its first line, and the promise must follow it within 4 seconds.
+  const max = i.niche ? Math.min(hookMaxWords(i.lang), forLang(LADDER_HOOK_WORDS, i.lang)) : hookMaxWords(i.lang);
   const formulas = FORMULAS.filter((f) => !i.niche || LADDER_FORMULAS.has(f.id)).map((f) => (i.niche && f.id === "invention-ladder" ? { ...f, ...BUILDER } : f)).map((f) => `- ${f.id}: ${f.name}. ${f.shape} Warning: ${f.fails_when}`).join("\n");
   const user = [
     `Write ${HOOKS_WANTED} different opening lines (the first spoken sentence) for ONE short video, ${i.niche ? "each built on a formula from the list." : "each built on a DIFFERENT formula from the list."} The video is narrated in ${langName(i.lang)}.`,
     "The opening line names the topic within its first few words (the first 3 seconds), using the common name a viewer would type to search for it: Instagram and YouTube read the spoken words for search.",
     // A ladder's line needs no question, so it is not asked here and then taken back below.
     i.niche ? "The opening line is built to stop a thumb in 2 to 3 seconds: a moment the viewer has lived or seen, saying the topic's common name. It never says how or why, so the viewer stays for the answer. Never open with a negation (\"No X?\"), a setup, or a definition." : "The opening line is built to stop a thumb in 2 to 3 seconds: a moment the viewer has lived or seen, then a who, why or how question about it, saying the topic's common name. Use the four kinds: a \"you\" moment in the present (\"You press the switch and the fan starts at once. How?\"); a number that clashes with what the viewer expects, only if the topic or the owner's notes give it; a thing everyone has seen, then a question (\"Every escalator step folds flat at the top. Where does it go?\"); a clock, only when the topic really has one. Each line ends with the question and never says how or why, so the viewer stays for the answer. Never open with a negation (\"No X?\"), a setup, or a definition.",
-    i.niche ? "This film has the viewer build the thing, so every line, whatever its formula, does one of two things. Best: it already says the real thing failing, as it happens to the viewer, and starts from something the viewer does in their own life (\"You step into a lift, the doors close, and the cable breaks.\"). Else, only where an honest one makes a strange picture, it puts a thing the viewer has at home to work as the machine, by the same physics, and says what goes wrong with it (\"You hang a wet cloth on your fan, but soon it's dry again.\"). None only says calmly what the thing is or does. At least three of them use invention-ladder. A line may close on a question but needs none; a failing thing is the real one, never a toy." : "",
+    i.niche ? "This film has the viewer build the thing, so every line, whatever its formula, does one of two things. Best: it says the real thing failing, as it happens to the viewer, and starts from something the viewer does in their own life (\"The lift doors close on you, and the cable breaks.\"). Else, only where an honest one makes a strange picture, it puts a thing the viewer has at home to work as the machine, by the same physics, and says what goes wrong with it (\"You hang a wet cloth on your fan, but it dries.\"). None only says calmly what the thing is or does. At least three of them use invention-ladder. A line may close on a question but needs none; a failing thing is the real one, never a toy." : "",
     "The surprise itself lands in the first 8 words, and no word in it sounds like it contradicts another to someone who does not know the answer yet.",
     "It holds one idea, is specific rather than big, never starts with who the speaker is, and never says \"in this video\".",
     "Nothing has been researched yet: state no number, date, statistic, named person or result unless the topic or the owner's notes give it.",
     i.niche ? `Topic area rule, which the line must obey. ${LADDER_PACKS[i.niche]}` : "",
-    `Each line is at most ${max} spoken words.`,
+    `Each line is at most ${max} spoken words${i.niche ? ": a whole sentence a person would say, never clipped" : ""}.`,
     i.lang === "en" ? `"text" and "textEn" are the same English line. ${SPOKEN_ENGLISH}` : `"text" is in ${langName(i.lang)}; "textEn" is the same line in English.${i.lang === "ta" ? ` ${SPOKEN_TAMIL}` : ""}`,
     `For each line also give, in plain English:
 - "home": the home thing it puts to work as the machine, in the line's own words, or "" when there is none. The machine itself is never the home thing.
@@ -113,15 +113,18 @@ const stemsOf = (t: string): string[] => (t.toLowerCase().match(/[a-z]{3,}/g) ??
 function kindOf(h: HookOption, topic: string): HookKind {
   const said = stemsOf(h.textEn), asked = stemsOf(topic);
   const same = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
-  if (stemsOf(h.home).some((w) => said.some((x) => same(x, w)) && !asked.some((x) => same(x, w)))) return "home";
+  const saysNew = (t: string) => stemsOf(t).some((w) => said.some((x) => same(x, w)) && !asked.some((x) => same(x, w)));
+  if (saysNew(h.home)) return "home";
   return stemsOf(h.wrong).some((w) => said.some((x) => same(x, w))) ? "trouble" : "calm";
 }
 const RANK: Record<HookKind, number> = { trouble: 0, home: 1, calm: 2 };
 
-/** Best first, at most HOOKS_SHOWN. Hooks that name the topic come before ones that do not; then trouble in the line, then a home thing at
- * work, then a calm line: our own home-thing openings held fewest (lift 37%, ropeway 48%; USB, trouble at once, 66%). Within a kind the model's own order stays. */
+/** Best first, at most HOOKS_SHOWN. Trouble in the line leads (the promise is the next line now, 2026-12-30), then a home thing at work (our
+ * lift 37%, ropeway 48%), then a calm line. A trouble line is not put down for leaving the name out; the others are. Within a kind the
+ * model's own order stays. */
 export function chooseHooks(raw: string, topic = ""): HookChoice[] {
   const names = new Map(FORMULAS.map((f) => [f.id, f.name]));
-  const order = (h: HookChoice) => (namesTopic(h.textEn, topic) ? 0 : 3) + RANK[h.kind];
-  return parseHooks(raw).map((h) => ({ ...h, formulaName: names.get(h.formula) ?? "Other", kind: kindOf(h, topic) })).sort((a, b) => order(a) - order(b)).slice(0, HOOKS_SHOWN);
+  const all = parseHooks(raw).map((h): HookChoice => ({ ...h, formulaName: names.get(h.formula) ?? "Other", kind: kindOf(h, topic) }));
+  const order = (h: HookChoice) => (h.kind === "trouble" || namesTopic(h.textEn, topic) ? 0 : 100) + RANK[h.kind];
+  return [...all].sort((a, b) => order(a) - order(b)).slice(0, HOOKS_SHOWN);
 }

@@ -9,8 +9,11 @@ import { OBJECT_NAME } from "./model-file";
 
 export const MOVES = ["push-in", "pull-out", "orbit", "follow", "flow", "grow", "cut-open", "highlight", "fade", "zoom-through", "none"] as const;
 export const FRAMINGS = ["wide", "medium", "close-up", "macro", "cutaway-close"] as const;
+/** The side a shot's camera looks from, seen from the thing's own front. */
+export const FROM = ["front", "left", "right", "top"] as const;
 /** At most one stills job (24 frames). */
-const MAX_SHOTS = 24;
+/** One shot a line, so this is also the longest script that can be drawn (solar heater film dbde6497: 29 lines, and 24 failed it). */
+export const MAX_SHOTS = 40;
 /** The still is this far through its shot: every move has ended (0.85) and holds. */
 const STILL_AT = 0.9;
 /** Objects one film may build. Each costs a build and a check, and one that fails stops the film. */
@@ -53,12 +56,14 @@ const name = z.string().regex(OBJECT_NAME);
 const side = z.number().positive().max(10_000);
 const u = z.number().min(0).max(1); // tidy() leaves out a value outside 0 to 1, with a note
 /** One object the app builds in code: what a viewer must recognise, what its parts are joined to, and how it moves. */
+/** A machine that filters, pumps and stores has many small parts (water purifier film ffbb2239: 31, and the 30 then allowed failed it). */
+export const MAX_PARTS = 40;
 export const objectSchema = z.object({
   name, what: words, size: z.tuple([side, side, side]), free: z.boolean().optional(),
   /** An algorithm film's thing that draws the run's steps: its code returns step(a, b, k) and spot(id). */
   acts: z.boolean().optional(),
   // at: where on its holder the part sits ("over the top rim at the back"), so the builder does not guess.
-  parts: z.array(z.object({ name, on: name, at: z.string().trim().max(2000).optional(), shape: words, material: z.string().trim().max(2000).optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), build: z.enum(PART_BUILDS).optional(), held: z.enum(PART_HOLDS).optional() })).min(1).max(30),
+  parts: z.array(z.object({ name, on: name, at: z.string().trim().max(2000).optional(), shape: words, material: z.string().trim().max(2000).optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), build: z.enum(PART_BUILDS).optional(), held: z.enum(PART_HOLDS).optional() })).min(1).max(MAX_PARTS),
   // runs: a move that keeps going (a wheel spinning): its state is its speed, 0 stopped to 1 full, not where it stands.
   // follows: the move that drives this one (a float rises because the water does); set(leader, u) moves it too. Another
   // object's move is object/move. Its fields never make a storyboard unreadable: blueprintNotes says what is wrong.
@@ -74,6 +79,8 @@ const shotSchema = z.object({
   steps: z.array(words).max(10).optional(), // 2 or 3: checked in code, which can say so
   card: z.object({ layout: z.enum([...CARD_LAYOUTS, "code"]), items: z.array(z.string().trim().min(1).max(60)).min(1).max(6) }).optional(),
   framing: z.enum(FRAMINGS).optional(),
+  /** The camera, planned here and computed by the app: the one part the viewer looks at, and the side it is seen from. */
+  on: z.string().trim().min(1).max(200).optional(), from: z.enum(FROM).optional(),
   place: words.optional(), shows: words, // v2: a place of the index or plain, and none on a card
   startState: z.string().trim().max(2000).optional(),
   action: z.string().trim().max(2000).optional(),
@@ -102,7 +109,8 @@ const processSchema = z.object({
   driver: z.string().trim().min(1).max(300).optional(), direction: z.string().trim().min(1).max(300).optional(),
   unsure: z.array(words).transform((a) => a.slice(0, 6)).optional(),
 });
-const MAX_PROCESSES = 6;
+/** A film over 90 seconds that explains each part names many (solar heater film dbde6497: 20, and the 6 then allowed failed it). */
+export const MAX_PROCESSES = 24;
 /** Real sizes, from a grain of dust to a building: the app picks the size each thing is built at (scale.ts). */
 const metres = side;
 /** The one new place a film may ask for, when no ready place is where the thing really is: built by the app before the
@@ -178,6 +186,19 @@ function tidy(raw: unknown): string[] {
     if (isObj(o)) for (const m of Array.isArray(o.moves) ? o.moves : []) unset(m, MAY.move);
   }
   for (const sh of Array.isArray(raw.shots) ? raw.shots : []) unset(sh, MAY.shot);
+  // A list a little too long is cut, with a note: it used to fail the whole storyboard.
+  const cut = (o: unknown, key: string, max: number, where: string) => {
+    const v = isObj(o) ? o[key] : undefined;
+    if (!isObj(o) || !(Array.isArray(v) || typeof v === "string") || v.length <= max) return;
+    notes.push(`${where} ${key} has ${v.length}, at most ${max}: the rest was left out`);
+    o[key] = v.slice(0, max);
+  };
+  for (const sh of Array.isArray(raw.shots) ? raw.shots : []) {
+    const where = isObj(sh) ? String(sh.id) : "a shot";
+    cut(sh, "parts", 20, where); cut(sh, "moves", 6, where); cut(sh, "labels", 3, where); cut(sh, "headline", 100, where);
+  }
+  for (const o of Array.isArray(raw.objects) ? raw.objects : []) cut(o, "moves", 8, isObj(o) ? String(o.name) : "an object");
+  cut(raw, "objects", 12, "the storyboard");
   for (const pr of Array.isArray(raw.processes) ? raw.processes : []) unset(pr, MAY.process);
   /** Drops `o[key]` unless `ok`. Absent, null or blank text is simply not given (the tank film wrote "jump": "" in every
    *  shot): only a value that says something in the wrong form gets a note. */
@@ -232,14 +253,20 @@ function tidy(raw: unknown): string[] {
       keep(pr, "unsure", Array.isArray, where, "a list of guesses");
       if (Array.isArray(pr.unsure)) {
         const good = pr.unsure.filter(text(2000));
-        pr.unsure = good.slice(0, MAX_PROCESSES);
+        pr.unsure = good.slice(0, 6);
         if (!good.length) delete pr.unsure;
       }
     }
     const good = raw.processes.filter((pr) => processSchema.safeParse(pr).success);
     for (const pr of raw.processes) if (!processSchema.safeParse(pr).success) notes.push(`process ${shown(isObj(pr) ? pr.name : pr)} is not {name, what, through}: left out`);
     if (good.length > MAX_PROCESSES) notes.push(`${good.length} processes; the first ${MAX_PROCESSES} are kept`);
-    raw.processes = good.slice(0, MAX_PROCESSES);
+    const kept = good.slice(0, MAX_PROCESSES);
+    // A shot's flow for a process left out here goes with it, or the storyboard check fails the film over our own cut.
+    const named = (list: unknown[]) => list.flatMap((pr) => (isObj(pr) && typeof pr.name === "string" ? [pr.name.trim()] : []));
+    const left = new Set(named(raw.processes));
+    for (const n of named(kept)) left.delete(n);
+    for (const sh of Array.isArray(raw.shots) ? raw.shots : []) if (isObj(sh) && isObj(sh.flows)) for (const n of left) delete sh.flows[n];
+    raw.processes = kept;
   }
   const shotList: unknown[] = Array.isArray(raw.shots) ? raw.shots : [];
   for (const [at, s] of shotList.entries()) {
@@ -498,6 +525,17 @@ export function storyboardProblems(text: string | null, lineIds: readonly string
       prevFraming = undefined;
     }
   }
+  // A view planned over and over is caught here, before any picture is drawn.
+  const views = new Map<string, string[]>();
+  for (const s of shots) if (s.on && !s.card) {
+    const key = `${s.on} from the ${s.from ?? "front"}, ${s.framing ?? "medium"}`;
+    views.set(key, [...(views.get(key) ?? []), s.id]);
+    if (!s.parts.includes(s.on)) out.push(say(`${s.id} looks at "${s.on}", which is not in its parts`));
+  }
+  for (const [view, ids] of views) if (ids.length > 3) out.push(say(`${ids.join(", ")} all show ${view}: at most 3 shots share one view, so give the others another part, side or distance`));
+  const aimed = shots.filter((s) => s.on && !s.card), turned = aimed.filter((s) => s.from && s.from !== "front").length;
+  if (aimed.length >= 6 && turned < Math.floor(aimed.length / 4)) out.push(say(`${turned} of ${aimed.length} shots look from left, right or top: give at least ${Math.floor(aimed.length / 4)} shots the side that shows their part best, so the film is not all one view`));
+  if (/(^|[-/])(back-wall|wall|floor|room|ground)$/.test(shots[0]?.on ?? "")) out.push(say(`${shots[0]!.id} looks at "${shots[0]!.on}": the first picture is close on the thing line 1 is about, never a wall, a floor or a room`));
   if (newBoard) out.push(...processProblems(r.board, known, parts, places, placeParts).map(say));
   if (newBoard && !objects.length && shots.some((s) => s.kind === "subject" || s.kind === "section")) out.push(say("no object is built for the subject shots: list the main subject in objects"));
   for (const id of lineIds) {

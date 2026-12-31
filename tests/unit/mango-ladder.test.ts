@@ -3,7 +3,7 @@ import { hardWords } from "@/server/mango/script-lines";
 import { PROMPTS } from "@/server/mango/prompts";
 import { ladderBlock } from "@/server/mango/ladder-packs";
 import { describe, expect, it } from "vitest";
-import { ladderProblems, parseTurns, type Turns } from "@/server/mango/ladder";
+import { ladderProblems, lengthNotes, parseTurns, type Turns } from "@/server/mango/ladder";
 
 const turn = (n: number) => ({ line: `n${n + 1}`, problem: `problem ${n}`, fix: `fix ${n}` });
 const words = (n: number, first = "word") => [first, ...Array(n - 1).fill("word")].join(" ");
@@ -18,7 +18,6 @@ describe("the ladder script's own check", () => {
     expect(LADDER_RULES).toContain("brings in no new comparison");
     expect(LADDER_RULES).toContain("A real documented event is optional");
     expect(LADDER_RULES).toContain("A line holds one idea");
-    expect(LADDER_RULES).toContain("You step into a lift, the doors close, and the cable breaks.");
     expect(LADDER_RULES).toContain("share words that mean different things");
   });
 });
@@ -83,10 +82,10 @@ describe("ladder structure check", () => {
   it("a 12-18 s film holds two turns", () => {
     expect(ladderProblems({ turns: ok({ turns: at(1, 3), payoffLine: "n6" }), lines: L(6), lang: "en", minTurns: 2 })).toEqual([]);
   });
-  it("holds 3 to 6 turns", () => {
+  it("holds 3 to 10 turns", () => {
     const n = (k: number) => ok({ turns: at(...Array.from({ length: k }, (_, i) => 2 * i + 1)) });
     expect(run(n(2)).join(" ")).toContain("at least 3 turns");
-    expect(run(n(7)).join(" ")).toContain("at most 6 turns");
+    expect(ladderProblems({ turns: n(11), lines: L(24), lang: "en" }).join(" ")).toContain("at most 10 turns");
     expect(run(n(3))).toEqual([]);
     expect(run(n(6))).toEqual([]);
   });
@@ -170,16 +169,15 @@ describe("parseTurns", () => {
 // Research 2026-12-27: our films that kept viewers ran on "But... So you..."; the ones that stopped the swipe opened on something the viewer does.
 describe("the worked example in the ladder rules", () => {
   it("passes the app's own checks, so the writer is never shown what the app refuses", async () => {
-    const { LADDER_EXAMPLE_LINES, LADDER_RULES } = await import("@/server/mango/ladder-packs");
+    const { LADDER_EXAMPLE_LINES } = await import("@/server/mango/ladder-packs");
     const lines = LADDER_EXAMPLE_LINES.map((text, i) => ({ id: `n${i + 1}`, text }));
     const t = (line: number, fix: number) => ({ line: `n${line}`, problem: "p", fix: "f", fixLine: `n${fix}`, leaves: "w" });
     expect(ladderProblems({ turns: { turns: [t(1, 2), t(4, 5), t(6, 7), t(9, 10)], payoff: "lift", payoffLine: "n11" }, lines, lang: "en" })).toEqual([]);
-    for (const l of LADDER_EXAMPLE_LINES) expect(LADDER_RULES).toContain(l);
     expect(hardWords(lines, "en", { topic: "lift" })).toEqual([]);
   });
   it("asks for a headline that fits line 1, an honest first failure and a last line that line 1 finishes", async () => {
     const { LADDER_RULES } = await import("@/server/mango/ladder-packs");
-    for (const need of ["the same trouble line 1 says", "never the fix", "nobody thinks the real one broke", "stops on a joining word"]) expect(LADDER_RULES).toContain(need);
+    for (const need of ["the same trouble line 1 says", "never the fix", "stops on a joining word", "nobody thinks the real one broke"]) expect(LADDER_RULES).toContain(need);
     for (const need of ["headline", "joining word"]) expect(ladderReviewPrompt).toContain(need);
   });
   it("keeps the first line short, unless the owner chose it", () => {
@@ -222,21 +220,160 @@ describe("a film that starts from a home thing", () => {
     expect(check({ start: "ceiling fan", turns: ropeway, payoff: "ropeway" }).join(" ")).toContain('"start"');
     expect(check({ start: "plastic chair", turns: [t(2, 3), t(4, 5), t(6, 7), t(10, 11)], payoff: "ropeway" }).join(" ")).toContain("must already say the first failure");
   });
-  it("shows the writer an example the app accepts, and asks for the whole shape", async () => {
-    const { LADDER_START_LINES, LADDER_RULES } = await import("@/server/mango/ladder-packs");
-    expect(check({ start: "wet cloth", turns: [t(1, 2), t(3, 4), t(5, 6), t(7, 8)], payoff: "room cooler", payoffLine: "n9" }, lines(LADDER_START_LINES))).toEqual([]);
-    expect(hardWords(lines(LADDER_START_LINES), "en", { topic: "room cooler" })).toEqual([]);
-    for (const l of LADDER_START_LINES) expect(LADDER_RULES).toContain(l);
-    for (const need of ['"start"', "by the same physics", "about second 20", "never the same failure twice", "the last picture still shows"]) expect(LADDER_RULES).toContain(need);
+  it("asks for the whole shape", async () => {
+    const { LADDER_RULES } = await import("@/server/mango/ladder-packs");
+    for (const need of ['"start"', "by the same physics", "never the same failure twice", "the last picture still shows"]) expect(LADDER_RULES).toContain(need);
     for (const need of ['"start"', "the same failure twice"]) expect(ladderReviewPrompt).toContain(need);
+  });
+});
+
+// Study of ten Shorts of one channel, 2026-12-29: its two biggest hits promise a thing the viewer wants at home, show it working, and let it fail at about 10 s.
+describe("a film that opens on something the viewer wants", () => {
+  const L = (texts: readonly string[]) => texts.map((text, i) => ({ id: `n${i + 1}`, text }));
+  const t = (line: number, fix: number) => ({ line: `n${line}`, problem: "p", fix: "f", fixLine: `n${fix}`, leaves: "w" });
+  const TEXTS = ["Put your kitchen waste in a drum, and you've got free cooking gas.", "It burns.", ...Array.from({ length: 10 }, (_, i) => `Line ${i + 3}.`)];
+  const film = (over: Partial<Turns> = {}): Turns => ({ want: "free cooking gas", turns: [t(3, 4), t(5, 6), t(7, 8)], payoff: "biogas plant", payoffLine: "n12", ...over });
+  const check = (turns: Turns, texts: readonly string[] = TEXTS, more: Partial<Parameters<typeof ladderProblems>[0]> = {}) => ladderProblems({ turns, lines: L(texts), lang: "en", ...more });
+  const long = "one two three four five six seven eight nine ten eleven twelve.";
+
+  it("may show it working before the first failure", () => {
+    expect(check(film())).toEqual([]);
+    expect(check(film({ want: undefined })).join(" ")).toContain("must already say the first failure");
+  });
+  it("wants the promise heard in line 1, and it is what the viewer gets, not the machine's name", () => {
+    expect(check(film({ want: "free electricity" })).join(" ")).toContain('"want"');
+    const named = ["Put your kitchen waste in a drum, and you've got a biogas plant.", ...TEXTS.slice(1)];
+    expect(check(film({ want: "a biogas plant" }), named).join(" ")).toContain("not the name");
+  });
+  it("wants it seen working before it fails", () => {
+    // A first problem on line 1 is the trouble; the promise is then looked for in its fix.
+    expect(check(film({ turns: [t(1, 2), t(5, 6), t(7, 8)] })).join(" ")).toContain("is not heard there");
+  });
+  it("breaks the promise by about 6 spoken seconds and fixes it by about 12, a chosen hook too", () => {
+    const slow = [TEXTS[0]!, long, long, ...TEXTS.slice(3)]; // 13 + 24 words: about 13 s before line 4, over 6
+    const late = film({ turns: [t(4, 5), t(6, 7), t(8, 9)] });
+    expect(check(late, slow).join(" ")).toContain("within 6 seconds");
+    expect(check(late, slow, { hook: { text: TEXTS[0]!, formula: "invention-ladder" } }).join(" ")).toContain("within 6 seconds");
+    const slowFix = [TEXTS[0]!, "It burns.", long, long, long, ...TEXTS.slice(5)];
+    expect(check(film({ turns: [t(3, 6), t(7, 8), t(9, 10)] }), slowFix).join(" ")).toContain("within 12 seconds");
+  });
+  it("keeps the promise to one short line, so the But comes in time", () => {
+    const promise = "If your gas runs out, put your kitchen waste in a drum, and you've got free cooking gas."; // 18 words
+    expect(check(film(), [promise, ...TEXTS.slice(1)]).join(" ")).toContain("first line has 18 spoken words");
+  });
+  it("lets a puzzle stand before the failure, for one line", () => {
+    const one = check(film({ want: undefined, puzzle: true, turns: [t(2, 3), t(4, 5), t(7, 8)] })).join(" ");
+    expect(one).not.toContain("must already say the first failure");
+    expect(check(film({ want: undefined, puzzle: true, turns: [t(3, 4), t(5, 6), t(7, 8)] })).join(" ")).toContain("first failure comes on line 2");
+  });
+  it("answers an early question only in the second half", () => {
+    const asks = [TEXTS[0]!, "But will it last?", ...TEXTS.slice(2)];
+    expect(check(film({ answer: "n4" }), asks).join(" ")).toContain("too early");
+    expect(check(film({ answer: "n11" }), asks)).toEqual([]);
+  });
+  it("shows the writer an example the app accepts, in plain English", async () => {
+    const { LADDER_WANT_LINES } = await import("@/server/mango/ladder-packs");
+    const turns = [t(1, 2), t(3, 4), t(5, 6), t(7, 8), t(9, 10)];
+    expect(check({ want: "free water", turns, payoff: "rainwater tank", payoffLine: "n11" }, LADDER_WANT_LINES)).toEqual([]);
+    expect(hardWords(L(LADDER_WANT_LINES), "en", { topic: "rainwater tank" })).toEqual([]);
+  });
+  it("is told to the writer and to the script editor, who must not turn it back into a failure", () => {
+    const rules = ladderBlock("objects");
+    for (const need of ['"want"', "for their own life or home", "by about second 9", "by about second 12", "DISASTER, the first choice"]) expect(rules).toContain(need);
+    expect(ladderReviewPrompt).toContain('"want"');
+  });
+  it("does not make the rules longer than they were", () => {
+    expect(ladderBlock("objects").split(/\s+/).length).toBeLessThan(2680);
+  });
+});
+
+// Owner, 2026-12-30: trouble first, the promise within about 4 seconds, then "But" it fails by about second 9.
+describe("a film that says its trouble, then the promise", () => {
+  const L = (texts: readonly string[]) => texts.map((text, i) => ({ id: `n${i + 1}`, text }));
+  const t = (line: number, fix: number) => ({ line: `n${line}`, problem: "p", fix: "f", fixLine: `n${fix}`, leaves: "w" });
+  const TEXTS = ["You turn on the tap, and not a drop comes out.", "So, run a pipe from your roof to a drum, for free water.", "But by summer the drum is empty.", "Now you add a bigger drum.", "But mosquitoes come in.", "So, you cover it with a net.", "Now it works."];
+  const film = (over: Partial<Turns> = {}): Turns => ({ want: "free water", turns: [t(1, 2), t(3, 4), t(5, 6)], payoff: "rainwater tank", payoffLine: "n7", ...over });
+  const check = (turns: Turns, texts: readonly string[] = TEXTS, more: Partial<Parameters<typeof ladderProblems>[0]> = {}) => ladderProblems({ turns, lines: L(texts), lang: "en", ...more });
+  const n = (k: number) => `${words(k)}.`;
+  const swap = (i: number, text: string) => TEXTS.map((x, k) => (k === i ? text : x));
+
+  // Sewing film 82ec39f1: line 2 named the machine, so the answer was given away at once. Owner picked: keep it out.
+  it("keeps the thing's name out of line 1 and the promise", () => {
+    const turns = [t(1, 2), t(3, 4), t(5, 6)];
+    const named = ["You turn on the tap, and not a drop comes out.", "So, build a water tank on your roof, for free water.", ...TEXTS.slice(2)];
+    const check = (texts: readonly string[], over = {}) => ladderProblems({ turns: { want: "free water", turns, payoff: "rainwater harvester", name: "water tank", payoffLine: "n7", ...over }, lines: L(texts), lang: "en" }).join(" ");
+    expect(check(named)).toContain('names the thing ("water tank")');
+    expect(check(TEXTS)).not.toContain("names the thing");
+    expect(check(TEXTS, { name: "drum" })).toContain('names the thing ("drum")');
+  });
+  it("passes", () => {
+    expect(check(film())).toEqual([]);
+  });
+  it("wants the promise heard in the first fix", () => {
+    const out = check(film({ want: "free electricity" }));
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain("free electricity");
+  });
+  it("wants the promise to start within 4 spoken seconds", () => {
+    const out = check(film(), swap(0, n(13)));
+    expect(out.filter((m) => m.includes("within 4 seconds"))).toHaveLength(1);
+  });
+  it("wants the promise broken by about second 9", () => {
+    const out = check(film(), swap(1, "So, run a long pipe all the way from your roof to a drum, for free water."));
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain("within 9 seconds");
+  });
+  it("reads a trouble line that shares a word with the promise as the trouble", () => {
+    const texts = swap(0, "You turn on the tap, and no water comes out.");
+    expect(check(film({ want: "water" }), texts)).toEqual([]);
+    expect(check(film({ want: "water" }), texts, { hook: { text: texts[0]!, formula: "other" } })).toEqual([]);
+  });
+  it("lets the failure follow a chosen hook that says none, then the promise", () => {
+    const hook = { text: "How does rain stay clean for months?", formula: "the-question" };
+    const texts = [hook.text, ...TEXTS];
+    const later = film({ turns: [t(2, 3), t(4, 5), t(6, 7)], payoffLine: "n8", answer: "n7" });
+    expect(check(later, texts, { hook })).toEqual([]);
+  });
+  it("needs no promise where there is no honest one", () => {
+    expect(check(film({ want: undefined }))).toEqual([]);
+  });
+  it("takes any length of chosen hook, with the promise straight after it", () => {
+    const text = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen.";
+    expect(check(film(), swap(0, text), { hook: { text, formula: "other" } })).toEqual([]);
+  });
+  it("passes in Tamil, at Tamil pace", () => {
+    const ta = [`${words(8, "ஒன்று")}.`, "இலவச தண்ணீர் " + words(8) + ".", ...TEXTS.slice(2)];
+    expect(ladderProblems({ turns: film({ want: "இலவச தண்ணீர்" }), lines: L(ta), lang: "ta" })).toEqual([]);
+  });
+  it("leaves an 18 second film to open on trouble alone", () => {
+    expect(ladderProblems({ turns: film({ want: undefined, turns: [t(1, 2), t(3, 4)] }), lines: L(TEXTS), lang: "en", minTurns: 2 })).toEqual([]);
+  });
+});
+
+describe("problems that fit the length", () => {
+  const line = (i: number, k: number) => ({ id: `n${i}`, text: `${words(k)}.` });
+  // 14 words a line: about 4 s each at the real English pace.
+  const lines = (count: number) => Array.from({ length: count }, (_, i) => line(i + 1, 14));
+  const notes = (count: number, seconds: [number, number], turnLines: string[] = []) => lengthNotes({ lines: lines(count), seconds, lang: "en", turnLines }).map((x) => x.wrong).join(" ");
+
+  it("notes two problems more than 22 spoken seconds apart", () => {
+    expect(notes(16, [60, 90], ["n1", "n4", "n10"])).toContain("apart");
+    expect(notes(16, [60, 90], ["n1", "n4", "n7", "n10", "n13"])).toBe("");
+  });
+  it("notes a script clearly shorter than the length picked, with 3 seconds of slack", () => {
+    expect(notes(11, [60, 90])).toContain("shorter"); // 154 words, about 45 s
+    expect(notes(14, [60, 90])).toBe(""); // 196 words, about 58 s
+  });
+  it("says nothing of a quick-hook film", () => {
+    expect(notes(2, [12, 18], ["n1", "n2"])).toBe("");
   });
 });
 
 describe("ladder prompts", () => {
   it("asks for a builder, an early failure and linked problems, never signposts, a joke or a quiz", () => {
     const t = ladderBlock("objects");
-    for (const need of ["\"You\" are the builder", "Line 1 already says the first failure", "takes at most 14 words", "never a judgement", "what the last fix left weak", "neither is needed", "never invent or stretch one", "with no reliable source is left out", "3 or 4 problems", "a moment the viewer has lived", "Now, one can break", "But the blocks are falling with you.", "runs straight into line 1", "in the question's own words"]) expect(t).toContain(need);
-    expect(t).not.toMatch(/If you \[|One dry, plain joke|5 to 8|closing question|takes the damage/);
+    for (const need of ["\"You\" are the builder", "Line 1 already says the first failure", "takes at most 11 words", "a moment the viewer has lived", "never a judgement", "what the last fix left weak", "neither is needed", "never invent or stretch one", "with no reliable source is left out", "Then 3 problems", "until the length in input/brief.md is filled", "runs straight into line 1", "in the question's own words"]) expect(t).toContain(need);
+    expect(t).not.toMatch(/about 40 seconds|If you \[|One dry, plain joke|5 to 8|closing question|takes the damage/);
   });
   it("the 12-18 s ladder keeps two turns and drops the joke and the one-person rule", () => {
     const t = ladderBlock("objects", true);
@@ -257,7 +394,7 @@ describe("ladder prompts", () => {
 describe("home comparisons", () => {
   const at = (seconds: [number, number], shape: "ladder" | "explain" = "ladder") => PROMPTS.treatment("anything-3d", { shape, niche: "objects", seconds });
   it.each([[[30, 60]], [[60, 90]], [[90, 120]], [[120, 150]]] as [[number, number]][])("a ladder of %j seconds explains with comparisons from home", (seconds) => {
-    for (const need of ["comparison from home", "named inside the sentence that uses them", "COMPARISON", "SLOW MOTION", "SEE-THROUGH"]) expect(at(seconds)).toContain(need);
+    for (const need of ["comparison from home", "HOW IT WORKS", "COMPARISON", "SLOW MOTION", "SEE-THROUGH"]) expect(at(seconds)).toContain(need);
   });
   it("the 12-18 s ladder and the explainer have none", () => {
     expect(at([12, 18])).not.toContain("comparison from home");

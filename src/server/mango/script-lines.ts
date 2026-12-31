@@ -15,6 +15,8 @@ export const LADDER_LINE_WORDS = { en: 18, ta: 15 } as const;
 export const LADDER_AVERAGE_WORDS = { en: 12, ta: 10 } as const;
 /** The opening line alone stays short: our openings that held viewers best through 5 seconds say it in 11 to 16 words. */
 export const LADDER_FIRST_WORDS = { en: 16, ta: 12 } as const;
+/** A suggested ladder opening's most words: what is said in 4 seconds, so the promise can follow in time (2026-12-30). */
+export const LADDER_HOOK_WORDS = { en: 11, ta: 8 } as const;
 /** Words over the average asked for that still pass: a film is not lost over a tenth of a word. */
 const AVERAGE_SLACK = 1;
 /** But and So join a ladder's turns, so their share is not held: a long run of them is what reads as a template. */
@@ -109,7 +111,7 @@ export function endsOpen(lines: readonly FilmLine[]): boolean {
 }
 
 /** How an English ladder flows, for the script editor like hardWords: a request for an edit, never a failed film. */
-export function ladderNotes(lines: readonly FilmLine[], lang: Lang, o: { tease?: boolean; start?: boolean }): Array<{ line: string; wrong: string; show: string }> {
+export function ladderNotes(lines: readonly FilmLine[], lang: Lang, o: { tease?: boolean; noJoin?: boolean }): Array<{ line: string; wrong: string; show: string }> {
   const last = lines.at(-1);
   if (lang !== "en" || !last) return [];
   const average = lines.reduce((n, l) => n + wordCount(l.say ?? l.text), 0) / lines.length;
@@ -119,7 +121,7 @@ export function ladderNotes(lines: readonly FilmLine[], lang: Lang, o: { tease?:
       wrong: `it sounds chopped: ${lines.length} lines of ${average.toFixed(1)} words on average`,
       show: `join a small fact to the line that uses it, until the lines hold about ${LADDER_AVERAGE_WORDS.en} words on average (never over ${LADDER_LINE_WORDS.en}). A problem and its fix stay two lines`,
     }] : []),
-    ...(!o.tease && !o.start && !JOINING.test(fold(last.text)) ? [{
+    ...(!o.tease && !o.noJoin && !JOINING.test(fold(last.text)) ? [{
       line: last.id,
       wrong: "it does not run into line 1 when the film plays again",
       show: "a short line that stops on a joining word (when, if, because), so that line 1, word for word, finishes its sentence. The answer is said before it",

@@ -58,6 +58,7 @@ import { fontTool } from "./fonts";
 import { helperFromEnv, mangoRenderer, stillTime, SUBJECT_REPORT } from "./renderer";
 import { flatPictures, parseFlatBoard } from "./flat-board";
 import { lookDir as styleFolder, seedsFor } from "./seeds";
+import { turnsSchema } from "./ladder";
 import { draftShots, moving, placeDrafts, retimed, usesShot } from "./shot-drafts";
 import type { FilmDeps, FilmState } from "./steps";
 import { dropUnused, syncFilm } from "./sync";
@@ -604,7 +605,9 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const choices = placeChoices(await placesIndex());
         const parts = (JSON.parse(await readFile(path.resolve("engine-kit/anything-3d/parts/index.json"), "utf8")) as { name: string }[]).map((p) => p.name);
         const openEnd = endsOpen(a.approvedLines ?? parseLines((await readWork("film/lines.json")) ?? "[]"));
-        const { files, todo } = draftShots(board, state.voice.durations, { openEnd, sides: Object.fromEntries(choices.map((p) => [p.name, p.sides])), readyParts: parts, ...(ran && { algo: ran }) });
+        const turns = turnsSchema.safeParse(JSON.parse((await readWork("film/TURNS.json")) || "null"));
+        const fixes = turns.success ? new Set(turns.data.turns.flatMap((t) => (t.fixLine ? [t.fixLine] : []))) : undefined;
+        const { files, todo } = draftShots(board, state.voice.durations, { openEnd, fixes, sides: Object.fromEntries(choices.map((p) => [p.name, p.sides])), readyParts: parts, ...(ran && { algo: ran }) });
         const got = await placeDrafts({ files, todo }, {
           write: writeDraft,
           remove: (rel) => rm(path.join(workDir, rel), { force: true }),

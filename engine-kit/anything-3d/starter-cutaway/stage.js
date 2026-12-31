@@ -314,7 +314,7 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     // Shots are compared with each other once, before the first still is judged.
     if (!compared) {
       compared = true;
-      for (const fault of repeatedCameras(shots.flatMap((shot, i) => (built[i].card ? [] : [{ id: shot.id, camera: built[i].camera, place: placeOf(built[i]) }])))) console.error(`SHOT ${fault}`);
+      for (const fault of repeatedCameras(shots.flatMap((shot, i) => (built[i].card ? [] : [{ id: shot.id, camera: built[i].camera, place: placeOf(built[i]), holds: built[i].holds }])))) console.error(`SHOT ${fault}`);
     }
     // A moving shot is also measured once near its start and once in its middle: a subject outside the picture or behind things
     // there is said too (framing.js judgeMoving), though the stills only ever show its end.
@@ -328,7 +328,7 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     // Each shot's approved pose is measured once; what is wrong with it is said in the page's messages (the still tool passes them on).
     if (f.THREE.Raycaster && !now.card && !looping && !checked.has(index) && (!now.animate || u >= 0.85)) {
       checked.add(index);
-      for (const fault of judge(shots[index].id, measure(f.THREE, f.camera, now.things, now.focus, now.labels, now.objects, f.far, now.words))) console.error(`SHOT ${fault}`);
+      for (const fault of judge(shots[index].id, measure(f.THREE, f.camera, now.things, now.focus, now.labels, now.objects, f.far, now.words), now.framing)) console.error(`SHOT ${fault}`);
       for (const fault of judgeHand(shots[index].id, handDrawn(f.THREE, f.camera, now.things, now.hand))) console.error(`SHOT ${fault}`);
       // A kit person pressing a part (P.press) whose limb stops short of it.
       for (const t of now.things) t.traverse?.((o) => { const p = o.userData?.press; if (p && p.miss > 0.03) console.error(`SHOT ${shots[index].id}: the person's ${p.limb} misses ${p.part} by ${Math.round(p.miss * 100)} cm: sit them at the place's seat point (place.anchor) or bring the part to them; never stretch a limb or leave it in the air`); });

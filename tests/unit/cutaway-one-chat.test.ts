@@ -135,7 +135,7 @@ describe("one AI look and one fix", () => {
   it("shows the owner what still measures wrong after the fix", async () => {
     const w = make({ stills: () => [float] });
     await w.toStills();
-    expect(w.runs.filter(isLook)).toHaveLength(1); // the shots with a measured fault are looked at too
+    expect(w.runs.filter(isLook)).toHaveLength(2); // the shots with a measured fault are looked at too, and again after the fix
     expect(w.s.review).toMatchObject({ measured: "found", open: [float] });
     expect(w.s.review).not.toHaveProperty("redrawn");
   });

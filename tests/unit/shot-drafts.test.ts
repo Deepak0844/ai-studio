@@ -114,3 +114,21 @@ describe("placeDrafts: written, drawn once, and the cameras written down", () =>
     expect(files).toEqual({});
   });
 });
+
+describe("a shot with a planned camera", () => {
+  it("is drafted looking at that one part, from that side", () => {
+    const s = shot();
+    const t = file({ ...s, on: s.parts[0], from: "left" } as Shot);
+    expect(t).toContain(`focus: ["${s.parts[0]}"]`);
+    expect(t).toContain('from: "left"');
+  });
+});
+
+describe("a fix shown in its break's view", () => {
+  const two = [shot({ on: "hand-pump/spout", from: "front" }), shot({ id: "s02", line: "n02", on: "hand-pump/spout", from: "front" })];
+  const s02 = (fixes?: ReadonlySet<string>) => draftShots(board(two), { n01: 3, n02: 3 }, { fixes }).files["film/shots/s02.js"]!;
+  it("is marked only where the script's turn puts it right", () => {
+    expect(s02(new Set(["n02"]))).toContain("holds: true");
+    expect(s02()).not.toContain("holds");
+  });
+});

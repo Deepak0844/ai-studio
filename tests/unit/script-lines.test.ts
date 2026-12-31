@@ -120,7 +120,7 @@ describe("ladderNotes", () => {
     expect(notes([...flowing, "It has to slide, because if..."])).toBe("");
   });
   it("asks for no join where a home thing has become the machine: that line is the ending", () => {
-    expect(notes([...flowing, "And your clothesline is a ropeway."], { start: true })).toBe("");
+    expect(notes([...flowing, "And your clothesline is a ropeway."], { noJoin: true })).toBe("");
   });
   it("asks for no join where the last line is a series tease, and leaves Tamil and a very short script alone", () => {
     expect(notes([...flowing, "Next time, the brakes fail."], { tease: true })).toBe("");
