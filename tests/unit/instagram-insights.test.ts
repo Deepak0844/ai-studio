@@ -23,6 +23,16 @@ describe("instagram insights", () => {
     expect(urls.join()).not.toContain("SECRET");
   });
 
+  it("reads the Facebook plays of a Reel in a call of their own", async () => {
+    const urls: string[] = [];
+    const client = createInstagramClient(async (url) => {
+      urls.push(url);
+      return reply({ data: [{ name: "facebook_views", values: [{ value: 8875 }] }] });
+    });
+    expect(await client.facebookViews({ igUserId: "17", way: "facebook", token: "t" }, "M1")).toBe(8875);
+    expect(urls).toEqual([expect.stringMatching(/M1\/insights\?metric=facebook_views$/)]);
+  });
+
   it("tells a missing permission from an expired login", async () => {
     const client = createInstagramClient(async () => reply({ error: { code: 10, message: "no permission" } }, 400));
     const e = await client.reelStats({ igUserId: "17", way: "facebook", token: "t" }, "M1").catch((x: unknown) => x as InstagramApiError);

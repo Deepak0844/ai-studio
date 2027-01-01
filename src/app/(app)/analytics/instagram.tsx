@@ -10,7 +10,7 @@ export function InstagramAnalytics({ view }: { view: IgAnalyticsView }) {
   if (view.accounts.length === 0 && view.reels.length === 0) return null;
   return (
     <section aria-labelledby="ig-title" data-testid="analytics-instagram" className="flex min-w-0 flex-col gap-3 xl:col-span-2">
-      <h2 id="ig-title" className="m-0 text-section font-semibold">Instagram Reels</h2>
+      <h2 id="ig-title" className="m-0 text-section font-semibold">Instagram and Facebook Reels</h2>
       {view.accounts.length > 0 ? (
         <ul className="m-0 flex list-none flex-col gap-1 p-0">
           {view.accounts.map((a) => (
@@ -23,12 +23,14 @@ export function InstagramAnalytics({ view }: { view: IgAnalyticsView }) {
       {view.reels.length === 0 ? (
         <p className="m-0 rounded-card border border-dashed border-border p-pad text-body text-muted">No posted Reels yet.</p>
       ) : (
+        <>
         <DataTable>
           <caption className="sr-only">Posted Reel analytics</caption>
           <DataHead>
             <HeadCell>Reel</HeadCell>
             <HeadCell>Status</HeadCell>
-            <HeadCell className="text-right">Views</HeadCell>
+            <HeadCell className="text-right">Instagram views</HeadCell>
+            <HeadCell className="text-right">Facebook views</HeadCell>
             <HeadCell className="text-right max-md:hidden">Reach</HeadCell>
             <HeadCell className="text-right max-sm:hidden">Likes</HeadCell>
             <HeadCell className="text-right max-lg:hidden">Comments</HeadCell>
@@ -51,6 +53,7 @@ export function InstagramAnalytics({ view }: { view: IgAnalyticsView }) {
                   {r.error ? <Pill tone="warning" title={r.error}>Pull error</Pill> : r.pulled ? <Pill tone="positive">Synced</Pill> : <Pill tone="neutral">Pending</Pill>}
                 </Cell>
                 <Cell className="text-right tabular-nums">{count(r.views)}</Cell>
+                <Cell className="text-right tabular-nums">{count(r.facebookViews)}</Cell>
                 <Cell className="text-right tabular-nums max-md:hidden">{count(r.reach)}</Cell>
                 <Cell className="text-right tabular-nums max-sm:hidden">{count(r.likes)}</Cell>
                 <Cell className="text-right tabular-nums max-lg:hidden">{count(r.comments)}</Cell>
@@ -61,6 +64,8 @@ export function InstagramAnalytics({ view }: { view: IgAnalyticsView }) {
             ))}
           </tbody>
         </DataTable>
+        <p className="m-0 text-small text-muted">Reach, likes, comments, shares, saves and watch time are Instagram only. A dash under Facebook views: the Reel is not shared to Facebook, or the number is not in yet.</p>
+        </>
       )}
     </section>
   );
