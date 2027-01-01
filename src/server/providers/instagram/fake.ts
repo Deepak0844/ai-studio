@@ -56,6 +56,14 @@ export function createFakeInstagram(
       step("facebookViews");
       return 2500;
     },
+    async pageReels() {
+      step("pageReels");
+      return [{ id: "F1", createdAt: 0, text: "c", views: 2600 }];
+    },
+    async pageReelWatchMs() {
+      step("pageReelWatchMs");
+      return 12_800;
+    },
     async accountStats() {
       step("accountStats");
       return { followers: 1200, reach: 900, views: 1500 };

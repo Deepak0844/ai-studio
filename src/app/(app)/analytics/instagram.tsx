@@ -36,7 +36,8 @@ export function InstagramAnalytics({ view }: { view: IgAnalyticsView }) {
             <HeadCell className="text-right max-lg:hidden">Comments</HeadCell>
             <HeadCell className="text-right max-lg:hidden">Shares</HeadCell>
             <HeadCell className="text-right max-lg:hidden">Saves</HeadCell>
-            <HeadCell className="text-right">Avg watch</HeadCell>
+            <HeadCell className="text-right">Instagram avg watch</HeadCell>
+            <HeadCell className="text-right">Facebook avg watch</HeadCell>
           </DataHead>
           <tbody>
             {view.reels.map((r) => (
@@ -60,11 +61,12 @@ export function InstagramAnalytics({ view }: { view: IgAnalyticsView }) {
                 <Cell className="text-right tabular-nums max-lg:hidden">{count(r.shares)}</Cell>
                 <Cell className="text-right tabular-nums max-lg:hidden">{count(r.saved)}</Cell>
                 <Cell className="text-right tabular-nums">{secs(r.avgWatchMs)}</Cell>
+                <Cell className="text-right tabular-nums">{secs(r.facebookAvgWatchMs)}</Cell>
               </DataRow>
             ))}
           </tbody>
         </DataTable>
-        <p className="m-0 text-small text-muted">Reach, likes, comments, shares, saves and watch time are Instagram only. A dash under Facebook views: the Reel is not shared to Facebook, or the number is not in yet.</p>
+        <p className="m-0 text-small text-muted">Reach, likes, comments, shares and saves are Instagram only. A dash under a Facebook number: the Reel is not shared to Facebook, or the number is not in yet.</p>
         </>
       )}
     </section>
