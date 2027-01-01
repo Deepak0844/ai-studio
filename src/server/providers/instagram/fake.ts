@@ -52,6 +52,10 @@ export function createFakeInstagram(
       step("reelStats");
       return { views: 500, reach: 400, likes: 30, comments: 4, shares: 6, saved: 8, interactions: 48, avgWatchMs: 7400, totalWatchMs: 3_700_000 };
     },
+    async facebookViews() {
+      step("facebookViews");
+      return 2500;
+    },
     async accountStats() {
       step("accountStats");
       return { followers: 1200, reach: 900, views: 1500 };

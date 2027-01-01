@@ -61,21 +61,24 @@ export async function pullInstagramAnalytics(db: pg.Pool, ring: Keyring | (() =>
       if (!had.rowCount) await saveAccount(db, client, acct, a.id, day, until);
       for (const p of posts.filter((x) => !x.done)) {
         let s: ReelStats | null = null;
+        let facebook: number | null = null;
         let error: string | null = null;
         try {
           s = await client.reelStats(acct, p.media_id);
+          // Meta refuses this for a Reel not shared to Facebook: the Instagram numbers still count.
+          facebook = await client.facebookViews(acct, p.media_id).catch(() => null);
         } catch (e) {
           if (stopReason(e)) throw e;
           error = reasonOf(e);
         }
         await db.query(
-          `insert into instagram_analytics (post_id, day, views, reach, likes, comments, shares, saved, interactions, avg_watch_ms, total_watch_ms, error)
-           values ($1, $2::date, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+          `insert into instagram_analytics (post_id, day, views, reach, likes, comments, shares, saved, interactions, avg_watch_ms, total_watch_ms, error, facebook_views)
+           values ($1, $2::date, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
            on conflict (post_id, day) do update set views = excluded.views, reach = excluded.reach, likes = excluded.likes, comments = excluded.comments,
              shares = excluded.shares, saved = excluded.saved, interactions = excluded.interactions, avg_watch_ms = excluded.avg_watch_ms,
-             total_watch_ms = excluded.total_watch_ms, error = excluded.error, pulled_at = now()
+             total_watch_ms = excluded.total_watch_ms, error = excluded.error, facebook_views = excluded.facebook_views, pulled_at = now()
              where instagram_analytics.error is not null`,
-          [p.id, day, s?.views ?? null, s?.reach ?? null, s?.likes ?? null, s?.comments ?? null, s?.shares ?? null, s?.saved ?? null, s?.interactions ?? null, s?.avgWatchMs ?? null, s?.totalWatchMs ?? null, error],
+          [p.id, day, s?.views ?? null, s?.reach ?? null, s?.likes ?? null, s?.comments ?? null, s?.shares ?? null, s?.saved ?? null, s?.interactions ?? null, s?.avgWatchMs ?? null, s?.totalWatchMs ?? null, error, facebook],
         );
         if (error) out.failed++;
         else out.pulled++;
@@ -123,7 +126,7 @@ export function igPullMessage(r: IgPullResult): string {
   return parts.join(". ") + ".";
 }
 
-export interface IgReelRow extends ReelStats { postId: string; topic: string; username: string; permalink: string | null; pulled: boolean; error: string | null }
+export interface IgReelRow extends ReelStats { facebookViews: number | null; postId: string; topic: string; username: string; permalink: string | null; pulled: boolean; error: string | null }
 export interface IgAccountRow { username: string; followers: number | null; reach: number | null; views: number | null; day: string }
 export interface IgAnalyticsView { accounts: IgAccountRow[]; reels: IgReelRow[] }
 
@@ -131,10 +134,10 @@ const n = (v: string | null): number | null => (v === null ? null : Number(v));
 
 /** Every posted Reel with its newest snapshot, and each account's newest good one. */
 export async function loadInstagramAnalytics(db: Pick<pg.Pool, "query">): Promise<IgAnalyticsView> {
-  const reels = await db.query<Record<"views" | "reach" | "likes" | "comments" | "shares" | "saved" | "interactions" | "avg_watch_ms" | "total_watch_ms", string | null> & {
+  const reels = await db.query<Record<"views" | "reach" | "likes" | "comments" | "shares" | "saved" | "interactions" | "avg_watch_ms" | "total_watch_ms" | "facebook_views", string | null> & {
     id: string; topic: string; username: string; permalink: string | null; day: string | null; error: string | null;
   }>(
-    `select p.id, v.topic, a.username, p.permalink, x.day::text as day, x.error, x.views, x.reach, x.likes, x.comments, x.shares, x.saved, x.interactions, x.avg_watch_ms, x.total_watch_ms
+    `select p.id, v.topic, a.username, p.permalink, x.day::text as day, x.error, x.views, x.reach, x.likes, x.comments, x.shares, x.saved, x.interactions, x.avg_watch_ms, x.total_watch_ms, x.facebook_views
        from instagram_posts p
        join videos v on v.id = p.video_id
        join instagram_accounts a on a.id = p.account_id
@@ -152,7 +155,7 @@ export async function loadInstagramAnalytics(db: Pick<pg.Pool, "query">): Promis
     reels: reels.rows.map((r) => ({
       postId: r.id, topic: r.topic, username: r.username, permalink: r.permalink, pulled: r.day !== null, error: r.error,
       views: n(r.views), reach: n(r.reach), likes: n(r.likes), comments: n(r.comments), shares: n(r.shares), saved: n(r.saved),
-      interactions: n(r.interactions), avgWatchMs: n(r.avg_watch_ms), totalWatchMs: n(r.total_watch_ms),
+      interactions: n(r.interactions), avgWatchMs: n(r.avg_watch_ms), totalWatchMs: n(r.total_watch_ms), facebookViews: n(r.facebook_views),
     })),
   };
 }

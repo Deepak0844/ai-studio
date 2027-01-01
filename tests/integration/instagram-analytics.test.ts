@@ -43,10 +43,16 @@ describe("instagram analytics pull", () => {
     const client = createFakeInstagram();
     expect(await pullInstagramAnalytics(db.pool, ring, client, BY, { now: NOW })).toMatchObject({ pulled: 1, failed: 0 });
     expect(await pullInstagramAnalytics(db.pool, ring, client, BY, { now: NOW })).toMatchObject({ pulled: 0, alreadyDone: 1 });
-    expect(client.calls).toEqual(["accountStats", "reelStats"]);
+    expect(client.calls).toEqual(["accountStats", "reelStats", "facebookViews"]);
     const view = await loadInstagramAnalytics(db.pool);
     expect(view.accounts[0]).toMatchObject({ username: "me", followers: 1200, reach: 900, views: 1500 });
-    expect(view.reels[0]).toMatchObject({ views: 500, avgWatchMs: 7400, pulled: true, error: null });
+    expect(view.reels[0]).toMatchObject({ views: 500, facebookViews: 2500, avgWatchMs: 7400, pulled: true, error: null });
+  });
+
+  it("keeps the Instagram numbers of a Reel that is not on Facebook", async () => {
+    await posted();
+    expect(await pullInstagramAnalytics(db.pool, ring, createFakeInstagram({ failOn: "facebookViews" }), BY, { now: NOW })).toMatchObject({ pulled: 1, failed: 0 });
+    expect((await loadInstagramAnalytics(db.pool)).reels[0]).toMatchObject({ views: 500, facebookViews: null, error: null });
   });
 
   it("writes a failed Reel as an error and lets the next pull replace it", async () => {

@@ -27,6 +27,8 @@ export interface InstagramClient {
   /** Posts one comment on a published Reel as the account. The API cannot pin it. */
   postComment(acct: AcctRef, mediaId: string, message: string): Promise<{ commentId: string }>;
   reelStats(acct: AcctRef, mediaId: string): Promise<ReelStats>;
+  /** Plays of this Reel on Facebook. Its own call: Meta refuses the whole request when the Reel is not shared to Facebook. */
+  facebookViews(acct: AcctRef, mediaId: string): Promise<number | null>;
   /** Followers now, plus reach and views between two Unix times (seconds). */
   accountStats(acct: AcctRef, since: number, until: number): Promise<AccountStats>;
 }
@@ -138,6 +140,9 @@ export function createInstagramClient(http: MetaHttp = defaultMetaHttp): Instagr
     },
     async reelStats(a, mediaId) {
       return parseReelStats(await get(a, `${mediaId}/insights?metric=${REEL_METRICS.join(",")}`));
+    },
+    async facebookViews(a, mediaId) {
+      return insightValue(await get(a, `${mediaId}/insights?metric=facebook_views`), "facebook_views");
     },
     async accountStats(a, since, until) {
       const me = await get<{ followers_count?: number }>(a, `${a.igUserId}?fields=followers_count`);
