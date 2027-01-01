@@ -3,7 +3,7 @@ import { speakingRate, wordCount, type Lang } from "@/server/core/lang";
 import type { FilmHook } from "./prompts";
 import type { FilmLine } from "./voice";
 import { SCRIPT_SLACK_S, spokenSeconds } from "./length-check";
-import { averageProblems, callToAction, forLang, LADDER_FIRST_WORDS, LADDER_HOOK_WORDS, lineProblems } from "./script-lines";
+import { averageProblems, callToAction, endsOpen, forLang, LADDER_FIRST_WORDS, LADDER_HOOK_WORDS, lineProblems } from "./script-lines";
 
 export { callToAction };
 
@@ -52,6 +52,14 @@ export const WANT_FIXED_BY_S = 12;
 /** The earliest the hook may be answered, as a share of the lines. */
 export const ANSWER_FROM = 0.5;
 const fold = (s: string): string => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+const STOP = new Set(["the", "and", "but", "yet", "you", "your", "this", "that", "with", "from", "into", "for", "are", "was", "not", "can", "its", "out"]);
+const keys = (s: string): string[] => fold(s).split(" ").filter((w) => w.length > 2 && !STOP.has(w));
+const INJURY = /\b(hurt|injured|injury|jaw|blood|wound|died|death|killed|hospital|bleed(?:ing)?)\b/i;
+const RESTART = /\bwhy\b|\bto see why\b/i;
+const REWIND = /\bcomes from\b|\bthat's why\b|\bthis is why\b|\bthe reason\b/i;
+const RECAP = /\b(all those parts|all these parts|every part)\b/i;
+const ANECDOTE = /^(some|many|most)\b/i;
+const ADVICE = /\b(don't|do not|never|spread the clothes|many machines stop|sit up|hold it differently)\b/i;
 
 /** "A biogas plant" and "biogas plant" are one name. */
 const plainName = (s: string): string => fold(s).replace(/^(a|an|the|your) /, "");
@@ -132,8 +140,8 @@ export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; la
     const fixed = i.lines.findIndex((l) => l.id === i.turns.turns[0]?.fixLine);
     if (fixed > 0 && spoken(fixed) > WANT_FIXED_BY_S) out.push(`The first fix (line "${i.turns.turns[0]!.fixLine}") comes after about ${Math.round(spoken(fixed))} spoken seconds: reach it within ${WANT_FIXED_BY_S} seconds.`);
   }
-  const puzzle = !i.hook && i.turns.puzzle === true;
-  if (puzzle && want) out.push(`A DISASTER or PUZZLE opening leaves "want" out of film/TURNS.json: line 2 is the first failure, not the promise.`);
+  const puzzle = i.turns.puzzle === true;
+  if (puzzle && want) out.push(`A DISASTER or PUZZLE opening leaves "want" out of film/TURNS.json: line 2 stays on line 1's trouble, not the promise.`);
   if (want && !old && !puzzle) {
     // The promise gives a reason to wait, so the thing is not named yet (an owner's own hook is left as chosen).
     const early = i.lines.filter((l, k) => k >= hookLines && (k === at[0] || l.id === i.turns.turns[0]?.fixLine));
@@ -154,13 +162,20 @@ export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; la
   }
   // Only a hook the owner chose, or a promise seen working, may stand before the first failure (lift film 786e9c19 opened on three calm seconds, and
   // film 3d0c2ea4 put a home thing to work in line 1 with nothing going wrong until line 2).
-  // A puzzle on line 1 (two things about the real object that seem not to fit) may stand before the failure, for one line only.
-  if (puzzle && at[0] !== undefined && at[0] > 1) out.push(`After a puzzle on line 1 the first failure comes on line 2: the first turn's "line" in film/TURNS.json is "${i.lines[1]!.id}".`);
+  // A puzzle on line 1 (two things about the real object that seem not to fit) may stand before the failure. Line 2 keeps that
+  // opening trouble; if line 1 is a later disaster, the chain's first failure may wait until line 3.
+  if (puzzle && at[0] !== undefined && at[0] > 2) out.push(`After a puzzle on line 1 the first failure comes by line 3: the first turn's "line" in film/TURNS.json is "${i.lines[1]?.id ?? i.lines[0]!.id}" or "${i.lines[2]?.id ?? i.lines[1]?.id ?? i.lines[0]!.id}".`);
+  const open = i.lines[0], next = i.lines[1], third = i.lines[2];
+  if (puzzle && open && next && !keys(open.text).some((w) => keys(next.text).includes(w))) out.push(`Line 2 (${next.id}) must stay on line 1's trouble: use a word from line 1, and say what that same trouble costs.`);
+  // Washer film c9893531: line 2 kept "tops", then jumped to a broken jaw, and line 3 asked why the chain starts.
+  if (puzzle && i.lang === "en" && open && next && INJURY.test(next.text) && !INJURY.test(open.text)) out.push(`Line 2 (${next.id}) jumps to a later injury: stay on line 1's trouble in that same picture.`);
+  if (puzzle && i.lang === "en") for (const line of [next, third]) if (line && RESTART.test(line.text)) out.push(`Line ${line.id} asks why: show the first failure, do not restart the chain.`);
+  if (puzzle && i.lang === "en" && third && REWIND.test(third.text)) out.push(`Line 3 (${third.id}) restarts the chain: show the first failure as it happens, and do not explain line 1.`);
   if (!i.hook && !old && !puzzle && at[0] !== undefined && at[0] > 0) out.push(`The first line (${i.lines[0]!.id}) must already say the first failure, as it happens: the first turn's "line" in film/TURNS.json is "${i.lines[0]!.id}", and what the thing is made of comes after it, in one short line.`);
   const first = i.lines[0] ? wordCount(i.lines[0].say ?? i.lines[0].text) : 0;
   const firstMax = forLang(old || puzzle || i.turns.start ? LADDER_FIRST_WORDS : LADDER_HOOK_WORDS, i.lang);
   if (!i.hook && first > firstMax) out.push(`The first line has ${first} spoken words: say ${old ? "the whole promise" : puzzle ? "the two things that seem not to fit" : "the moment and what goes wrong"} in ${firstMax} or fewer.`);
-  if (i.hook && !old && at[0] !== undefined && at[0] > 0) {
+  if (i.hook && !old && !puzzle && at[0] !== undefined && at[0] > 0) {
     const seconds = spoken(at[0]);
     // A chosen hook may itself be longer than that: then the problem comes straight after it.
     if (seconds > FIRST_PROBLEM_MAX_S && at[0] > hookLines) out.push(`The first problem (line "${i.turns.turns[0]!.line}") comes after about ${Math.round(seconds)} spoken seconds: viewers leave during a slow start, so reach it within ${FIRST_PROBLEM_MAX_S} seconds, or straight after a longer hook.`);
@@ -176,6 +191,18 @@ export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; la
   const last = i.lines.at(-1)?.id;
   if (i.tease && i.turns.next !== last) out.push(`This film is a Series part: its last line teases the next part, and film/TURNS.json gives that line's id as "next".`);
   if (!i.tease && i.turns.next) out.push(`This film is not a Series part: end on the answer, with no tease of a next part, and remove "next" from film/TURNS.json.`);
+  // Soft notes were ignored, and a last line that line 1 cannot finish reached the owner (pressure-cooker film 529f4cdc).
+  const noJoin = !!i.tease || !!i.turns.start || old;
+  const lastLine = i.lines.at(-1);
+  if (i.lang === "en" && !noJoin && lastLine && !endsOpen(i.lines)) out.push(`The last line (${lastLine.id}) must stop on a joining word (when, if, because), so line 1 finishes its sentence.`);
+  if (i.lang === "en" && !noJoin && lastLine && /^(don't|do not|never)\b/i.test(lastLine.text.trim())) out.push(`The last line (${lastLine.id}) is advice: end on the join to line 1, not on what to do.`);
+  if (i.lang === "en" && !noJoin && lastLine && RECAP.test(lastLine.text)) out.push(`The last line (${lastLine.id}) is a recap: end on the join to line 1, with no list of the parts.`);
+  if (i.lang === "en" && !noJoin && open && ANECDOTE.test(open.text.trim())) out.push(`The first line (${open.id}) must happen to you: say what goes wrong for you, not a story about some other people.`);
+  if (i.lang === "en" && !noJoin && lastLine && open && /\b(when|if|because)\W*$/i.test(lastLine.text.trim()) && ANECDOTE.test(open.text.trim())) out.push(`The last line (${lastLine.id}) and line 1 must make one grammatical sentence: after the joining word, line 1 has to read as the moment or the reason.`);
+  const lastFixLine = i.lines[lastFix];
+  const fromFix = lastFix >= 0 ? lastFix : i.lines.length;
+  const toPay = named >= 0 ? named : i.lines.length - 1;
+  if (i.lang === "en") for (const line of i.lines.slice(fromFix, toPay + 1)) if (ADVICE.test(line.text) || (lastFixLine && line.id === lastFixLine.id && /^(still uneven|many machines)\b/i.test(line.text.trim()))) out.push(`The last fix (${line.id}) is advice: end on a part the real thing has, not on what to do.`);
   out.push(...lineProblems(i.lines, i.lang, true), ...averageProblems(i.lines, i.lang));
   return out;
 }

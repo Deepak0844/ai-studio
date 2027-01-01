@@ -552,7 +552,8 @@ describe("storyboard film prompts", () => {
     expect(storyboardTask()).not.toContain("second and a half");
     expect(LADDER_CHECK).toContain("a first shot that stays calm");
     expect(LADDER_CHECK).toContain('"puzzle": true');
-    expect(storyboardTask([], [], [], true)).toContain("line 2 jumps");
+    expect(storyboardTask([], [], [], true)).toContain("line 2 stays");
+    expect(storyboardTask([], [], [], true)).not.toContain("line 2 jumps");
     expect(storyboardReviewPrompt).toContain("its line speaks of a thing the picture does not show");
   });
   // Owner, 2026-12-28: the hero walked through the skybridge film for no reason.
