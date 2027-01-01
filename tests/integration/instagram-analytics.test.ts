@@ -14,11 +14,11 @@ const ring = makeKeyring(randomBytes(32).toString("base64"));
 const NOW = new Date("2026-11-04T12:00:00Z");
 const BY = { kind: "worker" } as const;
 
-async function posted(status = "ok") {
+async function posted(status = "ok", way = "instagram") {
   await putSecret(db.pool, ring, "instagram.17.token", "tok", { hint: false });
   const a = await db.ownerPool.query<{ id: string }>(
-    "insert into instagram_accounts (ig_user_id, username, way, token_secret_name, token_expires_at, status) values ('17','me','instagram','instagram.17.token', now() + interval '30 days', $1) returning id",
-    [status],
+    "insert into instagram_accounts (ig_user_id, username, way, token_secret_name, token_expires_at, status, page_id) values ('17','me',$2,'instagram.17.token', now() + interval '30 days', $1, case when $2 = 'facebook' then 'P1' end) returning id",
+    [status, way],
   );
   const v = await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "why sky is blue" });
   await db.ownerPool.query(
@@ -53,6 +53,22 @@ describe("instagram analytics pull", () => {
     await posted();
     expect(await pullInstagramAnalytics(db.pool, ring, createFakeInstagram({ failOn: "facebookViews" }), BY, { now: NOW })).toMatchObject({ pulled: 1, failed: 0 });
     expect((await loadInstagramAnalytics(db.pool)).reels[0]).toMatchObject({ views: 500, facebookViews: null, error: null });
+  });
+
+  it("reads the Facebook copy's views and watch time from the linked Page", async () => {
+    await posted("ok", "facebook");
+    const client = createFakeInstagram();
+    await pullInstagramAnalytics(db.pool, ring, client, BY, { now: NOW });
+    expect(client.calls).toEqual(["accountStats", "pageReels", "reelStats", "pageReelWatchMs"]);
+    expect((await loadInstagramAnalytics(db.pool)).reels[0]).toMatchObject({ views: 500, facebookViews: 2600, facebookAvgWatchMs: 12_800 });
+  });
+
+  it("keeps the views and says to reconnect when the login may not read watch time", async () => {
+    await posted("ok", "facebook");
+    const r = await pullInstagramAnalytics(db.pool, ring, createFakeInstagram({ failOn: "pageReelWatchMs", failCode: 200 }), BY, { now: NOW });
+    expect(r).toMatchObject({ pulled: 1, failed: 0, noWatch: ["@me"] });
+    expect(igPullMessage(r)).toContain("Facebook watch time not allowed for @me: reconnect it");
+    expect((await loadInstagramAnalytics(db.pool)).reels[0]).toMatchObject({ facebookViews: 2600, facebookAvgWatchMs: null, error: null });
   });
 
   it("writes a failed Reel as an error and lets the next pull replace it", async () => {

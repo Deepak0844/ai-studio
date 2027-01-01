@@ -2,6 +2,7 @@
 // tests use fakes. The token is sent in a header, never in a URL, and is scrubbed from every error message.
 import type { Readable } from "node:stream";
 import { GRAPH_VERSION, defaultMetaHttp, type MetaHttp } from "@/server/net/meta-http";
+import { parsePageReels, type PageReel } from "@/server/core/facebook-reels";
 import { REEL_METRICS, insightValue, parseReelStats, type ReelStats } from "@/server/core/instagram-insights";
 
 export { GRAPH_VERSION, defaultMetaHttp, type MetaHttp };
@@ -29,6 +30,10 @@ export interface InstagramClient {
   reelStats(acct: AcctRef, mediaId: string): Promise<ReelStats>;
   /** Plays of this Reel on Facebook. Its own call: Meta refuses the whole request when the Reel is not shared to Facebook. */
   facebookViews(acct: AcctRef, mediaId: string): Promise<number | null>;
+  /** The newest Reels on the linked Facebook Page, with their views. Facebook login only. */
+  pageReels(acct: AcctRef, pageId: string): Promise<PageReel[]>;
+  /** Average watch time of a Facebook Reel. Needs read_insights on the login. */
+  pageReelWatchMs(acct: AcctRef, reelId: string): Promise<number | null>;
   /** Followers now, plus reach and views between two Unix times (seconds). */
   accountStats(acct: AcctRef, since: number, until: number): Promise<AccountStats>;
 }
@@ -143,6 +148,13 @@ export function createInstagramClient(http: MetaHttp = defaultMetaHttp): Instagr
     },
     async facebookViews(a, mediaId) {
       return insightValue(await get(a, `${mediaId}/insights?metric=facebook_views`), "facebook_views");
+    },
+    async pageReels(a, pageId) {
+      // shortcut: the newest 100 only. An older Reel keeps its Facebook views (facebookViews) but gets no watch time; follow paging.next when that matters.
+      return parsePageReels(await get(a, `${pageId}/video_reels?fields=id,created_time,description,views&limit=100`));
+    },
+    async pageReelWatchMs(a, reelId) {
+      return insightValue(await get(a, `${reelId}/video_insights?metric=post_video_avg_time_watched`), "post_video_avg_time_watched");
     },
     async accountStats(a, since, until) {
       const me = await get<{ followers_count?: number }>(a, `${a.igUserId}?fields=followers_count`);

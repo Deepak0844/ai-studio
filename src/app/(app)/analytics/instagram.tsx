@@ -28,7 +28,7 @@ export function InstagramAnalytics({ view }: { view: IgAnalyticsView }) {
           <caption className="sr-only">Posted Reel analytics</caption>
           <DataHead>
             <HeadCell>Reel</HeadCell>
-            <HeadCell>Status</HeadCell>
+            <HeadCell className="max-sm:hidden">Status</HeadCell>
             <HeadCell className="text-right">Instagram views</HeadCell>
             <HeadCell className="text-right">Facebook views</HeadCell>
             <HeadCell className="text-right max-md:hidden">Reach</HeadCell>
@@ -36,12 +36,13 @@ export function InstagramAnalytics({ view }: { view: IgAnalyticsView }) {
             <HeadCell className="text-right max-lg:hidden">Comments</HeadCell>
             <HeadCell className="text-right max-lg:hidden">Shares</HeadCell>
             <HeadCell className="text-right max-lg:hidden">Saves</HeadCell>
-            <HeadCell className="text-right">Avg watch</HeadCell>
+            <HeadCell className="text-right">Instagram avg watch</HeadCell>
+            <HeadCell className="text-right">Facebook avg watch</HeadCell>
           </DataHead>
           <tbody>
             {view.reels.map((r) => (
               <DataRow key={r.postId} data-testid="instagram-row">
-                <Cell className="max-w-0 w-[34%]">
+                <Cell className="max-w-0 min-w-40 w-[34%]">
                   {r.permalink ? (
                     <a href={r.permalink} target="_blank" rel="noreferrer" className="block truncate font-medium text-text" title={r.topic}>{r.topic}</a>
                   ) : (
@@ -49,7 +50,7 @@ export function InstagramAnalytics({ view }: { view: IgAnalyticsView }) {
                   )}
                   <span className="block truncate text-small text-muted">@{r.username}</span>
                 </Cell>
-                <Cell>
+                <Cell className="max-sm:hidden">
                   {r.error ? <Pill tone="warning" title={r.error}>Pull error</Pill> : r.pulled ? <Pill tone="positive">Synced</Pill> : <Pill tone="neutral">Pending</Pill>}
                 </Cell>
                 <Cell className="text-right tabular-nums">{count(r.views)}</Cell>
@@ -60,11 +61,12 @@ export function InstagramAnalytics({ view }: { view: IgAnalyticsView }) {
                 <Cell className="text-right tabular-nums max-lg:hidden">{count(r.shares)}</Cell>
                 <Cell className="text-right tabular-nums max-lg:hidden">{count(r.saved)}</Cell>
                 <Cell className="text-right tabular-nums">{secs(r.avgWatchMs)}</Cell>
+                <Cell className="text-right tabular-nums">{secs(r.facebookAvgWatchMs)}</Cell>
               </DataRow>
             ))}
           </tbody>
         </DataTable>
-        <p className="m-0 text-small text-muted">Reach, likes, comments, shares, saves and watch time are Instagram only. A dash under Facebook views: the Reel is not shared to Facebook, or the number is not in yet.</p>
+        <p className="m-0 text-small text-muted">Reach, likes, comments, shares and saves are Instagram only. A dash under a Facebook number: the Reel is not shared to Facebook, or the number is not in yet.</p>
         </>
       )}
     </section>
