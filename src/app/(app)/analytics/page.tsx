@@ -107,7 +107,7 @@ async function Owned() {
 
   return (
     <div className="grid min-w-0 gap-3 xl:grid-cols-2 xl:items-start">
-      <header className="flex flex-wrap items-end justify-between gap-3 xl:col-span-2">
+      <header className="flex flex-wrap items-start justify-between gap-3 xl:col-span-2">
         <div className="flex flex-col gap-1">
           <h1 className="text-page-title font-semibold tracking-tight">Analytics</h1>
           <p className="m-0 text-small text-muted">

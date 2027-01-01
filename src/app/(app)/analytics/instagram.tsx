@@ -28,7 +28,7 @@ export function InstagramAnalytics({ view }: { view: IgAnalyticsView }) {
           <caption className="sr-only">Posted Reel analytics</caption>
           <DataHead>
             <HeadCell>Reel</HeadCell>
-            <HeadCell>Status</HeadCell>
+            <HeadCell className="max-sm:hidden">Status</HeadCell>
             <HeadCell className="text-right">Instagram views</HeadCell>
             <HeadCell className="text-right">Facebook views</HeadCell>
             <HeadCell className="text-right max-md:hidden">Reach</HeadCell>
@@ -42,7 +42,7 @@ export function InstagramAnalytics({ view }: { view: IgAnalyticsView }) {
           <tbody>
             {view.reels.map((r) => (
               <DataRow key={r.postId} data-testid="instagram-row">
-                <Cell className="max-w-0 w-[34%]">
+                <Cell className="max-w-0 min-w-40 w-[34%]">
                   {r.permalink ? (
                     <a href={r.permalink} target="_blank" rel="noreferrer" className="block truncate font-medium text-text" title={r.topic}>{r.topic}</a>
                   ) : (
@@ -50,7 +50,7 @@ export function InstagramAnalytics({ view }: { view: IgAnalyticsView }) {
                   )}
                   <span className="block truncate text-small text-muted">@{r.username}</span>
                 </Cell>
-                <Cell>
+                <Cell className="max-sm:hidden">
                   {r.error ? <Pill tone="warning" title={r.error}>Pull error</Pill> : r.pulled ? <Pill tone="positive">Synced</Pill> : <Pill tone="neutral">Pending</Pill>}
                 </Cell>
                 <Cell className="text-right tabular-nums">{count(r.views)}</Cell>
