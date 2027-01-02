@@ -142,6 +142,17 @@ describe.skipIf(!THREE)("shot(): one shot from what the storyboard says of it", 
     expect(at(0).spin).toBeCloseTo(0);
     expect(at(1).spin! % 1).toBeCloseTo(0);
   });
+  it("leaves out what belongs to another shot, through its moves too, and frames without it", () => {
+    const { s } = kit(), g = gate();
+    const make = (f: { THREE: typeof THREE }, parent: Any) => { const made = g.make(f, parent); return { ...made, set: () => { made.parts.post.visible = true; } }; };
+    const r = shot(s, said("s03", { hide: ["gate/post"], objects: { gate: { make, state: { lift: [0, 1] } } }, focus: ["gate/arm"], camera: { pos: [0, 1, 5], look: [1, 1, 0] } }));
+    const post = r.objects[0].getObjectByName("post");
+    expect(post.visible).toBe(false);
+    r.animate(0.5);
+    expect(post.visible).toBe(false);
+    expect(r.hide).toEqual(["gate/post"]);
+    expect(r.objects[0].getObjectByName("post").userData.away).toBe(true);
+  });
   it("starts the film's opening failure at once, with its worst still on the word", () => {
     const { s } = kit(), g = gate();
     const r = shot({ ...s, wordU: () => 0.8, hookU: () => 0.4 }, said("s01", { objects: { gate: { ...g, state: { lift: [0, 1] } } }, focus: ["gate"], camera: { pos: [0, 1, 5], look: [1, 1, 0] } }));

@@ -8,7 +8,7 @@
 // pose and at each cut, against app/board.js.
 import * as moves from "./moves.js";
 import { shotAt, shotSpan, zoomPose } from "./layout.js";
-import { addedBy, cutJumps, handDrawn, judge, judgeHand, judgeMoving, measure, repeatedCameras } from "./framing.js";
+import { addedBy, cutJumps, fastTurn, handDrawn, inView, judge, judgeHand, judgeMoving, measure, partOf, repeatedCameras, unseenChange } from "./framing.js";
 import { createCards } from "./cards.js";
 import { openCovers } from "./place-view.js";
 import board from "./board.js";
@@ -21,6 +21,8 @@ const placeOf = (b) => b.things.flatMap((o) => o.children ?? []).find((c) => c.u
 
 /** How long the last frame of a shot fades out over the next (seconds), and how far the camera creeps in over a shot. */
 const FADE = 0.3, DRIFT = 0.08;
+/** Where the last shot of a looping film starts back to the first picture: past its still, whose time is rounded to hundredths. */
+const LOOP_AT = 0.91;
 const ease = (x) => x * x * (3 - 2 * x);
 // A slow push that never stops and is exactly the given pose at the still (u = 0.9): the picture is never frozen before a cut.
 const drift = (cam, u) => ({ pos: cam.pos.map((v, i) => cam.look[i] + (v - cam.look[i]) * (1 + DRIFT * (0.9 - u))), look: cam.look });
@@ -29,11 +31,11 @@ const drift = (cam, u) => ({ pos: cam.pos.map((v, i) => cam.look[i] + (v - cam.l
 const build = (o) => `${o.type}${o.geometry?.attributes?.position?.count ?? ""}(${o.children.map(build).join(",")})`;
 /** Each mesh of an object, in the object's own frame, keyed by its place in the object's tree (framing.js cutJumps).
  * shortcut: a part whose geometry is rebuilt with another vertex count is not compared; key by part name if that misses jumps. */
-function snapshot(THREE, group) {
+export function snapshot(THREE, group) {
   group.updateMatrixWorld(true);
   const inv = group.matrixWorld.clone().invert(), m = new THREE.Matrix4(), all = new THREE.Box3(), parts = {};
   const walk = (o, key, on, label) => o.children.forEach((c, i) => {
-    if (c.userData?.effect) return;
+    if (c.userData?.effect || c.userData?.away) return; // away: hidden here as another shot's (shot.js hide), which is no jump
     const k = key ? `${key}/${i}` : `/${i}:${build(c)}`, shown = on && c.visible, named = c.name || label;
     if (c.isMesh && c.geometry) {
       if (!c.geometry.boundingBox) c.geometry.computeBoundingBox();
@@ -145,23 +147,25 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     if (f.THREE.Raycaster && built[i].nears.length) built[i].blocked = openCovers(f.THREE, f.camera, built[i].nears, built[i].focus?.length ? built[i].focus : built[i].objects ?? []).blocked;
     return moved;
   };
-  /** The middle and largest side of what a shot is about, or null. */
-  const aboutOf = (i) => {
-    const box = new f.THREE.Box3();
-    for (const o of built[i].focus?.length ? built[i].focus : built[i].objects ?? []) if (o?.isObject3D) box.expandByObject(o, true);
+  /** The middle and largest side of what a shot is about (or of its one part, as the storyboard names it), or null. */
+  const aboutOf = (i, on) => {
+    const box = new f.THREE.Box3(), part = on && partOf(built[i].objects ?? [], on);
+    if (part) box.expandByObject(part, true);
+    else for (const o of built[i].focus?.length ? built[i].focus : built[i].objects ?? []) if (o?.isObject3D) box.expandByObject(o, true);
     return box.isEmpty() ? null : { at: box.getCenter(new f.THREE.Vector3()), size: Math.max(...box.getSize(new f.THREE.Vector3()).toArray()) };
   };
   /** A film that loops (board loop, on its last shot): after the still the camera goes to where the first frame has it, so the
    *  replay reads on. Only where both shots have their subject on the same spot at the same scale; else the camera stays.
    *  True while it is on its way. */
   const loopBack = (i, u) => {
-    if (!board.shots?.[shots[i].id]?.loop || u <= 0.9 || !f.THREE.Box3 || built[i].card || built[0].card) return false;
+    if (!board.shots?.[shots[i].id]?.loop || u <= LOOP_AT || !f.THREE.Box3 || built[i].card || built[0].card) return false;
     if ((board.scales?.shots?.[shots[i].id] ?? 1) !== (board.scales?.shots?.[shots[0].id] ?? 1)) return false;
-    const here = aboutOf(i);
-    const moved = built[0].animate?.(0), there = aboutOf(0);
+    const ons = [i, 0].map((n) => board.shots[shots[n].id]?.on), on = ons[0] === ons[1] ? ons[0] : undefined;
+    const here = aboutOf(i, on);
+    const moved = built[0].animate?.(0), there = aboutOf(0, on);
     if (!here || !there || here.at.distanceTo(there.at) > 0.5 * there.size) return false;
     const to = zoom(0, 0, drift(moved?.camera ?? built[0].camera, 0)), from = zoom(i, u, drift(built[i].animate?.(u)?.camera ?? built[i].camera, u));
-    const k = ease(Math.min(1, (u - 0.9) / 0.09)), mix = (a, b) => a.map((v, n) => v + (b[n] - v) * k);
+    const k = ease(Math.min(1, (u - LOOP_AT) / 0.08)), mix = (a, b) => a.map((v, n) => v + (b[n] - v) * k);
     const pos = mix(from.pos, to.pos);
     f.camera.position.set(...pos);
     f.camera.lookAt(...mix(from.look, to.look));
@@ -225,6 +229,44 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     f.camera.updateMatrixWorld(true);
     const seen = at && (v.set(...at).project(f.camera), Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 && v.z < 1);
     if (!seen) console.error(`SHOT ${shots[i].id}: the shot pushes into ${into} at its end, but ${into} cannot be seen there: frame it`);
+  };
+  // The headline is the kit's own, not one of the shot's words: a label over it was never found (car wash film e82b4cb3).
+  const wordsOf = (b) => [...f.words.filter((w) => w?.dataset?.headline === "1"), ...b.words];
+  // A moving shot all the way through, at 48 steps: how fast its camera turns, and whether the parts it changes (board changes)
+  // are seen as they change. It leaves the shot posed elsewhere: the caller poses it again.
+  const checkMove = (i, seconds) => {
+    const { id } = shots[i], b = built[i], STEPS = 48, dirs = [], v = () => new f.THREE.Vector3();
+    const parts = (board.shots?.[id]?.changes ?? []).map(({ part, on }) => ({ name: part, thing: partOf(b.objects ?? [], part), owner: (on && partOf(b.objects ?? [], on)) || partOf(b.objects ?? [], part.split("/")[0]), at: [] })).filter((p) => p.thing);
+    /** Where a part's pieces stand on what holds it: a mirror on a car that only drives changes nothing. */
+    const stands = ({ thing, owner }) => {
+      for (const o of [owner, thing]) o.updateWorldMatrix(true, true);
+      const inv = owner.matrixWorld.clone().invert(), out = [];
+      thing.traverse((o) => {
+        if (!o.isMesh || !o.geometry) return;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        const { min, max } = o.geometry.boundingBox, m = inv.clone().multiply(o.matrixWorld);
+        for (const p of [min, max]) out.push(p.clone().applyMatrix4(m));
+      });
+      return out;
+    };
+    const gap = (a, c) => a.reduce((sum, p, n) => sum + (c[n] ? p.distanceTo(c[n]) : 0), 0);
+    for (let k = 0; k <= STEPS; k++) {
+      pose(i, k / STEPS);
+      f.camera.updateMatrixWorld(true);
+      dirs.push(f.camera.getWorldDirection(v()).toArray());
+      for (const p of parts) p.at.push(stands(p));
+    }
+    const faults = board.shots?.[id]?.loop ? [] : fastTurn(id, dirs, seconds); // a loop goes back to the first picture on purpose
+    for (const p of parts) {
+      const steps = p.at.slice(1).map((now, k) => gap(p.at[k], now)), most = Math.max(...steps);
+      if (!(most > 1e-4)) continue; // it changes by colour or not at all: nothing to measure
+      const views = new Map(), view = (n) => { if (!views.has(n)) { pose(i, n / STEPS); views.set(n, inView(f.THREE, f.camera, b.things, p.thing, f.far)); } return views.get(n); };
+      // Each step counts by how much of the change it holds; one where the part is not drawn yet, or no more, says nothing.
+      const shares = steps.flatMap((much, k) => { if (much < 0.02 * most) return []; const two = [view(k), view(k + 1)]; return two.includes(null) ? [] : [{ much, seen: (two[0] + two[1]) / 2 }]; }); // a fast thing may be behind a floor at one end
+      const all = shares.reduce((sum, x) => sum + x.much, 0);
+      if (all) faults.push(...unseenChange(id, { name: p.name, at: (steps.indexOf(most) + 0.5) / STEPS, seen: shares.reduce((sum, x) => sum + x.much * x.seen, 0) / all }));
+    }
+    for (const fault of faults) console.error(`SHOT ${fault}`);
   };
   // The same object at the end of one moving shot and the start of the next: measured once, before anything is drawn.
   const checkCuts = () => {
@@ -323,12 +365,12 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
     const moment = now.animate && !now.card && f.THREE.Raycaster ? (u >= startsAt && u < 0.4 ? "start" : u >= 0.4 && u < 0.85 ? "middle" : null) : null;
     if (moment && !checked.has(`${index}:${moment}`)) {
       checked.add(`${index}:${moment}`);
-      for (const fault of judgeMoving(shots[index].id, moment, measure(f.THREE, f.camera, now.things, now.focus, now.labels, now.objects, f.far, now.words))) console.error(`SHOT ${fault}`);
+      for (const fault of judgeMoving(shots[index].id, moment, measure(f.THREE, f.camera, now.things, now.focus, now.labels, now.objects, f.far, wordsOf(now)))) console.error(`SHOT ${fault}`);
     }
     // Each shot's approved pose is measured once; what is wrong with it is said in the page's messages (the still tool passes them on).
     if (f.THREE.Raycaster && !now.card && !looping && !checked.has(index) && (!now.animate || u >= 0.85)) {
       checked.add(index);
-      for (const fault of judge(shots[index].id, measure(f.THREE, f.camera, now.things, now.focus, now.labels, now.objects, f.far, now.words), now.framing)) console.error(`SHOT ${fault}`);
+      for (const fault of judge(shots[index].id, measure(f.THREE, f.camera, now.things, now.focus, now.labels, now.objects, f.far, wordsOf(now), { ...board.shots?.[shots[index].id], ...(now.hide && { hide: now.hide }) }), now.framing)) console.error(`SHOT ${fault}`);
       for (const fault of judgeHand(shots[index].id, handDrawn(f.THREE, f.camera, now.things, now.hand))) console.error(`SHOT ${fault}`);
       // A kit person pressing a part (P.press) whose limb stops short of it.
       for (const t of now.things) t.traverse?.((o) => { const p = o.userData?.press; if (p && p.miss > 0.03) console.error(`SHOT ${shots[index].id}: the person's ${p.limb} misses ${p.part} by ${Math.round(p.miss * 100)} cm: sit them at the place's seat point (place.anchor) or bring the part to them; never stretch a limb or leave it in the air`); });
@@ -336,6 +378,7 @@ export function stage(f, shots, starts, dur, parts = {}, look = {}, makeCards = 
       checkFlows(index);
       checkSizes(index);
       checkInto(index);
+      if (now.animate && !now.run) { checkMove(index, each); pose(index, u); }
     }
   };
 }

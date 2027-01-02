@@ -15,7 +15,7 @@ import { stepsOf } from "./algo-board";
 import { type AlgoRun, type AlgoStep, parseRun } from "./algo-run";
 import { parseTurns } from "./ladder";
 import { placeEntrySchema, type PlaceEntry } from "./place-library";
-import { parseStoryboard, processesThrough, type PlaceSpec, type Shot, type Storyboard } from "./storyboard";
+import { parseStoryboard, changes, strangers, processesThrough, type PlaceSpec, type Shot, type Storyboard } from "./storyboard";
 import { MAX_ASSET_BYTES } from "./sync";
 import { mangoRenderer, type Drawn, type Helper } from "./renderer";
 import { layFlat } from "./algo-flat-lay";
@@ -99,7 +99,7 @@ export async function lay(filmDir: string, version: KitVersion, real = false, cu
 type VoiceWords = Record<string, Array<{ word: string; startS: number; endS?: number }>>;
 export type PageBoard = {
   processes: Array<{ name: string; through: string[] }>;
-  shots: Record<string, { line: string; place?: string; flows?: Record<string, [number, number]>; word?: string; jump?: boolean; into?: string; hook?: boolean }>;
+  shots: Record<string, { line: string; place?: string; flows?: Record<string, [number, number]>; word?: string; jump?: boolean; into?: string; on?: string; from?: string; framing?: string; hide?: string[]; changes?: { part: string; on?: string }[]; hook?: boolean }>;
   words: Record<string, Array<{ word: string; startS: number }>> | null;
   /** The size each object, place and shot is built at (scale.ts), and each object's largest real side in metres. */
   scales: BoardScales;
@@ -107,15 +107,17 @@ export type PageBoard = {
   algo?: { start: AlgoRun["start"]; fast: AlgoStep[]; plain: AlgoStep[]; unit: string; code: Algo["code"]; /** The steps each shot shows: what the storyboard says stands above the shot's own file. */ runs: Record<string, NonNullable<Shot["run"]>>; /** a shot shows the film's boy (coder.js) */ hero?: true };
 };
 
-/** What the film page checks against (app/board.js): each process's way, each shot's line, place, flows, word and whether
+/** What the film page checks against (app/board.js): each process's way, each shot's line, place, flows, word, planned view, what belongs to other shots and whether
  *  it says time has passed, the voice's word times, and the build scales. Nothing else of the storyboard goes to the page.
  *  `opensOn`: the line a ladder film's first failure is on, or line 1 where a home thing is put to work; a first shot on it is the film's hook.
  *  `loops`: the script runs back into line 1, so the last shot ends on the first frame's view where the two share a place. */
 export function pageBoard(board: Storyboard | null, words: VoiceWords | null, opensOn?: string, algo?: { run: AlgoRun; unit: string; code: Algo["code"] } | null, loops = false): PageBoard {
+  const hide = (board?.shots ?? []).map((s) => strangers(board!, s));
+  const changed = (board?.shots ?? []).map((s) => changes(board!, s));
   return {
     processes: (board?.processes ?? []).map((p) => ({ name: p.name, through: [...p.through] })),
     shots: Object.fromEntries((board?.shots ?? []).map((s, i) => [s.id, {
-      line: s.line, ...(s.place && { place: s.place }), ...(s.flows && { flows: s.flows }), ...(s.word && { word: s.word }), ...(s.jump && { jump: true }), ...(s.into && { into: s.into }), ...(i === 0 && s.line === opensOn && { hook: true }), ...(loops && i > 0 && i === board!.shots.length - 1 && s.place && s.place === board!.shots[0]!.place && { loop: true }),
+      line: s.line, ...(s.place && { place: s.place }), ...(s.flows && { flows: s.flows }), ...(s.word && { word: s.word }), ...(s.jump && { jump: true }), ...(s.into && { into: s.into }), ...(s.on && { on: s.on }), ...(s.from && { from: s.from }), ...(s.framing && { framing: s.framing }), ...(hide[i]!.length && { hide: hide[i] }), ...(changed[i]!.length && { changes: changed[i] }), ...(i === 0 && s.line === opensOn && { hook: true }), ...(loops && i > 0 && i === board!.shots.length - 1 && s.place && s.place === board!.shots[0]!.place && { loop: true }),
     }])),
     words: words ? Object.fromEntries(Object.entries(words).map(([line, list]) => [line, list.map((w) => ({ word: w.word, startS: w.startS }))])) : null,
     scales: boardScales(board),

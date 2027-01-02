@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { boardFor, blueprintNotes, keepShotFields, motionMeasured, parseStoryboard, PART_BUILDS, placeLayers, PART_HOLDS, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, turnNotes, type Shot } from "@/server/mango/storyboard";
+import { boardFor, blueprintNotes, KEEP_ENDS, keepShotFields, motionMeasured, parseStoryboard, PART_BUILDS, placeLayers, PART_HOLDS, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, turnNotes, type Shot } from "@/server/mango/storyboard";
 import { parseFlatBoard } from "@/server/mango/flat-board";
 import { storyboardFix, storyboardTask } from "@/server/mango/prompts";
 import { FAULT_KINDS, storyboardReviewPrompt } from "@/server/mango/review";
@@ -284,6 +284,8 @@ describe("storyboard blueprints: where parts sit, moves that drive moves, and ea
       "SHOT s02: at the cut from s01, wheel jumps (a part moves 30% of its size): start each of its moves where s01 left it", // s02 says time has passed
     ];
     expect(motionMeasured(said, list, [wheel as never])).toEqual([said[0], said[1], said[3]]);
+    const moving = ["SHOT s01: as it moves, wheel/rim changes 75% of the way through, but only 5% of it can be seen then: keep it in plain view"];
+    expect(motionMeasured(moving, list, [wheel as never])).toEqual(moving);
     const calm = "SHOT s01: the opening is calm: only 0% of what goes on to change has begun by 1.5 s";
     expect(motionMeasured([calm], list, [wheel as never])).toEqual([calm]);
   });
@@ -546,6 +548,10 @@ describe("storyboard picture rules: one place a shot, shared by the code and the
   it("binds the check's advice to the rules the storyboard is written to", () => {
     expect(storyboardReviewPrompt).toContain('Every "show" keeps the picture rules and these limits: never ask for two places in one picture, for a shot to start a move other than where the last shot left it, or for a movement the shot is there to teach to be frozen or taken out.');
     expect(storyboardFix([{ line: "s02", wrong: "w", show: "s" }])).toContain("where it would break a rule, put the fault right another way that keeps the rules");
+  });
+  // The same film: its last shot could not show the shoes, so the check had the script's ending rewritten.
+  it("has the picture changed, never the script's first or last line, unless that line is untrue", () => {
+    for (const prompt of [storyboardReviewPrompt, storyboardFix([{ line: "s16", wrong: "w", show: "s" }])]) expect(prompt).toContain(KEEP_ENDS);
   });
   it("names a kind for every fault the check reports, from the kinds the code matches by", () => {
     for (const k of FAULT_KINDS) expect(storyboardReviewPrompt).toMatch(new RegExp(`(^- ${k}: |"kind":"${k}")`, "m"));
@@ -1011,6 +1017,8 @@ describe("the camera planned in the storyboard, and lists a little too long", ()
     const lines = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `n0${n}`);
     const front = lines.map((line, i) => shot({ id: `s0${i + 1}`, line, on: "cable", from: "front", framing: i % 2 ? "medium" : "wide" }));
     expect(check(front, lines).join()).toContain("0 of 8 shots look from left, right or top");
+    // Petrol pump film e1e6cf64 (2027-01-01): the check itself had turned side views to the front, then one short of the count stopped the film.
+    expect(storyboardProblems(board(front), lines, ["cable"], [], false).join()).not.toContain("left, right or top");
     const some = front.map((s, i) => (i < 2 ? { ...s, from: "left" as const } : s));
     expect(check(some, lines).join()).not.toContain("left, right or top");
     expect(check([shot({ on: "solar-house/back-wall" })]).join()).toContain("never a wall");

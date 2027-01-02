@@ -38,6 +38,9 @@ export const PART_HOLDS = ["fixed", "hinge", "slide", "rests", "inside", "grown"
 const HOLDERS: ReadonlySet<string> = new Set(["shell", "layered", "hollow", "solid"]);
 const KIND_LABEL = { subject: "3D subject", section: "3D cross-section", place: "3D place", card: "card" } as const;
 
+/** For the check and the fix round: both had rewritten an approved ending to suit a picture (film e1e6cf64). */
+export const KEEP_ENDS = "The words of the script's first and last lines stay as they are, unless a line is untrue: where a shot does not show what one of them says, its picture is changed, never the line. A small thing such a line names may stay just outside a close first or last shot: that is no fault.";
+
 /** The picture rules of a storyboard, given word for word to the AI that writes it, to the check, to the fix round and to the
  *  check after the fix (2026-12-22: a check asked the fix to put two places in one picture, and the next check faulted it). */
 export const SHOT_RULES = `- One shot is one continuous action in one place, seen from its start to its end: what does something, to what, and what changes. Movements that follow on from each other without a break are one continuous action, and the shot shows them in order (a key turns, the bolt slides back, the door swings open). Several separate moments are not: no cut, no jump in time, no split screen, no before and after inside a shot.
@@ -132,6 +135,35 @@ export type ObjectSpec = z.infer<typeof objectSchema>;
 export type Shot = z.infer<typeof shotSchema>;
 export type Storyboard = z.infer<typeof boardSchema>;
 export type Process = z.infer<typeof processSchema>;
+
+/** What of its objects belongs to other shots only, as "object/part": an object may hold a thing of its own beside the main
+ *  one (car wash film e82b4cb3: the brush and, for one comparison, a mop in a bucket), which would stand in every shot. Two
+ *  things on the ground are one thing where a shot or a process names both; one no shot names stays. */
+export function strangers(board: Pick<Storyboard, "objects" | "shots" | "processes">, shot: Pick<Shot, "parts">): string[] {
+  return board.objects.flatMap((o) => {
+    const of = (list: readonly string[]) => list.some((p) => p === o.name) ? o.parts : o.parts.filter((p) => list.includes(`${o.name}/${p.name}`));
+    const footOf = (p: ObjectSpec["parts"][number]): string => {
+      const seen = new Set<string>();
+      for (let at = p; ; ) { const under = o.parts.find((x) => x.name === at.on); if (!under || seen.has(at.name)) return at.name; seen.add(at.name); at = under; }
+    };
+    const feet = new Map(o.parts.map((p) => [p.name, footOf(p)])), group = new Map([...feet.values()].map((f) => [f, f]));
+    if (group.size < 2) return [];
+    const join = (names: readonly string[]) => { const to = names.map((n) => group.get(feet.get(n)!)!); for (const [f, g] of group) if (to.includes(g)) group.set(f, to[0]!); };
+    const groupOf = (n: string) => group.get(feet.get(n)!)!;
+    for (const list of [...board.shots.map((s) => s.parts), ...(board.processes ?? []).map((p) => p.through)]) { const names = of(list).map((p) => p.name); if (names.length) join(names); }
+    const here = new Set(of(shot.parts).map((p) => groupOf(p.name))), shown = new Set(board.shots.flatMap((s) => of(s.parts).map((p) => groupOf(p.name))));
+    return here.size ? o.parts.filter((p) => !here.has(groupOf(p.name)) && shown.has(groupOf(p.name))).map((p) => `${o.name}/${p.name}`) : [];
+  });
+}
+
+/** The parts this shot takes all the way from one state to the other (a mirror that breaks off), with what each is on: the page
+ *  holds them to being seen as they change. One that goes part of its way only helps what the shot is about. */
+export function changes(board: Pick<Storyboard, "objects">, shot: Pick<Shot, "parts" | "state">): { part: string; on?: string }[] {
+  return board.objects.flatMap((o) => o.parts.filter((p) => shot.parts.includes(`${o.name}/${p.name}`) && o.moves.some((m) => {
+    const state = shot.state?.[o.name]?.[m.name];
+    return m.part === p.name && !m.runs && !!state && Math.abs(state[1] - state[0]) >= 0.9;
+  })).map((p) => ({ part: `${o.name}/${p.name}`, ...(o.parts.some((x) => x.name === p.on) && { on: `${o.name}/${p.on}` }) })));
+}
 
 /** The fields each part of a storyboard may leave out, read from its schema. */
 const mayLeaveOut = (schema: z.ZodObject): ReadonlySet<string> => new Set(Object.entries(schema.shape).filter(([, f]) => (f as z.ZodType).safeParse(undefined).success).map(([k]) => k));
@@ -533,7 +565,8 @@ export function storyboardProblems(text: string | null, lineIds: readonly string
     if (!s.parts.includes(s.on)) out.push(say(`${s.id} looks at "${s.on}", which is not in its parts`));
   }
   for (const [view, ids] of views) if (ids.length > 3) out.push(say(`${ids.join(", ")} all show ${view}: at most 3 shots share one view, so give the others another part, side or distance`));
-  const aimed = shots.filter((s) => s.on && !s.card), turned = aimed.filter((s) => s.from && s.from !== "front").length;
+  // Asked for in the fix round only: one side view short of the count never fails a film.
+  const aimed = soft ? shots.filter((s) => s.on && !s.card) : [], turned = aimed.filter((s) => s.from && s.from !== "front").length;
   if (aimed.length >= 6 && turned < Math.floor(aimed.length / 4)) out.push(say(`${turned} of ${aimed.length} shots look from left, right or top: give at least ${Math.floor(aimed.length / 4)} shots the side that shows their part best, so the film is not all one view`));
   if (/(^|[-/])(back-wall|wall|floor|room|ground)$/.test(shots[0]?.on ?? "")) out.push(say(`${shots[0]!.id} looks at "${shots[0]!.on}": the first picture is close on the thing line 1 is about, never a wall, a floor or a room`));
   if (newBoard) out.push(...processProblems(r.board, known, parts, places, placeParts).map(say));
@@ -736,7 +769,7 @@ export function textLimits(shots: readonly Shot[], durations: Record<string, num
  *  an object still running then) and what is wrong at a moving shot's start or middle (stage.js, framing.js judgeMoving). The
  *  framing of a shot's end is the stills' to judge: movement starts away from the approved pose. */
 export function motionMeasured(faults: readonly string[], shots: readonly Shot[], objects: readonly ObjectSpec[]): string[] {
-  return faults.filter((f) => /^SHOT s\d{2}: (at the start of the shot |in the middle of the shot |the opening is calm: )/.test(f) || (f.includes(": at the cut from ") && !shots.find((x) => f.startsWith(`SHOT ${x.id}:`) && (x.jump || startsAgain(shots, x.id))) && !runsThroughCut(f, shots, objects)));
+  return faults.filter((f) => /^SHOT s\d{2}: (at the start of the shot |in the middle of the shot |as it moves, |the opening is calm: )/.test(f) || (f.includes(": at the cut from ") && !shots.find((x) => f.startsWith(`SHOT ${x.id}:`) && (x.jump || startsAgain(shots, x.id))) && !runsThroughCut(f, shots, objects)));
 }
 
 /** A page's cut fault (stage.js "SHOT s03: at the cut from s02, wheel jumps ...") about an object that was still running (a

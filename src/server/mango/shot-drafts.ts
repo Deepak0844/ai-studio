@@ -1,7 +1,7 @@
 import type { Algo } from "./algo";
 import { actorOf, moodOf, stepsOf } from "./algo-board";
 import type { AlgoRun } from "./algo-run";
-import type { ObjectSpec, Shot, Storyboard } from "./storyboard";
+import { strangers, type ObjectSpec, type Shot, type Storyboard } from "./storyboard";
 
 // The first version of a storyboard film's shots, written by the app: the storyboard already says each shot's place, objects,
 // states, flows, words and framing, so the AI is given files that draw, and corrects them (starter-cutaway/shot.js draws them).
@@ -74,6 +74,8 @@ function shotFile(board: Storyboard, shot: Shot, sidesOf: (place: string) => rea
   const on = shot.on && focus.includes(shot.on) ? [shot.on] : focus;
   if (on.length) lines.push(`  focus: ${js(on)},`);
   if (shot.from) lines.push(`  from: ${js(shot.from)},`);
+  const hide = strangers(board, shot);
+  if (hide.length) lines.push(`  hide: ${js(hide)},`);
   // A fix is shown in the view its break had (the storyboard's rule), so the repeated-view check must let this cut be.
   const prev = board.shots[i - 1];
   if (fixes?.has(shot.line) && prev?.on && prev.on === shot.on && prev.from === shot.from && prev.framing === shot.framing && prev.place === shot.place) lines.push("  holds: true,");

@@ -53,6 +53,12 @@ describe("draftShots: the first version of every shot, from the storyboard", () 
     expect(d.files["film/shots/s02.js"]).toContain('"place":"yard"');
     expect(d.files["film/shots/s02.js"]).toContain('"card":{"layout":"number","items":["7"]}');
   });
+  it("says what of an object belongs to other shots only, so it is not drawn here", () => {
+    const mop = { ...pump, parts: [...pump.parts, { name: "mop", on: "ground", shape: "mop" }] };
+    const b = board([shot(), shot({ id: "s02", line: "n02", parts: ["hand-pump/mop"] } as Partial<Shot>)], { objects: [mop] });
+    const s01 = draftShots(b, { n01: 3, n02: 2 }).files["film/shots/s01.js"]!;
+    expect(s01).toContain('hide: ["hand-pump/mop"]');
+  });
   it("lists what it cannot do by itself: a person, a ready part, no place", () => {
     const d = draftShots(board([shot({ parts: ["hand-pump", "person", "phone"], place: "plain" })]), { n01: 3 }, { readyParts: ["phone"] });
     expect(d.todo.join("\n")).toMatch(/person[\s\S]*phone[\s\S]*real place/);

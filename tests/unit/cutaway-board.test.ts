@@ -27,6 +27,28 @@ describe("the page's board", () => {
       scales: { objects: { pump: 1 }, places: { home: 1, kitchen: 1 }, shots: { s01: 1, s02: 1, s03: 1 }, real: { pump: 0.5 } },
     });
   });
+  it("carries what the shot is about, the side it is seen from, and what belongs to other shots only", () => {
+    const wash = { ...board, processes: [], objects: [{ name: "brush", what: "a brush and a mop", size: [1, 2, 1], parts: [{ name: "post", on: "ground", shape: "post" }, { name: "strips", on: "post", shape: "strips" }, { name: "bucket", on: "ground", at: "on the floor 1.4 m from the post", shape: "bucket" }, { name: "mop", on: "bucket", shape: "mop" }], moves: [] }],
+      shots: [shot("s01", "n01", { parts: ["brush/strips"], on: "brush/strips", from: "left", framing: "close-up" }), shot("s02", "n02", { parts: ["brush/mop"] })] };
+    const { shots } = pageBoard(parseStoryboard(JSON.stringify(wash)), null);
+    expect(shots.s01).toMatchObject({ on: "brush/strips", from: "left", framing: "close-up", hide: ["brush/bucket", "brush/mop"] });
+    expect(shots.s02!.hide).toEqual(["brush/post", "brush/strips"]);
+  });
+  it("names the parts a shot changes, never one that keeps running, goes only part of its way or is not in the shot", () => {
+    const moves = [{ name: "snap", part: "mirror", what: "breaks" }, { name: "drive", part: "wheels", what: "rolls" }, { name: "spin", part: "wheels", runs: true, what: "turns" }, { name: "tilt", part: "door", what: "opens" }];
+    const car = { name: "car", what: "a car", size: [4, 1, 2], parts: ["wheels", "door", "mirror"].map((n) => ({ name: n, on: n === "mirror" ? "door" : "ground", shape: n })), moves };
+    const of = (state: object, parts: string[]) => pageBoard(parseStoryboard(JSON.stringify({ ...board, processes: [], objects: [car], shots: [shot("s01", "n01", { parts, state: { car: state } })] })), null).shots.s01!.changes;
+    expect(of({ snap: [0, 1], drive: [0.3, 0.5], spin: [0, 1], tilt: [1, 0] }, ["car/mirror", "car/wheels", "car/door"])).toEqual([{ part: "car/door" }, { part: "car/mirror", on: "car/door" }]);
+    expect(of({ snap: [0.15, 0.7] }, ["car/mirror"])).toBeUndefined(); // an arm that gives a little beside what the shot is about
+    expect(of({ snap: [0, 1] }, ["car/door"])).toBeUndefined();
+  });
+  it("hides nothing of a thing with two feet on the ground that is one thing, or that no shot names", () => {
+    const parts = [{ name: "near-tower", on: "ground", shape: "tower" }, { name: "far-tower", on: "ground", shape: "tower" }, { name: "cable", on: "near-tower", shape: "cable" }];
+    const of = (named: string[][]) => pageBoard(parseStoryboard(JSON.stringify({ ...board, processes: [], objects: [{ name: "ropeway", what: "r", size: [9, 9, 9], parts, moves: [] }], shots: named.map((p, i) => shot(`s0${i + 1}`, `n0${i + 1}`, { parts: p })) })), null).shots;
+    expect(JSON.stringify(of([["ropeway/cable"], ["ropeway/cable", "ropeway/far-tower"]]))).not.toContain("hide");
+    expect(JSON.stringify(of([["ropeway/cable"]]))).not.toContain("hide");
+    expect(JSON.stringify(of([["ropeway"], ["ropeway/far-tower"]]))).not.toContain("hide");
+  });
   it("marks the first shot as the hook only when the ladder's first failure is on its line", () => {
     const b = parseStoryboard(JSON.stringify(board));
     expect(pageBoard(b, words, "n01").shots.s01).toMatchObject({ hook: true });

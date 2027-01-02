@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { cutJumps, judge, judgeMoving, measure, repeatedCameras, underHeadline } from "../../engine-kit/anything-3d/starter-cutaway/framing.js";
+import { cutJumps, fastTurn, judge, judgeMoving, measure, repeatedCameras, unseenChange, underHeadline } from "../../engine-kit/anything-3d/starter-cutaway/framing.js";
+import { snapshot } from "../../engine-kit/anything-3d/starter-cutaway/stage.js";
 
 // What the page measures of a shot's approved picture, in shares of the frame.
 const good = { box: { x0: 0.2, y0: 0.3, x1: 0.8, y1: 0.7 }, seen: 0.9, hidden: [] };
@@ -166,6 +167,21 @@ describe.skipIf(!THREE)("measuring a real scene", () => {
     m.position.set(x, y, z); m.name = name; parent.add(m); return m;
   };
   const camera = () => { const c = new THREE.PerspectiveCamera(30, 9 / 16, 0.1, 500); c.position.set(0, 0, 10); c.lookAt(0, 0, 0); c.updateMatrixWorld(true); return c; };
+  it("leaves out a part that one of the two shots hides because it belongs to another shot", () => {
+    const pose = (away: boolean) => {
+      const group = new THREE.Group(), box = (name: string) => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial()); m.name = name; group.add(m); return m; };
+      box("brush");
+      const bucket = box("bucket");
+      bucket.visible = !away;
+      if (away) bucket.userData.away = true;
+      box("post");
+      return snapshot(THREE, group);
+    };
+    const jumps = (end: boolean, start: boolean) => cutJumps([{ from: "s02", to: "s03", name: "brush-arm", end: pose(end), start: pose(start) }]);
+    expect(jumps(false, true)).toEqual([]);
+    expect(jumps(true, false)).toEqual([]);
+    expect(Object.values(pose(true).parts).map((x) => (x as { label: string }).label)).toEqual(["brush", "post"]);
+  });
 
   it("says when the person covers the subject, and when the frame cuts their head but not when it leaves the head out", () => {
     const run = (headY: number, bodyZ: number) => {
@@ -374,6 +390,76 @@ describe.skipIf(!THREE)("what a shot draws by hand, measured", () => {
   });
 });
 
+// Car wash film e82b4cb3: the first drafts came close on the mirror as planned, and "brush-arm is cut off by the frame: move the
+// camera back" made the AI pull out until the mirror, the film's subject, was lost beside the brush.
+describe("the one part a shot is about", () => {
+  const near = { ...good, main: { name: "car/mirror", w: 0.4, h: 0.2 } };
+  it("names it when it is small, even where the whole focus is large", () => {
+    expect(judge("s01", near, "close-up")).toEqual([]);
+    expect(judge("s01", { ...good, main: { name: "car/mirror", w: 0.16, h: 0.05 } }, "close-up").join()).toMatch(/s01: this shot is about car\/mirror, which is only 16% of the width and 5% of the height/);
+    expect(judge("s02", { ...good, main: { name: "car/mirror", w: 0.07, h: 0.04 } }, "medium").join()).toMatch(/about car\/mirror/);
+    // the storyboard's framing counts, not the one a shot's file was given later
+    expect(judge("s01", { ...good, main: { name: "car/mirror", w: 0.2, h: 0.05, framing: "close-up" } }, "medium").join()).toMatch(/at least 25% of the width/);
+    expect(judge("s13", { ...good, main: { name: "brush-arm/motor", w: 0.12, h: 0.1 } }, "wide")).toEqual([]); // a wide shot shows the whole
+  });
+  it("holds a small part to its own size only, so what it touches can stay in the picture beside it", () => {
+    const small = { x0: 0.15, y0: 0.45, x1: 0.42, y1: 0.53 };
+    expect(judge("s01", { ...good, box: small, main: { name: "car/mirror", w: 0.27, h: 0.08 } }, "close-up")).toEqual([]);
+    expect(judge("s01", { ...good, box: small, main: { name: "car/mirror", w: 0.16, h: 0.05 } }, "close-up")).toHaveLength(1); // said once
+    expect(judge("s01", { ...good, box: small, main: { name: "car/mirror", w: 0.27, h: 0.08 } }, "wide").join()).toContain("too small to read");
+    expect(judge("s01", { ...good, box: small }, "close-up").join()).toContain("too small to read"); // no planned part: as before
+  });
+  it("lets the big things round it run out of the picture, but not be gone from it", () => {
+    expect(judge("s01", { ...near, cutObjects: ["brush-arm", "car"], outObjects: [] }, "close-up")).toEqual([]);
+    expect(judge("s01", { ...near, cutObjects: ["brush-arm"], outObjects: ["brush-arm"] }, "close-up").join()).toMatch(/brush-arm is cut off/);
+    expect(judge("s03", { ...near, cutObjects: ["car"], outObjects: [] }, "wide").join()).toMatch(/car is cut off/);
+  });
+});
+
+describe("the side a shot is planned from", () => {
+  const at = (from: string, az: number, up: number) => judge("s03", { ...good, view: { from, az, up } }).join();
+  it("names a shot drawn from above that was planned from a side, and one drawn from the wrong side", () => {
+    expect(at("left", -68, 72)).toMatch(/s03: the storyboard sees this from the left, but the camera looks down from above/);
+    expect(at("left", 60, 10)).toMatch(/s03: the storyboard sees this from the left, but the camera stands/);
+    expect(at("top", 26, 20)).toMatch(/s03: the storyboard sees this from above/);
+  });
+  it("lets a camera a little round the corner and a little above through", () => {
+    for (const [from, az, up] of [["left", -101, 11], ["left", -63, 20], ["front", 26, 46], ["front", -32, 12], ["right", 120, 40], ["top", 26, 63]] as const) expect(at(from, az, up)).toBe("");
+  });
+});
+
+describe("a thing that belongs to another shot", () => {
+  it("is named while it is in the picture", () => {
+    expect(judge("s03", { ...good, strangers: ["brush-arm/mop-bucket"] }).join()).toMatch(/s03: brush-arm\/mop-bucket belongs to another shot: hide it here/);
+  });
+});
+
+describe.skipIf(!THREE)("measuring a shot against its plan", () => {
+  it("measures the planned part alone, the camera's side, and another shot's things", () => {
+    const part = (name: string, size: number, x: number, parent: InstanceType<typeof THREE.Group>) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), new THREE.MeshStandardMaterial());
+      m.position.x = x; m.name = name; parent.add(m); return m;
+    };
+    const root = new THREE.Group(), car = new THREE.Group(), brush = new THREE.Group();
+    car.name = "car"; brush.name = "brush-arm"; root.add(car, brush);
+    const mirror = part("mirror", 0.2, -1, car), strips = part("foam-strips", 2, 0.5, brush), bucket = part("mop-bucket", 0.3, -0.5, brush);
+    const run = (pos: [number, number, number]) => {
+      const c = new THREE.PerspectiveCamera(30, 9 / 16, 0.1, 100); c.position.set(...pos); c.lookAt(0, 0, 0); c.updateMatrixWorld(true);
+      return measure(THREE, c, [root], [mirror, strips], [], [brush, car], null, [], { on: "car/mirror", from: "left", hide: ["brush-arm/mop-bucket"] })!;
+    };
+    const m = run([-10, 1, 0]);
+    expect(m.main!.name).toBe("car/mirror");
+    expect(m.main!.w).toBeLessThan(0.15); // of the focus's much larger box
+    expect(m.view!.from).toBe("left"); expect(m.view!.az).toBeCloseTo(-90, 0); expect(m.view!.up).toBeLessThan(10);
+    expect(run([-3, 10, 0]).view!.up).toBeGreaterThan(65);
+    expect(m.strangers).toEqual(["brush-arm/mop-bucket"]);
+    bucket.visible = false;
+    expect(run([-10, 1, 0]).strangers).toEqual([]);
+    const plain = measure(THREE, new THREE.PerspectiveCamera(30, 9 / 16, 0.1, 100), [root], [mirror], [], [car], null, [])!;
+    expect(plain).not.toHaveProperty("main"); expect(plain).not.toHaveProperty("view"); // a page with no storyboard is judged as before
+  });
+});
+
 describe.skipIf(!THREE)("a part drawn as many copies", () => {
   it("is measured where its copies stand, not further out", () => {
     const grains = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshStandardMaterial(), 9);
@@ -405,6 +491,94 @@ describe("the headline over the opening's subject", () => {
   });
 });
 
+describe("a camera that turns too fast to follow (car wash film e82b4cb3: round the brush in half a second)", () => {
+  const round = (deg: number) => [Math.sin((deg * Math.PI) / 180), 0, Math.cos((deg * Math.PI) / 180)] as [number, number, number];
+  const turning = (degrees: (u: number) => number) => Array.from({ length: 25 }, (_, k) => round(degrees(k / 24)));
+  it("names a turn to another side inside a moment", () => {
+    expect(fastTurn("s02", turning((u) => 90 * Math.max(0, Math.min(1, (u - 0.72) / 0.13))), 3.3).join()).toMatch(/^s02: as it moves, the camera turns \d+ degrees in about half a second/);
+  });
+  it("lets a slow turn over the whole shot, a small one and a still camera through", () => {
+    expect(fastTurn("s02", turning((u) => 90 * u), 3.3)).toEqual([]);
+    expect(fastTurn("s02", turning((u) => (u > 0.5 ? 25 : 0)), 3.3)).toEqual([]);
+    expect(fastTurn("s10", turning((u) => { const x = Math.max(0, Math.min(1, (u - 0.67) / 0.18)); return 42 * x * x * (3 - 2 * x); }), 4.4)).toHaveLength(1); // its shot 10, over 0.8 s
+    expect(fastTurn("s02", turning(() => 0), 3.3)).toEqual([]);
+  });
+});
+
+describe("what changes in a shot, seen as it changes", () => {
+  it("names a part that is behind other things at that moment, and no other", () => {
+    expect(unseenChange("s12", { name: "car/mirror", at: 0.75, seen: 0.05 }).join()).toMatch(/^s12: as it moves, car\/mirror changes 75% of the way through, but only 5% of it can be seen while it does/);
+    expect(unseenChange("s02", { name: "car/mirror", at: 0.6, seen: 0.6 })).toEqual([]);
+  });
+});
+
+describe("a label on the headline", () => {
+  it("is a fault while the shot moves too", () => {
+    expect(judgeMoving("s13", "middle", { seen: 1, hidden: [], onHeadline: ["motor"] }).join()).toContain('in the middle of the shot "motor" lies on the headline');
+  });
+});
+
+describe.skipIf(!THREE)("the page's own checks of a moving shot", () => {
+  const films = async (shots: Record<string, object>, run: (stage: (...a: unknown[]) => (t: number) => void) => void) => {
+    vi.resetModules();
+    vi.doMock("../../engine-kit/anything-3d/starter-cutaway/board.js", () => ({ default: { shots } }));
+    const { stage } = await import("../../engine-kit/anything-3d/starter-cutaway/stage.js");
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    run(stage as never);
+    const out = said.mock.calls.map((c) => String(c[0])).filter((t) => t.startsWith("SHOT"));
+    said.mockRestore();
+    vi.doUnmock("../../engine-kit/anything-3d/starter-cutaway/board.js");
+    return out.join("\n");
+  };
+  const text = (content: string, rect: object, headline = false) => ({ dataset: headline ? { headline: "1" } : {}, style: { display: "" } as Record<string, string>, textContent: content, getBoundingClientRect: () => rect });
+  const kit = () => {
+    const scene = new THREE.Scene(), far = new THREE.Group(), camera = new THREE.PerspectiveCamera(30, 9 / 16, 0.1, 100);
+    scene.add(far);
+    const head = text("Too slow", { left: 100, top: 150, right: 900, bottom: 260, width: 800, height: 110 }, true);
+    return { THREE, scene, far, camera, words: [head] as unknown[], labels: [] as unknown[], draw() { camera.updateMatrixWorld(true); }, headline() {} };
+  };
+  // A car whose mirror swings down half way through, with or without a wall before it then; the wall is gone at the end.
+  const breaks = (walled: boolean) => (s: { group: Obj }) => {
+    const box = (w: number, x: number, z: number, name: string, parent: Obj) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, w, w), new THREE.MeshStandardMaterial()); m.position.set(x, 0.5, z); m.name = name; parent.add(m); return m; };
+    const car = new THREE.Group(), other = new THREE.Group();
+    car.name = "car"; other.name = "brush"; s.group.add(car); s.group.add(other);
+    const body = new THREE.Group(); car.add(body); // what the car's own "drive" moves, with all that is on it
+    box(0.2, 0, -1, "door", body);
+    const mirror = box(1, 0, 0, "mirror", body), wall = box(2, 0, 2, "wall", other);
+    return {
+      camera: { pos: [0, 0.5, 8], look: [0, 0.5, 0] }, headline: "Too slow", framing: "medium", focus: [mirror], objects: [car, other],
+      animate: (u: number) => { mirror.rotation.z = u < 0.5 ? 0 : 1.4; body.position.x = u < 0.85 ? -0.8 : 0; wall.position.x = walled && u < 0.8 ? 0 : 6; },
+    };
+  };
+  const frames = (stage: (...a: unknown[]) => (t: number) => void, place: unknown, f = kit()) => { const render = stage(f, [{ id: "s01", line: "n01", place }], { n01: 0 }, 4); render(3.6); return f; };
+  it("says when what the shot is about breaks unseen, though its end shows it, and leaves the picture as it was", async () => {
+    const shots = { s01: { line: "n01", changes: [{ part: "car/mirror", on: "car/door" }] } };
+    let end = 0;
+    expect(await films(shots, (stage) => { const f = frames(stage, breaks(true)); end = f.camera.position.z; })).toContain("SHOT s01: as it moves, car/mirror changes");
+    expect(end).toBeCloseTo(8);
+    expect(await films(shots, (stage) => frames(stage, breaks(false)))).not.toContain("changes");
+    expect(await films({ s01: { line: "n01" } }, (stage) => frames(stage, breaks(true)))).not.toContain("changes");
+  });
+  it("lets a part pass behind something on its way (garbage chute film 296768fc: a bag falling past a floor)", async () => {
+    const falls = (s: { group: Obj }) => {
+      const made = breaks(false)(s), [car, other] = made.objects as [InstanceType<typeof THREE.Group>, InstanceType<typeof THREE.Group>];
+      const bag = car.getObjectByName("mirror")!, floor = other.getObjectByName("wall")!;
+      return { ...made, animate: (u: number) => { bag.position.set(0, 1.8 - 2.6 * u, 0); floor.position.set(0, 0.5, 2); floor.scale.set(1, 0.15, 1); } };
+    };
+    expect(await films({ s01: { line: "n01", changes: [{ part: "car/mirror" }] } }, (stage) => frames(stage, falls))).not.toContain("changes");
+  });
+  it("lets the last shot of a looping film go back to the first picture", async () => {
+    const turns = (s: { group: Obj }) => { const made = breaks(false)(s); return { ...made, animate: (u: number) => ({ camera: { pos: u > 0.6 ? [8, 0.5, 0] : [0, 0.5, 8], look: [0, 0.5, 0] } }) }; };
+    expect(await films({ s01: { line: "n01" } }, (stage) => frames(stage, turns))).toContain("the camera turns 90 degrees");
+    expect(await films({ s01: { line: "n01", loop: true } }, (stage) => frames(stage, turns))).not.toContain("the camera turns");
+  });
+  it("holds a label to the headline, which belongs to no shot", async () => {
+    const place = (at: number) => (s: { f: ReturnType<typeof kit>; group: Obj }) => { const made = breaks(false)(s); s.f.words.push(text("motor", { left: 200, top: at, right: 400, bottom: at + 60, width: 200, height: 60 })); return { ...made, animate: undefined }; };
+    expect(await films({ s01: { line: "n01" } }, (stage) => frames(stage, place(230)))).toMatch(/"(motor|Too slow)" overlaps "(motor|Too slow)"/);
+    expect(await films({ s01: { line: "n01" } }, (stage) => frames(stage, place(300)))).not.toContain("overlaps");
+  });
+});
+
 describe.skipIf(!THREE)("a film that loops", () => {
   it("ends its last shot on the first frame's camera, only where the subject is on the same spot", async () => {
     vi.resetModules();
@@ -429,6 +603,39 @@ describe.skipIf(!THREE)("a film that loops", () => {
     };
     expect(ends(0)).toBeGreaterThan(1.8); // s01's camera, at x about 2
     expect(ends(10)).toBeLessThan(-1.8);
+    vi.doUnmock("../../engine-kit/anything-3d/starter-cutaway/board.js");
+  });
+  // Car wash film e82b4cb3: shot 1 named only the mirror as its focus and the last shot the mirror and the brush, so the film no
+  // longer came back to its first picture; before that its last still, a hair past 0.9, counted as on its way and was never measured.
+  it("comes back when both shots are about one part whatever else they show, and still measures the last still", async () => {
+    vi.resetModules();
+    const about = { on: "car/mirror", from: "front", framing: "close-up" };
+    vi.doMock("../../engine-kit/anything-3d/starter-cutaway/board.js", () => ({ default: { shots: { s01: about, s02: { ...about, loop: true } } } }));
+    const { stage } = await import("../../engine-kit/anything-3d/starter-cutaway/stage.js");
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const run = (t: number, Raycaster?: unknown) => {
+      const scene = new THREE.Scene(), far = new THREE.Group();
+      scene.add(far);
+      const camera = new THREE.PerspectiveCamera(30, 9 / 16, 0.1, 100);
+      const f = { THREE: { ...THREE, Raycaster }, scene, far, words: [] as unknown[], labels: [] as unknown[], camera, draw() { camera.updateMatrixWorld(true); }, headline() {} };
+      const shot = (id: string, at: number, brushToo: boolean) => ({
+        id, line: id,
+        place: ({ group }: { group: InstanceType<typeof THREE.Group> }) => {
+          const box = (size: number, x: number, name: string, parent: InstanceType<typeof THREE.Group>) => { const m = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), new THREE.MeshStandardMaterial()); m.position.x = x; m.name = name; parent.add(m); return m; };
+          const car = new THREE.Group(), brush = new THREE.Group();
+          car.name = "car"; brush.name = "brush"; group.add(car, brush);
+          const mirror = box(0.2, 0, "mirror", car), strips = box(2, 1.5, "strips", brush);
+          return { camera: { pos: [at, 0, 12], look: [0, 0, 0] }, headline: "", framing: "close-up", focus: brushToo ? [mirror, strips] : [mirror], objects: [car, brush] };
+        },
+      });
+      stage(f, [shot("s01", 2, false), shot("s02", -2, true)], { s01: 0, s02: 2 }, 4)(t);
+      return camera.position.x;
+    };
+    expect(run(3.999)).toBeGreaterThan(1.8);
+    said.mockClear();
+    run(3.804, THREE.Raycaster); // the app's still of this shot: u 0.902, its time rounded to hundredths
+    expect(said.mock.calls.join("\n")).toContain("SHOT s02: this shot is about car/mirror");
+    said.mockRestore();
     vi.doUnmock("../../engine-kit/anything-3d/starter-cutaway/board.js");
   });
 });

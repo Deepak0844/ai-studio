@@ -11,6 +11,7 @@
 //     focus: ["gate/arm", "gate"],          what the shot is about: the camera frames it
 //     framing: "close-up",                  wide, medium, close-up, macro or cutaway-close: how much of the frame it fills
 //     camera: { pos: [...], look: [...] },  without it one is found: from the place's camera, or turned until nothing is hidden
+//     hide: ["gate/bucket"],                parts that belong to other shots only, not drawn here (the app lists them from the storyboard)
 //     side: "engine",                       the side of the wall to look from, for a place that has sides
 //     headline: "", steps: [...],
 //     labels: { "Arm": "gate/arm", "Here": { at: [x, y, z], dx: 150, dy: -120 } },   what each label points at
@@ -30,7 +31,7 @@ import board from "./board.js";
 import * as fx from "./effects.js";
 import { worldPath } from "./paths.js";
 import * as scale from "./scale.js";
-import { judge, measure, repeatedCameras } from "./framing.js";
+import { judge, measure, partOf, repeatedCameras } from "./framing.js";
 import { cast, cutAway, firstSolid, openCovers } from "./place-view.js";
 
 /** The boy: loaded only by an algorithm film that shows him, so no other film waits for him. */
@@ -140,6 +141,9 @@ const NEAR = new Set(["close-up", "macro", "cutaway-close"]);
 /** The camera of the shot before, for each film's kit: two shots in a row never look the same. */
 const before = new WeakMap();
 
+/** What the storyboard says of this shot, with what its own file hides. */
+const planOf = (o) => { const plan = board.shots?.[o.id]; return plan && o.hide ? { ...plan, hide: o.hide } : (plan ?? null); };
+
 /** Tries the sides in turn and keeps the one whose picture the app's own framing check finds least wrong with, the least turned
  *  of equals. A near shot starts from the front of the first object (an object opens to its front), any other from the place's
  *  own camera. */
@@ -151,7 +155,9 @@ function findCamera(s, o, { focus, objects, start }) {
   const [w, h] = o.run?.way === "both" ? RACE : (FILL[o.framing] ?? FILL.medium), last = o.holds ? undefined : before.get(f);
   const counted = o.run && o.run.way !== "both";
   const own = minus(start.pos, start.look);
-  const front = objects.length ? new THREE.Vector3(0, 0, 1).transformDirection(objects[0].matrixWorld).toArray() : own;
+  // The side is that of the thing the shot is about (framing.js measures it the same way).
+  const plan = planOf(o), about = (plan?.on && objects.find((x) => x.name === plan.on.split("/")[0])) ?? objects[0];
+  const front = objects.length ? new THREE.Vector3(0, 0, 1).transformDirection((FROM[o.from] ? about : objects[0]).matrixWorld).toArray() : own;
   // A race is seen from the front and a little above, so neither copy hides the other.
   const first = o.run?.way === "both" ? turned(front, 0, 0.12) : FROM[o.from] ? turned(front, ...FROM[o.from]) : NEAR.has(o.framing) && objects.length ? turned(front, 0.2, 0.15) : own;
   let best = null;
@@ -167,7 +173,7 @@ function findCamera(s, o, { focus, objects, start }) {
     aim(f, pose);
     for (const cut of cuts) cut.aim(pose.pos);
     const blocked = nears.length ? openCovers(THREE, f.camera, nears, focus).blocked.length : 0;
-    const m = measure(THREE, f.camera, [group, far], focus, [], objects, far);
+    const m = measure(THREE, f.camera, [group, far], focus, [], objects, far, [], plan);
     const same = last ? repeatedCameras([last, { id: o.id, camera: pose, place: o.place }]).length : 0;
     // What a viewer cannot see counts most; then each thing the check would say; then how far the camera turned away.
     // Steps are followed from the front: there, going to one side comes long before looking down.
@@ -354,7 +360,7 @@ export function shot(s, given) {
   for (const [name, spec] of Object.entries(o.objects ?? {})) {
     const w = (made[name] = board.algo ? spec.make(f, group, board.algo.start) : spec.make(f, group));
     w.group.name = name;
-    for (const [part, thing] of Object.entries(w.parts ?? {})) if (thing?.isObject3D && !thing.name) thing.name = part;
+    for (const [part, thing] of Object.entries(w.parts ?? {})) if (thing?.isObject3D) { thing.userData.part = part; if (!thing.name) thing.name = part; }
     const own = board.scales?.objects?.[name] ?? 1;
     if (own !== at) scale.toShot(w.group, own, at);
     if (spec.turn) w.group.rotation.y = spec.turn;
@@ -368,6 +374,10 @@ export function shot(s, given) {
     }
     objects.push(w.group);
   }
+  // Again after each move: an object's own set() may show its parts.
+  const stranger = (o.hide ?? board.shots?.[o.id]?.hide ?? []).map((name) => partOf(objects, name)).filter(Boolean);
+  const conceal = () => { for (const thing of stranger) { thing.visible = false; thing.userData.away = true; } };
+  conceal();
   const steps = o.run ? running(s, o, made, objects, at) : null;
   const thingOf = (name) => {
     const [owner, part] = name.split("/");
@@ -431,7 +441,7 @@ export function shot(s, given) {
   });
   steps?.count(f, o.labels);
 
-  const out = { camera, headline: o.headline ?? "", framing: o.framing, ...(o.holds && { holds: true }), focus, objects, ...(o.steps && { steps: o.steps }), ...(steps && { run: true }) };
+  const out = { camera, headline: o.headline ?? "", framing: o.framing, ...(o.hide && { hide: o.hide }), ...(o.holds && { holds: true }), focus, objects, ...(o.steps && { steps: o.steps }), ...(steps && { run: true }) };
   steps?.show(o.still ? 1 : 0);
   hero?.show(o.still ? 0.9 : 0);
   if (o.still) return out;
@@ -448,6 +458,7 @@ export function shot(s, given) {
     for (const [name, spec] of Object.entries(o.objects ?? {})) for (const [move, [a, b]] of Object.entries(spec.state ?? {})) {
       made[name].set(move, spec.runs?.includes(move) ? spinTurns(a, b) * (a * u + ((b - a) * u * u) / 2) : mix(a, b, k));
     }
+    conceal();
     for (const { flow, amount: [a, b] } of flows) flow.set(u * 1.5, mix(a, b, k));
     steps?.show(u);
     hero?.show(u);
