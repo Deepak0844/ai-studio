@@ -58,6 +58,7 @@ import { fontTool } from "./fonts";
 import { helperFromEnv, mangoRenderer, stillTime, SUBJECT_REPORT } from "./renderer";
 import { flatPictures, parseFlatBoard } from "./flat-board";
 import { lookDir as styleFolder, seedsFor } from "./seeds";
+import { fixLines } from "./ladder";
 import { draftShots, moving, placeDrafts, retimed, usesShot } from "./shot-drafts";
 import type { FilmDeps, FilmState } from "./steps";
 import { dropUnused, syncFilm } from "./sync";
@@ -604,7 +605,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const choices = placeChoices(await placesIndex());
         const parts = (JSON.parse(await readFile(path.resolve("engine-kit/anything-3d/parts/index.json"), "utf8")) as { name: string }[]).map((p) => p.name);
         const openEnd = endsOpen(a.approvedLines ?? parseLines((await readWork("film/lines.json")) ?? "[]"));
-        const { files, todo } = draftShots(board, state.voice.durations, { openEnd, sides: Object.fromEntries(choices.map((p) => [p.name, p.sides])), readyParts: parts, ...(ran && { algo: ran }) });
+        const fixes = fixLines(await readWork("film/TURNS.json"));
+        const { files, todo } = draftShots(board, state.voice.durations, { openEnd, fixes, sides: Object.fromEntries(choices.map((p) => [p.name, p.sides])), readyParts: parts, ...(ran && { algo: ran }) });
         const got = await placeDrafts({ files, todo }, {
           write: writeDraft,
           remove: (rel) => rm(path.join(workDir, rel), { force: true }),
@@ -634,9 +636,9 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const text = await readFile(path.join(reviewDir, "checks.json"), "utf8").catch(() => "[]");
         try { return pageChecks((JSON.parse(text) as PageCheck[]).map((c) => `CHECKED ${c.name}: ${c.status}${c.why ? ` (${c.why})` : ""}`)); } catch { return []; }
       },
-      lessons: () => activeLessonRules(root, style ?? "cutaway-3d"),
-      async recordLesson(rule, source) {
-        await addLesson(root, style ?? "cutaway-3d", { rule, source });
+      lessons: (about) => activeLessonRules(root, about ?? style ?? "cutaway-3d"),
+      async recordLesson(rule, source, about) {
+        await addLesson(root, about ?? style ?? "cutaway-3d", { rule, source });
       },
     }),
     ...(state.flatBoard && {

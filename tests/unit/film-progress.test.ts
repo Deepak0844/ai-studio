@@ -98,6 +98,7 @@ describe("a step's percent", () => {
     expect(ids("look", { storyboard: true, voiced: true, redo: true })).toEqual(["pictures", "pictureCheck", "corrections"]);
     expect(ids("render", { version: true })).toEqual(["voice", "render"]);
     expect(ids("render", { voiced: true, change: true })).toEqual(["change", "render", "fix", "render2"]);
+    expect(ids("render", { voiced: true, change: true, storyboard: true })).toEqual(["change", "movementFix", "render", "fix", "render2"]);
   });
 });
 

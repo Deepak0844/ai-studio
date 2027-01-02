@@ -157,10 +157,10 @@ describe("the storyboard's one check and one fix", () => {
 });
 
 describe("the pictures' one look and one fix", () => {
-  it("draws the faults again once, then only measures, and tells the owner what was drawn again", async () => {
+  it("draws the faults again once, looks once more, and tells the owner what was drawn again", async () => {
     const w = world({ answers: { "picture-check": [ok(fault("s02"))] } });
     await toPictures(w);
-    expect(w.names()).toEqual(["look", "picture-check", "look"]);
+    expect(w.names()).toEqual(["look", "picture-check", "look", "picture-check"]);
     expect(w.runs[2]!.prompt).toContain("s02: no steam");
     expect(w.seen.sheets).toEqual([undefined, ["s02"]]);
     expect(w.s.review).toMatchObject({ stage: "done", picture: "found", open: [], redrawn: [{ line: "s02" }] });
@@ -169,7 +169,7 @@ describe("the pictures' one look and one fix", () => {
     const w = world();
     w.seen.measured = [["s03"]];
     await toPictures(w);
-    expect(w.names()).toEqual(["look", "picture-check", "look"]);
+    expect(w.names()).toEqual(["look", "picture-check", "look", "picture-check"]);
     expect(w.runs[2]!.prompt).toContain("s03: no time");
   });
   it("changes only what a note asks for: the pictures are looked at again, and what is seen is told, not drawn over", async () => {

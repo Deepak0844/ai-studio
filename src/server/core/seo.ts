@@ -24,8 +24,8 @@ export const IG_TAGS_MAX = 5;
 /** Instagram's custom alt text box; search reads it too */
 export const IG_ALT_MAX = 100;
 export const ANGLES = ["clear", "curiosity", "number"] as const;
-/** A Short is found in the swipe feed, not search: title 1 (the one uploaded by default) is the build challenge. */
-export const SHORT_ANGLES = ["premise", "clear", "curiosity"] as const;
+/** A Short is found in the swipe feed, not search: title 1 (the one uploaded by default) is a curiosity question (owner, 2026-12-30). */
+export const SHORT_ANGLES = ["curiosity", "clear", "premise"] as const;
 export type Angle = (typeof ANGLES)[number] | (typeof SHORT_ANGLES)[number];
 export const anglesFor = (format: "short" | "long"): readonly Angle[] => (format === "short" ? SHORT_ANGLES : ANGLES);
 
@@ -173,7 +173,7 @@ function validateInstagram(raw: unknown, keyword: string): { text?: InstagramTex
     if (hasBanned(text)) problems.push(`instagram ${part}: contains an unsupported claim`);
     if (/#[\p{L}\p{N}_]/u.test(text)) problems.push(`instagram ${part}: put hashtags only in "hashtags"`);
   }
-  if (BAIT.test(caption)) problems.push('instagram caption: no engagement bait ("tag a friend", "like if", "comment X below"); ask for a save or a send instead');
+  if (BAIT.test(caption)) problems.push('instagram caption: no engagement bait ("tag a friend", "like if", "comment X below"); ask one easy question instead');
   if (altText.includes("\n") || [...altText].length > IG_ALT_MAX) problems.push(`instagram alt_text: one line, ${IG_ALT_MAX} characters or fewer`);
   if (LINK.test(altText) || /#[\p{L}\p{N}_]/u.test(altText)) problems.push("instagram alt_text: no links or hashtags");
   const lower = hashtags.map((h) => h.toLowerCase());
@@ -184,6 +184,20 @@ function validateInstagram(raw: unknown, keyword: string): { text?: InstagramTex
   const text: InstagramText = { title, caption, hashtags: hashtags.map((h) => `#${h}`), altText };
   if ([...instagramFull(text)].length > IG_WRITE_MAX) problems.push(`instagram caption: title, caption and hashtags together must be ${IG_WRITE_MAX} characters or fewer`);
   return { text, problems };
+}
+
+/** Asks that cost reach or that nobody can answer easily: send, save, follow, subscribe, tag, or a quiz about the video. Whole
+ * phrases only, so "do stairs follow you home?" passes. */
+const BAD_ASK = /\b(?:send|share) (?:this|it) (?:to|with)\b|\bsave (?:this|it)\b|\bfollow (?:for|me|us|our|this|along)\b|\bsubscribe\b|\btag (?:a|your) (?:friend|family)\b|\bwhich (?:step|part|one) surprised\b|\bdid (?:you|this) (?:guess|expect)\b|\bbefore (?:watching|this video)\b/i;
+
+/** The caption's last line and the first comment each ask one easy question, and not the same one. English only. */
+export function askProblems(caption: string | undefined, comment: string): string[] {
+  const out: string[] = [];
+  const rule = "ask one easy question about the viewer's own day instead, never to send, save, follow or subscribe, and no quiz about the video";
+  if (caption && BAD_ASK.test(caption)) out.push(`instagram caption: ${rule}`);
+  if (BAD_ASK.test(comment)) out.push(`pinned_comment: ${rule}`);
+  if (caption && comment.trim().toLowerCase() === caption.trim().split("\n").at(-1)!.trim().toLowerCase()) out.push("pinned_comment: ask something different from the caption's question");
+  return out;
 }
 
 const wordsOf = (t: string): string[] => t.toLowerCase().split(/[^\p{L}\p{M}\p{N}\u200c\u200d]+/u).filter(Boolean);
@@ -226,6 +240,7 @@ export function validateSeo(raw: unknown, ctx: SeoContext): SeoResult {
   if (tags.join(",").length > TAGS_CHARS) problems.push(`tags: ${tags.join(",").length} characters in all, the limit is ${TAGS_CHARS}`);
   const ig = ctx.format === "short" ? validateInstagram(m.instagram, m.keyword) : null;
   if (ig) problems.push(...ig.problems);
+  if (ctx.lang === "en") problems.push(...askProblems(ig?.text?.caption, m.pinned_comment));
   if (problems.length) return { ok: false, problems: problems.slice(0, 8) };
 
   const hashtags = (ctx.format === "short" ? ["#Shorts", ...topic] : topic).slice(0, HASHTAGS_MAX);
@@ -262,7 +277,7 @@ export function seoMessages(ctx: SeoContext, topic: string): Message[] {
     ? `
 - "instagram": text for the same video posted as an Instagram Reel, written for Instagram search with the words a viewer would type. Do not copy the YouTube description. Only say what the script says.
   - "title": the caption's first line, ${IG_TITLE_MAX} characters or fewer, containing the search phrase. No ALL CAPS words or unsupported claims.
-  - "caption": 2 short lines in all. The first line is a hook that makes a stranger keep reading and uses the plain words people would search for; do not retell the script or use jargon. End on exactly ONE short line, the only ask in the caption: "Send this to someone ..." finished with an everyday situation from this topic that a real person is in ("Send this to someone stuck behind a mixer truck", "Send this to someone who has a borewell at home"). No separate question, and no "save" or "follow". Never "tag a friend", "like if", "comment X below" or similar bait.
+  - "caption": 2 short lines in all. The first line is a hook that makes a stranger keep reading and uses the plain words people would search for; do not retell the script or use jargon. End on exactly ONE short line, the only ask in the caption: an easy question about the viewer's own day, from this topic, that anyone can answer in a word or two without watching. Never ask to send, save, follow or subscribe, and never "tag a friend", "like if", "comment X below" or similar bait.
   - "alt_text": one plain line, ${IG_ALT_MAX} characters or fewer, saying what the video shows, with the search phrase. No hashtags or links.
   - "hashtags": ${IG_TAGS_MIN}-${IG_TAGS_MAX} different hashtags specific to this topic, built from words in the search phrases and the topic area. Never ${[...IG_GENERIC].map((g) => `#${g}`).join(", ")}. Letters, numbers and _ only.
   - No links, and no hashtags inside "title" or "caption". All three together: ${IG_WRITE_MAX} characters or fewer.`
@@ -276,13 +291,13 @@ ${ctx.niche ? `${SEO_PACKS[ctx.niche]}\n` : ""}Write in ${lang}${indic ? `, addi
 Rules:
 - "keyword": the main search phrase a viewer would type (2-5 words).${ctx.keywords?.length ? ' Choose it from the "search phrases people type" block (you may shorten one).' : ""}
 - 3 titles in this order, each ${TITLE_MAX} characters or fewer: ${short
-        ? `(1) premise: the film's build challenge as a question or a plan, in the viewer's words, with the search phrase anywhere in it ("Can you build a borewell from scratch?", "Let's build a tower crane from a rope"); a Short is found in the swipe feed, so this title is uploaded by default; (2) clear, with the main search phrase first; (3) curiosity.`
+        ? `(1) curiosity: a question about one thing the viewer has seen on the real object and never understood, which the script really shows and answers, so sharp that a stranger wants that answer now: name the exact part and what is odd about it, never a vague "How does it work?", with the search phrase anywhere in it; a Short is found in the swipe feed, so this title is uploaded by default; (2) clear, with the main search phrase first; (3) premise: the film's build challenge ("Can you build ... from scratch?").`
         : "(1) clear, with the main search phrase first; (2) curiosity; (3) a number or a surprise that is really in the script."} No ALL CAPS words, no "best ever", "guaranteed", "you won't believe" or similar claims.
 - "intro": exactly 2 lines (separated by a newline), ${INTRO_MAX} characters or fewer in all: line 1 has the search phrase, line 2 is the plain promise.
 - "summary": 2-3 short lines that use the script's own key words.
 - "hashtags": at most 2 topic hashtags (the app adds #Shorts and the Sources list itself; do not write URLs).
 - "tags": ${TAGS_MIN}-${TAGS_MAX} different search phrases, the search phrase first, ${TAGS_CHARS} characters in all or fewer.
-- "pinned_comment": one question that invites a reply.${igRules}
+- "pinned_comment": one easy question about the viewer's own day, from this topic, that anyone can answer in a word or two without watching${short ? ", different from the caption's" : ""}. Never a quiz about the video ("which step surprised you", "did you guess"), and never ask to follow, subscribe or send.${igRules}
 Reply with ONLY JSON: {"keyword":"...","titles":[{"text":"..."},{"text":"..."},{"text":"..."}],"intro":"line 1\\nline 2","summary":"...","hashtags":["#..."],"tags":["..."],"pinned_comment":"..."${igShape}}`,
     },
     { role: "user", content: [fenceUntrusted("topic", topic), ...(ctx.keywords?.length ? [fenceUntrusted("search phrases people type", ctx.keywords.join("\n"))] : []), fenceUntrusted("narration", ctx.narration)].join("\n\n") },

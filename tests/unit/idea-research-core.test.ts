@@ -298,9 +298,10 @@ describe("an idea is a short curious question, with its plan kept apart", () => 
     expect(p).not.toContain("until a governor appears");
   });
   it("asks an explainer for an opening that already goes wrong", () => {
-    expect(ask()).toContain("already says the real thing going wrong");
+    expect(ask()).toContain("already says something going wrong for the viewer");
+    expect(ask()).toContain("at most 11 words");
     expect(ask()).toContain("a thing most viewers have used or stood next to");
-    expect(ask("Cooking")).not.toContain("already says the real thing going wrong");
+    expect(ask("Cooking")).not.toContain("already says something going wrong for the viewer");
   });
   it("cuts only the plan from an old topic", () => {
     expect(shortTopic("How does a lift stop? We start with a box and fix each failure until a governor appears.")).toBe("How does a lift stop?");

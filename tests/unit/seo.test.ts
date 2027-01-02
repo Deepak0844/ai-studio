@@ -1,5 +1,6 @@
+import { factRows } from "@/server/mango/content";
 import { describe, expect, it } from "vitest";
-import { assembleDescription, descriptionChecks, instagramFull, keyTerms, SEO_PACKS, seoMessages, seoNiche, titleChecks, validateSeo, type SeoContext } from "@/server/core/seo";
+import { assembleDescription, descriptionChecks, instagramFull, keyTerms, SEO_PACKS, seoMessages, seoNiche, titleChecks, validateSeo, type SeoContext, askProblems } from "@/server/core/seo";
 
 const ctx: SeoContext = {
   lang: "en",
@@ -74,7 +75,7 @@ describe("validateSeo", () => {
     const r = validateSeo(good(), ctx);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.body.options.map((o) => o.angle)).toEqual(["premise", "clear", "curiosity"]);
+    expect(r.body.options.map((o) => o.angle)).toEqual(["curiosity", "clear", "premise"]);
     expect(r.body.description).toContain("Sources:\nhttps://example.com/a\nhttps://example.com/b");
     expect(r.body.description.endsWith("#Shorts #algorithms #coding")).toBe(true);
     expect(r.body.scriptHash).toBe(ctx.scriptHash);
@@ -154,9 +155,9 @@ describe("validateSeo: instagram", () => {
     expect(bad({ caption: "Binary search #extra" })).toContain("instagram caption");
     expect(bad({ caption: "x".repeat(400) })).toContain("400");
   });
-  it("rejects engagement bait but allows a soft save or send ask", () => {
+  it("rejects engagement bait and asks for one easy question instead", () => {
     for (const c of ["Tag a friend who needs this", "Tag 3 friends!", "Like if you learned something", "Comment YES below", "Follow for more"]) expect(bad({ caption: c })).toContain("engagement bait");
-    expect(bad({ caption: "Halving wins.\nSave this for your next exam, or send it to a friend learning to code." })).toBe("");
+    expect(bad({ caption: "Halving wins.\nStairs or lift: which do you use every day?" })).toBe("");
   });
   it("wants a short one-line alt text and stores it", () => {
     expect(bad({ alt_text: "" })).toContain("instagram.alt_text");
@@ -184,6 +185,22 @@ describe("validateSeo: instagram", () => {
   it("asks for it only for a Short", () => {
     expect(seoMessages(ctx, "t")[0]!.content).toContain('"instagram"');
     expect(seoMessages({ ...ctx, format: "long" }, "t")[0]!.content).not.toContain("nstagram");
+  });
+});
+
+// Owner, 2026-12-30: the ask is one easy question about the viewer's own day. Facebook demotes engagement bait, and 540 Reels
+// studied by Fanpage Karma reached less with follow and tag asks.
+describe("askProblems", () => {
+  it.each(["Send this to someone with a borewell.", "Save this for later.", "Follow for more.", "Subscribe for part two.", "Tag a friend who cooks.", "Which step surprised you most: A or B?", "Did you guess the wedge?", "Before watching, did this seem hard?"])("flags: %s", (line) => {
+    expect(askProblems(`Halving wins.\n${line}`, "What do you search for most?")).toHaveLength(1);
+    expect(askProblems("Halving wins.", line)).toHaveLength(1);
+  });
+  it("passes easy questions about the viewer's own day", () => {
+    expect(askProblems("Lifts stop safely.\nStairs or lift: which do you use every day?", "What do you cook most in your pressure cooker?")).toEqual([]);
+    expect(askProblems(undefined, "Do stairs follow you home?")).toEqual([]);
+  });
+  it("wants the caption and the comment to ask different things", () => {
+    expect(askProblems("Lifts stop safely.\nStairs or lift?", "Stairs or lift?")).toHaveLength(1);
   });
 });
 
@@ -222,7 +239,8 @@ describe("search data and topic area", () => {
     expect(sys(ctx)).toContain("The first line is a hook");
     expect(sys(ctx)).toContain("built from words in the search phrases");
     expect(sys(ctx)).toContain("exactly ONE short line, the only ask in the caption");
-    expect(sys(ctx)).toContain("Send this to someone stuck behind a mixer truck");
+    expect(sys(ctx)).toContain("an easy question about the viewer's own day");
+    expect(sys(ctx)).not.toContain("Send this to someone");
     expect(sys(ctx)).toContain('"alt_text"');
   });
   it("marks the keyword's source and refuses a made-up phrase when people's phrases are known; no data is a guess", () => {
@@ -248,3 +266,12 @@ describe("search data and topic area", () => {
   });
 });
 
+
+// The two problems the writer holds back for a short script are not said in the film, so they are no claim and no source.
+describe("spare facts", () => {
+  it("are left out of the claims", () => {
+    const { rows, skipped } = factRows("- The roof catches rain | sourced | https://a.example/1 | a guide\n- Algae grows in light | sourced | https://a.example/2 | spare: not used\n- A spare tyre holds air | sourced | https://a.example/3 | a maker");
+    expect(rows.map((r) => r.claim)).toEqual(["The roof catches rain", "A spare tyre holds air"]);
+    expect(skipped).toEqual([]);
+  });
+});

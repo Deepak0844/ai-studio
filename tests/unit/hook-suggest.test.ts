@@ -28,13 +28,21 @@ describe("hookPrompt", () => {
     // The owner's reference reels (2026-12-25) open by building the thing and letting it fail, with no question.
     expect(p).toContain("- invention-ladder:");
     // Floating bridge film e49ea54a opened on a calm chosen hook: every suggestion says the failure.
-    expect(p).toContain("Best: it already says the real thing failing");
+    expect(p).toContain("it says the real thing failing");
     expect(p).toContain("something the viewer does in their own life");
+    expect(p).toContain("DISASTER");
+    expect(p).toContain("what should have stopped it");
     expect(p).not.toMatch(/trivial/);
   });
+  it("lets a ladder hook leave the machine unnamed, and asks for a disaster or puzzle when one is true", () => {
+    const p = hookPrompt({ topic: "How a water purifier works", lang: "en", niche: "objects" }).user;
+    expect(p).toContain("Leave the thing you will build unnamed");
+    expect(p).not.toContain("The opening line names the topic within its first few words");
+    expect(hookPrompt({ topic: "How a water purifier works", lang: "en" }).user).toContain("The opening line names the topic within its first few words");
+  });
   it("keeps a ladder's hook to what one of its lines may hold", () => {
-    expect(hookPrompt({ topic: "t", lang: "en", niche: "objects" }).user).toContain("at most 14 spoken words");
-    expect(hookPrompt({ topic: "t", lang: "ta", niche: "objects" }).user).toContain("at most 11 spoken words");
+    expect(hookPrompt({ topic: "t", lang: "en", niche: "objects" }).user).toContain("at most 11 spoken words");
+    expect(hookPrompt({ topic: "t", lang: "ta", niche: "objects" }).user).toContain("at most 8 spoken words");
     expect(hookPrompt({ topic: "t", lang: "en" }).user).toContain("at most 22 spoken words");
   });
   it("asks for the home thing, the trouble and the pictures of the first 3 seconds, best first picture first", () => {
@@ -104,6 +112,18 @@ describe("chooseHooks", () => {
     expect(c).toHaveLength(HOOKS_SHOWN);
     expect(c.map((x) => x.kind)).toEqual(["trouble", "home", "calm", "calm"]);
     expect(c[2]!.text).toBe(calm.text);
+  });
+  // Owner, 2026-12-30: the line is the trouble; the promise is line 2, so it is neither asked nor ranked here.
+  it("asks a ladder film for trouble lines of at most 11 words (Tamil 8), and no promise", () => {
+    const en = hookPrompt({ topic, lang: "en", niche: "objects" }).user, ta = hookPrompt({ topic, lang: "ta", niche: "objects" }).user;
+    expect(en).toContain("at most 11 spoken words");
+    expect(ta).toContain("at most 8 spoken words");
+    expect(en).not.toContain('"want"');
+    expect(en).not.toContain("promises");
+  });
+  it("does not put a trouble line down for leaving the topic's name out", () => {
+    const bare = { ...h("Your room is still hot at midnight."), wrong: "still hot" };
+    expect(chooseHooks(json([calm, bare]), topic).map((x) => x.kind)).toEqual(["trouble", "calm"]);
   });
   it("keeps the model's own order between lines of one kind", () => {
     const second = { ...trouble, text: "Your air cooler leaks on the floor.", textEn: "Your air cooler leaks on the floor.", wrong: "leaks on the floor" };

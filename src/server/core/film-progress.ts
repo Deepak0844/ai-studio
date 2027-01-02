@@ -42,7 +42,7 @@ export interface FilmShape {
 
 /** What a step will go through. The one fix round is always counted: a film that needs none jumps ahead. */
 export function phasesFor(stage: FilmStage, f: FilmShape): Phase[] {
-  const drawing: PhaseId[] = f.appDrawn ? [] : f.change ? ["change"] : ["movement", "movementFix"];
+  const drawing: PhaseId[] = f.appDrawn ? [] : f.change ? ["change", ...(f.storyboard ? ["movementFix" as const] : [])] : ["movement", "movementFix"];
   const ids: PhaseId[] = stage === "draft"
     ? ["script", ...(f.version ? [] : ["scriptCheck" as const]), ...(f.storyboard || f.flatBoard ? ["board" as const, "boardCheck" as const] : [])]
     : [

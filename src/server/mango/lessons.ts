@@ -123,6 +123,17 @@ export function parseMeasuredFaults(linesText: string | null | undefined): Array
   return out;
 }
 
+/** The same for a script sent back: its lines are given, so "line 8" can be understood, and the lessons already kept, so none is kept twice. */
+export const scriptLessonPrompt = (notes: string, lines: string, known: readonly string[]): string => `You improve the instructions of an app that writes the scripts of short explainer videos. The owner read this script and sent it back with these notes:
+Notes: ${notes.slice(0, 1200)}
+Script: ${lines.slice(0, 6000)}
+${known.length ? `Already known, so never say these again in other words:\n${known.map((r) => `- ${r}`).join("\n")}\n` : ""}
+Extract at most 2 SHORT (at most 240 characters each) rules about WRITING that would have prevented the same mistake in a script on any other topic.
+- Good example: "When a line brings in a new part, say which part already there moves it or holds it."
+- Bad example: "Say that the tube pulls the rubber sheet." (only this topic)
+Never name this topic, a line number or words of this script. Skip a changed word with no reason behind it, a wish for this film only ("keep line 1"), and anything about pictures or the camera.
+Answer with JSON only: ["rule 1", "rule 2"], or [] if nothing is generic.`;
+
 /** Prompt for one tiny, non-retried call that turns owner feedback into generic reusable rules. */
 export const extractLessonsPrompt = (notes: string, faults: readonly string[]): string => `You improve a 3D explainer video generator. Read the owner's send-back notes and the faults found on this film:
 Notes: ${notes.slice(0, 1200)}

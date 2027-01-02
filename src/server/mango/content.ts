@@ -37,6 +37,8 @@ export function factRows(facts: string): { rows: FactRow[]; skipped: string[] } 
       skipped.push(line);
       continue;
     }
+    // A problem held back for a short script is not said in the film: no claim and no source.
+    if (/^spare\s*:/i.test(rest[0] ?? "")) continue;
     const found: string[] = links.match(LINK) ?? [];
     rows.push({ claim, label: kind, links: found, linkText: found.length ? "" : links, note: rest.join(" | ") });
   }
@@ -86,7 +88,7 @@ export type AlgoCounts = z.infer<typeof countsSchema>;
 export const algoCounts = (v: unknown): AlgoCounts | null => countsSchema.safeParse(v).data ?? null;
 
 /** The script content of a film. `revision` is the send-back it answers, so a new plan never has an old plan's hash. */
-export function filmScript(topic: string, lines: FilmLine[], treatment: string, facts: string, revision: string | null, storyboard?: Storyboard | FlatBoard | null, factFixes?: Array<{ wrong: string; show: string }>, boardOpen?: Array<{ line: string; wrong: string; show: string }>, algo?: AlgoCounts | null, factProof?: FactProof[]) {
+export function filmScript(topic: string, lines: FilmLine[], treatment: string, facts: string, revision: string | null, storyboard?: Storyboard | FlatBoard | null, factFixes?: Array<{ wrong: string; show: string }>, boardOpen?: Array<{ line: string; wrong: string; show: string }>, algo?: AlgoCounts | null, factProof?: FactProof[], lengthNote?: string) {
   const clean = lines.map((l) => ({ ...l, text: plain(l.text), ...(l.say !== undefined && { say: plain(l.say) }), ...(l.asr !== undefined && { asr: plain(l.asr) }), ...(l.headline !== undefined && { headline: plain(l.headline) }) }));
   const { claims, skipped } = factClaims(plain(facts));
   return {
@@ -102,6 +104,7 @@ export function filmScript(topic: string, lines: FilmLine[], treatment: string, 
     ...(boardOpen?.length && { boardOpen: boardOpen.map((f) => ({ line: plain(f.line), wrong: plain(f.wrong), show: plain(f.show) })) }),
     ...(algo && { algo: { ...algo, unit: plain(algo.unit) } }),
     ...(factProof?.length && { factProof: factProof.map((f) => ({ ...f, claim: plain(f.claim), ...(f.quote !== undefined && { quote: plain(f.quote) }) })) }),
+    ...(lengthNote && { lengthNote: plain(lengthNote) }),
     skippedFacts: skipped,
     revision,
   };

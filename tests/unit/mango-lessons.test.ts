@@ -2,11 +2,19 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { activeLessonRules, addLesson, deleteLesson, formatLessons, MAX_LESSONS, parseLessonRules, parseMeasuredFaults, objectPageFault, placePageFault, setLessonActive } from "@/server/mango/lessons";
+import { activeLessonRules, addLesson, deleteLesson, formatLessons, MAX_LESSONS, parseLessonRules, parseMeasuredFaults, scriptLessonPrompt, objectPageFault, placePageFault, setLessonActive } from "@/server/mango/lessons";
 
 let root: string;
 beforeEach(() => { root = mkdtempSync(path.join(tmpdir(), "lessons-")); });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+describe("the lesson taken from a note on a script", () => {
+  it("asks for writing rules for any topic, and names the ones already known", () => {
+    const p = scriptLessonPrompt("Line 8 is unclear", '[{"id":"n08","text":"So you add a sheet."}]', ["Known rule."]);
+    for (const need of ["Line 8 is unclear", "So you add a sheet.", "- Known rule.", "any other topic", "Answer with JSON only"]) expect(p).toContain(need);
+    expect(scriptLessonPrompt("n", "[]", [])).not.toContain("Already known");
+  });
+});
 
 describe("lessons store", () => {
   it("adds, deduplicates, pauses, resumes, and deletes generic rules", async () => {

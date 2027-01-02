@@ -173,7 +173,7 @@ describe("ladder shape prompts", () => {
   it("swaps the 'not a problem story' rule for the ladder rules, for every style", () => {
     for (const style of [undefined, "blender-3d", "whiteboard"] as const) {
       const p = PROMPTS.treatment(style, { shape: "ladder", niche: "objects" });
-      for (const need of ["This film is a LADDER", "3 to 6 of them", "film/TURNS.json", "Opening hook", "\"fixLine\"", "\"leaves\"", "about 12 words on average and never over 18", "Never ask to subscribe"]) expect(p).toContain(need);
+      for (const need of ["This film is a LADDER", "3 of them", "film/TURNS.json", "Opening hook", "\"fixLine\"", "\"leaves\"", "about 12 words on average and never over 18", "Never ask to subscribe"]) expect(p).toContain(need);
       expect(p).not.toContain("Do not turn it into a problem story");
     }
   });
@@ -184,6 +184,20 @@ describe("ladder shape prompts", () => {
   it("gives a full-length ladder more searches, and a quick-hook one the usual four", () => {
     expect(PROMPTS.treatment(undefined, { shape: "ladder", seconds: [60, 90] })).toContain("at most 8 searches");
     expect(PROMPTS.treatment(undefined, { shape: "ladder", seconds: [12, 18] })).toContain("at most 4 searches");
+  });
+  // Owner, 2026-12-30: the script stays engaging at whatever length is picked, with more real problems, not padding.
+  it("asks a full-length ladder to fill the length picked with real problems, and to keep spare ones", () => {
+    const long = PROMPTS.treatment(undefined, { shape: "ladder", niche: "objects", seconds: [90, 120], lang: "en" });
+    for (const need of ["5 to 6 problems", "at least (shortest length in seconds x 3.4) words", "two spare problems", "at most 18 lines"]) expect(long).toContain(need);
+    const quick = PROMPTS.treatment(undefined, { shape: "ladder", niche: "objects", seconds: [12, 18] });
+    expect(quick).not.toContain("two spare problems");
+    expect(quick).toContain("Length is a ceiling");
+  });
+  it("asks a slowed voice for fewer words at both ends of the length", () => {
+    const slow = PROMPTS.treatment(undefined, { shape: "ladder", niche: "objects", seconds: [120, 150], lang: "en", slowerPct: 10 });
+    expect(slow).toContain("at most (longest length in seconds x 2.6) words");
+    expect(slow).toContain("at least (shortest length in seconds x 3.1) words");
+    expect(slow).toContain('a note that starts "spare:"');
   });
   it("each topic area has its own rule", () => {
     expect(PROMPTS.treatment(undefined, { shape: "ladder", niche: "objects" })).toContain("how a physical object works");
@@ -423,11 +437,10 @@ describe("hold-the-viewer rules", () => {
     expect(PROMPTS.treatment(undefined, { shape: "explain" })).toContain(EXPLAINER_EXAMPLE);
     expect(PROMPTS.treatment(undefined, { shape: "ladder", niche: "objects" })).not.toContain(EXPLAINER_EXAMPLE);
   });
-  it("an explainer or ladder opens with the hook; the common name comes in the first two lines", () => {
-    for (const shape of ["explain", "ladder"] as const) {
-      expect(briefText({ ...b, shape })).toContain("common name is said in the first two lines");
-      expect(briefText({ ...b, shape })).not.toContain("within the first 3 seconds");
-    }
+  it("an explainer opens with the hook and its common name; a ladder keeps the name from a promise", () => {
+    expect(briefText({ ...b, shape: "explain" })).toContain("common name is said in the first two lines");
+    expect(briefText({ ...b, shape: "ladder" })).toContain("is not said in line 1 or in the promise");
+    for (const shape of ["explain", "ladder"] as const) expect(briefText({ ...b, shape })).not.toContain("within the first 3 seconds");
     expect(briefText({ ...b, shape: "riddle" })).toContain("within the first 3 seconds");
   });
 });
@@ -538,6 +551,9 @@ describe("storyboard film prompts", () => {
     for (const said of ["within the first second and a half", "people: true", "the first shot is the hook"]) expect(board).toContain(said);
     expect(storyboardTask()).not.toContain("second and a half");
     expect(LADDER_CHECK).toContain("a first shot that stays calm");
+    expect(LADDER_CHECK).toContain('"puzzle": true');
+    expect(storyboardTask([], [], [], true)).toContain("line 2 stays");
+    expect(storyboardTask([], [], [], true)).not.toContain("line 2 jumps");
     expect(storyboardReviewPrompt).toContain("its line speaks of a thing the picture does not show");
   });
   // Owner, 2026-12-28: the hero walked through the skybridge film for no reason.
@@ -904,5 +920,14 @@ describe("what the AI is told about processes and motion", () => {
   });
   it("the storyboard keeps a process that is not a thing between real things", () => {
     expect(storyboardTask()).toContain("A process that is not a thing (a message, data, a decision) runs between the real things that carry it, which are objects or places; it leaves one shot's picture toward the next shot's place, and its rule or result is a card. Never a floating sign in place of a part.");
+  });
+});
+
+describe("the shot drawer is told to get it right before any checker", () => {
+  it("is in the first drawing and in the drafted one", () => {
+    for (const task of [stillsTask([]), draftedTask([], { faults: [], todo: [] })]) {
+      expect(task).toContain("right the first time");
+      expect(task).toContain("passes through");
+    }
   });
 });

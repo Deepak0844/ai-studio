@@ -53,7 +53,7 @@ describe("the Cutaway header of each step", () => {
   });
 
   it("is short", () => {
-    for (const step of STEPS) expect(cutawayHere(step).length, step).toBeLessThanOrEqual(2000);
+    for (const step of STEPS) expect(cutawayHere(step).length, step).toBeLessThanOrEqual(2200); // 2000 until the true-to-life rule
   });
   it("sends a run that corrects a few shots to their part of the storyboard, and an object or place to its own words", () => {
     expect(cutawayHere("look", true)).toContain("input/shots.json");

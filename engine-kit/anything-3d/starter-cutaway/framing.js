@@ -3,12 +3,29 @@
 import { cast, firstSolid } from "./place-view.js";
 const pct = (x) => `${Math.round(x * 100)}%`;
 
+/** The least a shot's one planned part may be, in shares of the frame's width or height. A wide shot shows the whole. */
+const MAIN = { medium: [0.18, 0.1], "close-up": [0.25, 0.15], macro: [0.25, 0.15], "cutaway-close": [0.25, 0.15] };
+const SIDE = { front: 0, left: -90, right: 90 };
+const SEEN_FROM = { front: "the front", left: "the left", right: "the right" };
+/** The camera against the side the storyboard planned: az and up in degrees, round the thing's own front and above it. The app's
+ *  own cameras (shot.js FROM) stand a little round the corner and a little above, so only another view is a fault. */
+function wrongSide(id, { from, az, up }) {
+  if (from === "top") return up < 45 ? [`${id}: the storyboard sees this from above, but the camera looks from the side: raise it over the subject`] : [];
+  if (up > 60) return [`${id}: the storyboard sees this from ${SEEN_FROM[from]}, but the camera looks down from above: bring it down to that side, so what stands up is seen standing; where something covers the subject there, come closer or move that thing instead`];
+  const off = Math.abs(((az - SIDE[from] + 540) % 360) - 180);
+  return off > 80 ? [`${id}: the storyboard sees this from ${SEEN_FROM[from]}, but the camera stands ${Math.round(off)} degrees away from that side: turn it back`] : [];
+}
+
 /** m: the focus's box and the labels' state in shares of the frame (0,0 top left), or null when the shot names no focus. */
-export function judge(id, m) {
+export function judge(id, m, framing) {
   if (!m) return [`${id}: place() returns no focus: list the things this shot is about, as focus: [object, ...]`];
   const out = [];
   const { x0, y0, x1, y1 } = m.box, w = x1 - x0, h = y1 - y0;
-  if (w < 0.45 && h < 0.3) out.push(`${id}: the focus is too small to read on a phone (${pct(w)} of the width, ${pct(h)} of the height): move the camera closer until it is at least 45% of the width or 30% of the height`);
+  // Asked to come close on one small part, the camera cannot also hold the whole of the big things round it: saying both made
+  // the AI pull back until the part was lost (car wash film e82b4cb3). So a planned part has its own size, in place of the rule for a whole subject.
+  const least = m.main && MAIN[m.main.framing ?? framing ?? "medium"], small = least && m.main.w < least[0] && m.main.h < least[1];
+  if (!least && w < 0.45 && h < 0.3) out.push(`${id}: the focus is too small to read on a phone (${pct(w)} of the width, ${pct(h)} of the height): move the camera closer until it is at least 45% of the width or 30% of the height`);
+  if ((framing === "close-up" || framing === "macro") && m.span > 0.6) out.push(`${id}: a ${framing} is about one part, but its focus takes in ${pct(m.span)} of the whole thing: give focus only the part the line speaks of and move the camera in on it`);
   if (x0 < -0.02 || y0 < -0.02 || x1 > 1.02 || y1 > 1.02) out.push(`${id}: the focus is cut off by the frame`);
   if (m.seen < 0.6) out.push(`${id}: only ${pct(m.seen)} of the focus can be seen, the rest is behind ${m.behindPerson ? "the person: stand them beside it, or turn the camera, so only the hand or foot that works it is in front" : "other things: turn the camera, or cut away or remove what covers it, never what holds the subject"}`);
   if (m.headCut) out.push(`${id}: the frame cuts the person's head: keep the whole head in the picture, or come close on the hand or foot with no head in it`);
@@ -16,7 +33,10 @@ export function judge(id, m) {
   out.push(...flatBackdrop(id, m.backdrop));
   if (m.sky > 0.25) out.push(`${id}: ${pct(m.sky)} of the picture is empty sky: the shot must stand in its place, not in front of nothing: turn or lower the camera so the place fills the picture behind the subject, or bring the camera in; at most a quarter may be sky`);
   for (const o of m.hiddenObjects ?? []) out.push(`${id}: ${o.name} is only ${pct(o.seen)} in view, the rest is behind other things: turn the camera, or move what covers it`);
-  for (const name of m.cutObjects ?? []) out.push(`${id}: ${name} is cut off by the frame: move the camera back, or move it inside the picture`);
+  if (small) out.push(`${id}: this shot is about ${m.main.name}, which is only ${pct(m.main.w)} of the width and ${pct(m.main.h)} of the height: keep only it in focus and bring the camera in until it is at least ${pct(least[0])} of the width or ${pct(least[1])} of the height, no closer than that needs; keep what touches or works it in the picture beside it, whose far ends may run out of the frame`);
+  if (m.view) out.push(...wrongSide(id, m.view));
+  for (const name of m.strangers ?? []) out.push(`${id}: ${name} belongs to another shot: hide it here (hide: [...])`);
+  for (const name of (least ? m.outObjects : m.cutObjects) ?? []) out.push(`${id}: ${name} is cut off by the frame: move the camera back, or move it inside the picture`);
   for (const text of m.hidden) out.push(`${id}: the label "${text}" points at something hidden behind another part`);
   for (const [a, b] of m.overlaps ?? []) out.push(`${id}: "${a}" overlaps "${b}": move the label or gauge so nothing covers it`);
   if (id === "s01" && (m.underHeadline ?? 0) > 0.15) out.push(`${id}: the headline lies over ${pct(m.underHeadline)} of the focus: aim the camera higher or move it back, so the headline sits above what the shot is about`);
@@ -94,7 +114,49 @@ export function judgeMoving(id, when, m) {
   if ((m.inFrame ?? 1) < 0.5) out.push(`${id}: ${at} only ${pct(m.inFrame)} of the focus is in the picture: keep what the shot is about in the picture from its first frame to its last (start it in view, or move the camera with it)`);
   if (m.seen < 0.3) out.push(`${id}: ${at} only ${pct(m.seen)} of the focus can be seen, the rest is behind other things: turn the camera, or cut away or remove what covers it, never what holds the subject`);
   for (const text of m.offFrame ?? []) out.push(`${id}: ${at} the label "${text}" points outside the picture: show it only while its part is in view`);
+  // A label must be on its part all through the shot, not only in the approved last picture.
+  for (const text of m.hidden ?? []) out.push(`${id}: ${at} the label "${text}" points at something hidden behind another part: keep its part in view while the label shows`);
+  for (const text of m.onHeadline ?? []) out.push(`${id}: ${at} "${text}" lies on the headline: move the label or gauge so nothing covers it`);
   return out;
+}
+
+const FAST = { turn: 30, within: 0.6 }; // degrees, seconds: the kit's own orbit (moves.js) turns 26 over a whole shot
+/** A camera that goes round to another side in a moment: the viewer loses where they are, and what stands between crosses the
+ *  picture (car wash film e82b4cb3: a post and a brush). dirs: where the camera looks at even steps through the shot. */
+export function fastTurn(id, dirs, seconds) {
+  const span = Math.max(1, Math.round((FAST.within / seconds) * (dirs.length - 1)));
+  let most = 0;
+  for (let k = 0; k + 1 < dirs.length; k++) {
+    const a = dirs[k], b = dirs[Math.min(dirs.length - 1, k + span)];
+    most = Math.max(most, Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * (180 / Math.PI));
+  }
+  return most > FAST.turn ? [`${id}: as it moves, the camera turns ${Math.round(most)} degrees in about half a second, too fast to follow: stay on one side that shows both the start and the end, or spread the turn over the whole shot, and let nothing large cross the picture`] : [];
+}
+
+/** What the shot changes must be seen changing, not only changed. part: { name, at: share of the shot where it changes
+ *  most, seen: the share of it in plain view over the whole change: a thing may pass behind another on its way }. */
+export function unseenChange(id, { name, at, seen }) {
+  return seen < 0.3 ? [`${id}: as it moves, ${name} changes ${pct(at)} of the way through, but only ${pct(seen)} of it can be seen while it does: keep it in plain view from just before it changes until after: look from the side where it shows, or bring the change to where nothing covers it`] : [];
+}
+
+/** The share of a thing that is in the picture with nothing solid before it; null when it is not drawn. */
+export function inView(THREE, camera, things, thing, far = null) {
+  const theirs = shownIn(thing) ? meshes(THREE, [thing]) : [], points = surfacePoints(THREE, theirs);
+  if (!points.length) return null;
+  camera.updateMatrixWorld();
+  for (const o of things) o.updateWorldMatrix(true, true);
+  const own = new Set(theirs), bg = descendants(far), solid = meshes(THREE, things).filter((o) => !seeThrough(o) && !bg.has(o));
+  const ray = new THREE.Raycaster(), eye = camera.getWorldPosition(new THREE.Vector3());
+  const some = points.filter((_, k) => k % Math.max(1, Math.floor(points.length / 60)) === 0);
+  return some.filter((p) => {
+    const n = p.clone().project(camera);
+    if (Math.abs(n.x) > 1 || Math.abs(n.y) > 1 || n.z >= 1) return false;
+    const to = p.clone().sub(eye), dist = to.length();
+    ray.set(eye, to.normalize());
+    ray.far = dist * 0.98;
+    const hit = firstSolid(cast(ray, solid))?.object;
+    return !hit || own.has(hit);
+  }).length / some.length;
 }
 
 /** Shots that cut to the same camera as the one before: the viewer sees no change, whatever the storyboard's framing says.
@@ -102,20 +164,34 @@ export function judgeMoving(id, when, m) {
  * Two shots in one named place also repeat when the second looks the same way (under 20 degrees apart), from about the
  * same distance (within 25%) at about the same point (moved under a fifth of the distance): a "close-up" taken where the "wide" stood. */
 export function repeatedCameras(shots) {
+  const seen = [];
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  // Near enough the same view of one place: the same side (under 20 degrees), distance (within 25%) and point.
+  const sameView = (s, t) => {
+    const a = s.camera, b = t.camera, da = Math.max(dist(a.pos, a.look), 1e-6), db = Math.max(dist(b.pos, b.look), 1e-6);
+    if (!t.place || t.place !== s.place) return false;
+    const cos = [0, 1, 2].reduce((sum, k) => sum + (a.look[k] - a.pos[k]) * (b.look[k] - b.pos[k]), 0) / (da * db);
+    return cos > Math.cos((20 * Math.PI) / 180) && db / da > 0.8 && db / da < 1.25 && dist(a.look, b.look) < da * 0.2;
+  };
   const out = [];
-  for (let i = 1; i < shots.length; i++) {
-    const a = shots[i - 1].camera, b = shots[i].camera;
-    if (!a || !b) continue;
-    const da = Math.max(dist(a.pos, a.look), 1e-6), db = Math.max(dist(b.pos, b.look), 1e-6);
-    const near = da * 0.03;
-    if (dist(a.pos, b.pos) <= near && dist(a.look, b.look) <= near) {
-      out.push(`${shots[i].id}: has the same camera as ${shots[i - 1].id}: change where it stands or what it looks at, so a "close-up" or "wide" shot looks different from the one before`);
-      continue;
+  for (let i = 0; i < shots.length; i++) {
+    const a = shots[i - 1]?.camera, b = shots[i].camera;
+    if (!b) continue;
+    // A view may come back (a fix is shown where it broke, the end returns to the start), but not again and again.
+    const earlier = seen.filter((s) => sameView(s, shots[i]));
+    seen.push(shots[i]);
+    if (a && !shots[i].holds) {
+      const near = Math.max(dist(a.pos, a.look), 1e-6) * 0.03;
+      if (dist(a.pos, b.pos) <= near && dist(a.look, b.look) <= near) {
+        out.push(`${shots[i].id}: has the same camera as ${shots[i - 1].id}: change where it stands or what it looks at, so a "close-up" or "wide" shot looks different from the one before`);
+        continue;
+      }
+      if (sameView(shots[i - 1], shots[i])) {
+        out.push(`${shots[i].id}: looks the same as ${shots[i - 1].id}: both look at ${shots[i].place} from the same side and distance. Come much closer (a close-up is under half the distance), or look from another side, so the cut shows something new`);
+        continue;
+      }
     }
-    if (!shots[i].place || shots[i].place !== shots[i - 1].place) continue;
-    const cos = [0, 1, 2].reduce((s, k) => s + (a.look[k] - a.pos[k]) * (b.look[k] - b.pos[k]), 0) / (da * db);
-    if (cos > Math.cos((20 * Math.PI) / 180) && db / da > 0.8 && db / da < 1.25 && dist(a.look, b.look) < da * 0.2) out.push(`${shots[i].id}: looks the same as ${shots[i - 1].id}: both look at ${shots[i].place} from the same side and distance. Come much closer (a close-up is under half the distance), or look from another side, so the cut shows something new`);
+    if (earlier.length >= 3) out.push(`${shots[i].id}: looks the same as ${earlier.map((s) => s.id).join(", ")}: this view has been shown ${earlier.length} times already. Come close on the one part the line speaks of, or look from another side`);
   }
   return out;
 }
@@ -130,6 +206,9 @@ const meshes = (THREE, roots) => {
   roots.forEach(walk);
   return out;
 };
+
+/** Whether nothing above this thing hides it. */
+const shownIn = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
 
 const descendants = (root) => {
   const out = new Set();
@@ -194,6 +273,12 @@ function textOverlaps(words) {
   }
   return out;
 }
+
+/** The words that lie on the headline. */
+const onHeadline = (words) => {
+  const head = words.find((w) => w?.dataset?.headline === "1"), text = (head?.textContent ?? "").trim();
+  return text ? textOverlaps([head, ...words.filter((w) => w !== head)]).filter(([a]) => a === text).map(([, b]) => b) : [];
+};
 
 /** The share of these frame points (0,0 top left, 1,1 bottom right) that lie under the headline's words. */
 export function underHeadline(words, points, width = globalThis.innerWidth, height = globalThis.innerHeight) {
@@ -284,7 +369,17 @@ function headCut(THREE, camera, things) {
   });
 }
 
-export function measure(THREE, camera, things, focus, labels, objects = [], far = null, words = []) {
+/** The object, or the part of one, that the storyboard calls "object/part"; null for a thing these objects do not have. */
+export function partOf(objects, name) {
+  const [owner, part] = name.split("/"), o = objects.find((x) => x?.name === owner);
+  if (!o || !part) return o ?? null;
+  let found = null;
+  o.traverse?.((x) => { if (x.userData?.part === part) found ??= x; }); // as shot.js marks them: a part may carry another name
+  return found ?? o.getObjectByName?.(part) ?? null;
+}
+
+/** plan: what the storyboard says of this shot (board.js): on, from and hide. Without one, only the picture itself is measured. */
+export function measure(THREE, camera, things, focus, labels, objects = [], far = null, words = [], plan = /** @type {any} */ (null)) {
   const mine = focus?.length ? meshes(THREE, focus) : [];
   if (!mine.length) return null;
   camera.updateMatrixWorld();
@@ -333,13 +428,31 @@ export function measure(THREE, camera, things, focus, labels, objects = [], far 
   });
   // A background thing may be cropped (the focus has its own rule), but not be mostly out of the picture: asking for every
   // whole object in frame and a large focus at once made the AI shrink and grow things out of their real size.
-  const cutObjects = objects.flatMap((object, i) => {
+  const inside = objects.map((object) => {
     const pts = surfacePoints(THREE, meshes(THREE, [object]));
-    if (!pts.length) return [];
-    const inside = pts.filter((p) => { const n = p.clone().project(camera); return Math.abs(n.x) <= 1.04 && Math.abs(n.y) <= 1.04; }).length;
-    return inside < pts.length * 0.4 ? [object.name || `object ${i + 1}`] : [];
+    return pts.length ? pts.filter((p) => { const n = p.clone().project(camera); return Math.abs(n.x) <= 1.04 && Math.abs(n.y) <= 1.04; }).length / pts.length : 1;
   });
-  return { box, seen, behindPerson, headCut: headCut(THREE, camera, things), inFrame, offFrame, hidden, hiddenObjects, cutObjects, backdrop: backdropOf(THREE, camera, far), sky: skyShare(THREE, camera, things, far, objects), floating: floating(THREE, things, objects, far), overlaps: textOverlaps(words), labelCount: shownLabels.length,
+  const under = (share) => objects.flatMap((object, i) => (inside[i] < share ? [object.name || `object ${i + 1}`] : []));
+  const cutObjects = under(0.4), outObjects = under(0.05);
+  // The one part the shot was planned round, alone: a big thing beside it must not pass for it.
+  const mainThing = plan?.on ? partOf(objects, plan.on) : null, mainPoints = mainThing ? surfacePoints(THREE, meshes(THREE, [mainThing])) : [];
+  let main = null, view = null;
+  if (mainPoints.length) {
+    const at = mainPoints.map((p) => p.clone().project(camera)).filter((n) => n.z < 1), clip = (v) => Math.max(-1, Math.min(1, v));
+    const side = (k) => (at.length ? (clip(Math.max(...at.map((n) => n[k]))) - clip(Math.min(...at.map((n) => n[k])))) / 2 : 0);
+    main = { name: plan.on, w: side("x"), h: side("y"), ...(plan.framing && { framing: plan.framing }) };
+  }
+  const owner = plan?.from && (objects.find((o) => o.name === plan.on?.split("/")[0]) ?? objects[0]);
+  if (owner) {
+    const to = eye.clone().sub(new THREE.Box3().setFromObject(mainPoints.length ? mainThing : focus[0]).getCenter(new THREE.Vector3()));
+    const front = new THREE.Vector3(0, 0, 1).transformDirection(owner.matrixWorld), deg = 180 / Math.PI;
+    view = { from: plan.from, az: (Math.atan2(to.x, to.z) - Math.atan2(front.x, front.z)) * deg, up: Math.atan2(to.y, Math.hypot(to.x, to.z)) * deg };
+  }
+  const strangers = (plan?.hide ?? []).filter((name) => { const thing = partOf(objects, name); return thing && shownIn(thing) && surfacePoints(THREE, meshes(THREE, [thing])).some(inPicture); });
+  // How much of the built things the focus takes in, corner to corner: what a close-up is held to.
+  const across = (list) => { const b = new THREE.Box3(); for (const o of list) b.expandByObject(o); return b.isEmpty() ? 0 : b.getSize(new THREE.Vector3()).length(); };
+  const whole = objects.length ? across(objects) : 0;
+  return { box, seen, ...(whole && { span: across(focus) / whole }), behindPerson, headCut: headCut(THREE, camera, things), inFrame, offFrame, hidden, hiddenObjects, cutObjects, outObjects, ...(main && { main }), ...(view && { view }), strangers, backdrop: backdropOf(THREE, camera, far), sky: skyShare(THREE, camera, things, far, objects), floating: floating(THREE, things, objects, far), overlaps: textOverlaps(words), onHeadline: onHeadline(words), labelCount: shownLabels.length,
     underHeadline: underHeadline(words, sample.map((p) => { const n = p.clone().project(camera); return { x: (n.x + 1) / 2, y: (1 - n.y) / 2 }; })) };
 }
 

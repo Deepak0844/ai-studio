@@ -55,6 +55,9 @@ const SOUND = "You write film/bed.py only (the app writes mix.py and adds the vo
 const FEW_REPLIES = "Every reply re-reads everything so far: read all you need, call the checks and make all the edits of one look in the same reply.";
 const FEW_WRITES = "Every reply re-reads everything so far: read all you need in one reply and write each file whole, in one go.";
 
+// Sewing film 82ec39f1: parts in mid-air, a hand hovering, a hook drawn as a plain disc.
+const TRUE_TO_LIFE = "Rules are musts. Draw each real thing as it is built and works: invent no part or motion, use no plain disc or box for a shaped part, leave nothing floating or passing through.";
+
 /** `few`: the run corrects a few shots and has their part of the storyboard as input/shots.json. */
 export function cutawayHere(step: CutawayStep, few = false): string {
   const page = step !== "board" && step !== "object" && step !== "place";
@@ -66,6 +69,7 @@ export function cutawayHere(step: CutawayStep, few = false): string {
     ...(page ? [`- ${FOLDER}`, `- ${CONTRACT}`, `- ${CAPTIONS}`] : []),
     ...(page && step !== "look" ? [`- ${SOUND}`] : []),
     `- ${page ? FEW_REPLIES : FEW_WRITES}`,
+    `- ${TRUE_TO_LIFE}`,
   ];
   return lines.join("\n");
 }

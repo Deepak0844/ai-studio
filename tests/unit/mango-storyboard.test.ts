@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { boardFor, blueprintNotes, keepShotFields, motionMeasured, parseStoryboard, PART_BUILDS, placeLayers, PART_HOLDS, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, turnNotes, type Shot } from "@/server/mango/storyboard";
+import { boardFor, blueprintNotes, KEEP_ENDS, keepShotFields, motionMeasured, parseStoryboard, PART_BUILDS, placeLayers, PART_HOLDS, runsThroughCut, SHOT_RULES, shotSummary, shotTimes, storyboardProblems, textLimits, turnNotes, type Shot } from "@/server/mango/storyboard";
 import { parseFlatBoard } from "@/server/mango/flat-board";
 import { storyboardFix, storyboardTask } from "@/server/mango/prompts";
 import { FAULT_KINDS, storyboardReviewPrompt } from "@/server/mango/review";
@@ -284,6 +284,8 @@ describe("storyboard blueprints: where parts sit, moves that drive moves, and ea
       "SHOT s02: at the cut from s01, wheel jumps (a part moves 30% of its size): start each of its moves where s01 left it", // s02 says time has passed
     ];
     expect(motionMeasured(said, list, [wheel as never])).toEqual([said[0], said[1], said[3]]);
+    const moving = ["SHOT s01: as it moves, wheel/rim changes 75% of the way through, but only 5% of it can be seen then: keep it in plain view"];
+    expect(motionMeasured(moving, list, [wheel as never])).toEqual(moving);
     const calm = "SHOT s01: the opening is calm: only 0% of what goes on to change has begun by 1.5 s";
     expect(motionMeasured([calm], list, [wheel as never])).toEqual([calm]);
   });
@@ -547,6 +549,10 @@ describe("storyboard picture rules: one place a shot, shared by the code and the
     expect(storyboardReviewPrompt).toContain('Every "show" keeps the picture rules and these limits: never ask for two places in one picture, for a shot to start a move other than where the last shot left it, or for a movement the shot is there to teach to be frozen or taken out.');
     expect(storyboardFix([{ line: "s02", wrong: "w", show: "s" }])).toContain("where it would break a rule, put the fault right another way that keeps the rules");
   });
+  // The same film: its last shot could not show the shoes, so the check had the script's ending rewritten.
+  it("has the picture changed, never the script's first or last line, unless that line is untrue", () => {
+    for (const prompt of [storyboardReviewPrompt, storyboardFix([{ line: "s16", wrong: "w", show: "s" }])]) expect(prompt).toContain(KEEP_ENDS);
+  });
   it("names a kind for every fault the check reports, from the kinds the code matches by", () => {
     for (const k of FAULT_KINDS) expect(storyboardReviewPrompt).toMatch(new RegExp(`(^- ${k}: |"kind":"${k}")`, "m"));
   });
@@ -717,11 +723,20 @@ describe("processes", () => {
     expect(c!.processes ?? []).toEqual([]);
     expect(c!.faults).toContain('process "supply" is not {name, what, through}: left out');
   });
-  it("keeps the first six of more", () => {
-    const seven = Array.from({ length: 7 }, (_, i) => ({ ...supply, name: `p${i + 1}` }));
-    const b = parseStoryboard(board(seven));
-    expect(b!.processes?.map((p) => p.name)).toEqual(["p1", "p2", "p3", "p4", "p5", "p6"]);
-    expect(b!.faults).toContain("7 processes; the first 6 are kept");
+  it("reads a long film's shots, up to 40", () => {
+    const raw = JSON.parse(board([supply])) as { shots: Array<Record<string, unknown>> };
+    const of = (n: number) => JSON.stringify({ ...raw, shots: Array.from({ length: n }, (_, i) => ({ ...raw.shots[0], id: `s${String(i + 1).padStart(2, "0")}`, line: `n${String(i + 1).padStart(2, "0")}` })) });
+    expect(parseStoryboard(of(40))?.shots).toHaveLength(40);
+    expect(parseStoryboard(of(41))).toBeNull();
+  });
+  it("keeps the first 24 of more, and a shot's flow for one left out goes with it", () => {
+    const many = Array.from({ length: 25 }, (_, i) => ({ ...supply, name: `p${i + 1}` }));
+    const raw = JSON.parse(board(many)) as { shots: Array<{ flows?: unknown }> };
+    raw.shots[0]!.flows = { p1: [0, 1], p25: [0, 1] };
+    const b = parseStoryboard(JSON.stringify(raw));
+    expect(b!.processes).toHaveLength(24);
+    expect(b!.shots[0]!.flows).toEqual({ p1: [0, 1] });
+    expect(b!.faults).toContain("25 processes; the first 24 are kept");
   });
   it("knows objects, their parts, places and the place parts it was given", () => {
     expect(problems([supply])).not.toContain("process supply");
@@ -987,5 +1002,30 @@ describe("the storyboard of a few shots", () => {
     expect(few.shots.map((x) => x.id)).toEqual(["s02", "s03", "s04"]);
     expect(few.objects.map((o) => o.name)).toEqual(["cup", "lid"]);
     expect(boardFor(board, ["s01"]).shots.map((x) => x.id)).toEqual(["s01", "s02"]);
+  });
+});
+
+describe("the camera planned in the storyboard, and lists a little too long", () => {
+  it("names a view planned for more than three shots, before any picture", () => {
+    const shots = [1, 2, 3, 4].map((n) => shot({ id: `s0${n}`, line: `n0${n}`, on: "cable", from: "front", framing: n % 2 ? "medium" : "wide" }));
+    expect(check(shots, ["n01", "n02", "n03", "n04"]).join()).not.toContain("share one view");
+    const same = shots.map((s) => ({ ...s, framing: "close-up" as const }));
+    expect(check(same, ["n01", "n02", "n03", "n04"]).join()).toContain("at most 3 shots share one view");
+    expect(check([shot({ on: "pipe" })]).join()).toContain("not in its parts");
+  });
+  it("asks for some side views and a first picture that is not a wall", () => {
+    const lines = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `n0${n}`);
+    const front = lines.map((line, i) => shot({ id: `s0${i + 1}`, line, on: "cable", from: "front", framing: i % 2 ? "medium" : "wide" }));
+    expect(check(front, lines).join()).toContain("0 of 8 shots look from left, right or top");
+    // Petrol pump film e1e6cf64 (2027-01-01): the check itself had turned side views to the front, then one short of the count stopped the film.
+    expect(storyboardProblems(board(front), lines, ["cable"], [], false).join()).not.toContain("left, right or top");
+    const some = front.map((s, i) => (i < 2 ? { ...s, from: "left" as const } : s));
+    expect(check(some, lines).join()).not.toContain("left, right or top");
+    expect(check([shot({ on: "solar-house/back-wall" })]).join()).toContain("never a wall");
+  });
+  it("cuts a list that is too long, with a note, instead of failing the storyboard", () => {
+    const board_ = parseStoryboard(board([shot({ labels: ["a", "b", "c", "d"], headline: "x".repeat(101) })]));
+    expect(board_?.shots[0]?.labels).toEqual(["a", "b", "c"]);
+    expect(board_?.faults?.join()).toContain("at most 3");
   });
 });

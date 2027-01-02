@@ -1,7 +1,7 @@
 import type { Algo } from "./algo";
 import { actorOf, moodOf, stepsOf } from "./algo-board";
 import type { AlgoRun } from "./algo-run";
-import type { ObjectSpec, Shot, Storyboard } from "./storyboard";
+import { strangers, type ObjectSpec, type Shot, type Storyboard } from "./storyboard";
 
 // The first version of a storyboard film's shots, written by the app: the storyboard already says each shot's place, objects,
 // states, flows, words and framing, so the AI is given files that draw, and corrects them (starter-cutaway/shot.js draws them).
@@ -46,7 +46,7 @@ function labelParts(shot: Shot, objects: readonly ObjectSpec[], processes: Story
 const CAMERA_MOVES = new Set(["push-in", "pull-out", "orbit"]);
 
 /** One shot's file, and what the storyboard asks of it that a file made without looking cannot give. */
-function shotFile(board: Storyboard, shot: Shot, sidesOf: (place: string) => readonly string[], readyParts: readonly string[], ran?: { algo: Algo; run: AlgoRun }): { text: string; todo: string[] } {
+function shotFile(board: Storyboard, shot: Shot, sidesOf: (place: string) => readonly string[], readyParts: readonly string[], ran?: { algo: Algo; run: AlgoRun }, fixes?: ReadonlySet<string>): { text: string; todo: string[] } {
   const i = board.shots.indexOf(shot), todo: string[] = [];
   const head = "// Written by the app from the storyboard; ../app/shot.js lists every option.\n";
   if (shot.card) {
@@ -71,7 +71,14 @@ function shotFile(board: Storyboard, shot: Shot, sidesOf: (place: string) => rea
   }
   if (Object.values(shot.flows ?? {}).some(([a, b]) => a > 0 || b > 0)) lines.push(`  flows: ${js(shot.flows)},`);
   const focus = shot.parts.filter((p) => drawn.some((o) => p === o.name || p.startsWith(`${o.name}/`)) || (shot.place && p.startsWith(`${shot.place}/`)));
-  if (focus.length) lines.push(`  focus: ${js(focus)},`);
+  const on = shot.on && focus.includes(shot.on) ? [shot.on] : focus;
+  if (on.length) lines.push(`  focus: ${js(on)},`);
+  if (shot.from) lines.push(`  from: ${js(shot.from)},`);
+  const hide = strangers(board, shot);
+  if (hide.length) lines.push(`  hide: ${js(hide)},`);
+  // A fix is shown in the view its break had (the storyboard's rule), so the repeated-view check must let this cut be.
+  const prev = board.shots[i - 1];
+  if (fixes?.has(shot.line) && prev?.on && prev.on === shot.on && prev.from === shot.from && prev.framing === shot.framing && prev.place === shot.place) lines.push("  holds: true,");
   if (shot.framing) lines.push(`  framing: ${js(shot.framing)},`);
   const side = shot.place ? sidesOf(shot.place).find((x) => new RegExp(`\\b${x}\\b`, "i").test(`${shot.shows} ${shot.action ?? ""}`)) : undefined;
   if (side) lines.push(`  side: ${js(side)},`);
@@ -161,8 +168,8 @@ export type ShotDrafts = { files: Record<string, string>; todo: string[] };
 
 /** The film's page, look and shots as the storyboard says them, by their path in the work folder, and what is left to do by
  *  eye. durations: each spoken line's seconds, in the order they are said. */
-export function draftShots(board: Storyboard, durations: Record<string, number>, o: { sides?: Record<string, readonly string[]>; readyParts?: readonly string[]; algo?: { algo: Algo; run: AlgoRun }; openEnd?: boolean } = {}): ShotDrafts {
-  const made = board.shots.map((s) => ({ id: s.id, ...shotFile(board, s, (p) => o.sides?.[p] ?? [], o.readyParts ?? [], o.algo) }));
+export function draftShots(board: Storyboard, durations: Record<string, number>, o: { sides?: Record<string, readonly string[]>; readyParts?: readonly string[]; algo?: { algo: Algo; run: AlgoRun }; openEnd?: boolean; fixes?: ReadonlySet<string> } = {}): ShotDrafts {
+  const made = board.shots.map((s) => ({ id: s.id, ...shotFile(board, s, (p) => o.sides?.[p] ?? [], o.readyParts ?? [], o.algo, o.fixes) }));
   return {
     files: { "film/look.js": lookFile(board), ...Object.fromEntries(made.map((m) => [`film/shots/${m.id}.js`, m.text])), "film/index.html": indexPage(board.shots, durations, !!o.openEnd) },
     todo: made.flatMap((m) => m.todo),
