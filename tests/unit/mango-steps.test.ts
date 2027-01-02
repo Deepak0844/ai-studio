@@ -1081,15 +1081,16 @@ describe("the script editor", () => {
     expect(w.runs[2]!.prompt).toContain('"shoves" (say push)');
   });
 
-  it("has a ladder's weak join put right in the same edit, never an explainer's", async () => {
+  it("has a ladder's half-finished last line put right in the same edit, never an explainer's", async () => {
     const run = async (shape?: "ladder") => {
       const w = edited((r) => (r.step === "review" ? ok("[]") : undefined));
       w.files["film/TURNS.json"] = '{"turns":[]}';
+      w.files["film/lines.json"] = '[{"id":"n01","text":"It fails."},{"id":"n02","text":"So take a closer look, because"}]';
       await runFilm(w.deps, newFilmState({ ...brief, ...(shape && { shape }) }));
       return w.runs.map((r) => r.prompt).join("\n");
     };
-    expect(await run("ladder")).toContain("does not run into line 1");
-    expect(await run()).not.toContain("does not run into line 1");
+    expect(await run("ladder")).toContain("stops half way");
+    expect(await run()).not.toContain("stops half way");
   });
 
   it("has a ladder told like an earlier film told another way in the same edit, never an explainer", async () => {
@@ -1136,6 +1137,38 @@ describe("the script editor", () => {
     const s = newFilmState({ ...brief, shape: "ladder" });
     await runFilm(w.deps, s);
     expect(s.scriptCheck?.status).toBe("malformed");
+  });
+
+  // Owner, 2027-01-01: "app should learn". Notes on pictures became lessons for later films; notes on scripts were used once and lost.
+  it("turns the owner's note on a script into a lesson for later scripts", async () => {
+    const rule = "When a line brings in a new part, say which part already there moves it.";
+    const w = edited((r) => (r.step === "review" ? ok(r.prompt.includes("sent it back") ? JSON.stringify([rule]) : "[]") : undefined));
+    const kept: unknown[][] = [];
+    Object.assign(w.deps, { lessons: async (about?: string) => (about === "script" ? ["Known rule about scripts."] : ["A rule about pictures."]), recordLesson: async (...a: unknown[]) => { kept.push(a); } });
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { notes: "Nobody can tell what moves the sheet." });
+    expect(kept).toEqual([[rule, "send_back", "script"]]);
+    const ask = w.runs.find((r) => r.prompt.includes("sent it back"))!;
+    for (const need of ["Nobody can tell what moves the sheet.", "Known rule about scripts.", "Hi."]) expect(ask.prompt).toContain(need);
+  });
+  it("gives the lessons about scripts to the writer and the editor, never those about pictures", async () => {
+    const w = edited((r) => (r.step === "review" ? ok("[]") : undefined));
+    Object.assign(w.deps, { lessons: async (about?: string) => (about === "script" ? ["Known rule about scripts."] : ["A rule about pictures."]) });
+    await runFilm(w.deps, newFilmState(brief));
+    expect(steps(w.runs)).toEqual(["treatment", "review"]);
+    for (const r of w.runs) {
+      expect(r.prompt).toContain("Known rule about scripts.");
+      expect(r.prompt).toContain("the rule above wins");
+      expect(r.prompt).not.toContain("A rule about pictures.");
+    }
+  });
+  it("still rewrites the script when the lesson cannot be made or saved", async () => {
+    const w = edited((r) => (r.step === "review" ? ok(r.prompt.includes("sent it back") ? '["A rule long enough."]' : "[]") : undefined));
+    Object.assign(w.deps, { recordLesson: async () => { throw new Error("disk full"); } });
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { notes: "Simpler." })).toMatchObject({ status: "waiting", gate: "treatment" });
   });
 
   it("a script the editor passes, or an editor that fails, goes to the owner unchanged", async () => {
@@ -1493,6 +1526,24 @@ describe("storyboard films (new Cutaway 3D)", () => {
     };
     const boards = (runs: AiRequest[]) => runs.filter((r) => r.step === "board" || r.inputs["storyboard.json"]);
 
+    it("never fails a film over But or So once its storyboard is paid for: it tells the owner", async () => {
+      const w = makeLadder(good), s = newFilmState(ladder);
+      w.files["film/lines.json"] = JSON.stringify(ids.map((id, i) => ({ id, text: i && i < 5 ? `But line ${i + 1}.` : `Line ${i + 1}.` })));
+      expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+      expect(s.board).toBe("done");
+      expect(s.lengthNote).toContain("But or So");
+    });
+    it("tells the storyboard fix how long a line may be, and a line it still makes too long is told to the owner, never a lost film (car wash e82b4cb3)", async () => {
+      const long = `Line ${"word ".repeat(18)}`.trim(); // 19 words, one over
+      const w = makeLadder(good, fault, (r) => {
+        if (r.step === "board" && r.prompt.includes("found these faults")) w.files["film/lines.json"] = JSON.stringify(ids.map((id, i) => ({ id, text: i === 4 ? `${long}.` : `Line ${i + 1}.` })));
+        return undefined;
+      });
+      const s = newFilmState(ladder);
+      expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+      expect(boards(w.runs)[2]!.prompt).toContain("at most 18 spoken words");
+      expect(s.lengthNote).toContain("Line n05 has 19 spoken words");
+    });
     it("gives the storyboard, its check and its fix the turns", async () => {
       const w = makeLadder(good, fault);
       expect(await runFilm(w.deps, newFilmState(ladder))).toMatchObject({ status: "waiting", gate: "treatment" });

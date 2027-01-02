@@ -101,17 +101,17 @@ export function hardWords(lines: readonly FilmLine[], lang: Lang, o: { topic: st
 export const LADDER_FLOW_WORDS = 9;
 /** Below this many lines the average says little. */
 const FLOW_MIN_LINES = 8;
-/** The words a last line can stop on so that line 1 finishes the sentence. */
-const JOINING = /\b(when|whenever|if|because|until|while|unless|before|after|once|where|that|as|like|and|but|since|every time)\W*$/i;
+/** The words a last line stops on when it is left half said. */
+const JOINING = /\b(when|whenever|if|because|until|while|unless|before|after|once|where|that|as|like|and|but|since|every time)[^\p{L}.!?]*$/iu;
 
-/** The last line stops open, so line 1 finishes its sentence when the film plays again: the join takes no pause. */
+/** The last line stops half way. Films written before 2027-01-01 did so on purpose, for line 1 to finish it on replay: their join takes no pause. */
 export function endsOpen(lines: readonly FilmLine[]): boolean {
   const text = fold(lines.at(-1)?.text ?? "");
   return /(\.\.\.|…)$/.test(text) || JOINING.test(text);
 }
 
 /** How an English ladder flows, for the script editor like hardWords: a request for an edit, never a failed film. */
-export function ladderNotes(lines: readonly FilmLine[], lang: Lang, o: { tease?: boolean; noJoin?: boolean }): Array<{ line: string; wrong: string; show: string }> {
+export function ladderNotes(lines: readonly FilmLine[], lang: Lang): Array<{ line: string; wrong: string; show: string }> {
   const last = lines.at(-1);
   if (lang !== "en" || !last) return [];
   const average = lines.reduce((n, l) => n + wordCount(l.say ?? l.text), 0) / lines.length;
@@ -121,10 +121,10 @@ export function ladderNotes(lines: readonly FilmLine[], lang: Lang, o: { tease?:
       wrong: `it sounds chopped: ${lines.length} lines of ${average.toFixed(1)} words on average`,
       show: `join a small fact to the line that uses it, until the lines hold about ${LADDER_AVERAGE_WORDS.en} words on average (never over ${LADDER_LINE_WORDS.en}). A problem and its fix stay two lines`,
     }] : []),
-    ...(!o.tease && !o.noJoin && !JOINING.test(fold(last.text)) ? [{
+    ...(endsOpen(lines) ? [{
       line: last.id,
-      wrong: "it does not run into line 1 when the film plays again",
-      show: "a short line that stops on a joining word (when, if, because), so that line 1, word for word, finishes its sentence. The answer is said before it",
+      wrong: "the film's last line stops half way, so the ending sounds cut off",
+      show: "a whole sentence that closes the film: the opening's trouble beaten, or one true thing the viewer can now do or notice",
     }] : []),
   ];
 }
@@ -139,10 +139,19 @@ export function averageProblems(lines: readonly FilmLine[], lang: Lang): string[
   return average > most + AVERAGE_SLACK ? [`The lines hold ${average.toFixed(1)} words on average: bring that to ${most} or fewer by splitting or cutting the longest ones.`] : [];
 }
 
+/** A lineProblems finding about style, not a broken script: asked for once, then told to the owner, never a lost film. */
+export const isStyle = (problem: string): boolean => problem.includes("to start with But or So");
+
+/** The most spoken words a line may hold. */
+export const lineMax = (lang: Lang, ladder: boolean): number => forLang(ladder ? LADDER_LINE_WORDS : LINE_MAX_WORDS, lang);
+
+/** A lineProblems finding about a line over its words: a storyboard's fix that leaves one is told to the owner, never a lost film. */
+export const isLong = (problem: string): boolean => problem.includes("spoken words: split it");
+
 /** Empty list = the lines pass. */
 export function lineProblems(lines: readonly FilmLine[], lang: Lang, ladder = false): string[] {
   const out: string[] = [];
-  const max = forLang(ladder ? LADDER_LINE_WORDS : LINE_MAX_WORDS, lang);
+  const max = lineMax(lang, ladder);
   for (const l of lines) {
     const n = wordCount(l.say ?? l.text);
     if (n > max) out.push(`Line ${l.id} has ${n} spoken words: split it or cut it to ${max} or fewer.`);

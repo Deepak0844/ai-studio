@@ -151,6 +151,59 @@ describe("one AI look and one fix", () => {
     expect(w.runs[1]!.session).toEqual({ id: w.runs[0]!.session.id, resume: true });
     expect(w.s.motionLeft).toBeUndefined();
   });
+  // Car wash film e82b4cb3: two changed shots hid the mirror, and the app rendered them unmeasured.
+  describe("a finished film sent back", () => {
+    const hidden = (line: string) => ({ line, wrong: `SHOT ${line}: in the middle of the shot only 16% of the focus can be seen`, show: "" });
+    async function sentBack(o: { touches?: string[]; motion?: () => ReturnType<typeof hidden>[]; stopAfterChange?: boolean } = {}) {
+      let back = false, stop = !!o.stopAfterChange;
+      const w = make({
+        motion: () => (back ? o.motion?.() ?? [] : []),
+        ai: (r) => {
+          if (r.step === "change") for (const f of o.touches ?? []) w.files[f] = `${w.files[f] ?? ""} changed`;
+          if (back && r.step === "build" && stop) { stop = false; return cutOff(20_000); }
+          return undefined;
+        },
+      });
+      w.files["film/shots/s01.js"] = "one"; w.files["film/shots/s02.js"] = "two";
+      await w.toStills();
+      await runFilm(w.deps, w.s, { approve: true });
+      w.runs.length = 0; w.sheets.length = 0; back = true;
+      const out = await runFilm(w.deps, w.s, { change: "s02: show the mirror" });
+      return { w, out };
+    }
+    it("measures the shots the note changed, redraws them once with the note, and measures again", async () => {
+      let n = 0;
+      const { w, out } = await sentBack({ touches: ["film/shots/s02.js"], motion: () => (++n === 1 ? [hidden("s02"), hidden("s01")] : []) });
+      expect(out).toMatchObject({ status: "done" });
+      expect(w.runs.map((r) => r.step)).toEqual(["change", "build"]);
+      expect(w.sheets).toEqual(["motion s02", "motion s02"]);
+      expect(w.runs[1]!.prompt).toContain("s02");
+      expect(w.runs[1]!.prompt).not.toContain("SHOT s01"); // the note left that shot alone
+      expect(w.runs[1]!.inputs["notes.md"]).toContain("show the mirror");
+      expect(w.s).toMatchObject({ notes: null, motionLeft: [expect.stringContaining("s01")] });
+      expect(w.s.changing).toBeUndefined();
+      expect(w.s.sentBack).toBeUndefined();
+    });
+    it("pays for one redraw only, and tells the owner what is still wrong", async () => {
+      const { w } = await sentBack({ touches: ["film/shots/s02.js"], motion: () => [hidden("s02")] });
+      expect(w.runs.map((r) => r.step)).toEqual(["change", "build"]);
+      expect(w.s.motionLeft?.[0]).toContain("s02");
+    });
+    it("redraws nothing when the changed shots measure right, or when the note changed no picture", async () => {
+      expect((await sentBack({ touches: ["film/shots/s02.js"] })).w.runs.map((r) => r.step)).toEqual(["change"]);
+      const sound = await sentBack({ touches: ["film/bed.py"], motion: () => [hidden("s01")] });
+      expect(sound.w.runs.map((r) => r.step)).toEqual(["change"]);
+      expect(sound.w.sheets).toEqual([]);
+    });
+    it("does not buy the change again when the redraw was cut off", async () => {
+      let n = 0;
+      const { w } = await sentBack({ touches: ["film/shots/s02.js"], motion: () => (++n === 1 ? [hidden("s02")] : []), stopAfterChange: true });
+      await runFilm(w.deps, w.s);
+      expect(w.runs.filter((r) => r.step === "change")).toHaveLength(1);
+      expect(w.s.changing).toBeUndefined();
+      expect(w.s.finalPath).toBe("final.mp4");
+    });
+  });
   it("reads the storyboard once: after its fix the owner sees what was changed, and no second read is bought", async () => {
     const wrong = [{ line: "s01", kind: "place", wrong: "a phone under water", show: "on land" }, { line: "facts", kind: "facts", wrong: "the coils spin", show: "the shell spins" }];
     const w = make({ ai: (r) => (r.inputs["storyboard.json"] && r.seed === "script" ? ok(JSON.stringify(wrong)) : undefined) });

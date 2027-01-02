@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { averageProblems, hardWords, ladderNotes, lineProblems } from "@/server/mango/script-lines";
+import { averageProblems, endsOpen, hardWords, ladderNotes, lineProblems } from "@/server/mango/script-lines";
 
 const L = (texts: string[], say?: Record<number, string>) => texts.map((text, i) => ({ id: `n${String(i + 1).padStart(2, "0")}`, text, ...(say?.[i] ? { say: say[i] } : {}) }));
 
@@ -104,27 +104,28 @@ describe("hardWords", () => {
   });
 });
 
-// Skybridge film 398c78d4 (2026-12-27): 18 clipped lines, and a last line that did not run into the first.
+// Skybridge film 398c78d4 (2026-12-27): 18 clipped lines. Paper test 2027-01-01: three of five scripts were marked down for a last line that stops half way.
 describe("ladderNotes", () => {
   const chopped = ["You step onto a bolted skybridge between the Petronas Towers, and it cracks.", "The wind moves the towers apart and together.", "So, you unbolt the bridge and let it slide.", "It's about 58 meters long, held only at the ends.", "But the middle bends down!", "So, two steel legs from 12 floors below hold it up.", "But the legs are fixed tight.", "When the towers move, the legs crack!", "So, you give each foot a ball joint.", "It's a round end that can turn.", "Now the legs just tilt.", "Bolt it, and soon..."];
-  const notes = (lines: string[], o = {}) => ladderNotes(L(lines), "en", o).map((f) => f.wrong).join(" ");
+  const notes = (lines: string[]) => ladderNotes(L(lines), "en").map((f) => f.wrong).join(" ");
   const flowing = Array(9).fill("You put a strong spring under the seat, and it holds.");
 
-  it("asks for clipped lines to be joined, and for a last line that line 1 finishes", () => {
+  it("asks for clipped lines to be joined", () => {
     expect(notes(chopped)).toContain("chopped");
-    expect(notes(chopped)).toContain("does not run into line 1");
   });
-  it("passes lines that flow and a last line that stops on a joining word", async () => {
-    const { LADDER_EXAMPLE_LINES } = await import("@/server/mango/ladder-packs");
-    expect(notes([...LADDER_EXAMPLE_LINES])).toBe("");
-    expect(notes([...flowing, "It has to slide, because if..."])).toBe("");
+  it.each(["So take a closer look, because", "So check the slider first when", "Bolt it, and soon..."])("asks for a last line that stops half way to be finished: %s", (end) => {
+    expect(notes([...flowing, end])).toContain("stops half way");
   });
-  it("asks for no join where a home thing has become the machine: that line is the ending", () => {
-    expect(notes([...flowing, "And your clothesline is a ropeway."], { noJoin: true })).toBe("");
+  it.each(["And your clothesline is a ropeway.", "Next time, the brakes fail.", "Now your tea stays hot longer than before."])("passes a last line that is a whole sentence: %s", (end) => {
+    expect(notes([...flowing, end])).toBe("");
   });
-  it("asks for no join where the last line is a series tease, and leaves Tamil and a very short script alone", () => {
-    expect(notes([...flowing, "Next time, the brakes fail."], { tease: true })).toBe("");
-    expect(ladderNotes(L(["அ.", "ஆ."]), "ta", {})).toEqual([]);
-    expect(notes(["It fails.", "You fix it, until..."])).toBe("");
+  it("passes both examples the writer is shown, and leaves Tamil alone", async () => {
+    const { LADDER_EXAMPLE_LINES, LADDER_WANT_LINES } = await import("@/server/mango/ladder-packs");
+    for (const example of [LADDER_EXAMPLE_LINES, LADDER_WANT_LINES]) expect(notes([...example])).toBe("");
+    expect(ladderNotes(L(["அ.", "ஆ."]), "ta")).toEqual([]);
+  });
+  it("still knows an older film's open last line, so that film keeps its tight join", () => {
+    for (const text of ["And that's what waits under your feet when...", "It has to slide, because", "Don't force it, if,"]) expect(endsOpen(L([text]))).toBe(true);
+    expect(endsOpen(L(["Now your tea stays hot longer than before."]))).toBe(false);
   });
 });

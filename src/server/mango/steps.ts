@@ -5,21 +5,21 @@ import { factProofPrompt, type FactProof, judgeProof, proofInput, proofSources }
 import type { ReadPage } from "@/server/net/read-page";
 import { answered, checkResult, sourcesReviewPrompt, type CheckResult, LADDER_CHECK, LADDER_OPENING_CHECK, BOARD_NOTE_CHECK, algoReviewPrompt, ladderReviewPrompt, coldListenerPrompt, dropMotionOnly, keptLookPrompt, keptLookRedraw, noProgress, parseFindings, redrawPrompt, reviewPrompt, type Finding, scriptReviewPrompt, storyboardReviewPrompt, stillsRedraw, stillsReviewPrompt, motionRedraw } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
-import { lengthNotes, minTurnsFor, parseTurns, promisedInLine1, type Turns } from "./ladder";
+import { lengthNotes, minTurnsFor, parseTurns, type Turns } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
 import { KnownFailure } from "@/server/core/paid-call";
 import { castTask } from "./cast";
 import { cutawayHere, isCutawayStep } from "./cutaway-prompts";
 import { flatLimits, flatNotes, flatProblems, parseFlatBoard } from "./flat-board";
 import { flatBoardFix, flatBoardReview, flatBoardTask, flatHere, flatLookNote, flatLookTask, flatMotionTask, flatPicturesFix, flatPicturesReview } from "./flat-prompts";
-import { extractLessonsPrompt, formatLessons, PAGE_FAULT, parseLessonRules } from "./lessons";
+import { extractLessonsPrompt, formatLessons, PAGE_FAULT, parseLessonRules, scriptLessonPrompt } from "./lessons";
 import { type Algo, ALGO_CODE, ALGO_FILE, ALGO_KEEP, parseAlgo } from "./algo";
 import { ALGO_CHECK, ALGO_SHOTS, algoBoardNotes, algoBoardProblems } from "./algo-board";
 import { type AlgoResult, type AlgoRun, runReport } from "./algo-run";
 import { ANSWER_FILE, answerProblems, shapeProblems, SIDECAR } from "./shape-check";
 import { parseRiddle } from "./riddle";
 import { lengthProblems, spokenSeconds } from "./length-check";
-import { hardWords, ladderNotes, lineProblems } from "./script-lines";
+import { hardWords, isLong, isStyle, ladderNotes, lineMax, lineProblems } from "./script-lines";
 import { alikeNotes, type PastScript } from "./script-alike";
 import { tamilNotes } from "./tamil-lines";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
@@ -130,10 +130,10 @@ export interface FilmDeps {
   measuredFaults?(gate: "stills" | "motion"): Promise<Finding[]>;
   /** What the page's own checks (flows, word timing) said on the sheet just drawn. */
   pageChecks?(): Promise<PageCheck[]>;
-  /** Active generic lessons from earlier films of this style. */
-  lessons?(): Promise<string[]>;
+  /** Active generic lessons from earlier films: about the pictures of this style, or about scripts. */
+  lessons?(about?: "script"): Promise<string[]>;
   /** Persists a distilled generic lesson (non-fatal). */
-  recordLesson?(rule: string, source: "send_back" | "fault"): Promise<void>;
+  recordLesson?(rule: string, source: "send_back" | "fault", about?: "script"): Promise<void>;
   motionSheet?(only?: string[]): Promise<boolean>;
   /** A storyboard film: the ready parts a shot may name. */
   partNames?: string[];
@@ -267,8 +267,8 @@ export interface FilmState {
   warnings?: string[];
   /** Moments where the finished film lost what the owner approved in the test pictures, and was not put right. */
   lookDrift?: string[];
-  /** A finished film sent back: the note is still to be applied, or applied and waiting for its render. */
-  changing?: "drawing" | "rendering";
+  /** A finished film sent back: the note is still to be applied, applied and being measured, or waiting for its render. */
+  changing?: "drawing" | "checking" | "rendering";
   /** The id of the last such send-back, so each one is applied once. */
   appliedVideoSendBack?: string;
   /** What the owner asked after seeing pictures or the video, and what the AI said it did. */
@@ -279,7 +279,7 @@ export interface FilmState {
    *  redrawn (the list): what the AI look found and was then drawn again; only measured since, so the owner looks at those.
    *  Stage redrawn: the redraw ran and was saved, and what follows it has not started, so a Retry does not draw again. */
   review?: { stage: "checking" | "redraw" | "redrawn" | "rechecking" | "done"; checked: boolean; open: Finding[]; round?: number; unfixed?: string; sourced?: true; looked?: true; measured?: "clear" | "found"; picture?: PictureStatus; redrawn?: Finding[]; checks?: PageCheck[] };
-  /** The owner's note on the test pictures: what each file was before its drawing run, then what that run changed (a shot's id,
+  /** The owner's note on the test pictures or the finished film: what each file was before its drawing run, then what that run changed (a shot's id,
    *  "object/NAME", "place/NAME" or "shared"); open is what is wrong and is told to the owner, not drawn again. */
   sentBack?: { open: Finding[]; before?: Record<string, string>; changed?: string[] };
   /** This step's drawing is saved as made but the app cannot copy it: Retry has it repaired first, it is not drawn again. */
@@ -346,25 +346,27 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       s.gate = null;
       await deps.save(s);
     } else {
-      const sentBackLook = s.gate.id === "look";
+      const sentBackLook = s.gate.id === "look", sentBackScript = s.gate.id === "treatment";
+      const script = sentBackScript ? ((await deps.readWork("film/lines.json").catch(() => null)) ?? "") : "";
       const openFaults = sentBackLook ? (s.review?.open ?? []).map((f) => `${f.line}: ${f.wrong}`) : [];
       s.notes = decision.notes.slice(0, 4000);
       // A changed script gets a new storyboard.
-      if (s.gate.id === "treatment") { delete s.board; delete s.boardSession; delete s.boardFound; delete s.boardCheck; delete s.boardOpen; delete s.boardFacts; delete s.objects; delete s.scriptEdit; delete s.scriptCheck; }
+      if (sentBackScript) { delete s.board; delete s.boardSession; delete s.boardFound; delete s.boardCheck; delete s.boardOpen; delete s.boardFacts; delete s.objects; delete s.scriptEdit; delete s.scriptCheck; }
       // The owner's redraw is checked like the first drawing, so they are not the one who finds its faults.
       if (sentBackLook && !s.appDrawn) { s.sentBack = { open: s.review?.open ?? [] }; delete s.review; }
       // Save the owner's decision BEFORE any optional lesson-extraction call so a crash/retry never re-buys it.
       s.gate = null;
       await deps.save(s);
-      if (sentBackLook && !s.appDrawn && deps.recordLesson && s.notes) {
+      if (((sentBackLook && !s.appDrawn) || sentBackScript) && deps.recordLesson && s.notes) {
         const from = deps.now();
-        const r = await deps.ai({ step: "review", prompt: extractLessonsPrompt(s.notes, openFaults), session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs: {}, keepWork: false }).catch(() => null);
+        const prompt = sentBackScript ? scriptLessonPrompt(s.notes, script, (await deps.lessons?.("script").catch(() => [])) ?? []) : extractLessonsPrompt(s.notes, openFaults);
+        const r = await deps.ai({ step: "review", prompt, session: { id: deps.newId(), resume: false }, seed: "script", search: false, inputs: {}, keepWork: false }).catch(() => null);
         if (r) {
           s.spentUsd += r.usd;
           const u = r.usage;
           if (r.usd || u) s.rows.push({ step: "review", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
           await deps.save(s);
-          if (r.ok) for (const rule of parseLessonRules(r.text)) await deps.recordLesson(rule, "send_back").catch(() => undefined);
+          if (r.ok) for (const rule of parseLessonRules(r.text)) await deps.recordLesson(rule, "send_back", ...(sentBackScript ? ["script" as const] : [])).catch(() => undefined);
         }
       }
     }
@@ -581,10 +583,15 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     if (!r.ok && r.limit) throw new Stop({ status: "paused", until: r.resumeAt });
     return checkResult(r, max);
   };
+  /** What the owner's notes on earlier scripts taught, for the writer and the editor. */
+  const scriptLessons = async (): Promise<string> => {
+    const rules = (await deps.lessons?.("script")) ?? [];
+    return rules.length ? `${formatLessons(rules)}\nWhere one of these goes against a rule above, the rule above wins.` : "";
+  };
   const critique = async (): Promise<CheckResult> => {
     const ladder = s.brief.shape === "ladder", ran = s.brief.shape === "algorithm" ? await algorithm() : null;
     const inputs = { "brief.md": briefText(s.brief), "lines.json": await need("film/lines.json"), "treatment.md": await need("film/TREATMENT.md"), "facts.md": await need("film/FACTS.md"), ...(ladder && { "turns.json": (await deps.readWork(SIDECAR.ladder)) ?? "" }), ...(ran && { "algo.json": (await deps.readWork(ALGO_FILE)) ?? "", "run.md": runReport(ran) }) };
-    const edit = await reader(ladder ? ladderReviewPrompt : ran ? algoReviewPrompt : scriptReviewPrompt, inputs, 8);
+    const edit = await reader((ladder ? ladderReviewPrompt : ran ? algoReviewPrompt : scriptReviewPrompt) + (await scriptLessons()), inputs, 8);
     if (!ladder) return edit;
     const heard = JSON.stringify(parseLines(inputs["lines.json"]).map(({ id, text }) => ({ id, text })));
     const cold = await reader(coldListenerPrompt, { "heard.json": heard }, 4);
@@ -688,7 +695,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const asked = first.findings;
       const notes = await codeProblems();
       c.before ??= (await deps.readWork("film/STORYBOARD.json")) ?? undefined; // a fix cut off part way keeps the first one
-      if (notes.length || asked.length) await ai("board", (flat ? flatBoardFix(asked, notes, shape) : storyboardFix(asked, notes, !!(await ladderTurns()), !!ran)) + noted, { ...runFile, saved: () => { c.fix = asked; } });
+      if (notes.length || asked.length) await ai("board", (flat ? flatBoardFix(asked, notes, shape) : storyboardFix(asked, notes, !!(await ladderTurns()), !!ran)) + `\nA line you change holds at most ${lineMax(s.brief.lang, shape === "ladder")} spoken words, even where a suggested line above is longer: count them.` + noted, { ...runFile, saved: () => { c.fix = asked; } });
       c.fix = asked;
       await deps.save(s);
       return asked;
@@ -700,7 +707,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       delete c.before;
     }
     // Blueprint gaps left after the fix (a part's spot, an object's state) are shown with the storyboard, never a failed film.
-    const left = [...(await codeProblems(false)), ...(await checkLines())];
+    const said = (await checkLines()).filter((p) => !isStyle(p)), long = said.filter(isLong);
+    const left = [...(await codeProblems(false)), ...said.filter((p) => !isLong(p))];
     if (left.length) {
       delete c.fix; // Run again gets one more fix round
       await deps.save(s);
@@ -709,6 +717,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     // It is not read again (the second read cost as much as the first): the owner sees what the check had changed and judges it.
     s.boardOpen = fix.filter((f) => f.line !== "facts");
     s.boardFacts = fix.filter((f) => f.line === "facts");
+    if (long.length) s.lengthNote = [s.lengthNote, ...long].filter(Boolean).join(" ");
     s.board = "done";
     await deps.save(s);
   };
@@ -931,7 +940,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       nothing: !changed.length,
       // A changed object, place or shared file is in other shots too: then every picture is looked at.
       only: shots.length === changed.length && shots.length ? shots : undefined,
-      mine: (f: Finding) => !f.keep,
+      // The page says its faults at the cuts of every shot, also when only some are measured: a finished film's other shots
+      // were watched by the owner and stay as they are.
+      mine: (f: Finding) => !f.keep && (!s.changing || shots.length !== changed.length || shots.includes(f.line)),
       touched: (f: Finding) => { const source = sourceOf(f); return source ? changed.includes(source) : shots.length ? shots.includes(f.line) : changed.includes("shared"); },
     };
   };
@@ -979,7 +990,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       if (bypass) {
         await at("redraw", [bypass]);
       } else {
-        const limits = check.measured === "stills" ? noteLimits() : null;
+        const limits = check.measured === "stills" || s.changing ? noteLimits() : null;
+        if (s.changing && limits?.nothing) return done([]); // only the sound was changed
         const all = await judge(check, limits?.only, !limits?.nothing), looked = limits && all ? all.filter(limits.mine) : all;
         if (limits && all) {
           s.sentBack!.open = [...all.filter((f) => !limits.mine(f)), ...s.sentBack!.open.filter((f) => limits.nothing || (limits.only && !limits.only.includes(f.line)))];
@@ -1040,6 +1052,12 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       if (round >= check.rounds || !open.length || left === null || noProgress(found, open)) return done(open); // a redraw that cleared nothing is not paid for again
       await at("redraw", open, round + 1);
     }
+  };
+  const checkMotion = async () => {
+    await drawAndReview("build", null, motionCheck());
+    const left = s.review?.open ?? [];
+    if (left.length) s.motionLeft = [`The app measured these shots' movement as still wrong after one fix: ${left.map((f) => `${f.line} ${f.wrong}`).join("; ")}.`.slice(0, 900)];
+    else delete s.motionLeft;
   };
   /** True when this Retry only checks the same drawing again: the drawing run is skipped. */
   const recheckOnly = (step: "look" | "build") => s.subjectFail?.step === step && s.subjectFail.recheck;
@@ -1114,7 +1132,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         // Edits waiting to be applied mean the plan is already written: a Retry or a pause does not research again.
         if (!Array.isArray(s.scriptEdit) && !s.written) {
           // A note on a script already written goes to its own task (stop-motion keeps its own words).
-          await ai("treatment", s.notes && s.session && !animi ? keeping(MANGO_PROMPTS.scriptSentBack) : PROMPTS.treatment(s.brief.style, { ...s.brief, ...(s.appDrawn && { appDrawn: true }) }));
+          await ai("treatment", s.notes && s.session && !animi ? keeping(MANGO_PROMPTS.scriptSentBack) : PROMPTS.treatment(s.brief.style, { ...s.brief, ...(s.appDrawn && { appDrawn: true }) }) + (await scriptLessons()));
           await need("film/FACTS.md");
           await need("film/TREATMENT.md");
           parseLines(await need("film/lines.json"));
@@ -1124,9 +1142,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         if (deps.editScript && !animi && s.scriptEdit !== "done" && (!s.brief.shape || s.brief.shape === "explain" || s.brief.shape === "ladder" || s.brief.shape === "algorithm")) {
           if (!Array.isArray(s.scriptEdit)) {
             const read = await critique();
-            const said = parseLines(await need("film/lines.json")), { lang, topic, hook, tease } = s.brief;
+            const said = parseLines(await need("film/lines.json")), { lang, topic, hook } = s.brief;
             const turns = s.brief.shape === "ladder" ? parseTurns((await deps.readWork(SIDECAR.ladder)) ?? "") : null;
-            const own = [...hardWords(said, lang, { topic, ...(hook && { hook: hook.text }) }), ...(s.brief.shape === "ladder" ? [...ladderNotes(said, lang, { ...(tease && { tease: true }), ...(turns?.ok && (turns.value.start || promisedInLine1(turns.value, said, hook)) && { noJoin: true }) }), ...alikeNotes(said, lang, (await deps.pastScripts?.()) ?? []), ...lengthNotes({ lines: said, seconds: s.brief.seconds, lang, ...(s.brief.slowerPct && { slowerPct: s.brief.slowerPct }), ...(turns?.ok && { turnLines: turns.value.turns.map((t) => t.line) }) })] : [])];
+            const own = [...hardWords(said, lang, { topic, ...(hook && { hook: hook.text }) }), ...(s.brief.shape === "ladder" ? [...ladderNotes(said, lang), ...alikeNotes(said, lang, (await deps.pastScripts?.()) ?? []), ...lengthNotes({ lines: said, seconds: s.brief.seconds, lang, ...(s.brief.slowerPct && { slowerPct: s.brief.slowerPct }), ...(turns?.ok && { turnLines: turns.value.turns.map((t) => t.line) }) })] : [])];
             const edits = [...read.findings, ...own];
             s.scriptEdit = edits.length && !s.notes ? edits : "done";
             s.scriptCheck = { status: read.status, ...(read.message && { message: read.message }), ...(s.notes && edits.length && { left: edits.map((f) => `${f.line}: ${f.wrong}`) }) };
@@ -1171,7 +1189,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         delete s.written;
         await deps.save(s);
         // Lines opening on But or So are style, not a broken script: asked for once, then told to the owner, never a lost film.
-        const style = problems.filter((p) => p.includes("to start with But or So"));
+        const style = problems.filter(isStyle);
         const broken = problems.filter((p) => !style.includes(p));
         if (broken.length) throw new Stop({ status: "failed", message: broken.join(" ") });
         delete s.shapeFix;
@@ -1285,10 +1303,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
           s.motion = "kept";
           await deps.save(s);
         }
-        await drawAndReview("build", null, motionCheck());
-        const left = s.review?.open ?? [];
-        if (left.length) s.motionLeft = [`The app measured these shots' movement as still wrong after one fix: ${left.map((f) => `${f.line} ${f.wrong}`).join("; ")}.`.slice(0, 900)];
-        else delete s.motionLeft;
+        await checkMotion();
       } else if (s.flatBoard) {
         // The movement goes on the approved drawing once, and is then held to the approved pictures.
         if (!s.motion) await ai("build", flatMotionTask(s.brief.shape) + cast, { saved: () => { s.motion = "drawn"; } });
@@ -1322,7 +1337,20 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       await deps.save(s);
     }
     if (s.changing === "drawing") {
+      const board = s.storyboard && deps.motionSheet ? parseStoryboard(await need("film/STORYBOARD.json")) : null;
+      if (board && !s.sentBack) {
+        s.sentBack = { open: s.review?.open ?? [], before: await drawnFiles(board.shots) };
+        await deps.save(s);
+      }
       await ai("change", MANGO_PROMPTS.change(s.brief.style) + cast);
+      if (board) delete s.review;
+      s.changing = board ? "checking" : "rendering";
+      await deps.save(s);
+    }
+    // Car wash film e82b4cb3: the change hid the mirror in two shots, and the film was rendered without measuring it again.
+    if (s.changing === "checking") {
+      await checkMotion();
+      delete s.sentBack;
       s.changing = "rendering";
       await deps.save(s);
     }

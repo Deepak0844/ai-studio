@@ -3,7 +3,7 @@ import { speakingRate, wordCount, type Lang } from "@/server/core/lang";
 import type { FilmHook } from "./prompts";
 import type { FilmLine } from "./voice";
 import { SCRIPT_SLACK_S, spokenSeconds } from "./length-check";
-import { averageProblems, callToAction, endsOpen, forLang, LADDER_FIRST_WORDS, LADDER_HOOK_WORDS, lineProblems } from "./script-lines";
+import { averageProblems, callToAction, forLang, LADDER_FIRST_WORDS, LADDER_HOOK_WORDS, lineProblems } from "./script-lines";
 
 export { callToAction };
 
@@ -58,8 +58,6 @@ const INJURY = /\b(hurt|injured|injury|jaw|blood|wound|died|death|killed|hospita
 const RESTART = /\bwhy\b|\bto see why\b/i;
 const REWIND = /\bcomes from\b|\bthat's why\b|\bthis is why\b|\bthe reason\b/i;
 const RECAP = /\b(all those parts|all these parts|every part)\b/i;
-const ANECDOTE = /^(some|many|most)\b/i;
-const ADVICE = /\b(don't|do not|never|spread the clothes|many machines stop|sit up|hold it differently)\b/i;
 
 /** "A biogas plant" and "biogas plant" are one name. */
 const plainName = (s: string): string => fold(s).replace(/^(a|an|the|your) /, "");
@@ -71,9 +69,15 @@ export function parseTurns(raw: string): { ok: true; value: Turns } | { ok: fals
   return r.success ? { ok: true, value: r.data } : { ok: false, problem: `film/TURNS.json is not {want?, start?, turns:[{line,problem,fix,fixLine,nameLine,leaves}], payoff}: ${r.error.issues[0]?.message ?? "bad shape"}.` };
 }
 
+/** The lines of film/TURNS.json that put something right; undefined where there is no file, or none that can be read. */
+export function fixLines(raw: string | null): ReadonlySet<string> | undefined {
+  const turns = raw ? parseTurns(raw) : null;
+  return turns?.ok ? new Set(turns.value.turns.flatMap((t) => (t.fixLine ? [t.fixLine] : []))) : undefined;
+}
+
 /** A film whose line 1 (or chosen hook) is itself the promise, seen working before it fails: every "want" film made before 2026-12-30,
  * and one opened on an owner's own promising hook. Else "want" is heard in the first fix. */
-export function promisedInLine1(turns: Turns, lines: readonly FilmLine[], hook?: FilmHook): boolean {
+function promisedInLine1(turns: Turns, lines: readonly FilmLine[], hook?: FilmHook): boolean {
   // A first problem on line 1 is the trouble, even where it shares a word with the promise ("no water comes out").
   if (!turns.want || turns.turns[0]?.line === lines[0]?.id) return false;
   const opening = hook ? lines.map((l) => l.text).join(" ").slice(0, hook.text.length + 1) : lines[0]?.text ?? "";
@@ -191,18 +195,8 @@ export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; la
   const last = i.lines.at(-1)?.id;
   if (i.tease && i.turns.next !== last) out.push(`This film is a Series part: its last line teases the next part, and film/TURNS.json gives that line's id as "next".`);
   if (!i.tease && i.turns.next) out.push(`This film is not a Series part: end on the answer, with no tease of a next part, and remove "next" from film/TURNS.json.`);
-  // Soft notes were ignored, and a last line that line 1 cannot finish reached the owner (pressure-cooker film 529f4cdc).
-  const noJoin = !!i.tease || !!i.turns.start || old;
   const lastLine = i.lines.at(-1);
-  if (i.lang === "en" && !noJoin && lastLine && !endsOpen(i.lines)) out.push(`The last line (${lastLine.id}) must stop on a joining word (when, if, because), so line 1 finishes its sentence.`);
-  if (i.lang === "en" && !noJoin && lastLine && /^(don't|do not|never)\b/i.test(lastLine.text.trim())) out.push(`The last line (${lastLine.id}) is advice: end on the join to line 1, not on what to do.`);
-  if (i.lang === "en" && !noJoin && lastLine && RECAP.test(lastLine.text)) out.push(`The last line (${lastLine.id}) is a recap: end on the join to line 1, with no list of the parts.`);
-  if (i.lang === "en" && !noJoin && open && ANECDOTE.test(open.text.trim())) out.push(`The first line (${open.id}) must happen to you: say what goes wrong for you, not a story about some other people.`);
-  if (i.lang === "en" && !noJoin && lastLine && open && /\b(when|if|because)\W*$/i.test(lastLine.text.trim()) && ANECDOTE.test(open.text.trim())) out.push(`The last line (${lastLine.id}) and line 1 must make one grammatical sentence: after the joining word, line 1 has to read as the moment or the reason.`);
-  const lastFixLine = i.lines[lastFix];
-  const fromFix = lastFix >= 0 ? lastFix : i.lines.length;
-  const toPay = named >= 0 ? named : i.lines.length - 1;
-  if (i.lang === "en") for (const line of i.lines.slice(fromFix, toPay + 1)) if (ADVICE.test(line.text) || (lastFixLine && line.id === lastFixLine.id && /^(still uneven|many machines)\b/i.test(line.text.trim()))) out.push(`The last fix (${line.id}) is advice: end on a part the real thing has, not on what to do.`);
+  if (i.lang === "en" && !i.tease && !i.turns.start && !old && lastLine && RECAP.test(lastLine.text)) out.push(`The last line (${lastLine.id}) is a recap: end on the opening's trouble beaten, with no list of the parts.`);
   out.push(...lineProblems(i.lines, i.lang, true), ...averageProblems(i.lines, i.lang));
   return out;
 }
