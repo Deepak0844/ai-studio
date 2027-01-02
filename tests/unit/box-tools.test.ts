@@ -47,6 +47,16 @@ describe("run", () => {
     result = { code: 137, output: "", timedOut: false, killed: "disk" };
     expect(await call("run", { command: "x" })).toMatch(/more than 2 GB/);
   });
+  it("refuses a command that waits 10 seconds or more, and says to go on without the photo", async () => {
+    for (const command of ["curl x; sleep 30; curl x", "for t in 1 2 3; do curl x && break; sleep 35; done", "sleep 1m", "python3 - <<'E'\nimport time\ntime.sleep(25)\nE"]) {
+      await expect(call("run", { command })).rejects.toThrow(/Nothing was run.*"no photo"/s);
+    }
+    expect(log).toEqual([]);
+  });
+  it("runs a command with a short wait", async () => {
+    for (const command of ["curl x; sleep 2; curl x", "sleep 0.5", "python3 -c 'import time; time.sleep(5)'", "echo asleep 30"]) await call("run", { command });
+    expect(log).toHaveLength(4);
+  });
   it("refuses an empty or huge command", async () => {
     await expect(call("run", { command: "" })).rejects.toThrow();
     await expect(call("run", { command: "x".repeat(20_001) })).rejects.toThrow();

@@ -77,6 +77,10 @@ export const frozenBox = (box: Box, videoId: string) => async <T>(fn: () => Prom
   return fn();
 };
 
+/** True for a command that waits 10 seconds or more at once. Every such wait so far was for a photo site that refused, and the
+ *  train film db58666a lost 33 minutes to them. shortcut: a wait held in a variable is missed, the photo rule covers it. */
+const waits = (command: string): boolean => [...command.matchAll(/\bsleep\b[\s(]*(\d+(?:\.\d+)?)([mhd]?)/g)].some(([, n, unit]) => unit !== "" || Number(n) >= 10);
+
 export function boxTools(d: { box: Box; videoId: string; root: string; workDir: string; signal: AbortSignal; ownModels?: boolean }): McpTool[] {
   const inBox = boxDir(d.root, d.videoId);
   const film = path.join(d.workDir, "film");
@@ -92,6 +96,7 @@ export function boxTools(d: { box: Box; videoId: string; root: string; workDir: 
       run: queued(async (a) => {
         const command = text(a, "command");
         if (!command || command.length > 20_000 || command.includes("\0")) throw new ToolMessage("command must be 1 to 20000 characters.");
+        if (waits(command)) throw new ToolMessage('Nothing was run: a command may not wait 10 seconds or more. A photo site that refuses keeps refusing for many minutes, so use the other photo site, or go on without that photo and write "no photo". Send the command again without the wait.');
         const r = await d.box.run(d.videoId, command, d.signal).catch(() => { throw new ToolMessage("The box could not run the command."); });
         if (r.killed === "disk") return say(`The box was removed: its folder grew to more than ${BOX_LIMITS.folderBytes / 1024 ** 3} GB, or the computer is nearly out of disk space. No more commands can run in this session.\n${r.output}`);
         if (r.timedOut) return say(`The command was stopped after ${BOX_LIMITS.commandMs / 1000} seconds.\n${r.output}`);

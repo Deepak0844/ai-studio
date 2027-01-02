@@ -476,7 +476,7 @@ describe("open 3D places", () => {
 describe("reference photos", () => {
   it.each(["realistic-3d", "cartoon-3d", "anything-3d"] as const)("%s looks at licensed photos before it draws, a few small ones", (style) => {
     for (const p of [PROMPTS.look(style, "ladder", 3), PROMPTS.build(false, style, "ladder", 3)]) {
-      for (const s of ["Look at real photos before you draw", "api.openverse.org", "license=cc0,by", "at most 3", "assets.json", "shows the thing itself"]) expect(p).toContain(s);
+      for (const s of ["Look at real photos before you draw", "api.openverse.org", "license=cc0,by", "at most 3", "assets.json", "shows the thing itself", "never wait and never try it again"]) expect(p).toContain(s);
     }
   });
 });
@@ -514,6 +514,9 @@ describe("storyboard film prompts", () => {
     const task = storyboardTask();
     for (const said of ["film/REFS.md", "api.openverse.org", "no photo", "film/STORYBOARD.json", "ref/style/demo/app/parts/index.json", "film/lines.json"]) expect(task).toContain(said);
     expect(task.indexOf("film/REFS.md")).toBeLessThan(task.indexOf("Then write film/STORYBOARD.json"));
+  });
+  it("never waits for a photo site that refuses, and never searches twice for a photo it already has", () => {
+    for (const said of ["never wait and never try it again", "at most 8 commands", "search nothing for it"]) expect(storyboardTask()).toContain(said);
   });
   it("keeps a river one sheet from the front cut to the far shore, for the storyboard and for both ways the shots are written", () => {
     expect(storyboardTask()).toContain("is one sheet from the front cut to the far shore");
