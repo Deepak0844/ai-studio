@@ -62,7 +62,7 @@ export async function PublishStep({ p, gate, rate: _rate, focusInstagram = false
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="grid min-w-0 gap-layout lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-start">
-        <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-4">
+        <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-16">
           {videoSrc ? (
             <div className="flex justify-center overflow-hidden rounded-card border border-border bg-raised">
               <Player src={videoSrc} label="Video to publish" long={long} />

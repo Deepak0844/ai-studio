@@ -447,7 +447,7 @@ export function NewFilmForm({ requestId, limitInr, model, rate, channels, prefil
         </Section>
       </div>
 
-      <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4">
+      <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-16">
         <section className="flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-pad">
           <h2 className="m-0 text-section font-semibold">Run summary</h2>
           <figure hidden={shape === "algorithm"} className={cn("m-0 flex-col gap-1", shape === "algorithm" ? "hidden" : "flex")}>

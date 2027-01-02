@@ -255,7 +255,7 @@ export function IdeaList({ ideas, showChannel }: { ideas: IdeaRow[]; showChannel
               </li>
             ))}
           </ul>
-          <aside ref={panel} aria-label="Selected idea" className="min-w-0 scroll-mt-4 rounded-card border border-border bg-surface p-pad xl:sticky xl:top-4">
+          <aside ref={panel} aria-label="Selected idea" className="min-w-0 scroll-mt-16 rounded-card border border-border bg-surface p-pad xl:sticky xl:top-16">
             {current ? <Detail key={current.id} idea={current} /> : null}
           </aside>
         </div>

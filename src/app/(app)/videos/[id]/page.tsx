@@ -111,7 +111,7 @@ async function Panel({ tab, rawTab, p, gate, rate }: { tab: StepId; rawTab?: str
       const chat = p.film?.chat;
       return (
         <div className="vpage-cols">
-          <div className="min-w-0 lg:sticky lg:top-4"><MediaBox p={p} card={gate} rate={rate} title="Video" chat={false} /></div>
+          <div className="min-w-0 lg:sticky lg:top-16"><MediaBox p={p} card={gate} rate={rate} title="Video" chat={false} /></div>
           <VideoPanel
             initial={p.openGate === "evidence" ? "evidence" : "quality"}
             tabs={[
