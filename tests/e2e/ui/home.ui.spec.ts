@@ -43,6 +43,17 @@ test("top bar carries real spend from budgets and the breadcrumb", async ({ page
   if (!phone(page)) await expect(bar.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Home");
 });
 
+test("top bar stays at the top of the window when the page scrolls", async ({ page }) => {
+  await page.goto("/");
+  const bar = page.getByRole("banner");
+  await expect(bar).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  const box = (await bar.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeLessThanOrEqual(8); // desktop frame sits 8 px down until the bar sticks
+});
+
 test("desktop: icon strip with five areas, no area menu on Home, active item marked beyond colour", async ({ page }) => {
   test.skip(phone(page), "desktop only");
   await page.goto("/");

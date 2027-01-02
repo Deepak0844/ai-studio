@@ -7,7 +7,7 @@ import { SkipLink } from "@/ui/shell/skip-link";
 import { TopBar } from "./_shell/topbar";
 
 // Frame (spec 2026-11-12 §2, layout C + D): icon strip and area menu on the grey ground, the page in a bordered framed
-// panel with an 8 px inset. The window scrolls (so back/forward keep their place); strip and menu stay put.
+// panel with an 8 px inset. The window scrolls (so back/forward keep their place); strip, menu and top bar stay put.
 // The shell is static: nothing here reads the session except the spend figure, which sits in its own <Suspense>.
 // Each page still guards itself with requireOwner() (the layout is not a security boundary).
 export default function AppLayout({ children }: LayoutProps<"/">) {

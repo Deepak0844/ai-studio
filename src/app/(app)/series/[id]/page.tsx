@@ -78,7 +78,7 @@ async function Owned({ params }: { params: PageProps<"/series/[id]">["params"] }
           )}
         </section>
 
-        <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4">
+        <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-16">
           <section className="flex flex-col gap-3 rounded-card border border-border bg-surface p-pad">
             <h2 className="text-title font-semibold">Budget &amp; cast</h2>
             <CostLine spentMicroUsd={s.spentMicroUsd} capMicroUsd={s.capMicroUsd} state={s.cap.state} pct={s.cap.pct} rate={rate} />

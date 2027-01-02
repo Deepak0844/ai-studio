@@ -4,6 +4,10 @@
 html {
   background: var(--ground);
   color: var(--text);
+  scroll-padding-top: 3.5rem; /* sticky top bar: h-14 on phone */
+}
+@media (min-width: 768px) {
+  html { scroll-padding-top: 3rem; } /* md:h-12 */
 }
 
 body {

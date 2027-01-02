@@ -48,7 +48,7 @@ async function SpendToday() {
 
 export function TopBar() {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 md:h-12 md:gap-4 md:px-gutter">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-page px-3 md:h-12 md:gap-4 md:rounded-t-frame md:px-gutter">
       <Link href="/" aria-label="AI Studio, home" className={cn("flex shrink-0 items-center gap-2 rounded-control text-text md:hidden", focusRing)}>
         <span aria-hidden className="flex size-7 items-center justify-center rounded-control bg-text text-page">
           <Mark size={16} />
